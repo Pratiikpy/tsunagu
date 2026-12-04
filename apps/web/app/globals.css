@@ -56,3 +56,72 @@ ul.points li { display: flex; align-items: center; gap: 12px; font-size: 14.5px;
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .field-note { margin: 0; padding-left: 4px; font-size: 12.5px; font-weight: 700; color: var(--sub); min-height: 1.4em; }
 .field input { min-width: 96px; }
+
+/* ---- Shared pieces from the V3 boards ---- */
+@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+.round-btn { width: 44px; height: 44px; border-radius: 50%; background: var(--white); border: var(--outline); box-shadow: var(--s1); display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 0; cursor: pointer; z-index: 3; }
+.avatar { width: 88px; height: 88px; border-radius: 50%; background: var(--yuzu-light); border: var(--outline); box-shadow: var(--s2); display: flex; align-items: center; justify-content: center; box-sizing: border-box; flex-shrink: 0; }
+.grow { flex-grow: 1; }
+
+/* ---- Public page (V3Page) ---- */
+.page-scene { height: 134px; background: var(--matcha-light); border-bottom: var(--outline); position: relative; flex-shrink: 0; overflow: hidden; }
+.page-scene > img { position: absolute; left: 50%; top: 0; width: 390px; height: 134px; transform: translateX(-50%); pointer-events: none; }
+.page-scene .top-right { top: 12px; }
+.page-head { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: -46px; position: relative; padding: 0 20px; }
+.page-name { margin: 6px 0 0; font-family: var(--font-display); font-weight: 400; font-size: 23px; line-height: 1.1; text-align: center; overflow-wrap: anywhere; }
+.page-bio { margin: 0; font-size: 13.5px; font-weight: 700; text-align: center; padding: 0 10px; line-height: 1.4; }
+.page-blocks { display: flex; flex-direction: column; gap: 12px; padding: 16px 20px 28px; }
+.block-row { min-height: 54px; border-radius: 20px; background: var(--white); border: var(--outline); box-shadow: var(--s1); display: flex; align-items: center; gap: 12px; padding: 8px 16px 8px 12px; text-decoration: none; font-weight: 900; font-size: 15px; box-sizing: border-box; }
+.wall-teaser { background: var(--white); border: 2px dashed var(--ink); border-radius: 20px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.wall-teaser p { margin: 0; font-size: 13px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
+
+/* ---- Treat sheet (V3Treat) ---- */
+.sheet-page { position: relative; overflow: hidden; justify-content: flex-end; }
+.sheet-backdrop { position: absolute; inset: 0; pointer-events: none; }
+.sheet-backdrop > span { position: absolute; inset: 0; }
+.sheet-backdrop img { position: absolute; left: 50%; top: 0; width: 390px; height: 300px; transform: translateX(-50%); }
+.sheet { margin-top: 250px; background: var(--washi); border-top: var(--outline); border-radius: 34px 34px 0 0; padding: 0 20px 22px; display: flex; flex-direction: column; gap: 14px; position: relative; flex-grow: 1; }
+.sheet-avatar { display: flex; justify-content: center; margin-top: -46px; }
+.sheet-close { position: absolute; right: 18px; top: 10px; }
+.sheet-title { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; margin-top: -4px; }
+.sheet-title h1 { margin: 0; font-size: 22px; overflow-wrap: anywhere; }
+.sheet-title p { margin: 0; font-size: 13px; font-weight: 700; color: var(--sub); line-height: 1.45; }
+.amount-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.amount { height: 52px; border-radius: 18px; background: var(--white); border: var(--outline); box-shadow: var(--s1); font-family: var(--font-display); font-size: 14px; color: var(--ink); cursor: pointer; padding: 0; }
+.amount[aria-pressed="true"] { background: var(--sakura); transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+.note { border-radius: 18px; background: var(--white); border: var(--outline); padding: 11px 14px; font-family: var(--font-body); font-weight: 700; font-size: 15px; color: var(--ink); resize: none; box-sizing: border-box; width: 100%; line-height: 1.4; }
+.note:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.breakdown { background: var(--white); border: 2px dashed var(--ink); border-radius: 20px; padding: 12px 14px; display: flex; flex-direction: column; gap: 7px; font-size: 14px; font-weight: 700; }
+.breakdown > div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.breakdown hr { height: 2px; border: 0; margin: 0; background: var(--ink); opacity: .1; }
+
+/* ---- Receipt (V3Receipt) ---- */
+.receipt-page { background: var(--matcha-light); position: relative; overflow: hidden; }
+.receipt-page > span:first-child { position: absolute; inset: 0; pointer-events: none; }
+.receipt-top { position: relative; height: 76px; display: flex; align-items: center; gap: 12px; padding: 0 20px; flex-shrink: 0; }
+.ticket { margin: 0 30px; position: relative; filter: drop-shadow(0 4px 0 var(--ink)); }
+.ticket > span { width: 100%; }
+.ticket > span svg { width: 100%; }
+.ticket-body, .ticket-note { background: var(--white); border-left: var(--outline); border-right: var(--outline); padding: 8px 20px 16px; display: flex; flex-direction: column; gap: 10px; position: relative; }
+.ticket-kicker { font-weight: 900; font-size: 13px; color: var(--sub); }
+.ticket-sub { margin: 4px 0 -6px; font-size: 13.5px; font-weight: 700; }
+.ticket-amount { margin: 0; font-size: 34px; line-height: 1.1; }
+.ticket-body hr { height: 2px; border: 0; margin: 2px 0; background: var(--ink); opacity: .1; }
+.ticket-row { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; font-weight: 700; }
+.ticket-row span { color: var(--sub); flex-shrink: 0; }
+.ticket-row strong { text-align: right; font-weight: 900; overflow-wrap: anywhere; }
+.hanko { position: absolute; right: 14px; top: 6px; width: 74px; height: 74px; border-radius: 50%; border: 2.5px solid var(--seal); box-shadow: inset 0 0 0 3px var(--white), inset 0 0 0 4.5px var(--seal); background: var(--white); color: var(--seal); transform: rotate(-12deg); display: flex; flex-direction: column; align-items: center; justify-content: center; box-sizing: border-box; line-height: 1.05; }
+.hanko .display { font-size: 15.9px; } .hanko [lang] { font-weight: 900; font-size: 11.1px; letter-spacing: .1em; }
+.ticket-tear { background: var(--white); border-left: var(--outline); border-right: var(--outline); position: relative; height: 0; }
+.ticket-tear span { position: absolute; top: -13px; width: 24px; height: 24px; border-radius: 50%; background: var(--matcha-light); border: var(--outline); box-sizing: border-box; }
+.ticket-tear span:first-child { left: -13px; } .ticket-tear span:nth-child(2) { right: -13px; }
+.ticket-tear i { position: absolute; left: 18px; right: 18px; top: -1px; border-top: 2px dashed var(--ink); opacity: .45; }
+.ticket-note { padding-top: 18px; }
+.ticket-note p { margin: 0; font-size: 14px; font-weight: 700; line-height: 1.45; overflow-wrap: anywhere; }
+.receipt-art { position: relative; width: 390px; max-width: 100%; height: auto; margin: 10px auto 0; display: block; }
+.receipt-actions { margin-top: auto; display: flex; flex-direction: column; gap: 12px; padding: 12px 20px 22px; position: relative; }
+.page-scene > img:first-child { left: 0; width: 100%; transform: none; object-fit: cover; object-position: left top; }
+.sheet-backdrop > span svg, .receipt-page > span:first-child svg { width: 100%; height: 100%; }
+.page-foot { margin-top: auto; padding: 8px 20px 24px; text-align: center; font-size: 13px; font-weight: 900; }
+.page-foot a { text-underline-offset: 3px; }

@@ -51,10 +51,14 @@ test("a stranger tips a creator; both see Paid; the receipt is public; the hub a
 
   // The fan opens the creator's public link and sends 5 CKB with a note.
   await fan.page.goto(`/${creator.handle}`);
-  await expect(fan.page.getByRole("heading", { name: creator.handle })).toBeVisible();
-  await fan.page.getByRole("radio", { name: "5 CKB" }).click();
-  await fan.page.getByLabel("Add a note (optional)").fill("Thank you for the comic! 🌸");
-  await fan.page.getByRole("button", { name: "Send 5 CKB" }).click();
+  await expect(fan.page.getByRole("heading", { name: `tsunagu/${creator.handle}` })).toBeVisible();
+  await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-6-page.png`, fullPage: true });
+  await fan.page.getByRole("link", { name: /Send .* a treat/ }).click();
+  await fan.page.getByRole("button", { name: "5 CKB", exact: true }).click();
+  await expect(fan.page.getByText("4.95 CKB")).toBeVisible();
+  await fan.page.getByLabel("Say something nice (optional)").fill("Thank you for the comic! 🌸");
+  await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-6b-treat.png`, fullPage: true });
+  await fan.page.getByRole("button", { name: "Send 5 CKB treat" }).click();
   await expect(fan.page.getByTestId("tip-paid")).toBeVisible({ timeout: 180_000 });
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-7-tip-paid.png`, fullPage: true });
 
@@ -67,6 +71,15 @@ test("a stranger tips a creator; both see Paid; the receipt is public; the hub a
   await anon.goto(receiptUrl);
   await expect(anon.getByText("Thank you for the comic! 🌸")).toBeVisible();
   await anon.screenshot({ path: `e2e-shots/${info.project.name}-8-receipt.png`, fullPage: true });
+  // The note is on the creator's public wall.
+  await anon.goto(`/${creator.handle}`);
+  await expect(anon.getByTestId("wall-latest")).toContainText("Thank you for the comic! 🌸");
+  await anon.screenshot({ path: `e2e-shots/${info.project.name}-9-page-with-wall.png`, fullPage: true });
+  // The same public pages on a desktop screen.
+  await anon.setViewportSize({ width: 1280, height: 800 });
+  await anon.screenshot({ path: "e2e-shots/desktop-9-page-with-wall.png" });
+  await anon.goto(receiptUrl);
+  await anon.screenshot({ path: "e2e-shots/desktop-8-receipt.png" });
 
   // Source of truth: the hub's channel records. Fan −5 CKB, creator +4.95 CKB (1% fee to the hub).
   await expect.poll(async () => BigInt((await hubChannel(creatorChannel))!.remote_balance) - creatorBefore, { timeout: 60_000 }).toBe(495_000_000n);

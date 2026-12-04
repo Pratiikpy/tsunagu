@@ -153,7 +153,7 @@ def main():
     jsx = "".join(c.out)
     icons = ",\n  ".join(repr(i) for i in c.icons)
     tsx = f'''/* Generated from design/screens/{os.path.basename(src)} by scripts/board-to-tsx.py. Wire data by hand. */
-const ICONS = [
+export const ICONS = [
   {icons}
 ] as const;
 

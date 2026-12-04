@@ -23,6 +23,13 @@ const api: PocketApi = {
     const r = await fetch("/api/pocket/kit", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(sealed) });
     if (!r.ok) throw new Error("Your backup could not be saved, so nothing was signed. Please try again.");
   },
+  async uploadHashes(hashes) {
+    await call("/api/pocket/hash-pool", { hashes });
+  },
+  async requestTerms(paymentHash) {
+    const r = await fetch(`/api/pocket/requests/${paymentHash}`);
+    return r.ok ? ((await r.json()) as { amount: string }) : null;
+  },
   async contracts() {
     const get = async (n: string) => new Uint8Array(await (await fetch(`/api/pocket/contracts/${n}`)).arrayBuffer());
     return { fundingLock: await get("funding-lock"), commitmentLock: await get("commitment-lock") };
@@ -77,4 +84,22 @@ export async function devFundingInfo(): Promise<{ fundingLockScript: unknown }> 
 
 export async function devSignFunding(unsignedFundingTx: unknown): Promise<unknown> {
   return call("/api/dev/funding", { unsigned_funding_tx: unsignedFundingTx });
+}
+
+/** Start a tip and pay it from this device's pocket. Returns the request id. */
+export async function tip(pocket: Pocket, handle: string, price: bigint, message: string): Promise<{ id: string; status: "Success" | "Failed" }> {
+  const r = await fetch("/api/payment-requests", {
+    method: "POST",
+    headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+    body: JSON.stringify({ handle, price: price.toString(), message }),
+  });
+  const j = (await r.json().catch(() => ({}))) as { id?: string; invoice?: string; paymentHash?: string; error?: string };
+  if (!r.ok || !j.id || !j.invoice || !j.paymentHash) throw new Error(j.error ?? "Could not start the payment");
+  const status = await pocket.pay(j.invoice, j.paymentHash, price);
+  return { id: j.id, status };
+}
+
+export async function requestStatus(id: string): Promise<{ status: string; receipt: string | null }> {
+  const r = await fetch(`/api/payment-requests/${id}`);
+  return r.json() as Promise<{ status: string; receipt: string | null }>;
 }

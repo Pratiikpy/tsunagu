@@ -14,6 +14,7 @@ describe("handle", () => {
     expect(validateHandle("mika-draws").ok).toBe(false);
     expect(validateHandle("admin").ok).toBe(false);
     expect(validateHandle("api").ok).toBe(false);
+    for (const route of ["start", "signin", "home", "pocket", "r"]) expect(validateHandle(route).ok).toBe(false);
   });
 });
 

@@ -10,6 +10,8 @@ const DAY = 24 * HOUR;
 const RESERVED_HANDLES = new Set([
   "admin", "api", "app", "about", "help", "login", "logout", "settings", "pocket", "pay", "receipt",
   "receipts", "support", "terms", "privacy", "tsunagu", "www", "static", "assets", "new", "explore",
+  // App routes that share the root with public pages.
+  "start", "signin", "home", "r", "p", "_next", "favicon_ico",
 ]);
 
 export function validateHandle(handle: string): Check {

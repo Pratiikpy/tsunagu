@@ -2,7 +2,7 @@
 
 import { formatCkb } from "@tsunagu/core";
 import type { DisplayedBalance, Pocket } from "@tsunagu/pocket";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { devFundingInfo, devSignFunding, getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 
 type Phase = "locked" | "working" | "ready" | "error";
@@ -13,6 +13,19 @@ export function PocketScreen({ settings, rpId }: { settings: PocketSettings; rpI
   const [error, setError] = useState<string | null>(null);
   const [balance, setBalance] = useState<DisplayedBalance | null>(null);
   const [channelId, setChannelId] = useState<string | null>(null);
+  const pocketRef = useRef<Pocket | null>(null);
+  const stopped = useRef(false);
+
+  // While this screen is open the pocket keeps receiving: it signs, collects arriving payments
+  // and keeps its pool of request hashes full (LLD §6.3).
+  useEffect(() => () => { stopped.current = true; }, []);
+  useEffect(() => {
+    if (phase !== "ready" || !pocketRef.current) return;
+    const pocket = pocketRef.current;
+    void pocket.serve(() => stopped.current);
+    const t = setInterval(() => { void refresh(pocket); }, 3000);
+    return () => clearInterval(t);
+  }, [phase]);
 
   async function refresh(pocket: Pocket) {
     setBalance(await pocket.balance());
@@ -35,6 +48,8 @@ export function PocketScreen({ settings, rpId }: { settings: PocketSettings; rpI
         setStep("Waiting for the network to confirm…");
         await pocket.settle(async () => (await pocket.channel())?.state?.state_name === "ChannelReady", 180_000);
       }
+      await pocket.fillHashPool(10);
+      pocketRef.current = pocket;
       await refresh(pocket);
       setPhase("ready");
     } catch (e) {
@@ -53,6 +68,7 @@ export function PocketScreen({ settings, rpId }: { settings: PocketSettings; rpI
             <span className="display" style={{ fontSize: 30 }}>{formatCkb(balance.spendable)} CKB</span>
             {balance.held > 0n && <span className="lead">Waiting for you: {formatCkb(balance.held)} CKB</span>}
             {balance.onTheWay > 0n && <span className="lead">On its way: {formatCkb(balance.onTheWay)} CKB</span>}
+            <span className="pill ok" style={{ alignSelf: "flex-start" }}>Open to receive</span>
           </div>
         ) : (
           <div className="card">

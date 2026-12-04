@@ -83,6 +83,8 @@ export const pockets = pgTable("pockets", {
   tokenCiphertext: text("token_ciphertext"),
   tokenExpiresAt: timestamp("token_expires_at", { withTimezone: true }),
   status: pocketStatus("status").notNull().default("active"),
+  /** Last time the pocket talked to the hub through us. Decides the T-16 eviction rule. */
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
   ...stamps,
 }, (t) => [uniqueIndex("pockets_root_key").on(t.rootSignerPubkey), uniqueIndex("pockets_tenant_key").on(t.tenantId)]);
 

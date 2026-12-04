@@ -50,6 +50,10 @@ export interface PocketApi {
   register(request: unknown): Promise<unknown>;
   saveKit(sealed: SealedKit): Promise<void>;
   contracts(): Promise<{ fundingLock: Uint8Array; commitmentLock: Uint8Array }>;
+  /** Upload fresh pool hashes (never the secrets). */
+  uploadHashes(hashes: string[]): Promise<void>;
+  /** The server's record of a request made on one of this pocket's pool hashes. */
+  requestTerms(paymentHash: string): Promise<{ amount: string } | null>;
 }
 
 /** Signs the external funding transaction: the user's CKB wallet, or the dev-chain fixture. */
@@ -68,7 +72,20 @@ const randomSecret = () => `0x${[...crypto.getRandomValues(new Uint8Array(32))].
 
 export class Pocket {
   private kitVersion = 0;
+  /** The WASM wallet allows one call at a time: every call goes through this queue. */
+  private queue: Promise<unknown> = Promise.resolve();
+  private tokenCache: string | undefined;
+  private tenantIdCache = "";
+  /** Secrets for requests this pocket made or pooled; they never leave the device. */
   private readonly preimages = new Map<string, string>();
+  /** Pool hashes authorized for an arriving payment, waiting to be collected. */
+  private readonly toCollect = new Set<string>();
+
+  private call<T>(fn: (w: WasmWallet) => T | Promise<T>): Promise<T> {
+    const run = this.queue.then(() => fn(this.wallet));
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
 
   private constructor(
     private readonly wasm: WasmModule,
@@ -85,6 +102,8 @@ export class Pocket {
     const result = await api.register(JSON.parse(wallet.beginRegistration(config.lspNodeId, Date.now())));
     wallet.finishRegistration(JSON.stringify(result));
     const pocket = new Pocket(wasm, wallet, api, meta, config, null);
+    pocket.tokenCache = wallet.tenantToken();
+    pocket.tenantIdCache = wallet.tenantId();
     await pocket.persist();
     return pocket;
   }
@@ -94,29 +113,55 @@ export class Pocket {
     const [root, state, channel] = await Promise.all([meta.get(utf8("root")), meta.get(utf8("state")), meta.get(utf8("channel"))]);
     if (!root || !state) return null;
     const wallet = await wasm.TsunaguWallet.openDurable(fromUtf8(root), fromUtf8(state));
-    return new Pocket(wasm, wallet, api, meta, config, channel ? fromUtf8(channel) : null);
+    const pocket = new Pocket(wasm, wallet, api, meta, config, channel ? fromUtf8(channel) : null);
+    pocket.tokenCache = wallet.tenantToken();
+    pocket.tenantIdCache = wallet.tenantId();
+    const kitVersion = await meta.get(utf8("kit_version"));
+    if (kitVersion) pocket.kitVersion = Number(fromUtf8(kitVersion));
+    const pool = await meta.get(utf8("pool"));
+    for (const [hash, secret] of Object.entries(pool ? (JSON.parse(fromUtf8(pool)) as Record<string, string>) : {})) pocket.preimages.set(hash, secret);
+    return pocket;
   }
 
   get tenantId(): string {
-    return this.wallet.tenantId();
+    return this.tenantIdCache;
   }
 
   private token(): string {
-    const t = this.wallet.tenantToken();
-    if (!t) throw new Error("This pocket is not registered with the hub yet");
-    return t;
+    if (!this.tokenCache) throw new Error("This pocket is not registered with the hub yet");
+    return this.tokenCache;
   }
 
   private async persist(): Promise<void> {
-    await this.meta.put(utf8("root"), utf8(this.wallet.rootSecretHex()));
-    await this.meta.put(utf8("state"), utf8(this.wallet.sessionStateJson()));
+    const [root, state] = await this.call((w) => [w.rootSecretHex(), w.sessionStateJson()] as const);
+    await this.meta.put(utf8("root"), utf8(root));
+    await this.meta.put(utf8("state"), utf8(state));
     if (this.channelId) await this.meta.put(utf8("channel"), utf8(this.channelId));
+    await this.meta.put(utf8("pool"), utf8(JSON.stringify(Object.fromEntries(this.preimages))));
+  }
+
+  /** Keep at least `target` unused hashes on the server so fans can pay while we are away. */
+  async fillHashPool(target = 10): Promise<number> {
+    const fresh: string[] = [];
+    while (this.preimages.size + fresh.length < target) {
+      const secret = randomSecret();
+      const hash = this.wasm.TsunaguWallet.paymentHash(secret);
+      this.preimages.set(hash, secret);
+      fresh.push(hash);
+    }
+    if (fresh.length) {
+      await this.persist(); // secrets are stored before their hashes are published
+      await this.api.uploadHashes(fresh);
+    }
+    return fresh.length;
   }
 
   /** Write-ahead backup: the server holds a kit that covers every signature we send (ADR-14). */
   private async saveKit(): Promise<void> {
+    // The version only ever grows, across reloads too: the server refuses an older kit.
     this.kitVersion += 1;
-    await this.api.saveKit(await sealKit(await this.wallet.exportRecoveryKit(), this.config.kitKey, this.kitVersion));
+    await this.meta.put(utf8("kit_version"), utf8(String(this.kitVersion)));
+    await this.api.saveKit(await sealKit(await this.call((w) => w.exportRecoveryKit()), this.config.kitKey, this.kitVersion));
   }
 
   /** One round of the signing loop. Returns true when a signature was sent. */
@@ -125,7 +170,7 @@ export class Pocket {
     const res = (await this.api.tenant("get_channel_signing_status", [{ channel_id: channelId }], this.token())) as { status: unknown };
     let outcome: { outcome: string; method?: string; params?: unknown };
     try {
-      outcome = JSON.parse(await this.wallet.handleChannelStatus(channelId, JSON.stringify(res.status), Date.now(), true));
+      outcome = JSON.parse(await this.call((w) => w.handleChannelStatus(channelId, JSON.stringify(res.status), Date.now(), true)));
     } catch (e) {
       await this.resolveRefusal(String(e));
       return false;
@@ -148,21 +193,33 @@ export class Pocket {
       if (tlc.status.Outbound) {
         const pay = (await this.api.tenant("get_payment", [{ payment_hash: tlc.payment_hash }], this.token()).catch(() => null)) as { payment_preimage?: string } | null;
         const action = onSignerRefusal(message, { preimage: pay?.payment_preimage ?? null });
-        if (action.kind === "approve_fulfillment" && pay?.payment_preimage) {
-          await this.wallet.authorizeFulfillment(channelId, tlc.payment_hash, pay.payment_preimage);
+        const preimage = pay?.payment_preimage;
+        if (action.kind === "approve_fulfillment" && preimage) {
+          await this.call((w) => w.authorizeFulfillment(channelId, tlc.payment_hash, preimage));
         } else if (action.kind === "approve_refund") {
-          await this.wallet.authorizeCancellation(channelId, tlc.payment_hash).catch(() => undefined);
+          await this.call((w) => w.authorizeCancellation(channelId, tlc.payment_hash)).catch(() => undefined);
         }
       }
     }
     const action = onSignerRefusal(message, { preimage: null });
     if (action.kind === "refuse_unauthorized_incoming") {
+      // A payment on one of our pool hashes: authorize it only if it matches the server's request.
+      for (const tlc of pending.filter((t) => t.status.Inbound && this.preimages.has(t.payment_hash) && !this.toCollect.has(t.payment_hash))) {
+        const terms = await this.api.requestTerms(tlc.payment_hash).catch(() => null);
+        if (!terms || BigInt(terms.amount) !== BigInt(tlc.amount)) continue; // refused below as unauthorized
+        const now = Date.now();
+        await this.call((w) => w.authorizeInvoice(channelId, JSON.stringify({
+          payment_hash: tlc.payment_hash, hash_algorithm: "ckb_hash", inbound: true, amount: Number(BigInt(tlc.amount)),
+          expires_at_ms: now + 600_000, min_tlc_expiry_delta_ms: 3_600_000, max_tlc_expiry_ms: lockTimes({ kind: "instant", nowMs: now }).payeeMaxTlcExpiryMs,
+        }), this.preimages.get(tlc.payment_hash) as string));
+        this.toCollect.add(tlc.payment_hash);
+      }
       for (const tlc of pending.filter((t) => t.status.Inbound && !this.preimages.has(t.payment_hash))) {
         const now = Date.now();
-        await this.wallet.authorizeHoldInvoice(channelId, JSON.stringify({
+        await this.call((w) => w.authorizeHoldInvoice(channelId, JSON.stringify({
           payment_hash: tlc.payment_hash, hash_algorithm: "ckb_hash", inbound: true, amount: Number(BigInt(tlc.amount)),
           expires_at_ms: now + 600_000, min_tlc_expiry_delta_ms: 1, max_tlc_expiry_ms: now + 15 * 86_400_000,
-        }));
+        })));
         this.refuseAfterCommit.add(tlc.payment_hash);
       }
     } else if (action.kind === "stop") {
@@ -179,9 +236,34 @@ export class Pocket {
       const inv = (await this.api.tenant("get_invoice", [{ payment_hash: hash }], this.token()).catch(() => null)) as { status?: string } | null;
       if (inv?.status === "Received") {
         this.refuseAfterCommit.delete(hash);
-        await this.wallet.authorizeCancellation(channelId, hash);
+        await this.call((w) => w.authorizeCancellation(channelId, hash));
         await this.api.tenant("cancel_invoice", [{ payment_hash: hash }], this.token());
       }
+    }
+  }
+
+  /** Release the secret for authorized pool payments that have arrived (instant sales). */
+  private async collectArrived(): Promise<void> {
+    for (const hash of [...this.toCollect]) {
+      const inv = (await this.api.tenant("get_invoice", [{ payment_hash: hash }], this.token()).catch(() => null)) as { status?: string } | null;
+      if (inv?.status === "Received") {
+        await this.collect(hash);
+        this.toCollect.delete(hash);
+        await this.settle(async () => !(await this.channel())?.pending_tlcs?.some((t) => t.payment_hash === hash), 60_000);
+      } else if (inv?.status === "Paid" || inv?.status === "Cancelled" || inv?.status === "Expired") {
+        this.toCollect.delete(hash);
+        this.preimages.delete(hash);
+        await this.persist();
+      }
+    }
+  }
+
+  /** The creator's background loop: sign, collect, keep the pool full. Stops when `stop()` is true. */
+  async serve(stop: () => boolean): Promise<void> {
+    while (!stop()) {
+      await this.settle(async () => true, 1_000).catch(() => undefined);
+      if (this.preimages.size < 5) await this.fillHashPool(10).catch(() => undefined);
+      await sleep(1500);
     }
   }
 
@@ -191,6 +273,7 @@ export class Pocket {
     while (Date.now() < deadline) {
       const sent = await this.pump();
       if (this.refuseAfterCommit.size) await this.refundRefused();
+      if (this.toCollect.size) await this.collectArrived();
       if (await done()) return true;
       await sleep(sent ? 20 : 300);
     }
@@ -214,19 +297,19 @@ export class Pocket {
 
   /** Open the pocket's channel with the hub, funded by `sign` (the user's wallet). */
   async openChannel(opts: { fundingShannons: bigint; shutdownScript: unknown; fundingLockScript: unknown; sign: FundingSigner }): Promise<void> {
-    const material = JSON.parse(await this.wallet.allocatePendingChannel());
+    const material = JSON.parse(await this.call((w) => w.allocatePendingChannel()));
     const { fundingLock, commitmentLock } = await this.api.contracts();
     const network = this.wasm.TsunaguWallet.openingNetworkJson(fundingLock, commitmentLock, false, 2000, 100_000_000);
-    const opened = JSON.parse(await this.wallet.openTenantChannel(JSON.stringify({
+    const opened = JSON.parse(await this.call((w) => w.openTenantChannel(JSON.stringify({
       pubkey: this.config.lspNodeId, public: false, funding_amount: hex(opts.fundingShannons), commitment_fee_rate: "0x3e8",
       commitment_delay_epoch: "0x10000000001", shutdown_script: opts.shutdownScript, funding_lock_script: opts.fundingLockScript,
       external_channel_signer: material,
-    }), network)) as { channel_id: string; unsigned_funding_tx: unknown };
+    }), network))) as { channel_id: string; unsigned_funding_tx: unknown };
     this.channelId = opened.channel_id;
     await this.persist();
     // Lock funds only after the pocket holds a verified way out (SDK checklist item 1).
     const exitReady = await this.settle(async () => {
-      const e = JSON.parse(await this.wallet.openingExitVerified(opened.channel_id)) as { has_verified_opening_exit: boolean; local_complete: boolean; remote_record: boolean };
+      const e = JSON.parse(await this.call((w) => w.openingExitVerified(opened.channel_id))) as { has_verified_opening_exit: boolean; local_complete: boolean; remote_record: boolean };
       return e.has_verified_opening_exit && e.local_complete && e.remote_record;
     }, 60_000);
     if (!exitReady) throw new Error("The hub did not complete the opening exchange in time");
@@ -245,10 +328,10 @@ export class Pocket {
       amount: hex(amount), currency: "Fibd", description, expiry: "0xe10", allow_trampoline_routing: true,
       final_expiry_delta: "0x5265c00", payment_hash: paymentHash, hash_algorithm: "ckb_hash",
     }], this.token())) as { invoice_address: string };
-    await this.wallet.authorizeInvoice(channelId, JSON.stringify({
+    await this.call((w) => w.authorizeInvoice(channelId, JSON.stringify({
       payment_hash: paymentHash, hash_algorithm: "ckb_hash", inbound: true, amount: Number(amount),
       expires_at_ms: now + 3_600_000, min_tlc_expiry_delta_ms: 82_800_000, max_tlc_expiry_ms: lt.payeeMaxTlcExpiryMs,
-    }), preimage);
+    }), preimage));
     this.preimages.set(paymentHash, preimage);
     await this.persist();
     return { invoice: inv.invoice_address, paymentHash };
@@ -259,7 +342,7 @@ export class Pocket {
     const channelId = this.requireChannel();
     const preimage = this.preimages.get(paymentHash);
     if (!preimage) throw new Error("This pocket did not create that request");
-    await this.wallet.authorizePreimageRelease(channelId, paymentHash, preimage, Date.now());
+    await this.call((w) => w.authorizePreimageRelease(channelId, paymentHash, preimage, Date.now()));
     await this.api.tenant("settle_invoice", [{ payment_hash: paymentHash, payment_preimage: preimage }], this.token());
   }
 
@@ -269,10 +352,10 @@ export class Pocket {
     const { fee, payeeAmount, maxFeeRatePerThousand } = platformFee(listedPrice, this.config.platformFeeBasisPoints);
     const now = Date.now();
     const lt = lockTimes({ kind: "instant", nowMs: now });
-    await this.wallet.authorizePayment(channelId, JSON.stringify({
+    await this.call((w) => w.authorizePayment(channelId, JSON.stringify({
       payment_hash: paymentHash, hash_algorithm: "ckb_hash", inbound: false, amount: Number(payeeAmount + fee),
       expires_at_ms: now + 3_600_000, min_tlc_expiry_delta_ms: 3_600_000, max_tlc_expiry_ms: now + 14 * 86_400_000,
-    }));
+    })));
     await this.api.tenant("send_payment", [{
       invoice, max_fee_amount: hex(fee), max_fee_rate: hex(maxFeeRatePerThousand > 5n ? maxFeeRatePerThousand : 5n),
       trampoline_hops: [this.config.lspNodeId], tlc_expiry_limit: hex(BigInt(lt.payerTlcExpiryLimitMs)),
@@ -283,6 +366,9 @@ export class Pocket {
       if (p.status === "Success" || p.status === "Failed") status = p.status;
       return status !== null;
     }, 180_000);
+    // Keep signing until the channel no longer carries this payment: the hub needs our last
+    // signatures to fold it into both balances, and the user may leave the page right after.
+    await this.settle(async () => !(await this.channel())?.pending_tlcs?.some((t) => t.payment_hash === paymentHash), 60_000);
     return status ?? "Failed";
   }
 }

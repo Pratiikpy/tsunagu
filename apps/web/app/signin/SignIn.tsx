@@ -1,0 +1,46 @@
+"use client";
+
+import { startAuthentication } from "@simplewebauthn/browser";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { Art } from "../Art";
+
+export function SignIn() {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function signIn() {
+    setBusy(true); setError(null);
+    try {
+      const o = await fetch("/api/auth/login/options", { method: "POST" });
+      const optionsJSON = await o.json();
+      const response = await startAuthentication({ optionsJSON });
+      const v = await fetch("/api/auth/login/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ response }) });
+      const j = (await v.json().catch(() => ({}))) as { error?: string };
+      if (!v.ok) throw new Error(j.error ?? "Sign-in failed. Please try again.");
+      router.push("/home");
+    } catch (e) {
+      setError(e instanceof Error && e.name === "NotAllowedError" ? "You closed the prompt. Try again when you're ready." : e instanceof Error ? e.message : "Sign-in failed.");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="phone">
+      <header className="scene">
+        <img src="/art/key-header.svg" alt="" />
+        <div className="top-left"><Link href="/" aria-label="Tsunagu home" className="home-pill press"><span lang="ja">つなぐ</span></Link></div>
+        <span className="scene-tate" lang="ja" aria-hidden="true">おかえり</span>
+      </header>
+      <main className="body">
+        <h1 className="title">Welcome back</h1>
+        <p className="lead">Use the same face, fingerprint or screen lock you made your key with.</p>
+        {error && <div className="alert" role="alert">{error}</div>}
+        <button type="button" className="btn" onClick={signIn} disabled={busy}><Art name="keyButton" />{busy ? "Checking your key…" : "Sign in with my key"}</button>
+        <Link href="/start" className="btn second">Claim a new link</Link>
+      </main>
+    </div>
+  );
+}

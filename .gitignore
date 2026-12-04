@@ -8,3 +8,9 @@ coverage/
 !.env.example
 packages/pocket/pkg/
 packages/pocket/target/
+
+apps/web/e2e-shots/
+apps/web/test-results/
+apps/web/playwright-report/
+apps/web/next-env.d.ts
+*.tsbuildinfo

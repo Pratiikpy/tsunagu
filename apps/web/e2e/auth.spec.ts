@@ -1,0 +1,109 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/** A platform passkey in Chrome's virtual authenticator: discoverable, user-verifying, with PRF. */
+async function addPasskeyDevice(page: Page, opts: { verified?: boolean } = {}) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true,
+      isUserVerified: opts.verified ?? true, automaticPresenceSimulation: true, hasPrf: true },
+  });
+  return { cdp, authenticatorId };
+}
+
+function watchErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  page.on("pageerror", (e) => errors.push(e.message));
+  return errors;
+}
+
+const uniqueHandle = () => `t${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
+
+test("claim a link, make a passkey, sign out and sign back in", async ({ page }, info) => {
+  const errors = watchErrors(page);
+  await addPasskeyDevice(page);
+  const handle = uniqueHandle();
+
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/start$/);
+  await expect(page.getByRole("heading", { name: "One link. Every way to get paid. Straight to you." })).toBeVisible();
+  await page.screenshot({ path: `e2e-shots/${info.project.name}-1-claim-empty.png`, fullPage: true });
+
+  await page.getByLabel("Claim your link").fill(handle);
+  await expect(page.locator("#claim-status")).toHaveText("Available");
+  await expect(page.locator(".pill.ok")).toBeVisible();
+  await page.screenshot({ path: `e2e-shots/${info.project.name}-2-claim-available.png`, fullPage: true });
+  await page.getByRole("button", { name: `Claim tsunagu/${handle}` }).click();
+
+  await expect(page.getByRole("heading", { name: "Make your key" })).toBeVisible();
+  await page.screenshot({ path: `e2e-shots/${info.project.name}-3-key.png`, fullPage: true });
+  await page.getByRole("button", { name: "Make my key" }).click();
+
+  await expect(page).toHaveURL(/\/home$/);
+  await expect(page.getByRole("heading", { name: `tsunagu/${handle}` })).toBeVisible();
+  await page.screenshot({ path: `e2e-shots/${info.project.name}-4-home.png`, fullPage: true });
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/signin$/);
+  await page.goto("/home");
+  await expect(page).toHaveURL(/\/signin$/);
+  await page.screenshot({ path: `e2e-shots/${info.project.name}-5-signin.png`, fullPage: true });
+
+  await page.getByRole("button", { name: "Sign in with my key" }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  await expect(page.getByRole("heading", { name: `tsunagu/${handle}` })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("a taken name, a reserved name and a malformed name are refused before any passkey prompt", async ({ page }) => {
+  const errors = watchErrors(page);
+  await addPasskeyDevice(page);
+  const handle = uniqueHandle();
+  await page.goto("/start");
+  await page.getByLabel("Claim your link").fill(handle);
+  await page.getByRole("button", { name: `Claim tsunagu/${handle}` }).click();
+  await page.getByRole("button", { name: "Make my key" }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/signin$/);
+
+  await page.goto("/start");
+  await page.getByLabel("Claim your link").fill(handle);
+  await expect(page.locator("#claim-status")).toHaveText("Someone already has this name");
+  await expect(page.getByRole("button", { name: `Claim tsunagu/${handle}` })).toBeDisabled();
+  await page.getByLabel("Claim your link").fill("admin");
+  await expect(page.locator("#claim-status")).toHaveText("This name is reserved");
+  await page.getByLabel("Claim your link").fill("ab");
+  await expect(page.locator("#claim-status")).toHaveText(/3 to 30 characters/);
+  // The field stays usable: the typed text is still visible and editable.
+  await expect(page.getByLabel("Claim your link")).toBeEditable();
+  // Uppercase and symbols are filtered out as you type.
+  await page.getByLabel("Claim your link").fill("");
+  await page.getByLabel("Claim your link").pressSequentially("Hana-Draws!");
+  await expect(page.getByLabel("Claim your link")).toHaveValue("hanadraws");
+  expect(errors).toEqual([]);
+});
+
+test("cancelling the passkey prompt keeps the person on the key step with a kind message", async ({ page }) => {
+  const errors = watchErrors(page);
+  // No user verification possible: the ceremony fails like a cancelled prompt.
+  await addPasskeyDevice(page, { verified: false });
+  const handle = uniqueHandle();
+  await page.goto("/start");
+  await page.getByLabel("Claim your link").fill(handle);
+  await page.getByRole("button", { name: `Claim tsunagu/${handle}` }).click();
+  await page.getByRole("button", { name: "Make my key" }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Make your key" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Make my key" })).toBeEnabled();
+  expect(errors.filter((e) => !/NotAllowedError|aborted/i.test(e))).toEqual([]);
+});
+
+test("API refuses junk: bad JSON, a forged session cookie, and a registration with no handle", async ({ request }) => {
+  expect((await request.post("/api/auth/register/verify", { data: "not json", headers: { "content-type": "application/json" } })).status()).toBe(400);
+  expect((await request.post("/api/auth/login/verify", { data: {} })).status()).toBe(400);
+  expect((await request.post("/api/auth/register/options", { data: { handle: "" } })).status()).toBe(409);
+  const home = await request.get("/home", { headers: { cookie: "tsunagu_session=forged" }, maxRedirects: 0 });
+  expect([302, 307, 308]).toContain(home.status());
+});

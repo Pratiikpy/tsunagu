@@ -51,6 +51,25 @@ export const passkeys = pgTable("passkeys", {
   ...stamps,
 }, (t) => [uniqueIndex("passkeys_credential_id_key").on(t.credentialId), index("passkeys_user_idx").on(t.userId)]);
 
+/** Signed-in sessions. Only a SHA-256 of the cookie token is stored. */
+export const sessions = pgTable("sessions", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  ...stamps,
+}, (t) => [uniqueIndex("sessions_token_key").on(t.tokenHash), index("sessions_user_idx").on(t.userId)]);
+
+/** One-time WebAuthn challenges (5 minutes). Consumed on first use. */
+export const webauthnChallenges = pgTable("webauthn_challenges", {
+  id: id(),
+  challenge: text("challenge").notNull(),
+  purpose: text("purpose").notNull(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  ...stamps,
+}, (t) => [uniqueIndex("webauthn_challenges_challenge_key").on(t.challenge), check("webauthn_challenges_purpose", sql`${t.purpose} IN ('register', 'login')`)]);
+
 export const pocketRole = pgEnum("pocket_role", ["main", "helper"]);
 export const pocketStatus = pgEnum("pocket_status", ["active", "closing", "closed"]);
 

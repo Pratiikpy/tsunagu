@@ -1,0 +1,134 @@
+"use client";
+
+import { startRegistration, WebAuthnError } from "@simplewebauthn/browser";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { Art } from "../Art";
+
+type Availability = { state: "idle" | "checking" } | { state: "ok" } | { state: "no"; reason: string };
+
+/** Friendly words for what went wrong; never a stack trace. */
+function explain(e: unknown): string {
+  if (e instanceof WebAuthnError && e.code === "ERROR_CEREMONY_ABORTED") return "You closed the prompt. Your link is still free, so try again when you're ready.";
+  if (e instanceof Error && e.name === "NotAllowedError") return "You closed the prompt. Your link is still free, so try again when you're ready.";
+  if (e instanceof Error && e.message) return e.message;
+  return "Something went wrong. Please try again.";
+}
+
+async function post<T>(url: string, body: unknown): Promise<T> {
+  const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const j = (await r.json().catch(() => ({}))) as { error?: string };
+  if (!r.ok) throw new Error(j.error ?? "Something went wrong. Please try again.");
+  return j as T;
+}
+
+export function StartFlow() {
+  const router = useRouter();
+  const [step, setStep] = useState<1 | 2>(1);
+  const [handle, setHandle] = useState("");
+  const [avail, setAvail] = useState<Availability>({ state: "idle" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!handle) { setAvail({ state: "idle" }); return; }
+    setAvail({ state: "checking" });
+    const t = setTimeout(async () => {
+      const r = await fetch(`/api/handles?h=${encodeURIComponent(handle)}`).then((x) => x.json() as Promise<{ available: boolean; reason?: string }>).catch(() => null);
+      if (!r) setAvail({ state: "no", reason: "Could not check right now" });
+      else setAvail(r.available ? { state: "ok" } : { state: "no", reason: r.reason ?? "Not available" });
+    }, 300);
+    return () => clearTimeout(t);
+  }, [handle]);
+
+  async function makeKey() {
+    setBusy(true); setError(null);
+    try {
+      const optionsJSON = await post<Parameters<typeof startRegistration>[0]["optionsJSON"]>("/api/auth/register/options", { handle, displayName: handle });
+      const response = await startRegistration({ optionsJSON });
+      await post("/api/auth/register/verify", { response, handle, displayName: handle });
+      router.push("/home");
+    } catch (e) {
+      setError(explain(e));
+      setBusy(false);
+    }
+  }
+
+  if (step === 2) {
+    return (
+      <div className="phone">
+        <header className="scene">
+          <img src="/art/key-header.svg" alt="" />
+          <div className="top-left"><button type="button" className="home-pill press" onClick={() => setStep(1)} aria-label="Back"><Art name="back" /></button></div>
+          <div className="top-right"><span className="chip"><Art name="step2" />Step 2 of 3</span></div>
+          <span className="scene-tate" lang="ja" aria-hidden="true">かぎ</span>
+        </header>
+        <main className="body">
+          <h1 className="title">Make your key</h1>
+          <p className="lead">Use your face or fingerprint. No password, no secret words.</p>
+          <div className="card">
+            <span className="label">Only your key can</span>
+            <ul className="points">
+              <li><span className="tile"><Art name="acceptWaiting" /></span>Accept money that&apos;s waiting for you</li>
+              <li><span className="tile"><Art name="confirmOrder" /></span>Confirm a group order when it fills</li>
+              <li><span className="tile"><Art name="changePage" /></span>Change your page and who gets paid</li>
+            </ul>
+          </div>
+          <span className="label">Works with what your phone already has</span>
+          <div className="ways">
+            <span className="pill"><Art name="face" />Face</span>
+            <span className="pill"><Art name="fingerprint" />Fingerprint</span>
+            <span className="pill"><Art name="screenLock" />Screen lock</span>
+          </div>
+          {error && <div className="alert" role="alert">{error}</div>}
+          <button type="button" className="btn" onClick={makeKey} disabled={busy}>
+            <Art name="keyButton" />{busy ? "Making your key…" : "Make my key"}
+          </button>
+          <p className="hint">It stays on your phone. A locked backup goes with your passkey, so even Tsunagu can&apos;t read it.</p>
+        </main>
+      </div>
+    );
+  }
+
+  return (
+    <div className="phone">
+      <header className="scene">
+        <img src="/art/claim-header.svg" alt="" />
+        <div className="top-left"><Link href="/" aria-label="Tsunagu home" className="home-pill press"><span lang="ja">つなぐ</span></Link></div>
+        <div className="top-right"><span className="chip"><Art name="step1" />Step 1 of 3</span></div>
+        <span className="scene-tate" lang="ja" aria-hidden="true">はじめまして</span>
+      </header>
+      <main className="body">
+        <h1 className="title">One link. Every way to get paid. Straight to you.</h1>
+        <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
+          <label htmlFor="claim-handle" className="label">Claim your link</label>
+          <div className="field">
+            <span className="prefix">tsunagu/</span>
+            <input id="claim-handle" type="text" autoComplete="off" spellCheck={false} autoCapitalize="none" maxLength={30}
+              value={handle} onChange={(e) => setHandle(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))}
+              aria-describedby="claim-status" placeholder="yourname" />
+            <span aria-hidden="true">
+              {avail.state === "ok" && <span className="pill ok"><Art name="tick" />Available</span>}
+              {avail.state === "checking" && <span className="pill wait">Checking…</span>}
+              {avail.state === "no" && <span className="pill no">Not available</span>}
+            </span>
+          </div>
+          {/* The reason goes under the field so it never squeezes what the person typed. */}
+          <p id="claim-status" className="field-note" aria-live="polite">
+            {avail.state === "ok" ? <span className="sr-only">Available</span> : avail.state === "no" ? avail.reason : avail.state === "checking" ? <span className="sr-only">Checking…</span> : "Letters, numbers and underscores."}
+          </p>
+        </div>
+        <ul className="points">
+          <li><span className="tile"><Art name="listPage" /></span>Tips, unlocks, group orders and more on one page.</li>
+          <li><span className="tile"><Art name="listHeld" /></span>Group order money waits safely, and goes back by itself if the order doesn&apos;t fill.</li>
+          <li><span className="tile"><Art name="listClock" /></span>Your page is live in about a minute.</li>
+        </ul>
+        <button type="button" className="btn" disabled={avail.state !== "ok"} onClick={() => setStep(2)}>
+          {handle ? `Claim tsunagu/${handle}` : "Claim your link"}
+        </button>
+        <Link href="/signin" className="btn second"><Art name="signIn" />I already have a page</Link>
+      </main>
+    </div>
+  );
+}

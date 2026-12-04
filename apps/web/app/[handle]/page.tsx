@@ -38,13 +38,15 @@ export default async function CreatorPage({ params }: Props) {
           <span className="display" style={{ fontSize: 14 }}>from 1 CKB</span>
         </Link>
         <div className="wall-teaser">
-          <span style={{ fontWeight: 900, fontSize: 13.5 }}>Thank-you wall</span>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <span style={{ fontWeight: 900, fontSize: 13.5 }}>Thank-you wall</span>
+            {wall.total > 0 && <Link href={`/${c.handle}/wall`} className="see-all">See all {wall.total}</Link>}
+          </div>
           {wall.latest ? (
             <p data-testid="wall-latest"><strong>{wall.latest.from}</strong>: &ldquo;{wall.latest.body}&rdquo;</p>
           ) : (
             <p style={{ color: "var(--sub)" }}>Notes from supporters show up here. Be the first.</p>
           )}
-          {wall.total > 1 && <span className="hint" style={{ textAlign: "left" }}>{wall.total} notes so far</span>}
         </div>
       </main>
       <footer className="page-foot">

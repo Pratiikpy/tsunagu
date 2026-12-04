@@ -49,6 +49,13 @@ test("a stranger tips a creator; both see Paid; the receipt is public; the hub a
   const creatorBefore = BigInt((await hubChannel(creatorChannel))!.remote_balance);
   const fanBefore = BigInt((await hubChannel(fanChannel))!.remote_balance);
 
+  // Before any payment: the wall is empty, junk input is ignored, unknown names are 404.
+  await fan.page.goto(`/${creator.handle}/wall?before=not-a-date`);
+  await expect(fan.page.getByText(/No notes yet/)).toBeVisible();
+  for (const bad of ["/nobody_here_xyz", "/nobody_here_xyz/treat", "/nobody_here_xyz/wall", "/r/doesnotexist"]) {
+    expect((await fanCtx.request.get(bad)).status(), bad).toBe(404);
+  }
+
   // The fan opens the creator's public link and sends 5 CKB with a note.
   await fan.page.goto(`/${creator.handle}`);
   await expect(fan.page.getByRole("heading", { name: `tsunagu/${creator.handle}` })).toBeVisible();
@@ -75,6 +82,11 @@ test("a stranger tips a creator; both see Paid; the receipt is public; the hub a
   await anon.goto(`/${creator.handle}`);
   await expect(anon.getByTestId("wall-latest")).toContainText("Thank you for the comic! 🌸");
   await anon.screenshot({ path: `e2e-shots/${info.project.name}-9-page-with-wall.png`, fullPage: true });
+  await anon.getByRole("link", { name: "See all 1" }).click();
+  await expect(anon.getByRole("list", { name: "Supporter notes" })).toContainText("Thank you for the comic! 🌸");
+  await expect(anon.getByRole("list", { name: "Supporter notes" })).toContainText("5 CKB");
+  await anon.screenshot({ path: `e2e-shots/${info.project.name}-10-wall.png`, fullPage: true });
+  await anon.goto(`/${creator.handle}`);
   // The same public pages on a desktop screen.
   await anon.setViewportSize({ width: 1280, height: 800 });
   await anon.screenshot({ path: "e2e-shots/desktop-9-page-with-wall.png" });

@@ -1,4 +1,4 @@
-import { gateway, jsonError, requireUser } from "@/lib/server";
+import { gateway, jsonError, log, requireUser } from "@/lib/server";
 
 /**
  * Development chain only. Fiber's fixture node funds the pocket's channel so the whole flow can
@@ -22,7 +22,7 @@ export async function POST(request: Request) {
     return Response.json(await gateway.dev.signFunding(body.unsigned_funding_tx));
   } catch (e) {
     // Development chain only: show what the fixture refused, to debug the integration.
-    console.error("dev funding refused", String(e), JSON.stringify(body.unsigned_funding_tx).slice(0, 600));
+    log.error("dev_funding_refused", { error: String(e), tx: JSON.stringify(body.unsigned_funding_tx).slice(0, 600) });
     return jsonError(502, "The development funder refused the transaction");
   }
 }

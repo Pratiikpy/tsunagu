@@ -75,3 +75,11 @@ export async function requireUser() {
   const user = await currentUser();
   return user ? { user, error: null } : { user: null, error: jsonError(401, "Please sign in") };
 }
+
+/** Structured server log lines (one JSON object per line on stderr). */
+export const log = {
+  error(event: string, detail: Record<string, unknown>): void {
+    process.stderr.write(`${JSON.stringify({ level: "error", event, at: new Date().toISOString(), ...detail })}
+`);
+  },
+};

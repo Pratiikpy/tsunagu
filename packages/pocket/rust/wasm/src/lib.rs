@@ -337,7 +337,7 @@ pub fn signature_point(terms_json: &str) -> Result<String, JsValue> {
     Ok(hex::encode(tsunagu_holds::encode_point(&point).map_err(js_err)?))
 }
 
-/// Creator's pledge key; the secret never leaves WASM memory (spike: not persisted).
+/// Creator's pledge key; the secret never leaves WASM memory.
 #[wasm_bindgen]
 pub struct CreatorPledgeKey {
     key: tsunagu_holds::CreatorKey,
@@ -347,6 +347,14 @@ pub struct CreatorPledgeKey {
 impl CreatorPledgeKey {
     pub fn generate() -> Result<CreatorPledgeKey, JsValue> {
         Ok(CreatorPledgeKey { key: tsunagu_holds::CreatorKey::generate().map_err(js_err)? })
+    }
+
+    /// The creator's pledge key derived from her pocket's root secret (hex). It is never stored:
+    /// the root already is, and the recovery kit carries the root.
+    #[wasm_bindgen(js_name = fromRoot)]
+    pub fn from_root(root_hex: &str) -> Result<CreatorPledgeKey, JsValue> {
+        let root = hex::decode(root_hex).map_err(js_err)?;
+        Ok(CreatorPledgeKey { key: tsunagu_holds::CreatorKey::derive_from_root(&root).map_err(js_err)? })
     }
 
     #[wasm_bindgen(js_name = publicKey)]

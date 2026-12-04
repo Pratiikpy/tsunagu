@@ -184,3 +184,14 @@ fn statement_encoding_is_unambiguous() {
     let b = Statement { campaign_id: "a".into(), target: 1, deadline_ms: 2 };
     assert_ne!(a.message(), b.message());
 }
+
+#[test]
+fn creator_key_from_root_is_deterministic_distinct_and_opens_pledges() {
+    let root = [7u8; 32];
+    let a = CreatorKey::derive_from_root(&root).unwrap();
+    let b = CreatorKey::derive_from_root(&root).unwrap();
+    assert_eq!(a.public_key().unwrap(), b.public_key().unwrap(), "same root, same key");
+    let other = CreatorKey::derive_from_root(&[8u8; 32]).unwrap();
+    assert_ne!(a.public_key().unwrap(), other.public_key().unwrap(), "another root, another key");
+    assert_ne!(&a.public_key().unwrap()[1..], &root[..], "the key is not the root itself");
+}

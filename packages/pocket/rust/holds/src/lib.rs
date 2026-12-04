@@ -62,6 +62,8 @@ pub enum HoldError {
     Decrypt,
     #[error("fan signature over the pledge is invalid")]
     FanSignature,
+    #[error("could not derive a valid key")]
+    InvalidKey,
 }
 
 type Result<T> = std::result::Result<T, HoldError>;
@@ -553,6 +555,9 @@ pub fn verify_blame(proof: &BlameProof) -> Result<bool> {
 }
 
 /// Creator pledge key (secret stays in the caller; this is a plain value type).
+const CREATOR_KEY_SALT: &[u8] = b"tsunagu/creator-pledge-key";
+const CREATOR_KEY_INFO: &[u8] = b"v1";
+
 pub struct CreatorKey {
     secret: Scalar,
 }
@@ -563,6 +568,23 @@ impl CreatorKey {
     }
     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
         Ok(Self { secret: decode_scalar(bytes)? })
+    }
+    /// The creator's pledge key, derived from her pocket's root secret, so that it survives
+    /// reloads and is restored by the recovery kit without being stored anywhere itself.
+    /// HKDF-SHA256 with a fixed label; a counter is mixed in on the (negligible) chance the
+    /// output is not a valid non-zero scalar.
+    pub fn derive_from_root(root_secret: &[u8]) -> Result<Self> {
+        let hk = Hkdf::<Sha256>::new(Some(CREATOR_KEY_SALT), root_secret);
+        for counter in 0u8..=255 {
+            let mut okm = [0u8; 32];
+            hk.expand(&[CREATOR_KEY_INFO, &[counter]].concat(), &mut okm).map_err(|_| HoldError::InvalidKey)?;
+            if let Some(s) = Option::<Scalar>::from(Scalar::from_repr(FieldBytes::from(okm))) {
+                if !bool::from(s.is_zero()) {
+                    return Ok(Self { secret: s });
+                }
+            }
+        }
+        Err(HoldError::InvalidKey)
     }
     pub fn public_key(&self) -> Result<Vec<u8>> {
         encode_point(&(ProjectivePoint::GENERATOR * self.secret))

@@ -29,6 +29,20 @@
       "when": 1796420581546,
       "tag": "0003_idle_tenant_sweep",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796425375201,
+      "tag": "0004_group_order_holds",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796425457813,
+      "tag": "0005_participant_joining",
+      "breakpoints": true
     }
   ]
 }

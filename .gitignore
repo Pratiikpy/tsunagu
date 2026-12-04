@@ -16,3 +16,4 @@ apps/web/next-env.d.ts
 *.tsbuildinfo
 apps/web/public/pocket/
 apps/web/.dev-contracts/
+apps/web/.dev-oracle/

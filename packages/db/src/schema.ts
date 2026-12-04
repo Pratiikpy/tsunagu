@@ -173,6 +173,8 @@ export const paymentRequests = pgTable("payment_requests", {
   blockId: uuid("block_id").references(() => blocks.id, { onDelete: "set null" }),
   purpose: text("purpose").notNull(),
   paymentHash: text("payment_hash").notNull(),
+  /** `ckb_hash` for pool secrets; `sha256` for group-order holds, whose secret the fan made. */
+  hashAlgorithm: text("hash_algorithm").notNull().default("ckb_hash"),
   invoiceAddress: text("invoice_address").notNull(),
   assetId: text("asset_id").notNull(),
   assetAmount: amount("asset_amount").notNull(),
@@ -239,7 +241,7 @@ export const splitPayouts = pgTable("split_payouts", {
 
 export const campaignKind = pgEnum("campaign_kind", ["group_order", "goal"]);
 export const campaignStatus = pgEnum("campaign_status", ["draft", "open", "filled", "settling", "partial", "complete", "closing", "refunded"]);
-export const participantStatus = pgEnum("participant_status", ["held", "paid", "refunded", "failed"]);
+export const participantStatus = pgEnum("participant_status", ["joining", "held", "paid", "refunded", "failed"]);
 
 export const campaigns = pgTable("campaigns", {
   id: id(),
@@ -252,6 +254,13 @@ export const campaigns = pgTable("campaigns", {
   status: campaignStatus("status").notNull().default("draft"),
   confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
   closedReason: text("closed_reason"),
+  /** ADR-5: the oracle's public key O and the nonce point R it pre-committed for this order. */
+  oraclePubkey: text("oracle_pubkey"),
+  oracleNonce: text("oracle_nonce"),
+  /** The creator's pledge public key C; fans encrypt their secrets to it. */
+  creatorPledgeKey: text("creator_pledge_key"),
+  /** The oracle's signature that the order filled; with C's secret it opens each pledge. */
+  attestation: jsonb("attestation"),
   ...stamps,
 }, (t) => [
   check("campaigns_deadline_window", sql`${t.deadlineAt} <= ${t.createdAt} + interval '13 days'`),
@@ -264,7 +273,12 @@ export const campaignParticipants = pgTable("campaign_participants", {
   payerUserId: uuid("payer_user_id").references(() => users.id, { onDelete: "set null" }),
   paymentRequestId: uuid("payment_request_id").notNull().references(() => paymentRequests.id, { onDelete: "restrict" }),
   quantity: integer("quantity").notNull().default(1),
-  status: participantStatus("status").notNull().default("held"),
+  /** Always set explicitly: a new enum value cannot be a default in the migration that adds it. */
+  status: participantStatus("status").notNull(),
+  /** The fan's pledge: their secret, encrypted so only C plus the oracle's signature opens it. */
+  pledge: jsonb("pledge").notNull(),
+  /** Set when the pledge did not open to its hash: a proof anyone can check. */
+  blame: jsonb("blame"),
   ...stamps,
 }, (t) => [uniqueIndex("campaign_participants_request_key").on(t.paymentRequestId), check("campaign_participants_quantity", sql`${t.quantity} >= 1`)]);
 

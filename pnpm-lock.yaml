@@ -110,6 +110,10 @@ importers:
   packages/gateway: {}
 
   packages/pocket:
+    dependencies:
+      '@tsunagu/core':
+        specifier: workspace:*
+        version: link:../core
     devDependencies:
       fake-indexeddb:
         specifier: 6.2.9

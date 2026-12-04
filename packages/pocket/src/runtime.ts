@@ -1,0 +1,291 @@
+/**
+ * The pocket runtime: drives the WASM signer for one user's pocket, in the browser (IndexedDB)
+ * or the helper (any SignerStore host). Every rule here comes from a recorded test:
+ * - every send routes through the hub as a trampoline and caps its fee explicitly (T-9, T-15);
+ * - every send states its lock time (T-7);
+ * - a fresh recovery kit is saved before any signature leaves the device (T-17, ADR-14);
+ * - when the hub resolves a TLC, the pocket approves the fulfillment or the refund (T-1, T-16);
+ * - an incoming payment nobody authorized is accepted by hash and refunded (T-12, LLD §6.3a).
+ */
+import { lockTimes, platformFee } from "@tsunagu/core";
+import { sealKit, type SealedKit } from "./kit.js";
+import { displayedBalance, onSignerRefusal, type ChannelView, type DisplayedBalance } from "./rules.js";
+import type { SignerStore } from "./idb-store.js";
+
+/** The subset of the generated WASM bindings the runtime uses. */
+export interface WasmWallet {
+  tenantId(): string;
+  tenantToken(): string | undefined;
+  rootSecretHex(): string;
+  sessionStateJson(): string;
+  beginRegistration(lspNodeId: string, nowMs: number): string;
+  finishRegistration(resultJson: string): void;
+  allocatePendingChannel(): Promise<string>;
+  openTenantChannel(requestJson: string, networkJson: string): Promise<string>;
+  openingExitVerified(channelId: string): Promise<string>;
+  handleChannelStatus(channelId: string, statusJson: string, nowMs: number, autoConfirm: boolean): Promise<string>;
+  authorizeInvoice(channelId: string, termsJson: string, preimage: string): Promise<unknown>;
+  authorizeHoldInvoice(channelId: string, termsJson: string): Promise<unknown>;
+  authorizePayment(channelId: string, termsJson: string): Promise<unknown>;
+  authorizeFulfillment(channelId: string, paymentHash: string, preimage: string): Promise<unknown>;
+  authorizeCancellation(channelId: string, paymentHash: string): Promise<unknown>;
+  authorizePreimageRelease(channelId: string, paymentHash: string, preimage: string, nowMs: number): Promise<string>;
+  exportRecoveryKit(): Promise<string>;
+}
+
+export interface WasmModule {
+  TsunaguWallet: {
+    createDurable(): Promise<WasmWallet>;
+    openDurable(rootHex: string, sessionStateJson: string): Promise<WasmWallet>;
+    openingNetworkJson(fundingLock: Uint8Array, commitmentLock: Uint8Array, udt: boolean, epochDurationMs: number, minimumShutdownFee: number): string;
+    paymentHash(preimage: string): string;
+  };
+}
+
+/** Server routes the pocket needs. All money statuses still come from the hub. */
+export interface PocketApi {
+  tenant(method: string, params: unknown[], token: string): Promise<unknown>;
+  ckb(method: string, params: unknown[]): Promise<unknown>;
+  /** Registers the tenant and binds it to the signed-in user. */
+  register(request: unknown): Promise<unknown>;
+  saveKit(sealed: SealedKit): Promise<void>;
+  contracts(): Promise<{ fundingLock: Uint8Array; commitmentLock: Uint8Array }>;
+}
+
+/** Signs the external funding transaction: the user's CKB wallet, or the dev-chain fixture. */
+export type FundingSigner = (unsignedFundingTx: unknown) => Promise<unknown>;
+
+export interface PocketConfig {
+  readonly lspNodeId: string;
+  readonly platformFeeBasisPoints: number;
+  /** Key from the passkey PRF (kit.ts). Without it no signature is ever sent. */
+  readonly kitKey: CryptoKey;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const hex = (n: bigint) => `0x${n.toString(16)}`;
+const randomSecret = () => `0x${[...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+
+export class Pocket {
+  private kitVersion = 0;
+  private readonly preimages = new Map<string, string>();
+
+  private constructor(
+    private readonly wasm: WasmModule,
+    private readonly wallet: WasmWallet,
+    private readonly api: PocketApi,
+    private readonly meta: Pick<SignerStore, "get" | "put">,
+    private readonly config: PocketConfig,
+    public channelId: string | null,
+  ) {}
+
+  /** A new pocket: fresh keys in the durable store, registered with the hub for this user. */
+  static async create(wasm: WasmModule, api: PocketApi, meta: Pick<SignerStore, "get" | "put">, config: PocketConfig): Promise<Pocket> {
+    const wallet = await wasm.TsunaguWallet.createDurable();
+    const result = await api.register(JSON.parse(wallet.beginRegistration(config.lspNodeId, Date.now())));
+    wallet.finishRegistration(JSON.stringify(result));
+    const pocket = new Pocket(wasm, wallet, api, meta, config, null);
+    await pocket.persist();
+    return pocket;
+  }
+
+  /** Reopen after a reload or a restart (T-3). */
+  static async open(wasm: WasmModule, api: PocketApi, meta: Pick<SignerStore, "get" | "put">, config: PocketConfig): Promise<Pocket | null> {
+    const [root, state, channel] = await Promise.all([meta.get(utf8("root")), meta.get(utf8("state")), meta.get(utf8("channel"))]);
+    if (!root || !state) return null;
+    const wallet = await wasm.TsunaguWallet.openDurable(fromUtf8(root), fromUtf8(state));
+    return new Pocket(wasm, wallet, api, meta, config, channel ? fromUtf8(channel) : null);
+  }
+
+  get tenantId(): string {
+    return this.wallet.tenantId();
+  }
+
+  private token(): string {
+    const t = this.wallet.tenantToken();
+    if (!t) throw new Error("This pocket is not registered with the hub yet");
+    return t;
+  }
+
+  private async persist(): Promise<void> {
+    await this.meta.put(utf8("root"), utf8(this.wallet.rootSecretHex()));
+    await this.meta.put(utf8("state"), utf8(this.wallet.sessionStateJson()));
+    if (this.channelId) await this.meta.put(utf8("channel"), utf8(this.channelId));
+  }
+
+  /** Write-ahead backup: the server holds a kit that covers every signature we send (ADR-14). */
+  private async saveKit(): Promise<void> {
+    this.kitVersion += 1;
+    await this.api.saveKit(await sealKit(await this.wallet.exportRecoveryKit(), this.config.kitKey, this.kitVersion));
+  }
+
+  /** One round of the signing loop. Returns true when a signature was sent. */
+  async pump(): Promise<boolean> {
+    const channelId = this.requireChannel();
+    const res = (await this.api.tenant("get_channel_signing_status", [{ channel_id: channelId }], this.token())) as { status: unknown };
+    let outcome: { outcome: string; method?: string; params?: unknown };
+    try {
+      outcome = JSON.parse(await this.wallet.handleChannelStatus(channelId, JSON.stringify(res.status), Date.now(), true));
+    } catch (e) {
+      await this.resolveRefusal(String(e));
+      return false;
+    }
+    if (outcome.outcome === "submit" && outcome.method) {
+      await this.saveKit();
+      await this.api.tenant(outcome.method, [outcome.params], this.token());
+      await this.persist();
+      return true;
+    }
+    if (outcome.outcome === "denied") throw new Error("The pocket's signing policy refused this request");
+    return false;
+  }
+
+  private async resolveRefusal(message: string): Promise<void> {
+    const channelId = this.requireChannel();
+    const channel = await this.channel();
+    const pending = channel?.pending_tlcs ?? [];
+    for (const tlc of pending) {
+      if (tlc.status.Outbound) {
+        const pay = (await this.api.tenant("get_payment", [{ payment_hash: tlc.payment_hash }], this.token()).catch(() => null)) as { payment_preimage?: string } | null;
+        const action = onSignerRefusal(message, { preimage: pay?.payment_preimage ?? null });
+        if (action.kind === "approve_fulfillment" && pay?.payment_preimage) {
+          await this.wallet.authorizeFulfillment(channelId, tlc.payment_hash, pay.payment_preimage);
+        } else if (action.kind === "approve_refund") {
+          await this.wallet.authorizeCancellation(channelId, tlc.payment_hash).catch(() => undefined);
+        }
+      }
+    }
+    const action = onSignerRefusal(message, { preimage: null });
+    if (action.kind === "refuse_unauthorized_incoming") {
+      for (const tlc of pending.filter((t) => t.status.Inbound && !this.preimages.has(t.payment_hash))) {
+        const now = Date.now();
+        await this.wallet.authorizeHoldInvoice(channelId, JSON.stringify({
+          payment_hash: tlc.payment_hash, hash_algorithm: "ckb_hash", inbound: true, amount: Number(BigInt(tlc.amount)),
+          expires_at_ms: now + 600_000, min_tlc_expiry_delta_ms: 1, max_tlc_expiry_ms: now + 15 * 86_400_000,
+        }));
+        this.refuseAfterCommit.add(tlc.payment_hash);
+      }
+    } else if (action.kind === "stop") {
+      throw new Error(action.reason);
+    }
+  }
+
+  private readonly refuseAfterCommit = new Set<string>();
+
+  /** After an unauthorized incoming TLC is committed, refund it (order matters: T-12). */
+  private async refundRefused(): Promise<void> {
+    const channelId = this.requireChannel();
+    for (const hash of [...this.refuseAfterCommit]) {
+      const inv = (await this.api.tenant("get_invoice", [{ payment_hash: hash }], this.token()).catch(() => null)) as { status?: string } | null;
+      if (inv?.status === "Received") {
+        this.refuseAfterCommit.delete(hash);
+        await this.wallet.authorizeCancellation(channelId, hash);
+        await this.api.tenant("cancel_invoice", [{ payment_hash: hash }], this.token());
+      }
+    }
+  }
+
+  /** Run the signing loop until `done()` holds or the time runs out. */
+  async settle(done: () => Promise<boolean>, timeoutMs = 120_000): Promise<boolean> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const sent = await this.pump();
+      if (this.refuseAfterCommit.size) await this.refundRefused();
+      if (await done()) return true;
+      await sleep(sent ? 20 : 300);
+    }
+    return false;
+  }
+
+  private requireChannel(): string {
+    if (!this.channelId) throw new Error("This pocket has no channel yet");
+    return this.channelId;
+  }
+
+  async channel(): Promise<(ChannelView & { channel_id: string; state?: { state_name?: string } }) | null> {
+    const res = (await this.api.tenant("list_channels", [{ pubkey: this.config.lspNodeId }], this.token())) as { channels: Array<ChannelView & { channel_id: string }> };
+    return res.channels.find((c) => c.channel_id === this.channelId) ?? null;
+  }
+
+  async balance(): Promise<DisplayedBalance | null> {
+    const c = await this.channel();
+    return c ? displayedBalance(c) : null;
+  }
+
+  /** Open the pocket's channel with the hub, funded by `sign` (the user's wallet). */
+  async openChannel(opts: { fundingShannons: bigint; shutdownScript: unknown; fundingLockScript: unknown; sign: FundingSigner }): Promise<void> {
+    const material = JSON.parse(await this.wallet.allocatePendingChannel());
+    const { fundingLock, commitmentLock } = await this.api.contracts();
+    const network = this.wasm.TsunaguWallet.openingNetworkJson(fundingLock, commitmentLock, false, 2000, 100_000_000);
+    const opened = JSON.parse(await this.wallet.openTenantChannel(JSON.stringify({
+      pubkey: this.config.lspNodeId, public: false, funding_amount: hex(opts.fundingShannons), commitment_fee_rate: "0x3e8",
+      commitment_delay_epoch: "0x10000000001", shutdown_script: opts.shutdownScript, funding_lock_script: opts.fundingLockScript,
+      external_channel_signer: material,
+    }), network)) as { channel_id: string; unsigned_funding_tx: unknown };
+    this.channelId = opened.channel_id;
+    await this.persist();
+    // Lock funds only after the pocket holds a verified way out (SDK checklist item 1).
+    const exitReady = await this.settle(async () => {
+      const e = JSON.parse(await this.wallet.openingExitVerified(opened.channel_id)) as { has_verified_opening_exit: boolean; local_complete: boolean; remote_record: boolean };
+      return e.has_verified_opening_exit && e.local_complete && e.remote_record;
+    }, 60_000);
+    if (!exitReady) throw new Error("The hub did not complete the opening exchange in time");
+    const signed = (await opts.sign(opened.unsigned_funding_tx)) as { signed_funding_tx: unknown };
+    await this.api.tenant("submit_signed_funding_tx", [{ channel_id: opened.channel_id, signed_funding_tx: signed.signed_funding_tx }], this.token());
+  }
+
+  /** Create a payment request for this pocket (an instant sale). Returns the invoice. */
+  async request(amount: bigint, description: string): Promise<{ invoice: string; paymentHash: string }> {
+    const channelId = this.requireChannel();
+    const preimage = randomSecret();
+    const paymentHash = this.wasm.TsunaguWallet.paymentHash(preimage);
+    const now = Date.now();
+    const lt = lockTimes({ kind: "instant", nowMs: now });
+    const inv = (await this.api.tenant("new_invoice", [{
+      amount: hex(amount), currency: "Fibd", description, expiry: "0xe10", allow_trampoline_routing: true,
+      final_expiry_delta: "0x5265c00", payment_hash: paymentHash, hash_algorithm: "ckb_hash",
+    }], this.token())) as { invoice_address: string };
+    await this.wallet.authorizeInvoice(channelId, JSON.stringify({
+      payment_hash: paymentHash, hash_algorithm: "ckb_hash", inbound: true, amount: Number(amount),
+      expires_at_ms: now + 3_600_000, min_tlc_expiry_delta_ms: 82_800_000, max_tlc_expiry_ms: lt.payeeMaxTlcExpiryMs,
+    }), preimage);
+    this.preimages.set(paymentHash, preimage);
+    await this.persist();
+    return { invoice: inv.invoice_address, paymentHash };
+  }
+
+  /** Release the secret for a request whose payment has arrived (Received). */
+  async collect(paymentHash: string): Promise<void> {
+    const channelId = this.requireChannel();
+    const preimage = this.preimages.get(paymentHash);
+    if (!preimage) throw new Error("This pocket did not create that request");
+    await this.wallet.authorizePreimageRelease(channelId, paymentHash, preimage, Date.now());
+    await this.api.tenant("settle_invoice", [{ payment_hash: paymentHash, payment_preimage: preimage }], this.token());
+  }
+
+  /** Pay a request. `listedPrice` is what the payer pays in total; the fee is the hub's (T-15). */
+  async pay(invoice: string, paymentHash: string, listedPrice: bigint): Promise<"Success" | "Failed"> {
+    const channelId = this.requireChannel();
+    const { fee, payeeAmount, maxFeeRatePerThousand } = platformFee(listedPrice, this.config.platformFeeBasisPoints);
+    const now = Date.now();
+    const lt = lockTimes({ kind: "instant", nowMs: now });
+    await this.wallet.authorizePayment(channelId, JSON.stringify({
+      payment_hash: paymentHash, hash_algorithm: "ckb_hash", inbound: false, amount: Number(payeeAmount + fee),
+      expires_at_ms: now + 3_600_000, min_tlc_expiry_delta_ms: 3_600_000, max_tlc_expiry_ms: now + 14 * 86_400_000,
+    }));
+    await this.api.tenant("send_payment", [{
+      invoice, max_fee_amount: hex(fee), max_fee_rate: hex(maxFeeRatePerThousand > 5n ? maxFeeRatePerThousand : 5n),
+      trampoline_hops: [this.config.lspNodeId], tlc_expiry_limit: hex(BigInt(lt.payerTlcExpiryLimitMs)),
+    }], this.token());
+    let status: "Success" | "Failed" | null = null;
+    await this.settle(async () => {
+      const p = (await this.api.tenant("get_payment", [{ payment_hash: paymentHash }], this.token())) as { status: string };
+      if (p.status === "Success" || p.status === "Failed") status = p.status;
+      return status !== null;
+    }, 180_000);
+    return status ?? "Failed";
+  }
+}
+
+const utf8 = (s: string) => [...new TextEncoder().encode(s)].map((b) => b.toString(16).padStart(2, "0")).join("");
+const fromUtf8 = (h: string) => new TextDecoder().decode(Uint8Array.from(h.match(/../g) ?? [], (x) => parseInt(x, 16)));

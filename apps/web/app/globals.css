@@ -144,3 +144,44 @@ ul.points li { display: flex; align-items: center; gap: 12px; font-size: 14.5px;
 .bubble-head .sub { color: var(--sub); }
 .bubble p { margin: 0; font-size: 14px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
 .btn.plain { font-family: var(--font-body); font-weight: 900; font-size: 15px; height: 46px; }
+
+/* ---- Pocket (F_Pocket, F_PocketOutReady) ---- */
+.pocket-page { background: var(--yuzu-light); }
+.pocket-scene { position: relative; height: 262px; flex-shrink: 0; overflow: hidden; }
+.pocket-scene.short { height: 164px; }
+.pocket-scene > img { position: absolute; left: 50%; top: 0; width: 390px; height: 100%; transform: translateX(-50%); }
+.pocket-scene > img:first-child { left: 0; width: 100%; transform: none; object-fit: cover; object-position: left top; opacity: .9; }
+.pocket-scene .top-left { top: 16px; }
+.pocket-scene .tate-tag { top: 18px; }
+.pocket-body { background: var(--washi); border-top: var(--outline); flex-grow: 1; display: flex; flex-direction: column; gap: 12px; padding: 14px 20px 22px; }
+.pocket-body .sub, .activity .sub { font-size: 12.5px; font-weight: 700; color: var(--sub); }
+.kicker { font-size: 13.5px; font-weight: 900; color: var(--sub); }
+.pocket-total { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.pocket-total h1 { margin: 0; display: flex; flex-direction: column; gap: 2px; }
+.pocket-total .display { font-size: 36px; line-height: 1.05; }
+.pocket-total > .sub { padding-bottom: 4px; }
+.held-row { min-height: 52px; border-radius: 18px; background: var(--yuzu-light); border: var(--outline); box-shadow: var(--s1); display: flex; align-items: center; gap: 10px; padding: 6px 14px 6px 10px; box-sizing: border-box; }
+.held-row .grow { display: flex; flex-direction: column; font-size: 14.5px; }
+.dot { width: 34px; height: 34px; border-radius: 50%; background: var(--white); border: var(--outline); display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-sizing: border-box; }
+.pocket-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pocket-action { height: 50px; border-radius: 18px; background: var(--white); border: var(--outline); box-shadow: var(--s1); display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 900; font-size: 15px; text-decoration: none; box-sizing: border-box; }
+.activity { background: var(--white); border: var(--outline); border-radius: 26px; box-shadow: var(--s2); padding: 12px 14px 10px; display: flex; flex-direction: column; gap: 6px; }
+.activity h2 { margin: 0; font-size: 14px; font-weight: 900; }
+.activity ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.activity li { display: flex; align-items: center; gap: 10px; min-height: 46px; }
+.activity li .dot { width: 36px; height: 36px; }
+.activity li .grow { display: flex; flex-direction: column; min-width: 0; }
+.row-title { font-weight: 900; font-size: 14px; line-height: 1.25; overflow-wrap: anywhere; }
+a.row-title { text-underline-offset: 3px; }
+.act-amount { font-size: 13px; white-space: nowrap; }
+.stamp { display: inline-flex; align-items: center; justify-content: center; min-width: 64px; height: 26px; padding: 0 8px; border: 2px solid var(--seal); border-radius: 7px; box-shadow: inset 0 0 0 2px var(--white), inset 0 0 0 3.2px var(--seal); background: var(--white); color: var(--seal); transform: rotate(-4deg); font-family: var(--font-display); font-size: 12px; box-sizing: border-box; flex-shrink: 0; white-space: nowrap; }
+.note-row { border: var(--outline); border-radius: 18px; padding: 10px 14px; display: flex; align-items: center; gap: 10px; }
+.note-row p { margin: 0; font-size: 13.5px; font-weight: 700; line-height: 1.4; }
+.note-row.ok { background: var(--matcha-light); } .note-row.wait { background: var(--yuzu-light); }
+.note-row.dashed { background: var(--white); border-style: dashed; }
+.kv { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 14px; font-weight: 700; }
+.kv strong { text-align: right; font-weight: 900; }
+.kv .display { font-size: 20px; }
+.rule { height: 2px; border: 0; margin: 0; background: var(--ink); opacity: .1; }
+.kv > span:first-child { white-space: nowrap; }
+.btn.long { font-size: 16px; line-height: 1.2; padding: 0 16px; text-align: center; }

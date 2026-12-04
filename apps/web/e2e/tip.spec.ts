@@ -36,7 +36,7 @@ async function person(context: BrowserContext, label: string, errors: string[]):
 
 test("a stranger tips a creator; both see Paid; the receipt is public; the hub agrees", async ({ browser }, info) => {
   test.skip(info.project.name !== "phone", "one run per suite");
-  test.setTimeout(420_000);
+  test.setTimeout(900_000);
   const errors: string[] = [];
   let mining = true;
   const miner = (async () => { while (mining) { await rpc(env.CKB_RPC_URL!, "generate_epochs", ["0x1"]).catch(() => {}); await new Promise((r) => setTimeout(r, 2000)); } })();
@@ -98,6 +98,35 @@ test("a stranger tips a creator; both see Paid; the receipt is public; the hub a
   await expect.poll(async () => fanBefore - BigInt((await hubChannel(fanChannel))!.remote_balance), { timeout: 60_000 }).toBe(500_000_000n);
   // The creator's own screen shows the money.
   await expect(creator.page.getByTestId("balance")).toContainText("404.95 CKB", { timeout: 30_000 });
+  // Both pockets list the payment in their activity.
+  await creator.page.reload();
+  await creator.page.getByRole("button", { name: "Open my pocket" }).click();
+  await expect(creator.page.getByRole("region", { name: "Recent activity" })).toContainText(`Treat from ${fan.handle}`, { timeout: 120_000 });
+  await expect(creator.page.getByRole("region", { name: "Recent activity" })).toContainText("+4.95 CKB");
+  await creator.page.screenshot({ path: `e2e-shots/${info.project.name}-11-creator-pocket.png`, fullPage: true });
+
+  // The fan takes everything out: the pocket closes cooperatively with the hub.
+  await fan.page.goto("/pocket/out");
+  await fan.page.getByRole("button", { name: "Check my pocket" }).click();
+  await expect(fan.page.getByTestId("takeout-amount")).toHaveText("395 CKB", { timeout: 60_000 });
+  await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-12-take-out.png`, fullPage: true });
+  // Source of truth for where the money lands: the chain, at the lock the money came from.
+  const { fundingLockScript } = (await (await fanCtx.request.get("/api/dev/funding")).json()) as { fundingLockScript: unknown };
+  const capacityAtExit = async () => BigInt(((await rpc(env.CKB_RPC_URL!, "get_cells_capacity", [{ script: fundingLockScript, script_type: "lock" }])) as { capacity: string }).capacity);
+  const exitBefore = await capacityAtExit();
+  await fan.page.getByRole("button", { name: "Take out 395 CKB and close my pocket" }).click();
+  await expect(fan.page.getByTestId("takeout-done")).toBeVisible({ timeout: 320_000 });
+  // The whole 395 CKB arrives on chain, less this side's tiny close fee (under 0.001 CKB).
+  await expect.poll(async () => (await capacityAtExit()) - exitBefore, { timeout: 120_000 }).toBeGreaterThan(39_500_000_000n - 100_000n);
+  await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-13-taken-out.png`, fullPage: true });
+  const closed = (await rpc(env.HUB_RPC_URL!, "list_channels", [{ include_closed: true }], env.LSP_OPERATOR_TOKEN)) as { channels: Array<{ channel_id: string; state: { state_name: string } }> };
+  expect(closed.channels.find((c) => c.channel_id === fanChannel)?.state.state_name).toBe("Closed");
+  // Back on the pocket screen, the closed pocket says so and offers a new one.
+  await fan.page.goto("/pocket");
+  await fan.page.getByRole("button", { name: "Open my pocket" }).click();
+  await expect(fan.page.getByTestId("pocket-closed")).toBeVisible({ timeout: 60_000 });
+  await expect(fan.page.getByRole("button", { name: "Set up a new pocket" })).toBeVisible();
+
   mining = false;
   await miner;
   expect(errors).toEqual([]);

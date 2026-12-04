@@ -5,10 +5,21 @@
 import type { PocketApi } from "./runtime.js";
 import type { SignerStore } from "./idb-store.js";
 
+let lastOpening: { remote_shutdown_script?: unknown } | null = null;
+
+/** The hub's opening context from the last channel open (its shutdown script is needed to close). */
+export function takeOpeningContext(): { remote_shutdown_script?: unknown } | null {
+  const ctx = lastOpening;
+  lastOpening = null;
+  return ctx;
+}
+
 export function installHost(api: PocketApi, store: SignerStore): void {
   const host = {
     async openChannelWithExternalFunding(token: string, requestJson: string) {
-      return JSON.stringify(await api.tenant("open_channel_with_external_funding", [JSON.parse(requestJson)], token));
+      const res = (await api.tenant("open_channel_with_external_funding", [JSON.parse(requestJson)], token)) as { opening_context?: { remote_shutdown_script?: unknown } };
+      lastOpening = res?.opening_context ?? null;
+      return JSON.stringify(res);
     },
     async getLiveCell(outPointJson: string) {
       return JSON.stringify(await api.ckb("get_live_cell", [JSON.parse(outPointJson), true]));

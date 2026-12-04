@@ -30,7 +30,7 @@ def camel(prop: str) -> str:
 
 
 def style_obj(css: str) -> str:
-    out = []
+    props: dict[str, str] = {}
     for decl in css.split(";"):
         if ":" not in decl:
             continue
@@ -38,8 +38,8 @@ def style_obj(css: str) -> str:
         k, v = k.strip(), v.strip()
         if not k:
             continue
-        out.append(f"{camel(k)}: {repr(v)}")
-    return "{{ " + ", ".join(out) + " }}"
+        props[camel(k)] = repr(v)  # a repeated property keeps its last value, as in CSS
+    return "{{ " + ", ".join(f"{k}: {v}" for k, v in props.items()) + " }}"
 
 
 class Converter(HTMLParser):
@@ -104,7 +104,8 @@ class Converter(HTMLParser):
             self.out.append(f"</{tag}>")
 
     def flush_svg(self):
-        svg = "".join(self.svg_buf)
+        # The boards were drawn in pesos; Tsunagu shows CKB, so coins carry a C.
+        svg = "".join(self.svg_buf).replace(">₱</text>", ">C</text>")
         self.svg_buf = []
         if len(svg) > BIG_SVG:
             self.art_count += 1

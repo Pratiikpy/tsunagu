@@ -7,6 +7,7 @@
  * - when the hub resolves a TLC, the pocket approves the fulfillment or the refund (T-1, T-16);
  * - an incoming payment nobody authorized is accepted by hash and refunded (T-12, LLD §6.3a).
  */
+import { takeOpeningContext } from "./host.js";
 import { lockTimes, platformFee } from "@tsunagu/core";
 import { sealKit, type SealedKit } from "./kit.js";
 import { displayedBalance, onSignerRefusal, type ChannelView, type DisplayedBalance } from "./rules.js";
@@ -28,6 +29,7 @@ export interface WasmWallet {
   authorizeHoldInvoice(channelId: string, termsJson: string): Promise<unknown>;
   authorizePayment(channelId: string, termsJson: string): Promise<unknown>;
   authorizeFulfillment(channelId: string, paymentHash: string, preimage: string): Promise<unknown>;
+  authorizeClose(channelId: string, localScriptJson: string, remoteScriptJson: string, localFeeRate: number, remoteFeeRate: number): Promise<string>;
   authorizeCancellation(channelId: string, paymentHash: string): Promise<unknown>;
   authorizePreimageRelease(channelId: string, paymentHash: string, preimage: string, nowMs: number): Promise<string>;
   exportRecoveryKit(): Promise<string>;
@@ -64,6 +66,17 @@ export interface PocketConfig {
   readonly platformFeeBasisPoints: number;
   /** Key from the passkey PRF (kit.ts). Without it no signature is ever sent. */
   readonly kitKey: CryptoKey;
+}
+
+/** Shannons per 1000 bytes for this side's share of the closing transaction's fee. */
+export const TAKE_OUT_FEE_RATE = 1000;
+
+/** Money is still moving through the pocket (a payment or a hold), so it cannot close yet. */
+export class TakeOutBlocked extends Error {
+  constructor() {
+    super("Some money is still on its way or held. Taking money out opens once that finishes.");
+    this.name = "TakeOutBlocked";
+  }
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -286,13 +299,47 @@ export class Pocket {
   }
 
   async channel(): Promise<(ChannelView & { channel_id: string; state?: { state_name?: string } }) | null> {
-    const res = (await this.api.tenant("list_channels", [{ pubkey: this.config.lspNodeId }], this.token())) as { channels: Array<ChannelView & { channel_id: string }> };
+    const res = (await this.api.tenant("list_channels", [{ pubkey: this.config.lspNodeId, include_closed: true }], this.token())) as { channels: Array<ChannelView & { channel_id: string }> };
     return res.channels.find((c) => c.channel_id === this.channelId) ?? null;
   }
 
   async balance(): Promise<DisplayedBalance | null> {
     const c = await this.channel();
     return c ? displayedBalance(c) : null;
+  }
+
+  /** Where taken-out money goes: the lock script the money came from. */
+  async exitScript(): Promise<{ code_hash: string; hash_type: string; args: string } | null> {
+    const raw = await this.meta.get(utf8("exit"));
+    return raw ? (JSON.parse(fromUtf8(raw)) as { local: { code_hash: string; hash_type: string; args: string } }).local : null;
+  }
+
+  /** Is this pocket's channel closed (money taken out), so a new pocket must be set up to pay again? */
+  async isClosed(): Promise<boolean> {
+    const name = (await this.channel())?.state?.state_name;
+    return name === "Closed" || name === "ShuttingDown";
+  }
+
+  /**
+   * Take everything out (T-11): co-sign a cooperative close that pays the whole balance to the
+   * address the money came from, less this side's share of the network fee. Refused while any
+   * payment is still in the channel, because held money must finish first.
+   */
+  async takeOut(feeRatePerKb = TAKE_OUT_FEE_RATE): Promise<{ closeFee: bigint }> {
+    const channelId = this.requireChannel();
+    const exitRaw = await this.meta.get(utf8("exit"));
+    if (!exitRaw) throw new Error("This pocket does not know where to send its money. Use your recovery kit to take it out.");
+    const exit = JSON.parse(fromUtf8(exitRaw)) as { channelId: string; local: unknown; remote: unknown };
+    if (exit.channelId !== channelId) throw new Error("This pocket's exit record is for another channel");
+    const ch = await this.channel();
+    if (ch?.state?.state_name !== "ChannelReady") throw new Error("This pocket is not open, so there is nothing to take out");
+    if (ch.pending_tlcs?.length) throw new TakeOutBlocked();
+    const fee = JSON.parse(await this.call((w) => w.authorizeClose(channelId, JSON.stringify(exit.local), JSON.stringify(exit.remote), feeRatePerKb, 0))) as { local_fee_share: number };
+    await this.saveKit();
+    await this.api.tenant("shutdown_channel", [{ channel_id: channelId, close_script: exit.local, force: false }], this.token());
+    const closed = await this.settle(async () => (await this.channel())?.state?.state_name === "Closed", 300_000);
+    if (!closed) throw new Error("The hub has not finished closing yet. Your money is safe; check again in a few minutes.");
+    return { closeFee: BigInt(fee.local_fee_share) };
   }
 
   /** Open the pocket's channel with the hub, funded by `sign` (the user's wallet). */
@@ -306,6 +353,9 @@ export class Pocket {
       external_channel_signer: material,
     }), network))) as { channel_id: string; unsigned_funding_tx: unknown };
     this.channelId = opened.channel_id;
+    const remote = takeOpeningContext()?.remote_shutdown_script;
+    if (!remote) throw new Error("The hub did not say where its share goes on close");
+    await this.meta.put(utf8("exit"), utf8(JSON.stringify({ channelId: opened.channel_id, local: opts.shutdownScript, remote })));
     await this.persist();
     // Lock funds only after the pocket holds a verified way out (SDK checklist item 1).
     const exitReady = await this.settle(async () => {

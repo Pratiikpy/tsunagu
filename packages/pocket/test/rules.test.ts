@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { displayedBalance, onSignerRefusal, type ChannelView } from "../src/rules.js";
+import { channelReserve, displayedBalance, onSignerRefusal, type ChannelView } from "../src/rules.js";
 
 const ch = (o: Partial<ChannelView>): ChannelView => ({ local_balance: "0x64", offered_tlc_balance: "0x0", received_tlc_balance: "0x0", pending_tlcs: [], ...o });
 
@@ -31,5 +31,18 @@ describe("what to do when the signer refuses a request (T-1, T-12, T-16)", () =>
   });
   test("anything else is not handled automatically", () => {
     expect(onSignerRefusal("new TLC is resolved, expired or outside authorized expiry bounds", { preimage: null })).toEqual({ kind: "stop", reason: "new TLC is resolved, expired or outside authorized expiry bounds" });
+  });
+});
+
+describe("channel reserve", () => {
+  const ch = (local: string, remote = "0", offered = "0", received = "0") => ({ local_balance: local, remote_balance: remote, offered_tlc_balance: offered, received_tlc_balance: received });
+  test("is funding minus every balance in the channel, payments in flight included", () => {
+    // Observed on the dev chain: a 500 CKB funding showed 400 CKB to spend.
+    expect(channelReserve(50_000_000_000n, ch("40000000000"))).toBe(10_000_000_000n);
+    expect(channelReserve(50_000_000_000n, ch("39000000000", "500000000", "500000000"))).toBe(10_000_000_000n);
+  });
+  test("is unknown without the funding amount, and never negative", () => {
+    expect(channelReserve(null, ch("100"))).toBeNull();
+    expect(channelReserve(50n, ch("100"))).toBeNull();
   });
 });

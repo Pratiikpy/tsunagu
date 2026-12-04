@@ -86,6 +86,21 @@ export async function devSignFunding(unsignedFundingTx: unknown): Promise<unknow
   return call("/api/dev/funding", { unsigned_funding_tx: unsignedFundingTx });
 }
 
+/**
+ * Fund and open the pocket's channel, then wait until it is ready to pay and receive. On the
+ * development chain Fiber's fixture node funds it; on testnet the user's CKB wallet will (T-8).
+ */
+export async function openFunded(pocket: Pocket, settings: PocketSettings, amount: bigint, onStep: (step: string) => void): Promise<void> {
+  if (!settings.devChain) throw new Error("Adding money needs your CKB wallet, which is coming next.");
+  onStep("Setting up your pocket on the network…");
+  const { fundingLockScript } = await devFundingInfo();
+  await pocket.openChannel({ fundingShannons: amount, shutdownScript: fundingLockScript, fundingLockScript, sign: devSignFunding });
+  onStep("Waiting for the network to confirm…");
+  const ready = await pocket.settle(async () => (await pocket.channel())?.state?.state_name === "ChannelReady", 180_000);
+  if (!ready) throw new Error("The network has not confirmed your pocket yet. Your money is safe; check again in a few minutes.");
+  await pocket.fillHashPool(10);
+}
+
 /** Start a tip and pay it from this device's pocket. Returns the request id. */
 export async function tip(pocket: Pocket, handle: string, price: bigint, message: string): Promise<{ id: string; status: "Success" | "Failed" }> {
   const r = await fetch("/api/payment-requests", {

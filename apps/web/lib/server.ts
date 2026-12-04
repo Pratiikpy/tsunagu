@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { connect } from "@tsunagu/db";
 import { SESSION_TTL_MS, userForSession, type RelyingParty } from "@tsunagu/auth";
 import { createGateway } from "@tsunagu/gateway";
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createPayments, tokenCipher } from "@tsunagu/payments";
 
 function required(name: string): string {
   const v = process.env[name];
@@ -51,25 +51,9 @@ export const pocketSettings = {
 };
 
 /** Tenant tokens are encrypted at rest (AES-256-GCM, key from TOKEN_KEY, 32 bytes hex). */
-function tokenKey(): Buffer {
-  const key = Buffer.from(required("TOKEN_KEY"), "hex");
-  if (key.length !== 32) throw new Error("TOKEN_KEY must be 32 bytes of hex");
-  return key;
-}
-export function encryptToken(token: string): string {
-  const iv = randomBytes(12);
-  const c = createCipheriv("aes-256-gcm", tokenKey(), iv);
-  const ct = Buffer.concat([c.update(token, "utf8"), c.final()]);
-  return [iv, c.getAuthTag(), ct].map((b) => b.toString("base64url")).join(".");
-}
-export function decryptToken(sealed: string): string {
-  const [iv, tag, ct] = sealed.split(".").map((p) => Buffer.from(p, "base64url"));
-  if (!iv || !tag || !ct) throw new Error("malformed token ciphertext");
-  const d = createDecipheriv("aes-256-gcm", tokenKey(), iv);
-  d.setAuthTag(tag);
-  return Buffer.concat([d.update(ct), d.final()]).toString("utf8");
-}
-
+const tokens = tokenCipher(required("TOKEN_KEY"));
+export const encryptToken = (token: string): string => tokens.encrypt(token);
+export const decryptToken = (sealed: string): string => tokens.decrypt(sealed);
 /** Signed-in user or a 401 response. */
 export async function requireUser() {
   const user = await currentUser();
@@ -83,3 +67,6 @@ export const log = {
 `);
   },
 };
+
+/** Payment bookkeeping shared with the worker (packages/payments). */
+export const payments = createPayments({ db, gateway, tokens, log: (event, detail) => log.error(event, detail) });

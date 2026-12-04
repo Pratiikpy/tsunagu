@@ -1,0 +1,43 @@
+import { expect, type BrowserContext, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+
+/** Shared helpers for the dev-chain tests: hub and chain reads, and a signed-up person with a pocket. */
+export const env = Object.fromEntries(readFileSync(".env.local", "utf8").split("\n").filter((l) => /^[A-Z_]+=/.test(l)).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
+
+export async function rpc(url: string, method: string, params: unknown[], token?: string) {
+  const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+  const j = (await r.json()) as { result?: unknown; error?: unknown };
+  if (j.error) throw new Error(`${method}: ${JSON.stringify(j.error)}`);
+  return j.result;
+}
+export const hubChannel = async (id: string) => ((await rpc(env.HUB_RPC_URL!, "list_channels", [{ include_closed: true }], env.LSP_OPERATOR_TOKEN)) as
+  { channels: Array<{ channel_id: string; remote_balance: string }> }).channels.find((c) => c.channel_id === id);
+
+export async function person(context: BrowserContext, label: string, errors: string[]): Promise<{ page: Page; handle: string }> {
+  const page = await context.newPage();
+  page.on("console", (m) => { if (m.type() === "error") errors.push(`${label}: ${m.text()}`); });
+  page.on("pageerror", (e) => errors.push(`${label}: ${e.message}`));
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true,
+    hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true } });
+  const handle = `${label}${Date.now().toString(36)}`;
+  await page.goto("/start");
+  await page.getByLabel("Claim your link").fill(handle);
+  await page.getByRole("button", { name: `Claim tsunagu/${handle}` }).click();
+  await page.getByRole("button", { name: "Make my key" }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  await page.goto("/pocket");
+  await page.getByRole("button", { name: "Open my pocket" }).click();
+  await expect(page.getByTestId("balance")).toBeVisible({ timeout: 180_000 });
+  return { page, handle };
+}
+
+
+/** Mine an epoch every two seconds until stopped, so channels open and close without waiting. */
+export function startMining(): () => Promise<void> {
+  let mining = true;
+  const loop = (async () => { while (mining) { await rpc(env.CKB_RPC_URL!, "generate_epochs", ["0x1"]).catch(() => undefined); await new Promise((r) => setTimeout(r, 2000)); } })();
+  return async () => { mining = false; await loop; };
+}

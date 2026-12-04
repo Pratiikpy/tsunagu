@@ -8,6 +8,7 @@ export interface PendingTlcView {
 
 export interface ChannelView {
   readonly local_balance: string;
+  readonly remote_balance?: string;
   readonly offered_tlc_balance: string;
   readonly received_tlc_balance: string;
   readonly pending_tlcs?: readonly PendingTlcView[];
@@ -59,4 +60,17 @@ export function onSignerRefusal(message: string, payment: { readonly preimage: s
     return { kind: "refuse_unauthorized_incoming" };
   }
   return { kind: "stop", reason: message.replace(/^.*commitment validation: /, "") };
+}
+
+/**
+ * The part of a channel's funding that Fiber keeps aside for the closing cell (its occupied
+ * capacity, which depends on the shutdown script). Measured, not assumed: funding minus every
+ * balance in the channel. Null when the funding amount is unknown.
+ */
+export function channelReserve(fundingShannons: bigint | null, channel: ChannelView): bigint | null {
+  if (fundingShannons === null) return null;
+  const inChannel = BigInt(channel.local_balance) + BigInt(channel.remote_balance ?? "0")
+    + BigInt(channel.offered_tlc_balance) + BigInt(channel.received_tlc_balance);
+  const reserve = fundingShannons - inChannel;
+  return reserve >= 0n ? reserve : null;
 }

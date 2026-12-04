@@ -5,7 +5,7 @@ import type { DisplayedBalance, Pocket } from "@tsunagu/pocket";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { devFundingInfo, devSignFunding, getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { getPocket, openFunded, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { ICONS as POCKET } from "../_boards/F_Pocket";
 import { Svg } from "../_ui/Svg";
 import type { ActivityRow } from "./activity";
@@ -70,14 +70,7 @@ export function PocketScreen({ settings, rpId, activity }: Props) {
         setPhase("closed");
         return;
       }
-      if (!pocket.channelId || closed) {
-        if (!settings.devChain) throw new Error("Adding money needs your CKB wallet, which is coming next.");
-        setStep("Setting up your pocket on the network…");
-        const { fundingLockScript } = await devFundingInfo();
-        await pocket.openChannel({ fundingShannons: DEV_FUNDING, shutdownScript: fundingLockScript, fundingLockScript, sign: devSignFunding });
-        setStep("Waiting for the network to confirm…");
-        await pocket.settle(async () => (await pocket.channel())?.state?.state_name === "ChannelReady", 180_000);
-      }
+      if (!pocket.channelId || closed) await openFunded(pocket, settings, DEV_FUNDING, setStep);
       await pocket.fillHashPool(10);
       pocketRef.current = pocket;
       await refresh(pocket);
@@ -115,7 +108,8 @@ export function PocketScreen({ settings, rpId, activity }: Props) {
             )}
             <span className="pill ok" style={{ alignSelf: "flex-start" }}>Open to receive</span>
             <div className="pocket-actions">
-              <Link href="/pocket/out" className="pocket-action press" style={{ gridColumn: "1 / -1" }}><Svg svg={POCKET[4]} />Take money out</Link>
+              <Link href="/pocket/add" className="pocket-action press" style={{ background: "var(--yuzu)" }}><Svg svg={POCKET[3]} />Add money</Link>
+              <Link href="/pocket/out" className="pocket-action press"><Svg svg={POCKET[4]} />Take money out</Link>
             </div>
           </>
         ) : phase === "closed" ? (

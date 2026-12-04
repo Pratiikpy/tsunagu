@@ -1,0 +1,23 @@
+{
+  "name": "@tsunagu/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/main.js",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@tsunagu/auth": "workspace:*",
+    "@tsunagu/db": "workspace:*",
+    "@tsunagu/gateway": "workspace:*",
+    "@tsunagu/payments": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1"
+  }
+}

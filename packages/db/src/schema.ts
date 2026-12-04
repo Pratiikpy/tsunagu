@@ -85,6 +85,8 @@ export const pockets = pgTable("pockets", {
   status: pocketStatus("status").notNull().default("active"),
   /** Last time the pocket talked to the hub through us. Decides the T-16 eviction rule. */
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+  /** When the worker put this idle pocket's hub runtime to sleep; cleared when it talks again. */
+  tenantEvictedAt: timestamp("tenant_evicted_at", { withTimezone: true }),
   ...stamps,
 }, (t) => [uniqueIndex("pockets_root_key").on(t.rootSignerPubkey), uniqueIndex("pockets_tenant_key").on(t.tenantId)]);
 

@@ -10,7 +10,7 @@
 import { takeOpeningContext } from "./host.js";
 import { lockTimes, platformFee } from "@tsunagu/core";
 import { sealKit, type SealedKit } from "./kit.js";
-import { displayedBalance, onSignerRefusal, type ChannelView, type DisplayedBalance } from "./rules.js";
+import { channelReserve, displayedBalance, onSignerRefusal, type ChannelView, type DisplayedBalance } from "./rules.js";
 import type { SignerStore } from "./idb-store.js";
 
 /** The subset of the generated WASM bindings the runtime uses. */
@@ -314,6 +314,13 @@ export class Pocket {
     return raw ? (JSON.parse(fromUtf8(raw)) as { local: { code_hash: string; hash_type: string; args: string } }).local : null;
   }
 
+  /** What Fiber keeps aside from this pocket's funding (see channelReserve), or null if unknown. */
+  async reserve(): Promise<bigint | null> {
+    if (!this.channelId) return null;
+    const [funding, ch] = await Promise.all([this.meta.get(utf8(`funding:${this.channelId}`)), this.channel()]);
+    return ch ? channelReserve(funding ? BigInt(fromUtf8(funding)) : null, ch) : null;
+  }
+
   /** Is this pocket's channel closed (money taken out), so a new pocket must be set up to pay again? */
   async isClosed(): Promise<boolean> {
     const name = (await this.channel())?.state?.state_name;
@@ -356,6 +363,7 @@ export class Pocket {
     const remote = takeOpeningContext()?.remote_shutdown_script;
     if (!remote) throw new Error("The hub did not say where its share goes on close");
     await this.meta.put(utf8("exit"), utf8(JSON.stringify({ channelId: opened.channel_id, local: opts.shutdownScript, remote })));
+    await this.meta.put(utf8(`funding:${opened.channel_id}`), utf8(opts.fundingShannons.toString()));
     await this.persist();
     // Lock funds only after the pocket holds a verified way out (SDK checklist item 1).
     const exitReady = await this.settle(async () => {

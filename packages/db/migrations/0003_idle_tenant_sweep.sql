@@ -1,0 +1,1 @@
+ALTER TABLE "pockets" ADD COLUMN "tenant_evicted_at" timestamp with time zone;

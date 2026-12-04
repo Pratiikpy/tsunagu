@@ -44,6 +44,9 @@ importers:
       '@tsunagu/gateway':
         specifier: workspace:*
         version: link:../../packages/gateway
+      '@tsunagu/payments':
+        specifier: workspace:*
+        version: link:../../packages/payments
       '@tsunagu/pocket':
         specifier: workspace:*
         version: link:../../packages/pocket
@@ -72,6 +75,31 @@ importers:
       '@types/react-dom':
         specifier: 19.3.0
         version: 19.3.0(@types/react@19.3.3)
+
+  apps/worker:
+    dependencies:
+      '@tsunagu/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
+      '@tsunagu/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@tsunagu/gateway':
+        specifier: workspace:*
+        version: link:../../packages/gateway
+      '@tsunagu/payments':
+        specifier: workspace:*
+        version: link:../../packages/payments
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+    devDependencies:
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
 
   packages/auth:
     dependencies:
@@ -117,6 +145,28 @@ importers:
         version: 0.31.11
 
   packages/gateway: {}
+
+  packages/payments:
+    dependencies:
+      '@tsunagu/core':
+        specifier: workspace:*
+        version: link:../core
+      '@tsunagu/db':
+        specifier: workspace:*
+        version: link:../db
+      '@tsunagu/gateway':
+        specifier: workspace:*
+        version: link:../gateway
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+    devDependencies:
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
 
   packages/pocket:
     dependencies:

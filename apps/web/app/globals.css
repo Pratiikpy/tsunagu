@@ -185,3 +185,4 @@ a.row-title { text-underline-offset: 3px; }
 .rule { height: 2px; border: 0; margin: 0; background: var(--ink); opacity: .1; }
 .kv > span:first-child { white-space: nowrap; }
 .btn.long { font-size: 16px; line-height: 1.2; padding: 0 16px; text-align: center; }
+.amount-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }

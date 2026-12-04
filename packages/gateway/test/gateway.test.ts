@@ -45,6 +45,11 @@ describe("hub gateway", () => {
     expect(devHub.calls[0]!.url).toBe("http://ckb");
   });
 
+  test("the dev funding fixture exists only on the development chain", () => {
+    expect(createGateway({ ...base, devFixtureRpcUrl: "http://node1" }).dev).toBeNull();
+    expect(createGateway({ ...base, devChain: true, devFixtureRpcUrl: "http://node1" }).dev).not.toBeNull();
+  });
+
   test("operator functions use the operator credential", async () => {
     const hub = fakeHub([{ result: { tenant_id: "t" } }]);
     const g = createGateway({ ...base, fetchImpl: hub.fetchImpl });

@@ -41,6 +41,15 @@ importers:
       '@tsunagu/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@tsunagu/gateway':
+        specifier: workspace:*
+        version: link:../../packages/gateway
+      '@tsunagu/pocket':
+        specifier: workspace:*
+        version: link:../../packages/pocket
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
       next:
         specifier: 16.5.0
         version: 16.5.0(@playwright/test@1.65.2)(@types/node@24.19.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

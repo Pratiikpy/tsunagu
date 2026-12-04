@@ -31,6 +31,13 @@ export interface HubConfig {
   readonly devChain: boolean;
   readonly timeoutMs?: number;
   readonly fetchImpl?: typeof fetch;
+  /**
+   * Development chain only: Fiber's fixture node, which funds channels so a pocket can be
+   * opened without a real wallet. Refused unless `devChain` is true.
+   */
+  readonly devFixtureRpcUrl?: string;
+  /** Development chain only: the fixture node's published test funding key (Fiber's e2e env). */
+  readonly devFixtureFundingKey?: string;
 }
 
 export class HubError extends Error {
@@ -97,6 +104,16 @@ export function createGateway(config: HubConfig) {
     evictTenant: (tenantId: string) => rpc(config.hubRpcUrl, "lsp_evict_tenant", [{ tenant_id: tenantId }], config.operatorToken),
     paymentDelivery: (paymentHash: string) => rpc(config.hubRpcUrl, "lsp_get_payment_delivery", [{ payment_hash: paymentHash }], config.operatorToken),
     hubStatus: () => rpc(config.hubRpcUrl, "lsp_get_status", [], config.operatorToken),
+    /** Development chain only: the fixture node's funding signer and its lock script. */
+    dev: config.devChain && config.devFixtureRpcUrl
+      ? {
+          nodeInfo: () => rpc(config.devFixtureRpcUrl as string, "node_info", []),
+          signFunding: (unsignedFundingTx: unknown) =>
+            rpc(config.devFixtureRpcUrl as string, "sign_external_funding_tx", [
+              { unsigned_funding_tx: unsignedFundingTx, private_key: config.devFixtureFundingKey },
+            ]),
+        }
+      : null,
   };
 }
 

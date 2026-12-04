@@ -33,8 +33,10 @@ test("a new user opens a pocket on the dev chain and sees the balance the hub ho
   await page.getByLabel("Claim your link").fill(handle);
   await page.getByRole("button", { name: `Claim tsunagu/${handle}` }).click();
   await page.getByRole("button", { name: "Make my key" }).click();
+  await expect(page).toHaveURL(/\/look$/);
+  await page.getByRole("button", { name: "Use Sticker" }).click();
   await expect(page).toHaveURL(/\/home$/);
-  await page.getByRole("link", { name: "Set up my pocket" }).click();
+  await page.getByRole("link", { name: /Set up your pocket/ }).click();
   await expect(page).toHaveURL(/\/pocket$/);
   await page.getByRole("button", { name: "Open my pocket" }).click();
 

@@ -14,7 +14,10 @@ BIG_SVG = 2000  # characters: larger SVGs are illustrations, written to their ow
 
 ATTR_MAP = {"class": "className", "for": "htmlFor", "tabindex": "tabIndex", "readonly": "readOnly",
             "maxlength": "maxLength", "autocomplete": "autoComplete", "spellcheck": "spellCheck",
-            "colspan": "colSpan", "rowspan": "rowSpan", "srcset": "srcSet", "crossorigin": "crossOrigin"}
+            "colspan": "colSpan", "rowspan": "rowSpan", "srcset": "srcSet", "crossorigin": "crossOrigin",
+            "inputmode": "inputMode", "enterkeyhint": "enterKeyHint", "autocapitalize": "autoCapitalize"}
+# A static board has no handlers, so form values become uncontrolled defaults.
+UNCONTROLLED = {"value": "defaultValue", "checked": "defaultChecked", "selected": "defaultSelected"}
 VOID = {"img", "input", "br", "hr", "meta", "link", "source", "area", "col", "wbr"}
 NUMERIC = {"rows", "cols", "tabIndex", "maxLength", "colSpan", "rowSpan", "size"}
 
@@ -58,7 +61,11 @@ class Converter(HTMLParser):
         for k, v in attrs:
             if k.startswith("on"):
                 continue  # board navigation handlers are not carried over
+            if v and "{{" in v:
+                continue  # template bindings belong to the board's own script, not to us
             key = ATTR_MAP.get(k, k)
+            if tag in ("input", "select", "option") and k in UNCONTROLLED:
+                key = UNCONTROLLED[k]
             if k == "style":
                 parts.append(f"style={style_obj(v or '')}")
             elif k == "href" and v and v.endswith(".dc.html"):

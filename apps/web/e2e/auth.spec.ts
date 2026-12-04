@@ -40,8 +40,15 @@ test("claim a link, make a passkey, sign out and sign back in", async ({ page },
   await page.screenshot({ path: `e2e-shots/${info.project.name}-3-key.png`, fullPage: true });
   await page.getByRole("button", { name: "Make my key" }).click();
 
+  // Step 3 of 3: pick a look. The choice is saved and the home shows it.
+  await expect(page).toHaveURL(/\/look$/);
+  await page.getByRole("radio", { name: "Mochi" }).click();
+  await page.screenshot({ path: `e2e-shots/${info.project.name}-4a-look.png`, fullPage: true });
+  await page.getByRole("button", { name: "Use Mochi" }).click();
   await expect(page).toHaveURL(/\/home$/);
-  await expect(page.getByRole("heading", { name: `tsunagu/${handle}` })).toBeVisible();
+  await expect(page.getByRole("heading", { name: `Welcome, ${handle}!` })).toBeVisible();
+  await expect(page.getByTestId("my-link")).toHaveText(`tsunagu/${handle}`);
+  await expect(page.getByText("Mochi look")).toBeVisible();
   await page.screenshot({ path: `e2e-shots/${info.project.name}-4-home.png`, fullPage: true });
 
   await page.getByRole("button", { name: "Sign out" }).click();
@@ -52,7 +59,7 @@ test("claim a link, make a passkey, sign out and sign back in", async ({ page },
 
   await page.getByRole("button", { name: "Sign in with my key" }).click();
   await expect(page).toHaveURL(/\/home$/);
-  await expect(page.getByRole("heading", { name: `tsunagu/${handle}` })).toBeVisible();
+  await expect(page.getByTestId("my-link")).toHaveText(`tsunagu/${handle}`);
   expect(errors).toEqual([]);
 });
 
@@ -64,7 +71,8 @@ test("a taken name, a reserved name and a malformed name are refused before any 
   await page.getByLabel("Claim your link").fill(handle);
   await page.getByRole("button", { name: `Claim tsunagu/${handle}` }).click();
   await page.getByRole("button", { name: "Make my key" }).click();
-  await expect(page).toHaveURL(/\/home$/);
+  await expect(page).toHaveURL(/\/look$/);
+  await page.goto("/home");
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/signin$/);
 

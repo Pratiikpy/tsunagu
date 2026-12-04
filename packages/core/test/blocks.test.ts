@@ -1,0 +1,59 @@
+import { describe, expect, test } from "vitest";
+import { defaultTipConfig, themeOf, tipAmountAllowed, tipConfigFromJson, tipConfigToJson, validateBlockTitle, validateTipConfig, type TipConfig } from "../src/blocks.js";
+
+const CKB = 100_000_000n;
+const cfg = (o: Partial<TipConfig>): TipConfig => ({ ...defaultTipConfig(), ...o });
+
+describe("tip jar rules", () => {
+  test("the default tip jar is valid", () => {
+    expect(validateTipConfig(defaultTipConfig())).toEqual({ ok: true });
+  });
+  test("refuses empty, too many, too small, too large, repeated and unsorted amounts", () => {
+    expect(validateTipConfig(cfg({ amounts: [], anyAmount: false })).ok).toBe(false);
+    expect(validateTipConfig(cfg({ amounts: [1n, 2n, 3n, 4n, 5n].map((x) => x * CKB) })).ok).toBe(false);
+    expect(validateTipConfig(cfg({ amounts: [CKB / 2n] })).ok).toBe(false);
+    expect(validateTipConfig(cfg({ amounts: [100_001n * CKB] })).ok).toBe(false);
+    expect(validateTipConfig(cfg({ amounts: [5n * CKB, 5n * CKB] })).ok).toBe(false);
+    expect(validateTipConfig(cfg({ amounts: [5n * CKB, 2n * CKB] })).ok).toBe(false);
+    expect(validateTipConfig(cfg({ thankYou: "x".repeat(281) })).ok).toBe(false);
+  });
+  test("any amount alone is enough", () => {
+    expect(validateTipConfig(cfg({ amounts: [], anyAmount: true })).ok).toBe(true);
+  });
+  test("a fan may pay a listed amount, or any amount in range only when allowed", () => {
+    const fixed = cfg({ amounts: [2n * CKB, 20n * CKB], anyAmount: false });
+    expect(tipAmountAllowed(fixed, 20n * CKB)).toBe(true);
+    expect(tipAmountAllowed(fixed, 7n * CKB)).toBe(false);
+    const open = cfg({ amounts: [2n * CKB], anyAmount: true });
+    expect(tipAmountAllowed(open, 7n * CKB)).toBe(true);
+    expect(tipAmountAllowed(open, CKB / 2n)).toBe(false);
+    expect(tipAmountAllowed(open, 100_001n * CKB)).toBe(false);
+  });
+  test("titles: present and short", () => {
+    expect(validateBlockTitle("Send Hana a treat").ok).toBe(true);
+    expect(validateBlockTitle("   ").ok).toBe(false);
+    expect(validateBlockTitle("x".repeat(61)).ok).toBe(false);
+  });
+});
+
+describe("stored config", () => {
+  test("round-trips through JSON", () => {
+    const c = cfg({ amounts: [3n * CKB, 30n * CKB], anyAmount: false, messages: false, thankYou: "ありがとう" });
+    expect(tipConfigFromJson(JSON.parse(JSON.stringify(tipConfigToJson(c))))).toEqual(c);
+  });
+  test("malformed config is refused, never guessed", () => {
+    expect(tipConfigFromJson(null)).toBeNull();
+    expect(tipConfigFromJson({ amounts: [5], anyAmount: true, messages: true, thankYou: "" })).toBeNull();
+    expect(tipConfigFromJson({ amounts: ["-5"], anyAmount: true, messages: true, thankYou: "" })).toBeNull();
+    expect(tipConfigFromJson({ amounts: ["5"], anyAmount: "yes", messages: true, thankYou: "" })).toBeNull();
+  });
+});
+
+describe("looks", () => {
+  test("known looks pass through; the old default and anything unknown is Sticker", () => {
+    expect(themeOf("mochi")).toBe("mochi");
+    expect(themeOf("notebook")).toBe("notebook");
+    expect(themeOf("washi")).toBe("sticker");
+    expect(themeOf(null)).toBe("sticker");
+  });
+});

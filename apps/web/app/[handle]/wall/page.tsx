@@ -41,7 +41,7 @@ export default async function WallPage({ params, searchParams }: Props) {
   const now = new Date();
   const last = entries.at(-1);
   return (
-    <div className="phone">
+    <div className={`phone theme-${c.theme}`}>
       <header className="wall-scene">
         <img src="/art/boardv3wall-1.svg" alt="" />
         <Svg svg={WALL[0]} />

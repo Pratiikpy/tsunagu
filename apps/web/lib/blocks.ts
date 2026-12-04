@@ -1,0 +1,34 @@
+import "server-only";
+import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import { tipConfigFromJson, type TipConfig } from "@tsunagu/core";
+import { blocks } from "@tsunagu/db";
+import { db } from "./server";
+
+export interface TipBlockView {
+  id: string;
+  type: "tip";
+  title: string;
+  status: "draft" | "live" | "hidden";
+  position: number;
+  config: TipConfig;
+}
+
+/** A person's blocks in page order. `liveOnly` for the public page. Archived blocks never show. */
+export async function listBlocks(userId: string, opts: { liveOnly: boolean }): Promise<TipBlockView[]> {
+  const rows = await db.select().from(blocks)
+    .where(and(eq(blocks.userId, userId), opts.liveOnly ? eq(blocks.status, "live") : ne(blocks.status, "archived"), inArray(blocks.type, ["tip"])))
+    .orderBy(asc(blocks.position), asc(blocks.createdAt));
+  const out: TipBlockView[] = [];
+  for (const r of rows) {
+    const config = tipConfigFromJson(r.config);
+    if (!config || r.status === "archived") continue; // a block we cannot read is never shown
+    out.push({ id: r.id, type: "tip", title: r.title, status: r.status, position: r.position, config });
+  }
+  return out;
+}
+
+/** One live tip block of a creator, for payment checks and the treat sheet. */
+export async function liveTipBlock(userId: string, blockId: string): Promise<TipBlockView | null> {
+  if (!/^[0-9a-f-]{36}$/.test(blockId)) return null;
+  return (await listBlocks(userId, { liveOnly: true })).find((b) => b.id === blockId) ?? null;
+}

@@ -48,7 +48,7 @@ export function StartFlow({ initialHandle = "" }: { initialHandle?: string }) {
       const optionsJSON = await post<Parameters<typeof startRegistration>[0]["optionsJSON"]>("/api/auth/register/options", { handle, displayName: handle });
       const response = await startRegistration({ optionsJSON });
       await post("/api/auth/register/verify", { response, handle, displayName: handle });
-      router.push("/home");
+      router.push("/look");
     } catch (e) {
       setError(explain(e));
       setBusy(false);

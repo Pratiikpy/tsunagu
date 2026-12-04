@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { env, hubChannel, person, rpc } from "./helpers";
+import { addTipJar, env, hubChannel, person, rpc } from "./helpers";
 
 /** Phase 2 exit, on the dev chain: a stranger tips a creator; both sides see Paid; a public receipt exists. */
 test("a stranger tips a creator; both see Paid; the receipt is public; the hub agrees", async ({ browser }, info) => {
@@ -11,6 +11,7 @@ test("a stranger tips a creator; both see Paid; the receipt is public; the hub a
   const creatorCtx = await browser.newContext(info.project.use);
   const fanCtx = await browser.newContext(info.project.use);
   const creator = await person(creatorCtx, "c", errors);
+  await addTipJar(creator.page);
   const fan = await person(fanCtx, "f", errors);
   const creatorChannel = (await creator.page.getByTestId("balance").getAttribute("data-channel-id"))!;
   const fanChannel = (await fan.page.getByTestId("balance").getAttribute("data-channel-id"))!;

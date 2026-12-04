@@ -102,11 +102,11 @@ export async function openFunded(pocket: Pocket, settings: PocketSettings, amoun
 }
 
 /** Start a tip and pay it from this device's pocket. Returns the request id. */
-export async function tip(pocket: Pocket, handle: string, price: bigint, message: string): Promise<{ id: string; paymentHash: string; status: PayOutcome }> {
+export async function tip(pocket: Pocket, handle: string, blockId: string, price: bigint, message: string): Promise<{ id: string; paymentHash: string; status: PayOutcome }> {
   const r = await fetch("/api/payment-requests", {
     method: "POST",
     headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
-    body: JSON.stringify({ handle, price: price.toString(), message }),
+    body: JSON.stringify({ handle, blockId, price: price.toString(), message }),
   });
   const j = (await r.json().catch(() => ({}))) as { id?: string; invoice?: string; paymentHash?: string; error?: string };
   if (!r.ok || !j.id || !j.invoice || !j.paymentHash) throw new Error(j.error ?? "Could not start the payment");

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { env, hubChannel, person, rpc, startMining } from "./helpers";
+import { addTipJar, env, hubChannel, person, rpc, startMining } from "./helpers";
 
 type Channels = { channels: Array<{ channel_id: string; remote_balance: string; state: { state_name: string } }> };
 
@@ -13,6 +13,7 @@ test("adding money moves the pocket to a bigger one that can pay", async ({ brow
   const creatorCtx = await browser.newContext(info.project.use);
   const fan = await person(fanCtx, "a", errors);
   const creator = await person(creatorCtx, "b", errors);
+  await addTipJar(creator.page);
   const oldChannel = (await fan.page.getByTestId("balance").getAttribute("data-channel-id"))!;
 
   await fan.page.goto("/pocket/add");

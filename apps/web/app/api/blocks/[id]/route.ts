@@ -1,0 +1,53 @@
+import { and, eq, ne } from "drizzle-orm";
+import { tipConfigFromJson, tipConfigToJson, validateBlockTitle, validateTipConfig } from "@tsunagu/core";
+import { blocks } from "@tsunagu/db";
+import { db, jsonError, requireUser } from "@/lib/server";
+
+type Params = { params: Promise<{ id: string }> };
+
+async function ownBlock(userId: string, id: string) {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  const [b] = await db.select().from(blocks).where(and(eq(blocks.id, id), eq(blocks.userId, userId), ne(blocks.status, "archived")));
+  return b ?? null;
+}
+
+/** Change a block's title, settings or visibility. Every field is checked before saving. */
+export async function PATCH(request: Request, { params }: Params) {
+  const { user, error } = await requireUser();
+  if (!user) return error;
+  const block = await ownBlock(user.id, (await params).id);
+  if (!block) return jsonError(404, "No such block");
+  const body = (await request.json().catch(() => null)) as { title?: unknown; config?: unknown; status?: unknown } | null;
+  if (!body) return jsonError(400, "Malformed request");
+  const patch: Partial<typeof blocks.$inferInsert> = {};
+  if (body.title !== undefined) {
+    if (typeof body.title !== "string") return jsonError(400, "Title must be text");
+    const check = validateBlockTitle(body.title);
+    if (!check.ok) return jsonError(400, check.reason);
+    patch.title = body.title.trim();
+  }
+  if (body.config !== undefined) {
+    const config = tipConfigFromJson(body.config);
+    if (!config) return jsonError(400, "Those settings could not be read");
+    const check = validateTipConfig(config);
+    if (!check.ok) return jsonError(400, check.reason);
+    patch.config = tipConfigToJson(config);
+  }
+  if (body.status !== undefined) {
+    if (body.status !== "live" && body.status !== "hidden" && body.status !== "draft") return jsonError(400, "Unknown status");
+    patch.status = body.status;
+  }
+  if (Object.keys(patch).length === 0) return jsonError(400, "Nothing to change");
+  await db.update(blocks).set(patch).where(eq(blocks.id, block.id));
+  return Response.json({ ok: true });
+}
+
+/** Remove a block from the page. Its past payments and receipts are kept. */
+export async function DELETE(_request: Request, { params }: Params) {
+  const { user, error } = await requireUser();
+  if (!user) return error;
+  const block = await ownBlock(user.id, (await params).id);
+  if (!block) return jsonError(404, "No such block");
+  await db.update(blocks).set({ status: "archived" }).where(eq(blocks.id, block.id));
+  return Response.json({ ok: true });
+}

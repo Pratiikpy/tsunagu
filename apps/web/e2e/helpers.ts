@@ -27,6 +27,8 @@ export async function person(context: BrowserContext, label: string, errors: str
   await page.getByLabel("Claim your link").fill(handle);
   await page.getByRole("button", { name: `Claim tsunagu/${handle}` }).click();
   await page.getByRole("button", { name: "Make my key" }).click();
+  await expect(page).toHaveURL(/\/look$/);
+  await page.getByRole("button", { name: "Use Sticker" }).click();
   await expect(page).toHaveURL(/\/home$/);
   await page.goto("/pocket");
   await page.getByRole("button", { name: "Open my pocket" }).click();
@@ -40,4 +42,42 @@ export function startMining(): () => Promise<void> {
   let mining = true;
   const loop = (async () => { while (mining) { await rpc(env.CKB_RPC_URL!, "generate_epochs", ["0x1"]).catch(() => undefined); await new Promise((r) => setTimeout(r, 2000)); } })();
   return async () => { mining = false; await loop; };
+}
+
+/** The creator adds a tip jar from her home and puts it on her page with the default amounts. */
+export async function addTipJar(page: Page, edit?: (page: Page) => Promise<void>): Promise<void> {
+  const back = page.url();
+  await page.goto("/home/add");
+  await page.getByRole("button", { name: /Tip jar/ }).click();
+  await expect(page.getByRole("heading", { name: "Tip jar" })).toBeVisible();
+  if (edit) await edit(page);
+  await page.getByRole("button", { name: /Save and put it on my page|Save tip jar/ }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  await page.goto(back);
+  // Leaving the pocket screen stops the pocket; reopen it so it keeps receiving.
+  if (back.endsWith("/pocket")) {
+    await page.getByRole("button", { name: "Open my pocket" }).click();
+    await expect(page.getByTestId("balance")).toBeVisible({ timeout: 180_000 });
+  }
+}
+
+/** Sign up with a passkey and pick a look, without opening a pocket. */
+export async function signUp(context: BrowserContext, label: string, errors: string[], look: "Sticker" | "Mochi" | "Notebook" = "Sticker"): Promise<{ page: Page; handle: string }> {
+  const page = await context.newPage();
+  page.on("console", (m) => { if (m.type() === "error") errors.push(`${label}: ${m.text()}`); });
+  page.on("pageerror", (e) => errors.push(`${label}: ${e.message}`));
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true,
+    hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true } });
+  const handle = `${label}${Date.now().toString(36)}`;
+  await page.goto("/start");
+  await page.getByLabel("Claim your link").fill(handle);
+  await page.getByRole("button", { name: `Claim tsunagu/${handle}` }).click();
+  await page.getByRole("button", { name: "Make my key" }).click();
+  await expect(page).toHaveURL(/\/look$/);
+  await page.getByRole("radio", { name: look }).click();
+  await page.getByRole("button", { name: `Use ${look}` }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  return { page, handle };
 }

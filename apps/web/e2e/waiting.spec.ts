@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { hubChannel, person, startMining } from "./helpers";
+import { addTipJar, hubChannel, person, startMining } from "./helpers";
 
 /**
  * T-16 at product level: the creator is away, so her pocket's hub runtime sleeps and the treat
@@ -12,6 +12,7 @@ test("a treat to an offline creator waits, then lands when she comes back", asyn
   const errors: string[] = [];
   const stopMining = startMining();
   const creator = await person(await browser.newContext(info.project.use), "w", errors);
+  await addTipJar(creator.page);
   const creatorChannel = (await creator.page.getByTestId("balance").getAttribute("data-channel-id"))!;
   const before = BigInt((await hubChannel(creatorChannel))!.remote_balance);
   // She leaves: her pocket stops talking to the hub. After a minute she counts as away.

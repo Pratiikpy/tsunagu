@@ -1,18 +1,19 @@
 import "server-only";
 import { and, count, desc, eq, lt } from "drizzle-orm";
 import { messages, paymentRequests, receipts, users } from "@tsunagu/db";
+import { themeOf, type Theme } from "@tsunagu/core";
 import { db } from "@/lib/server";
 
-export interface Creator { id: string; handle: string; name: string; bio: string }
+export interface Creator { id: string; handle: string; name: string; bio: string; theme: Theme }
 export interface WallNote { from: string; body: string }
 
 /** A creator by public handle, or null. The handle is validated before it reaches the database. */
 export async function findCreator(handle: string): Promise<Creator | null> {
   if (!/^[a-z0-9_]{3,30}$/.test(handle)) return null;
-  const [u] = await db.select({ id: users.id, handle: users.handle, displayName: users.displayName, bio: users.bio })
+  const [u] = await db.select({ id: users.id, handle: users.handle, displayName: users.displayName, bio: users.bio, theme: users.theme })
     .from(users).where(eq(users.handle, handle));
   if (!u?.handle) return null;
-  return { id: u.id, handle: u.handle, name: u.displayName || u.handle, bio: u.bio };
+  return { id: u.id, handle: u.handle, name: u.displayName || u.handle, bio: u.bio, theme: themeOf(u.theme) };
 }
 
 /** The newest public note from a paid payment, and how many public notes there are. */

@@ -4,9 +4,10 @@ import { pocketSettings, rp } from "@/lib/server";
 import { ICONS as TREAT } from "../../_boards/V3Treat";
 import { fillPattern, plainArt, Svg } from "../../_ui/Svg";
 import { findCreator } from "../data";
-import { TreatSheet } from "./TreatSheet";
+import { listBlocks } from "@/lib/blocks";
+import { TreatSheet, type TipJar } from "./TreatSheet";
 
-type Props = { params: Promise<{ handle: string }> };
+type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ b?: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const c = await findCreator((await params).handle);
@@ -14,15 +15,24 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 /** The treat sheet (design board V3Treat). */
-export default async function TreatPage({ params }: Props) {
+export default async function TreatPage({ params, searchParams }: Props) {
   const c = await findCreator((await params).handle);
   if (!c) notFound();
+  // The tip jar named in the link, or the page's first one.
+  const wanted = (await searchParams).b;
+  const live = await listBlocks(c.id, { liveOnly: true });
+  const block = (wanted ? live.find((b) => b.id === wanted) : undefined) ?? live[0];
+  if (!block) notFound();
+  const jar: TipJar = {
+    id: block.id, title: block.title, amounts: block.config.amounts.map(String),
+    anyAmount: block.config.anyAmount, messages: block.config.messages, thankYou: block.config.thankYou,
+  };
   return (
-    <div className="phone sheet-page" style={{ background: "var(--sakura-light)" }}>
+    <div className={`phone sheet-page theme-${c.theme}`} style={{ background: "var(--sakura-light)" }}>
       <div className="sheet-backdrop"><Svg svg={fillPattern(TREAT[0])} /><img src="/art/boardv3treat-1.svg" alt="" /></div>
       <section className="sheet">
         <div className="sheet-avatar"><div className="avatar"><Svg svg={plainArt(TREAT[1])} label={`${c.name}'s avatar`} /></div></div>
-        <TreatSheet handle={c.handle} name={c.name} settings={pocketSettings} rpId={rp.id} closeIcon={TREAT[2]} heartIcon={TREAT[3]} />
+        <TreatSheet handle={c.handle} name={c.name} jar={jar} settings={pocketSettings} rpId={rp.id} closeIcon={TREAT[2]} heartIcon={TREAT[3]} />
       </section>
     </div>
   );

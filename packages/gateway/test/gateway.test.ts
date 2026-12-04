@@ -1,0 +1,70 @@
+import { describe, expect, test } from "vitest";
+import { createGateway, HubError } from "../src/index.js";
+
+type Call = { url: string; auth: string | null; body: { method: string; params: unknown[] } };
+
+function fakeHub(responses: Array<object | "hang">) {
+  const calls: Call[] = [];
+  const fetchImpl = (async (url: string, init: RequestInit) => {
+    calls.push({ url, auth: new Headers(init.headers).get("authorization"), body: JSON.parse(String(init.body)) });
+    const next = responses.shift() ?? { result: null };
+    if (next === "hang") {
+      return new Promise((_, reject) => init.signal?.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" }))));
+    }
+    return new Response(JSON.stringify(next), { status: 200 });
+  }) as typeof fetch;
+  return { calls, fetchImpl };
+}
+
+const base = { hubRpcUrl: "http://hub", operatorToken: "OPERATOR", ckbRpcUrl: "http://ckb", devChain: false };
+
+describe("hub gateway", () => {
+  test("tenant calls forward the caller's own token, never the operator's", async () => {
+    const hub = fakeHub([{ result: { channels: [] } }]);
+    const g = createGateway({ ...base, fetchImpl: hub.fetchImpl });
+    await g.tenant("list_channels", [{}], "TENANT");
+    expect(hub.calls[0]).toMatchObject({ url: "http://hub", auth: "Bearer TENANT", body: { method: "list_channels" } });
+  });
+
+  test("operator-only and unknown methods are refused before any network call", async () => {
+    const hub = fakeHub([]);
+    const g = createGateway({ ...base, fetchImpl: hub.fetchImpl });
+    for (const m of ["lsp_register_tenant", "lsp_evict_tenant", "open_channel", "shutdown_channel_force", "connect_peer"]) {
+      await expect(g.tenant(m, [], "TENANT")).rejects.toMatchObject({ code: "not_allowed" });
+    }
+    await expect(g.tenant("list_channels", [], "")).rejects.toMatchObject({ code: "not_allowed" });
+    expect(hub.calls).toHaveLength(0);
+  });
+
+  test("chain-mining methods exist only on the development chain", async () => {
+    const prod = createGateway({ ...base, fetchImpl: fakeHub([]).fetchImpl });
+    await expect(prod.ckb("generate_epochs", ["0x1"])).rejects.toMatchObject({ code: "not_allowed" });
+    const devHub = fakeHub([{ result: "0x1" }]);
+    const dev = createGateway({ ...base, devChain: true, fetchImpl: devHub.fetchImpl });
+    await dev.ckb("generate_epochs", ["0x1"]);
+    expect(devHub.calls[0]!.url).toBe("http://ckb");
+  });
+
+  test("operator functions use the operator credential", async () => {
+    const hub = fakeHub([{ result: { tenant_id: "t" } }]);
+    const g = createGateway({ ...base, fetchImpl: hub.fetchImpl });
+    await g.ensureTenant("t");
+    expect(hub.calls[0]).toMatchObject({ auth: "Bearer OPERATOR", body: { method: "lsp_ensure_tenant", params: [{ tenant_id: "t" }] } });
+  });
+
+  test("a transient authorization timeout is retried; a real error is not", async () => {
+    const hub = fakeHub([{ error: { code: -32999, message: "Unauthorized: Biscuit authorization timed out" } }, { result: 7 }]);
+    const g = createGateway({ ...base, fetchImpl: hub.fetchImpl });
+    expect(await g.tenant("get_invoice", [{}], "T")).toBe(7);
+    expect(hub.calls).toHaveLength(2);
+    const hub2 = fakeHub([{ error: { code: -32000, message: "invoice not found" } }]);
+    const g2 = createGateway({ ...base, fetchImpl: hub2.fetchImpl });
+    await expect(g2.tenant("get_invoice", [{}], "T")).rejects.toMatchObject({ code: -32000 });
+    expect(hub2.calls).toHaveLength(1);
+  });
+
+  test("a hung hub times out with a clear error", async () => {
+    const g = createGateway({ ...base, timeoutMs: 50, fetchImpl: fakeHub(["hang"]).fetchImpl });
+    await expect(g.tenant("get_invoice", [{}], "T")).rejects.toBeInstanceOf(HubError);
+  });
+});

@@ -107,6 +107,8 @@ importers:
         specifier: 0.31.11
         version: 0.31.11
 
+  packages/gateway: {}
+
   packages/pocket:
     devDependencies:
       fake-indexeddb:

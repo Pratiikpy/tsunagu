@@ -1,0 +1,103 @@
+/**
+ * The hub gateway (ARCHITECTURE §3, LLD §4). The only code that talks to the Fiber hub.
+ *
+ * - Browsers may call a fixed allowlist of tenant methods with their own tenant token. The
+ *   gateway forwards the token; it never adds the operator credential to a browser call.
+ * - Operator methods exist only as named server functions, never as a passthrough.
+ * - The CKB passthrough is read-only in production; chain-mining methods exist only on the
+ *   development chain.
+ * - Transient hub authorization timeouts are retried with backoff (observed in T-16, T-7).
+ */
+
+export const TENANT_METHODS: ReadonlySet<string> = new Set([
+  "list_channels", "new_invoice", "get_invoice", "open_channel_with_external_funding",
+  "get_channel_signing_status", "submit_channel_signature", "submit_signed_funding_tx",
+  "get_watchtower_signing_status", "submit_watchtower_signature", "list_payments",
+  "settle_invoice", "cancel_invoice", "send_payment", "get_payment", "shutdown_channel",
+]);
+
+const CKB_READ_METHODS = ["get_live_cell", "get_transaction", "get_header", "get_header_by_number", "get_block_by_number",
+  "get_tip_header", "get_tip_block_number", "get_block_median_time", "get_cells_capacity"];
+const CKB_DEV_METHODS = ["generate_epochs", "generate_block"];
+
+export interface HubConfig {
+  /** The hub's private RPC endpoint (never exposed to browsers). */
+  readonly hubRpcUrl: string;
+  /** The hub operator's credential. Server-side only. */
+  readonly operatorToken: string;
+  /** The independent CKB node the pockets verify against. */
+  readonly ckbRpcUrl: string;
+  /** Development chain: allows chain-mining methods. */
+  readonly devChain: boolean;
+  readonly timeoutMs?: number;
+  readonly fetchImpl?: typeof fetch;
+}
+
+export class HubError extends Error {
+  constructor(public readonly code: number | "not_allowed" | "timeout" | "http" | "bad_response", message: string) {
+    super(message);
+    this.name = "HubError";
+  }
+}
+
+const TRANSIENT = /timed out/i;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export function createGateway(config: HubConfig) {
+  const fetchImpl = config.fetchImpl ?? fetch;
+  const timeoutMs = config.timeoutMs ?? 20_000;
+  const ckbMethods = new Set([...CKB_READ_METHODS, ...(config.devChain ? CKB_DEV_METHODS : [])]);
+
+  async function rpc(url: string, method: string, params: unknown[], token?: string): Promise<unknown> {
+    for (let attempt = 0; ; attempt++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      let res: Response;
+      try {
+        res = await fetchImpl(url, {
+          method: "POST",
+          headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+          signal: controller.signal,
+        });
+      } catch (e) {
+        throw new HubError("timeout", e instanceof Error && e.name === "AbortError" ? `${method} timed out` : `${method}: hub unreachable`);
+      } finally {
+        clearTimeout(timer);
+      }
+      const body = (await res.json().catch(() => null)) as { result?: unknown; error?: { code?: number; message?: string } } | null;
+      if (!body) throw new HubError(res.ok ? "bad_response" : "http", `${method}: HTTP ${res.status}`);
+      if (body.error) {
+        const message = body.error.message ?? "hub error";
+        if (attempt < 4 && TRANSIENT.test(message)) {
+          await sleep(250 * 2 ** attempt);
+          continue;
+        }
+        throw new HubError(body.error.code ?? -1, `${method}: ${message}`);
+      }
+      return body.result;
+    }
+  }
+
+  return {
+    /** Browser passthrough: allowlisted tenant methods with the caller's own tenant token. */
+    async tenant(method: string, params: unknown[], tenantToken: string): Promise<unknown> {
+      if (!TENANT_METHODS.has(method)) throw new HubError("not_allowed", `${method} is not available`);
+      if (!tenantToken) throw new HubError("not_allowed", "missing tenant token");
+      return rpc(config.hubRpcUrl, method, params, tenantToken);
+    },
+    /** The pocket's independent chain source (read-only in production). */
+    async ckb(method: string, params: unknown[]): Promise<unknown> {
+      if (!ckbMethods.has(method)) throw new HubError("not_allowed", `${method} is not available`);
+      return rpc(config.ckbRpcUrl, method, params);
+    },
+    // ---- Operator functions: named, server-only, never a passthrough. ----
+    registerTenant: (request: unknown) => rpc(config.hubRpcUrl, "lsp_register_tenant", [request], config.operatorToken),
+    ensureTenant: (tenantId: string) => rpc(config.hubRpcUrl, "lsp_ensure_tenant", [{ tenant_id: tenantId }], config.operatorToken),
+    evictTenant: (tenantId: string) => rpc(config.hubRpcUrl, "lsp_evict_tenant", [{ tenant_id: tenantId }], config.operatorToken),
+    paymentDelivery: (paymentHash: string) => rpc(config.hubRpcUrl, "lsp_get_payment_delivery", [{ payment_hash: paymentHash }], config.operatorToken),
+    hubStatus: () => rpc(config.hubRpcUrl, "lsp_get_status", [], config.operatorToken),
+  };
+}
+
+export type Gateway = ReturnType<typeof createGateway>;

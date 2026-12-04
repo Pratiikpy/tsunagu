@@ -1,0 +1,57 @@
+import { describe, expect, test } from "vitest";
+import { nextPaymentRequestState, type HubObservation, type PaymentRequestState } from "../src/payment-request.js";
+
+const obs = (o: Partial<HubObservation>): HubObservation => ({ invoice: "Open", payer: null, delivery: null, ...o });
+
+describe("payment request state machine (LLD §5.1), driven only by hub reads", () => {
+  test("open -> paid when the invoice reads Paid (instant payment)", () => {
+    expect(nextPaymentRequestState("open", obs({ invoice: "Paid" }))).toBe("paid");
+  });
+
+  test("open -> held when a hold is Received", () => {
+    expect(nextPaymentRequestState("open", obs({ invoice: "Received" }))).toBe("held");
+  });
+
+  test("open -> waiting while the payer is in flight and the hub defers delivery (payee offline)", () => {
+    for (const delivery of ["Deferred", "Dispatching"] as const) {
+      expect(nextPaymentRequestState("open", obs({ payer: "Inflight", delivery }))).toBe("waiting");
+    }
+  });
+
+  test("waiting -> held / paid when the payee comes online", () => {
+    expect(nextPaymentRequestState("waiting", obs({ invoice: "Received", payer: "Inflight" }))).toBe("held");
+    expect(nextPaymentRequestState("waiting", obs({ invoice: "Paid", payer: "Success" }))).toBe("paid");
+  });
+
+  test("refunded only when the payer reads Failed after held or waiting", () => {
+    expect(nextPaymentRequestState("held", obs({ invoice: "Cancelled", payer: "Failed" }))).toBe("refunded");
+    expect(nextPaymentRequestState("waiting", obs({ payer: "Failed" }))).toBe("refunded");
+    // From open, a failed payer is "failed", not "refunded": nothing was ever held.
+    expect(nextPaymentRequestState("open", obs({ payer: "Failed" }))).toBe("failed");
+  });
+
+  test("a cancelled hold whose payer has not yet read Failed stays held (no premature refund claim)", () => {
+    expect(nextPaymentRequestState("held", obs({ invoice: "Cancelled", payer: "Inflight" }))).toBe("held");
+  });
+
+  test("open -> expired when the invoice expires unpaid", () => {
+    expect(nextPaymentRequestState("open", obs({ invoice: "Expired" }))).toBe("expired");
+  });
+
+  test("final states never change, whatever the hub says", () => {
+    const finals: PaymentRequestState[] = ["paid", "refunded", "expired", "failed"];
+    for (const s of finals) {
+      expect(nextPaymentRequestState(s, obs({ invoice: "Open", payer: "Inflight" }))).toBe(s);
+      expect(nextPaymentRequestState(s, obs({ invoice: "Paid", payer: "Success" }))).toBe(s);
+    }
+  });
+
+  test("held never goes back to open or waiting", () => {
+    expect(nextPaymentRequestState("held", obs({ invoice: "Open" }))).toBe("held");
+    expect(nextPaymentRequestState("held", obs({ invoice: "Received", payer: "Inflight", delivery: "Deferred" }))).toBe("held");
+  });
+
+  test("held -> paid when the secret is released", () => {
+    expect(nextPaymentRequestState("held", obs({ invoice: "Paid", payer: "Success" }))).toBe("paid");
+  });
+});

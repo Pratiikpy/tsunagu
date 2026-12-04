@@ -1,0 +1,305 @@
+/**
+ * Tsunagu's database (LLD §3). Money columns are exact integers in the asset's smallest unit,
+ * stored as numeric(39, 0) so a u128 fits, and read back as bigint. No row is trusted for a
+ * money status on its own: payment status changes carry the hub read that justified them
+ * (`audit_log.hub_evidence`).
+ */
+import { sql } from "drizzle-orm";
+import {
+  boolean, check, customType, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid,
+} from "drizzle-orm/pg-core";
+import { v7 as uuidv7 } from "uuid";
+
+/** An exact amount in an asset's smallest unit (shannons for CKB). */
+export const amount = customType<{ data: bigint; driverData: string }>({
+  dataType: () => "numeric(39, 0)",
+  toDriver: (value) => value.toString(),
+  fromDriver: (value) => BigInt(value),
+});
+
+const id = () => uuid("id").primaryKey().$defaultFn(() => uuidv7());
+const stamps = {
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
+};
+
+// ---- 3.1 Identity ----
+
+export const users = pgTable("users", {
+  id: id(),
+  handle: text("handle"),
+  displayName: text("display_name").notNull().default(""),
+  bio: text("bio").notNull().default(""),
+  avatarUrl: text("avatar_url"),
+  theme: text("theme").notNull().default("washi"),
+  displayCurrency: text("display_currency").notNull().default("USD"),
+  locale: text("locale").notNull().default("en"),
+  ...stamps,
+}, (t) => [
+  uniqueIndex("users_handle_key").on(t.handle),
+  check("users_handle_format", sql`${t.handle} IS NULL OR ${t.handle} ~ '^[a-z0-9_]{3,30}$'`),
+]);
+
+export const passkeys = pgTable("passkeys", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  credentialId: text("credential_id").notNull(),
+  publicKey: text("public_key").notNull(),
+  signCount: integer("sign_count").notNull().default(0),
+  transports: jsonb("transports").$type<string[]>().notNull().default([]),
+  label: text("label").notNull().default(""),
+  ...stamps,
+}, (t) => [uniqueIndex("passkeys_credential_id_key").on(t.credentialId), index("passkeys_user_idx").on(t.userId)]);
+
+export const pocketRole = pgEnum("pocket_role", ["main", "helper"]);
+export const pocketStatus = pgEnum("pocket_status", ["active", "closing", "closed"]);
+
+export const pockets = pgTable("pockets", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+  role: pocketRole("role").notNull().default("main"),
+  rootSignerPubkey: text("root_signer_pubkey").notNull(),
+  tenantId: text("tenant_id").notNull(),
+  /** Encrypted at rest. It cannot move funds without the user's signatures. */
+  tokenCiphertext: text("token_ciphertext"),
+  tokenExpiresAt: timestamp("token_expires_at", { withTimezone: true }),
+  status: pocketStatus("status").notNull().default("active"),
+  ...stamps,
+}, (t) => [uniqueIndex("pockets_root_key").on(t.rootSignerPubkey), uniqueIndex("pockets_tenant_key").on(t.tenantId)]);
+
+/** ADR-14: the newest encrypted recovery kit per pocket. Ciphertext only. */
+export const pocketKits = pgTable("pocket_kits", {
+  pocketId: uuid("pocket_id").primaryKey().references(() => pockets.id, { onDelete: "cascade" }),
+  version: integer("version").notNull(),
+  iv: text("iv").notNull(),
+  ciphertext: text("ciphertext").notNull(),
+  ...stamps,
+}, (t) => [check("pocket_kits_version_nonnegative", sql`${t.version} >= 0`)]);
+
+export const pocketChannels = pgTable("pocket_channels", {
+  id: id(),
+  pocketId: uuid("pocket_id").notNull().references(() => pockets.id, { onDelete: "cascade" }),
+  assetId: text("asset_id").notNull(),
+  channelId: text("channel_id").notNull(),
+  state: text("state").notNull(),
+  localBalance: amount("local_balance").notNull(),
+  remoteBalance: amount("remote_balance").notNull(),
+  syncedAt: timestamp("synced_at", { withTimezone: true }).notNull(),
+  ...stamps,
+}, (t) => [uniqueIndex("pocket_channels_channel_key").on(t.channelId)]);
+
+export const devices = pgTable("devices", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  label: text("label").notNull().default(""),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+  pushSubscription: jsonb("push_subscription"),
+  ...stamps,
+});
+
+// ---- 3.2 Pages and blocks ----
+
+export const blockType = pgEnum("block_type", [
+  "tip", "shop_item", "unlock", "metered", "membership", "group_order", "goal", "ask", "invoice", "api_access",
+]);
+export const blockStatus = pgEnum("block_status", ["draft", "live", "hidden", "archived"]);
+
+export const blocks = pgTable("blocks", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  type: blockType("type").notNull(),
+  position: integer("position").notNull(),
+  status: blockStatus("status").notNull().default("draft"),
+  title: text("title").notNull().default(""),
+  config: jsonb("config").notNull().default({}),
+  priceMinor: amount("price_minor"),
+  currency: text("currency"),
+  ...stamps,
+}, (t) => [index("blocks_user_position_idx").on(t.userId, t.position)]);
+
+export const mediaAssets = pgTable("media_assets", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  blockId: uuid("block_id").references(() => blocks.id, { onDelete: "set null" }),
+  kind: text("kind").notNull(),
+  storageKey: text("storage_key").notNull(),
+  contentKeyId: text("content_key_id").notNull(),
+  bytes: integer("bytes").notNull(),
+  durationMs: integer("duration_ms"),
+  chapterIndex: integer("chapter_index"),
+  ...stamps,
+});
+
+export const splitRules = pgTable("split_rules", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  blockId: uuid("block_id").references(() => blocks.id, { onDelete: "cascade" }),
+  recipients: jsonb("recipients").$type<Array<{ user_id: string; basis_points: number }>>().notNull(),
+  ...stamps,
+});
+
+// ---- 3.3 Payments ----
+
+export const paymentKind = pgEnum("payment_kind", ["instant", "hold"]);
+export const paymentStatus = pgEnum("payment_status", ["open", "waiting", "held", "paid", "refunded", "expired", "failed"]);
+
+export const paymentRequests = pgTable("payment_requests", {
+  id: id(),
+  payeeUserId: uuid("payee_user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+  payerUserId: uuid("payer_user_id").references(() => users.id, { onDelete: "set null" }),
+  blockId: uuid("block_id").references(() => blocks.id, { onDelete: "set null" }),
+  purpose: text("purpose").notNull(),
+  paymentHash: text("payment_hash").notNull(),
+  invoiceAddress: text("invoice_address").notNull(),
+  assetId: text("asset_id").notNull(),
+  assetAmount: amount("asset_amount").notNull(),
+  quote: jsonb("quote"),
+  kind: paymentKind("kind").notNull(),
+  status: paymentStatus("status").notNull().default("open"),
+  holdDeadlineAt: timestamp("hold_deadline_at", { withTimezone: true }),
+  lockExpiresAt: timestamp("lock_expires_at", { withTimezone: true }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  platformFee: amount("platform_fee").notNull(),
+  idempotencyKey: text("idempotency_key").notNull(),
+  ...stamps,
+}, (t) => [
+  uniqueIndex("payment_requests_hash_key").on(t.paymentHash),
+  uniqueIndex("payment_requests_idempotency_key").on(t.payerUserId, t.idempotencyKey),
+  index("payment_requests_payee_status_idx").on(t.payeeUserId, t.status),
+  check("payment_requests_amount_positive", sql`${t.assetAmount} > 0`),
+  check("payment_requests_fee_nonnegative", sql`${t.platformFee} >= 0`),
+  check("payment_requests_hold_deadline", sql`${t.kind} = 'instant' OR ${t.holdDeadlineAt} IS NOT NULL`),
+]);
+
+export const hashPool = pgTable("hash_pool", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  paymentHash: text("payment_hash").notNull(),
+  wrappedKeys: jsonb("wrapped_keys"),
+  usedByRequestId: uuid("used_by_request_id").references(() => paymentRequests.id, { onDelete: "set null" }),
+  ...stamps,
+}, (t) => [uniqueIndex("hash_pool_hash_key").on(t.paymentHash), index("hash_pool_unused_idx").on(t.userId).where(sql`${t.usedByRequestId} IS NULL`)]);
+
+export const messages = pgTable("messages", {
+  id: id(),
+  paymentRequestId: uuid("payment_request_id").notNull().references(() => paymentRequests.id, { onDelete: "cascade" }),
+  body: text("body").notNull(),
+  public: boolean("public").notNull().default(true),
+  shownAt: timestamp("shown_at", { withTimezone: true }),
+  ...stamps,
+}, (t) => [uniqueIndex("messages_request_key").on(t.paymentRequestId), check("messages_length", sql`char_length(${t.body}) <= 280`)]);
+
+export const receipts = pgTable("receipts", {
+  id: id(),
+  paymentRequestId: uuid("payment_request_id").notNull().references(() => paymentRequests.id, { onDelete: "restrict" }),
+  publicSlug: text("public_slug").notNull(),
+  payerLabel: text("payer_label").notNull(),
+  payeeHandle: text("payee_handle").notNull(),
+  summary: jsonb("summary").notNull(),
+  ...stamps,
+}, (t) => [uniqueIndex("receipts_request_key").on(t.paymentRequestId), uniqueIndex("receipts_slug_key").on(t.publicSlug)]);
+
+export const payoutStatus = pgEnum("payout_status", ["pending", "paid", "failed"]);
+
+export const splitPayouts = pgTable("split_payouts", {
+  id: id(),
+  sourceRequestId: uuid("source_request_id").notNull().references(() => paymentRequests.id, { onDelete: "restrict" }),
+  recipientUserId: uuid("recipient_user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+  assetAmount: amount("asset_amount").notNull(),
+  paymentHash: text("payment_hash"),
+  status: payoutStatus("status").notNull().default("pending"),
+  attempts: integer("attempts").notNull().default(0),
+  ...stamps,
+});
+
+// ---- 3.4 Money that waits ----
+
+export const campaignKind = pgEnum("campaign_kind", ["group_order", "goal"]);
+export const campaignStatus = pgEnum("campaign_status", ["draft", "open", "filled", "settling", "partial", "complete", "closing", "refunded"]);
+export const participantStatus = pgEnum("participant_status", ["held", "paid", "refunded", "failed"]);
+
+export const campaigns = pgTable("campaigns", {
+  id: id(),
+  blockId: uuid("block_id").notNull().references(() => blocks.id, { onDelete: "restrict" }),
+  kind: campaignKind("kind").notNull(),
+  targetCount: integer("target_count"),
+  targetAmount: amount("target_amount"),
+  unitPriceMinor: amount("unit_price_minor"),
+  deadlineAt: timestamp("deadline_at", { withTimezone: true }).notNull(),
+  status: campaignStatus("status").notNull().default("draft"),
+  confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+  closedReason: text("closed_reason"),
+  ...stamps,
+}, (t) => [
+  check("campaigns_deadline_window", sql`${t.deadlineAt} <= ${t.createdAt} + interval '13 days'`),
+  check("campaigns_target_range", sql`${t.targetCount} IS NULL OR (${t.targetCount} BETWEEN 2 AND 500)`),
+]);
+
+export const campaignParticipants = pgTable("campaign_participants", {
+  id: id(),
+  campaignId: uuid("campaign_id").notNull().references(() => campaigns.id, { onDelete: "restrict" }),
+  payerUserId: uuid("payer_user_id").references(() => users.id, { onDelete: "set null" }),
+  paymentRequestId: uuid("payment_request_id").notNull().references(() => paymentRequests.id, { onDelete: "restrict" }),
+  quantity: integer("quantity").notNull().default(1),
+  status: participantStatus("status").notNull().default("held"),
+  ...stamps,
+}, (t) => [uniqueIndex("campaign_participants_request_key").on(t.paymentRequestId), check("campaign_participants_quantity", sql`${t.quantity} >= 1`)]);
+
+export const asks = pgTable("asks", {
+  id: id(),
+  blockId: uuid("block_id").notNull().references(() => blocks.id, { onDelete: "restrict" }),
+  payerUserId: uuid("payer_user_id").references(() => users.id, { onDelete: "set null" }),
+  paymentRequestId: uuid("payment_request_id").notNull().references(() => paymentRequests.id, { onDelete: "restrict" }),
+  question: text("question").notNull(),
+  answer: text("answer"),
+  answerDeadlineAt: timestamp("answer_deadline_at", { withTimezone: true }).notNull(),
+  status: text("status").notNull().default("open"),
+  ...stamps,
+}, (t) => [uniqueIndex("asks_request_key").on(t.paymentRequestId)]);
+
+// ---- 3.5 Other features ----
+
+export const memberships = pgTable("memberships", {
+  id: id(),
+  blockId: uuid("block_id").notNull().references(() => blocks.id, { onDelete: "restrict" }),
+  memberUserId: uuid("member_user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+  status: text("status").notNull().default("active"),
+  currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }).notNull(),
+  renewalRequestId: uuid("renewal_request_id").references(() => paymentRequests.id, { onDelete: "set null" }),
+  ...stamps,
+});
+
+export const shopOrders = pgTable("shop_orders", {
+  id: id(),
+  blockId: uuid("block_id").notNull().references(() => blocks.id, { onDelete: "restrict" }),
+  buyerUserId: uuid("buyer_user_id").references(() => users.id, { onDelete: "set null" }),
+  paymentRequestId: uuid("payment_request_id").notNull().references(() => paymentRequests.id, { onDelete: "restrict" }),
+  quantity: integer("quantity").notNull().default(1),
+  deliveryNote: text("delivery_note"),
+  fulfilmentStatus: text("fulfilment_status").notNull().default("new"),
+  ...stamps,
+});
+
+export const invoices = pgTable("invoices", {
+  id: id(),
+  issuerUserId: uuid("issuer_user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+  clientLabel: text("client_label").notNull(),
+  clientContact: text("client_contact"),
+  lines: jsonb("lines").notNull(),
+  dueAt: timestamp("due_at", { withTimezone: true }),
+  paymentRequestId: uuid("payment_request_id").references(() => paymentRequests.id, { onDelete: "set null" }),
+  status: text("status").notNull().default("open"),
+  ...stamps,
+});
+
+export const auditLog = pgTable("audit_log", {
+  id: id(),
+  actor: text("actor").notNull(),
+  action: text("action").notNull(),
+  subject: text("subject").notNull(),
+  before: jsonb("before"),
+  after: jsonb("after"),
+  /** The hub RPC result that justified a money status change. */
+  hubEvidence: jsonb("hub_evidence"),
+  ...stamps,
+}, (t) => [index("audit_log_subject_idx").on(t.subject)]);

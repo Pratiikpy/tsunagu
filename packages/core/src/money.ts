@@ -1,0 +1,66 @@
+/**
+ * Money is always an integer in the asset's smallest unit. CKB is counted in shannons
+ * (1 CKB = 10^8 shannons). Floating point never touches an amount.
+ */
+
+export const SHANNONS_PER_CKB = 100_000_000n;
+const CKB_DECIMALS = 8;
+const DECIMAL = /^(\d*)(?:\.(\d*))?$/;
+
+/** Parse a user-typed CKB amount ("12", "0.5", ".5") into shannons. Throws on anything else. */
+export function parseCkb(input: string): bigint {
+  const text = input.trim();
+  const match = DECIMAL.exec(text);
+  const whole = match?.[1] ?? "";
+  const fraction = match?.[2] ?? "";
+  if (!match || (whole === "" && fraction === "")) {
+    throw new RangeError(`Not a CKB amount: "${input}"`);
+  }
+  if (fraction.length > CKB_DECIMALS) {
+    throw new RangeError(`CKB has at most ${CKB_DECIMALS} decimal places: "${input}"`);
+  }
+  const wholeShannons = BigInt(whole === "" ? "0" : whole) * SHANNONS_PER_CKB;
+  const fractionShannons = BigInt(fraction.padEnd(CKB_DECIMALS, "0") || "0");
+  return wholeShannons + fractionShannons;
+}
+
+/** Format shannons as the shortest exact CKB decimal, with thousands grouping. */
+export function formatCkb(shannons: bigint): string {
+  if (shannons < 0n) {
+    throw new RangeError("Amounts are never negative");
+  }
+  const whole = (shannons / SHANNONS_PER_CKB).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const fraction = (shannons % SHANNONS_PER_CKB).toString().padStart(CKB_DECIMALS, "0").replace(/0+$/, "");
+  return fraction === "" ? whole : `${whole}.${fraction}`;
+}
+
+export interface PlatformFee {
+  /** What the hub keeps as its forwarding fee: floor(price × rate). */
+  readonly fee: bigint;
+  /** What the payment request is issued for; the payee receives exactly this. */
+  readonly payeeAmount: bigint;
+  /**
+   * `max_fee_rate` for `send_payment`, per thousand of the payee amount. Fiber defaults it to
+   * 5 (0.5%), which would cap the fee below a higher platform rate (observed in T-15).
+   */
+  readonly maxFeeRatePerThousand: bigint;
+}
+
+const BASIS_POINTS = 10_000n;
+
+/**
+ * Split a listed price into the platform fee and the payee's amount (LLD §6.8).
+ * The fan pays `price` in total; the fee rounds down and the payee gets the remainder.
+ */
+export function platformFee(price: bigint, rateBasisPoints: number): PlatformFee {
+  if (price <= 0n) {
+    throw new RangeError("Price must be positive");
+  }
+  if (!Number.isInteger(rateBasisPoints) || rateBasisPoints < 0 || rateBasisPoints >= 10_000) {
+    throw new RangeError("Fee rate must be a whole number of basis points in [0, 10000)");
+  }
+  const fee = (price * BigInt(rateBasisPoints)) / BASIS_POINTS;
+  const payeeAmount = price - fee;
+  const maxFeeRatePerThousand = fee === 0n ? 0n : (fee * 1000n + payeeAmount - 1n) / payeeAmount;
+  return { fee, payeeAmount, maxFeeRatePerThousand };
+}

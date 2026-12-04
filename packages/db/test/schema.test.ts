@@ -1,0 +1,74 @@
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { eq, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
+import pg from "pg";
+import * as s from "../src/schema.js";
+
+const ADMIN = process.env.DATABASE_URL ?? "postgres://tsunagu:tsunagu-dev-only@127.0.0.1:55432/tsunagu";
+const NAME = `tsunagu_test_${Date.now()}`;
+let admin: pg.Pool, pool: pg.Pool, db: ReturnType<typeof drizzle<typeof s>>;
+
+beforeAll(async () => {
+  admin = new pg.Pool({ connectionString: ADMIN });
+  await admin.query(`CREATE DATABASE ${NAME}`);
+  pool = new pg.Pool({ connectionString: ADMIN.replace(/\/[^/]+$/, `/${NAME}`) });
+  db = drizzle(pool, { schema: s });
+  await migrate(db, { migrationsFolder: "migrations" });
+});
+afterAll(async () => {
+  await pool.end();
+  await admin.query(`DROP DATABASE ${NAME}`);
+  await admin.end();
+});
+
+describe("schema (applied to a real PostgreSQL)", () => {
+  test("ids are UUIDv7 and amounts round-trip as exact bigint (u128 fits)", async () => {
+    const [u] = await db.insert(s.users).values({ handle: "mika_draws" }).returning();
+    expect(u!.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7/);
+    const big = 2n ** 127n + 12345n;
+    const [r] = await db.insert(s.paymentRequests).values({
+      payeeUserId: u!.id, purpose: "tip", paymentHash: "0x01", invoiceAddress: "fibd1", assetId: "ckb", assetAmount: big,
+      kind: "instant", expiresAt: new Date(Date.now() + 3600_000), platformFee: 0n, idempotencyKey: "k1",
+    }).returning();
+    const [back] = await db.select().from(s.paymentRequests).where(eq(s.paymentRequests.id, r!.id));
+    expect(back!.assetAmount).toBe(big);
+  });
+
+  test("the database rejects a malformed handle", async () => {
+    await expect(db.insert(s.users).values({ handle: "Bad Handle" })).rejects.toThrow();
+  });
+
+  test("a hold must have a deadline; amounts must be positive", async () => {
+    const [u] = await db.insert(s.users).values({ handle: "hold_test" }).returning();
+    const base = { payeeUserId: u!.id, purpose: "join", invoiceAddress: "x", assetId: "ckb", expiresAt: new Date(), platformFee: 0n };
+    await expect(db.insert(s.paymentRequests).values({ ...base, paymentHash: "0x02", assetAmount: 1n, kind: "hold", idempotencyKey: "k2" })).rejects.toThrow();
+    await expect(db.insert(s.paymentRequests).values({ ...base, paymentHash: "0x03", assetAmount: 0n, kind: "instant", idempotencyKey: "k3" })).rejects.toThrow();
+  });
+
+  test("a campaign deadline beyond 13 days is refused", async () => {
+    const [u] = await db.insert(s.users).values({ handle: "camp_test" }).returning();
+    const [b] = await db.insert(s.blocks).values({ userId: u!.id, type: "group_order", position: 0 }).returning();
+    await expect(db.insert(s.campaigns).values({ blockId: b!.id, kind: "group_order", targetCount: 10, deadlineAt: new Date(Date.now() + 14 * 86400_000) })).rejects.toThrow();
+    await db.insert(s.campaigns).values({ blockId: b!.id, kind: "group_order", targetCount: 10, deadlineAt: new Date(Date.now() + 12 * 86400_000) });
+  });
+
+  test("a message over 280 characters is refused", async () => {
+    const [u] = await db.insert(s.users).values({ handle: "msg_test" }).returning();
+    const [r] = await db.insert(s.paymentRequests).values({ payeeUserId: u!.id, purpose: "tip", paymentHash: "0x04", invoiceAddress: "x", assetId: "ckb",
+      assetAmount: 5n, kind: "instant", expiresAt: new Date(), platformFee: 0n, idempotencyKey: "k4" }).returning();
+    await expect(db.insert(s.messages).values({ paymentRequestId: r!.id, body: "x".repeat(281) })).rejects.toThrow();
+    await db.insert(s.messages).values({ paymentRequestId: r!.id, body: "🌸".repeat(280) });
+  });
+
+  test("the payment hash and the payer's idempotency key are unique", async () => {
+    const [u] = await db.insert(s.users).values({ handle: "uniq_test" }).returning();
+    const row = { payeeUserId: u!.id, payerUserId: u!.id, purpose: "tip", invoiceAddress: "x", assetId: "ckb", assetAmount: 5n, kind: "instant" as const,
+      expiresAt: new Date(), platformFee: 0n };
+    await db.insert(s.paymentRequests).values({ ...row, paymentHash: "0x05", idempotencyKey: "same" });
+    await expect(db.insert(s.paymentRequests).values({ ...row, paymentHash: "0x05", idempotencyKey: "other" })).rejects.toThrow();
+    await expect(db.insert(s.paymentRequests).values({ ...row, paymentHash: "0x06", idempotencyKey: "same" })).rejects.toThrow();
+    const n = await db.execute(sql`select count(*)::int as n from payment_requests where payment_hash in ('0x05','0x06')`);
+    expect(n.rows[0]).toEqual({ n: 1 });
+  });
+});

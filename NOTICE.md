@@ -14,7 +14,9 @@ Changes made for Tsunagu, each marked `Tsunagu` in the source:
 - Signer-state pruning:
   - drop the recovery records, nonce seeds and signed-request entries of revoked commitments;
   - archive completed revocations to their own store keys, with `archived_upto` (store format 7);
-  - cap the retry lists.
+  - cap the retry lists;
+  - compact TLCs retired in both lanes to a per-direction maximum id plus one small record per
+    payment hash, and drop final authorized payments.
 - `ChannelSigner::state_stats`: a read-only size breakdown, for measurement.
 - A `snapshot` feature exposing `MemoryStore::snapshot`/`from_snapshot` for the recovery kit.
 - Tests: hash-only hold authorization, and `signer_state_stays_bounded`.

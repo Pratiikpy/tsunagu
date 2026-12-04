@@ -177,6 +177,49 @@ struct Lane {
     remote_amount: u128,
     tlcs: Vec<TrackedTlc>,
     retired: Vec<RetiredTlc>,
+    /// Tsunagu (prune C): TLCs retired in both lanes, in compact form.
+    #[serde(default)]
+    compact: CompactRetired,
+}
+
+/// Tsunagu (prune C): what the replay rules need from TLCs retired in both lanes.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+struct CompactRetired {
+    /// Highest retired TLC id, indexed by `inbound as usize`.
+    max_id: [Option<u64>; 2],
+    /// One record per payment hash ever retired here.
+    hashes: Vec<CompactHash>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct CompactHash {
+    hash: Hash256,
+    /// Any retired attempt for this hash was inbound.
+    inbound: bool,
+    /// Any retired attempt for this hash was fulfilled.
+    fulfilled: bool,
+}
+
+impl CompactRetired {
+    fn absorb(&mut self, r: &RetiredTlc) {
+        let slot = &mut self.max_id[usize::from(r.tlc.inbound)];
+        *slot = Some(slot.map_or(r.tlc.id, |m| m.max(r.tlc.id)));
+        let fulfilled = r.resolution == Resolution::Fulfill;
+        if let Some(h) = self.hashes.iter_mut().find(|h| h.hash == r.tlc.hash) {
+            h.inbound |= r.tlc.inbound;
+            h.fulfilled |= fulfilled;
+        } else {
+            self.hashes.push(CompactHash { hash: r.tlc.hash, inbound: r.tlc.inbound, fulfilled });
+        }
+    }
+
+    fn id_retired(&self, id: u64, inbound: bool) -> bool {
+        self.max_id[usize::from(inbound)].is_some_and(|m| id <= m)
+    }
+
+    fn hash(&self, hash: &Hash256) -> Option<&CompactHash> {
+        self.hashes.iter().find(|h| &h.hash == hash)
+    }
 }
 
 #[serde_as]
@@ -458,6 +501,7 @@ impl CommitmentState {
         }
         let old_tlcs = previous.map_or(&[][..], |p| p.tlcs.as_slice());
         let mut retired = previous.map_or_else(Vec::new, |p| p.retired.clone());
+        let mut compact = previous.map_or_else(CompactRetired::default, |p| p.compact.clone());
         let mut local = previous_local;
         let mut remote = previous.map_or(self.parameters.remote_amount, |p| p.remote_amount);
         let mut outbound = tlcs.iter().any(|t| !t.inbound);
@@ -569,14 +613,17 @@ impl CommitmentState {
             // earlier cancelled attempt after this lane already fulfilled a retry), whereas an
             // unexpired single-part outbound payment whose previous attempt was refunded (`Cancel`)
             // may retry with a fresh TLC ID once the prior attempt is no longer active on either lane.
-            let replayed_id = retired
-                .iter()
-                .any(|r| r.tlc.id == tlc.id && r.tlc.inbound == tlc.inbound);
-            let lane_fulfilled_hash = retired
-                .iter()
-                .any(|r| r.tlc.hash == tlc.hash && r.resolution == Resolution::Fulfill);
+            let compact_hash = compact.hash(&tlc.hash);
+            let replayed_id = compact.id_retired(tlc.id, tlc.inbound)
+                || retired
+                    .iter()
+                    .any(|r| r.tlc.id == tlc.id && r.tlc.inbound == tlc.inbound);
+            let lane_fulfilled_hash = compact_hash.is_some_and(|h| h.fulfilled)
+                || retired
+                    .iter()
+                    .any(|r| r.tlc.hash == tlc.hash && r.resolution == Resolution::Fulfill);
             let replayed_hash = lane_fulfilled_hash
-                || (retired.iter().any(|r| r.tlc.hash == tlc.hash)
+                || ((compact_hash.is_some() || retired.iter().any(|r| r.tlc.hash == tlc.hash))
                     && (tlc.inbound
                         || (payment.resolution == Resolution::Fulfill && other.is_none())));
             if replayed_id || replayed_hash {
@@ -621,6 +668,20 @@ impl CommitmentState {
                 payment.resolution = Resolution::Pending;
             }
         }
+        // Tsunagu (prune C): compact what both lanes have retired. The other lane keeps its full
+        // entries until its own next update, so a lagging lane's locked-resolution lookup above
+        // always finds the full record first.
+        let retired_elsewhere = |r: &RetiredTlc| {
+            self.lanes[1 - index].as_ref().is_some_and(|other| {
+                other.retired.iter().any(|o| o.tlc.id == r.tlc.id && o.tlc.inbound == r.tlc.inbound)
+                    || other.compact.id_retired(r.tlc.id, r.tlc.inbound)
+            })
+        };
+        let (done, still): (Vec<RetiredTlc>, Vec<RetiredTlc>) = retired.into_iter().partition(|r| retired_elsewhere(r));
+        for r in &done {
+            compact.absorb(r);
+        }
+        let retired = still;
         self.lanes[index] = Some(Lane {
             version,
             content_hash,
@@ -630,7 +691,9 @@ impl CommitmentState {
             remote_amount: remote,
             tlcs,
             retired,
+            compact,
         });
+        self.prune_final_payments();
         Ok(CommitmentReview {
             for_remote,
             version,
@@ -639,6 +702,31 @@ impl CommitmentState {
             remote_amount: remote,
             has_outbound_changes: outbound,
         })
+    }
+
+    /// Tsunagu (prune C): drop final payments (fulfilled, or an inbound cancel) whose hash is
+    /// compacted in both lanes and appears in no active or not-yet-compacted TLC.
+    fn prune_final_payments(&mut self) {
+        let [Some(a), Some(b)] = &self.lanes else {
+            return;
+        };
+        let live = |h: &Hash256| {
+            [a, b].iter().any(|l| l.tlcs.iter().any(|t| &t.hash == h) || l.retired.iter().any(|r| &r.tlc.hash == h))
+        };
+        let compacted_in_both = |h: &Hash256| a.compact.hash(h).is_some() && b.compact.hash(h).is_some();
+        let removable: Vec<Hash256> = self
+            .payments
+            .iter()
+            .filter(|p| {
+                let final_ = p.resolution == Resolution::Fulfill
+                    || (p.terms.inbound && p.resolution == Resolution::Cancel);
+                final_ && compacted_in_both(&p.terms.payment_hash) && !live(&p.terms.payment_hash)
+            })
+            .map(|p| p.terms.payment_hash)
+            .collect();
+        if !removable.is_empty() {
+            self.payments.retain(|p| !removable.contains(&p.terms.payment_hash));
+        }
     }
 
     fn validate_total(&self, snapshot: &SettlementData) -> Result<(), SignerError> {

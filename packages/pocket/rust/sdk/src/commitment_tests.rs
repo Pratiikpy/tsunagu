@@ -4353,7 +4353,11 @@ async fn unauthorized_incoming_tlc_is_still_rejected_and_outbound_hold_is_refuse
 
 
 async fn revoke(f: &Fixture, version: u64) -> (ChannelSigningContent, RevocationContext) {
-    let (content, context) = f.revocation(false, version).await;
+    revoke_lane(f, false, version).await
+}
+
+async fn revoke_lane(f: &Fixture, lane: bool, version: u64) -> (ChannelSigningContent, RevocationContext) {
+    let (content, context) = f.revocation(lane, version).await;
     let prepared = f.signer.prepare_revocation(content.clone(), context.clone(), 100).await.unwrap();
     f.signer.sign_revocation(prepared, 100).await.unwrap();
     (content, context)
@@ -4366,6 +4370,7 @@ async fn revoke(f: &Fixture, version: u64) -> (ChannelSigningContent, Revocation
 async fn signer_state_stays_bounded() {
     let mut f = Fixture::new(false).await;
     f.sign(false, 0, f.opening()).await;
+    f.sign(true, 0, f.opening()).await;
     let base = f.signer.public_material().base_public_keys.tlc_base_key;
     let amount = f.tlc_amount();
     let mut local = f.parameters.local_amount;
@@ -4385,6 +4390,17 @@ async fn signer_state_stays_bounded() {
         terms.expires_at_ms = 10_000;
         f.signer.authorize_invoice(terms, preimage).await.unwrap();
         version += 1;
+        let lane_tlc = |for_remote: bool| SettlementTlc {
+            tlc_id: if for_remote { TLCId::Received(k) } else { TLCId::Offered(k) },
+            hash_algorithm: HashAlgorithm::CkbHash,
+            payment_amount: amount,
+            payment_hash: hash,
+            expiry: 20_000,
+            local_key: None,
+            local_key_pubkey: Some(try_derive_tlc_pubkey(&base, &f.signer.get_commitment_point(version)).unwrap()),
+            local_key_commitment_number: Some(version),
+            remote_key: f.remote.derive_tlc_key(version).pubkey(),
+        };
         let tlc = SettlementTlc {
             tlc_id: TLCId::Offered(k),
             hash_algorithm: HashAlgorithm::CkbHash,
@@ -4397,8 +4413,12 @@ async fn signer_state_stays_bounded() {
             remote_key: f.remote.derive_tlc_key(version).pubkey(),
         };
         let t0 = std::time::Instant::now();
-        f.sign(false, version, SettlementData { local_amount: local, remote_amount: remote - amount, tlcs: vec![tlc] }).await;
+        let _ = tlc;
+        for lane in [false, true] {
+            f.sign(lane, version, SettlementData { local_amount: local, remote_amount: remote - amount, tlcs: vec![lane_tlc(lane)] }).await;
+        }
         let first = revoke(&f, version).await;
+        revoke_lane(&f, true, version).await;
         if k == 1 {
             first_revocation = Some(first);
         }
@@ -4408,22 +4428,29 @@ async fn signer_state_stays_bounded() {
         local += amount;
         remote -= amount;
         let t1 = std::time::Instant::now();
-        f.sign(false, version, SettlementData { local_amount: local, remote_amount: remote, tlcs: vec![] }).await;
+        for lane in [false, true] {
+            f.sign(lane, version, SettlementData { local_amount: local, remote_amount: remote, tlcs: vec![] }).await;
+        }
         revoke(&f, version).await;
+        revoke_lane(&f, true, version).await;
         let t_settle = t1.elapsed();
         let stats: serde_json::Value = serde_json::from_str(&f.signer.state_stats().await.unwrap()).unwrap();
         if k == 1 || k % 5 == 0 {
             println!("GROWTH k={k} add_us={} settle_us={} snapshot_bytes={} stats={stats}",
                 t_add.as_micros(), t_settle.as_micros(), f.store.snapshot().unwrap().len());
         }
-        assert!(stats["counts"]["recovery_records"].as_u64().unwrap() <= 2, "recovery records grew: {stats}");
+        // Per lane: the current commitment and the newest revoked one (kept for an exact retry).
+        assert!(stats["counts"]["recovery_records"].as_u64().unwrap() <= 4, "recovery records grew: {stats}");
         assert!(stats["counts"]["revocations"].as_u64().unwrap() <= 2 * crate::lifecycle::KEEP_REVOCATIONS as u64, "revocations grew: {stats}");
         assert!(stats["signed_requests"].as_u64().unwrap() <= 16, "signed requests grew: {stats}");
+        assert!(stats["counts"]["payments"].as_u64().unwrap() <= 2, "authorized payments grew: {stats}");
     }
     // Every revocation is still retrievable for punishment: archive + blob, contiguous from 1.
     let all = f.signer.revocation_records().await.unwrap();
-    let versions: Vec<u64> = all.iter().filter(|r| !r.context.revoked.for_remote).map(|r| r.context.revoked.version).collect();
-    assert_eq!(versions, (1..=2 * n).collect::<Vec<_>>(), "revocation archive lost or reordered records");
+    for lane in [false, true] {
+        let versions: Vec<u64> = all.iter().filter(|r| r.context.revoked.for_remote == lane).map(|r| r.context.revoked.version).collect();
+        assert_eq!(versions, (1..=2 * n).collect::<Vec<_>>(), "revocation archive lost or reordered records on lane {lane}");
+    }
     // An archived revocation cannot be retried, and the signer refuses to revoke an old state again.
     let (content, context) = first_revocation.expect("first revocation captured");
     assert!(f.signer.prepare_revocation(content, context, 100).await.is_err(), "archived revocation retry must fail closed");

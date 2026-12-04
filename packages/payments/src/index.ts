@@ -51,14 +51,18 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     const payee = await activePocket(req.payeeUserId);
     const payer = req.payerUserId ? await activePocket(req.payerUserId) : null;
     if (!payee?.tokenCiphertext) return req.status;
-    const invoice = (await gateway.tenant("get_invoice", [{ payment_hash: req.paymentHash }], tokens.decrypt(payee.tokenCiphertext)).catch(() => null)) as { status?: HubObservation["invoice"] } | null;
+    // Read the payee's invoice only while she is connected: a tenant call wakes her sleeping hub
+    // runtime, and the hub would then hand the payment over instead of holding it (T-16).
+    const invoice = isConnected(payee)
+      ? ((await gateway.tenant("get_invoice", [{ payment_hash: req.paymentHash }], tokens.decrypt(payee.tokenCiphertext)).catch(() => null)) as { status?: HubObservation["invoice"] } | null)
+      : null;
     const payment = payer?.tokenCiphertext
       ? ((await gateway.tenant("get_payment", [{ payment_hash: req.paymentHash }], tokens.decrypt(payer.tokenCiphertext)).catch(() => null)) as { status?: HubObservation["payer"] } | null)
       : null;
     const delivery = (await gateway.paymentDelivery(req.paymentHash).catch(() => null)) as { status?: string } | null;
-    if (!invoice?.status) return req.status;
+    if (!invoice?.status && !payment?.status) return req.status;
     const deliveryStatus = delivery?.status === "deferred" ? "Deferred" : delivery?.status === "dispatching" ? "Dispatching" : delivery?.status === "in_flight" ? "InFlight" : null;
-    const obs: HubObservation = { invoice: invoice.status, payer: payment?.status ?? null, delivery: deliveryStatus };
+    const obs: HubObservation = { invoice: invoice?.status ?? null, payer: payment?.status ?? null, delivery: deliveryStatus };
     const next = nextPaymentRequestState(req.status, obs);
     if (next === req.status) return next;
     await db.transaction(async (tx) => {
@@ -116,7 +120,12 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     return { evicted, busy, failed };
   }
 
-  return { activePocket, touchPocket, reconcile, reconcileOpen, sweepIdleTenants };
+  /** Record that the payee's runtime was put to sleep outside the sweep (T-16 eviction). */
+  async function markEvicted(pocketId: string): Promise<void> {
+    await db.update(pockets).set({ tenantEvictedAt: new Date() }).where(eq(pockets.id, pocketId));
+  }
+
+  return { activePocket, touchPocket, reconcile, reconcileOpen, sweepIdleTenants, markEvicted };
 }
 
 export type Payments = ReturnType<typeof createPayments>;

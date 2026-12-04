@@ -23,10 +23,10 @@ async function post<T>(url: string, body: unknown): Promise<T> {
   return j as T;
 }
 
-export function StartFlow() {
+export function StartFlow({ initialHandle = "" }: { initialHandle?: string }) {
   const router = useRouter();
   const [step, setStep] = useState<1 | 2>(1);
-  const [handle, setHandle] = useState("");
+  const [handle, setHandle] = useState(initialHandle);
   const [avail, setAvail] = useState<Availability>({ state: "idle" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

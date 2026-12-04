@@ -1,6 +1,6 @@
 "use client";
 
-import { installHost, KIT_PRF_SALT, kitKeyFromPrf, openSignerStore, Pocket, type PocketApi, type WasmModule } from "@tsunagu/pocket";
+import { installHost, KIT_PRF_SALT, kitKeyFromPrf, openSignerStore, Pocket, type PayOutcome, type PocketApi, type WasmModule } from "@tsunagu/pocket";
 
 export interface PocketSettings { lspNodeId: string; platformFeeBasisPoints: number; devChain: boolean }
 
@@ -76,10 +76,10 @@ export async function getPocket(settings: PocketSettings, kitKey: CryptoKey, cre
   return Pocket.create(wasm, api, meta, config);
 }
 
-export async function devFundingInfo(): Promise<{ fundingLockScript: unknown }> {
+export async function devFundingInfo(): Promise<{ fundingLockScript: unknown; walletLockScript: unknown }> {
   const r = await fetch("/api/dev/funding");
   if (!r.ok) throw new Error("Development funding is not available");
-  return r.json() as Promise<{ fundingLockScript: unknown }>;
+  return r.json() as Promise<{ fundingLockScript: unknown; walletLockScript: unknown }>;
 }
 
 export async function devSignFunding(unsignedFundingTx: unknown): Promise<unknown> {
@@ -93,8 +93,8 @@ export async function devSignFunding(unsignedFundingTx: unknown): Promise<unknow
 export async function openFunded(pocket: Pocket, settings: PocketSettings, amount: bigint, onStep: (step: string) => void): Promise<void> {
   if (!settings.devChain) throw new Error("Adding money needs your CKB wallet, which is coming next.");
   onStep("Setting up your pocket on the network…");
-  const { fundingLockScript } = await devFundingInfo();
-  await pocket.openChannel({ fundingShannons: amount, shutdownScript: fundingLockScript, fundingLockScript, sign: devSignFunding });
+  const { fundingLockScript, walletLockScript } = await devFundingInfo();
+  await pocket.openChannel({ fundingShannons: amount, shutdownScript: walletLockScript, fundingLockScript, sign: devSignFunding });
   onStep("Waiting for the network to confirm…");
   const ready = await pocket.settle(async () => (await pocket.channel())?.state?.state_name === "ChannelReady", 180_000);
   if (!ready) throw new Error("The network has not confirmed your pocket yet. Your money is safe; check again in a few minutes.");
@@ -102,7 +102,7 @@ export async function openFunded(pocket: Pocket, settings: PocketSettings, amoun
 }
 
 /** Start a tip and pay it from this device's pocket. Returns the request id. */
-export async function tip(pocket: Pocket, handle: string, price: bigint, message: string): Promise<{ id: string; status: "Success" | "Failed" }> {
+export async function tip(pocket: Pocket, handle: string, price: bigint, message: string): Promise<{ id: string; paymentHash: string; status: PayOutcome }> {
   const r = await fetch("/api/payment-requests", {
     method: "POST",
     headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
@@ -111,10 +111,13 @@ export async function tip(pocket: Pocket, handle: string, price: bigint, message
   const j = (await r.json().catch(() => ({}))) as { id?: string; invoice?: string; paymentHash?: string; error?: string };
   if (!r.ok || !j.id || !j.invoice || !j.paymentHash) throw new Error(j.error ?? "Could not start the payment");
   const status = await pocket.pay(j.invoice, j.paymentHash, price);
-  return { id: j.id, status };
+  return { id: j.id, paymentHash: j.paymentHash, status };
 }
 
-export async function requestStatus(id: string): Promise<{ status: string; receipt: string | null }> {
+export interface RequestStatus { status: string; receipt: string | null; returnsAt: string | null }
+
+export async function requestStatus(id: string): Promise<RequestStatus> {
   const r = await fetch(`/api/payment-requests/${id}`);
-  return r.json() as Promise<{ status: string; receipt: string | null }>;
+  if (!r.ok) throw new Error("Could not check the payment");
+  return r.json() as Promise<RequestStatus>;
 }

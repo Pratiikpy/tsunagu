@@ -68,6 +68,10 @@ export interface PocketConfig {
   readonly kitKey: CryptoKey;
 }
 
+export type PayOutcome = "Success" | "Failed" | "Pending";
+/** How long `pay` waits for the payee before reporting the payment as still on its way. */
+export const PAY_WAIT_MS = 45_000;
+
 /** Shannons per 1000 bytes for this side's share of the closing transaction's fee. */
 export const TAKE_OUT_FEE_RATE = 1000;
 
@@ -405,7 +409,12 @@ export class Pocket {
   }
 
   /** Pay a request. `listedPrice` is what the payer pays in total; the fee is the hub's (T-15). */
-  async pay(invoice: string, paymentHash: string, listedPrice: bigint): Promise<"Success" | "Failed"> {
+  /**
+   * Pay an invoice. "Pending" means the money left this pocket but the payee has not accepted it
+   * yet (for example, the creator is offline and the hub holds it). It then either completes or
+   * comes back by itself; `follow()` keeps signing until it does.
+   */
+  async pay(invoice: string, paymentHash: string, listedPrice: bigint): Promise<PayOutcome> {
     const channelId = this.requireChannel();
     const { fee, payeeAmount, maxFeeRatePerThousand } = platformFee(listedPrice, this.config.platformFeeBasisPoints);
     const now = Date.now();
@@ -418,16 +427,22 @@ export class Pocket {
       invoice, max_fee_amount: hex(fee), max_fee_rate: hex(maxFeeRatePerThousand > 5n ? maxFeeRatePerThousand : 5n),
       trampoline_hops: [this.config.lspNodeId], tlc_expiry_limit: hex(BigInt(lt.payerTlcExpiryLimitMs)),
     }], this.token());
-    let status: "Success" | "Failed" | null = null;
+    return this.follow(paymentHash, PAY_WAIT_MS);
+  }
+
+  /** Keep signing for an outgoing payment until it is final or `waitMs` passes. */
+  async follow(paymentHash: string, waitMs: number): Promise<PayOutcome> {
+    let status: PayOutcome = "Pending";
     await this.settle(async () => {
       const p = (await this.api.tenant("get_payment", [{ payment_hash: paymentHash }], this.token())) as { status: string };
       if (p.status === "Success" || p.status === "Failed") status = p.status;
-      return status !== null;
-    }, 180_000);
+      return status !== "Pending";
+    }, waitMs);
+    if (status === "Pending") return status;
     // Keep signing until the channel no longer carries this payment: the hub needs our last
     // signatures to fold it into both balances, and the user may leave the page right after.
     await this.settle(async () => !(await this.channel())?.pending_tlcs?.some((t) => t.payment_hash === paymentHash), 60_000);
-    return status ?? "Failed";
+    return status;
   }
 }
 

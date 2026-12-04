@@ -1,4 +1,16 @@
+import { createHash } from "node:crypto";
 import { gateway, jsonError, log, requireUser } from "@/lib/server";
+
+/**
+ * Development chain only: a stand-in for the user's own CKB wallet, where taken-out money lands.
+ * A secp256k1 lock whose args come from the user id, so no key exists for it. Keeping it apart
+ * from the funder's lock matters: money returning to the funder in small cells made later funding
+ * transactions add a second funder input, which the hub rejects.
+ */
+function devWalletLock(userId: string, fundingLock: { code_hash: string; hash_type: string }) {
+  const args = `0x${createHash("sha256").update(`tsunagu-dev-wallet:${userId}`).digest("hex").slice(0, 40)}`;
+  return { code_hash: fundingLock.code_hash, hash_type: fundingLock.hash_type, args };
+}
 
 /**
  * Development chain only. Fiber's fixture node funds the pocket's channel so the whole flow can
@@ -8,8 +20,8 @@ export async function GET() {
   const { user, error } = await requireUser();
   if (!user) return error;
   if (!gateway.dev) return jsonError(404, "Not available");
-  const info = (await gateway.dev.nodeInfo()) as { default_funding_lock_script: unknown };
-  return Response.json({ fundingLockScript: info.default_funding_lock_script });
+  const info = (await gateway.dev.nodeInfo()) as { default_funding_lock_script: { code_hash: string; hash_type: string } };
+  return Response.json({ fundingLockScript: info.default_funding_lock_script, walletLockScript: devWalletLock(user.id, info.default_funding_lock_script) });
 }
 
 export async function POST(request: Request) {

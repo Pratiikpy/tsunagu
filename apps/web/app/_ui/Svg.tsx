@@ -14,9 +14,9 @@ export function plainArt(svg: string): string {
   return svg.replace(/role="img" aria-label="[^"]*"/, 'aria-hidden="true"');
 }
 
-/** A full-screen pattern from a board (fixed 390×844) made to tile across any screen size. */
+/** A pattern from a board (drawn 390 px wide) made to tile across any screen size. */
 export function fillPattern(svg: string): string {
   return svg
-    .replace(/ width="390" height="844" viewBox="0 0 390 844"/, ' width="100%" height="100%"')
-    .replace(/<rect width="390" height="844"/, '<rect width="100%" height="100%"');
+    .replace(/ width="390" height="(\d+)" viewBox="0 0 390 \1"/, ' width="100%" height="100%"')
+    .replace(/<rect width="390" height="\d+"/, '<rect width="100%" height="100%"');
 }

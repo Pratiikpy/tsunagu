@@ -78,9 +78,9 @@ test("a stranger tips a creator; both see Paid; the receipt is public; the hub a
   await fan.page.getByRole("button", { name: "Check my pocket" }).click();
   await expect(fan.page.getByTestId("takeout-amount")).toHaveText("395 CKB", { timeout: 60_000 });
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-12-take-out.png`, fullPage: true });
-  // Source of truth for where the money lands: the chain, at the lock the money came from.
-  const { fundingLockScript } = (await (await fanCtx.request.get("/api/dev/funding")).json()) as { fundingLockScript: unknown };
-  const capacityAtExit = async () => BigInt(((await rpc(env.CKB_RPC_URL!, "get_cells_capacity", [{ script: fundingLockScript, script_type: "lock" }])) as { capacity: string }).capacity);
+  // Source of truth for where the money lands: the chain, at the fan's own (dev) wallet address.
+  const { walletLockScript } = (await (await fanCtx.request.get("/api/dev/funding")).json()) as { walletLockScript: unknown };
+  const capacityAtExit = async () => BigInt(((await rpc(env.CKB_RPC_URL!, "get_cells_capacity", [{ script: walletLockScript, script_type: "lock" }])) as { capacity: string }).capacity);
   const exitBefore = await capacityAtExit();
   await fan.page.getByRole("button", { name: "Take out 395 CKB and close my pocket" }).click();
   await expect(fan.page.getByTestId("takeout-done")).toBeVisible({ timeout: 320_000 });

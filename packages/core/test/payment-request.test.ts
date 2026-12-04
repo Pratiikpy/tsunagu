@@ -55,3 +55,16 @@ describe("payment request state machine (LLD §5.1), driven only by hub reads", 
     expect(nextPaymentRequestState("held", obs({ invoice: "Paid", payer: "Success" }))).toBe("paid");
   });
 });
+
+describe("while the creator is away (invoice not read, T-16)", () => {
+  test("a held treat shows waiting, then paid from the payer's own record", () => {
+    expect(nextPaymentRequestState("open", obs({ invoice: null, payer: "Inflight", delivery: "Deferred" }))).toBe("waiting");
+    expect(nextPaymentRequestState("waiting", obs({ invoice: null, payer: "Inflight", delivery: "Deferred" }))).toBe("waiting");
+    expect(nextPaymentRequestState("waiting", obs({ invoice: null, payer: "Success", delivery: null }))).toBe("paid");
+  });
+  test("a treat that came back reads refunded, and nothing moves without evidence", () => {
+    expect(nextPaymentRequestState("waiting", obs({ invoice: null, payer: "Failed" }))).toBe("refunded");
+    expect(nextPaymentRequestState("open", obs({ invoice: null, payer: null }))).toBe("open");
+    expect(nextPaymentRequestState("open", obs({ invoice: null, payer: "Created" }))).toBe("open");
+  });
+});

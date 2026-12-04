@@ -3,7 +3,7 @@ import { platformFee, validateMessage } from "@tsunagu/core";
 import { hashPool, messages, paymentRequests, users } from "@tsunagu/db";
 import { HubError } from "@tsunagu/gateway";
 import { activePocket, isConnected } from "@/lib/payments";
-import { db, decryptToken, gateway, jsonError, log, pocketSettings, requireUser } from "@/lib/server";
+import { db, decryptToken, gateway, jsonError, log, payments, pocketSettings, requireUser } from "@/lib/server";
 
 const MAX_TIP = 1_000_000n * 100_000_000n;
 
@@ -51,7 +51,11 @@ export async function POST(request: Request) {
     });
     if (!created) return jsonError(409, `${payee.displayName || payee.handle} needs to open Tsunagu before this can be bought`);
     // T-16: while the creator is away, keep her tenant asleep so the payment waits (bounded) instead of hanging.
-    if (!isConnected(payeePocket)) await gateway.evictTenant(payeePocket.tenantId).catch((e: unknown) => log.error("evict_failed", { error: String(e) }));
+    if (!isConnected(payeePocket)) {
+      await gateway.evictTenant(payeePocket.tenantId)
+        .then(() => payments.markEvicted(payeePocket.id))
+        .catch((e: unknown) => log.error("evict_failed", { error: String(e) }));
+    }
     return Response.json({ id: created.id, invoice: created.invoiceAddress, paymentHash: created.paymentHash, price: price.toString() });
   } catch (e) {
     if (e instanceof HubError) {

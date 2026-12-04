@@ -94,7 +94,7 @@ test("cancelling the passkey prompt keeps the person on the key step with a kind
   await page.getByLabel("Claim your link").fill(handle);
   await page.getByRole("button", { name: `Claim tsunagu/${handle}` }).click();
   await page.getByRole("button", { name: "Make my key" }).click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "You closed the prompt" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Make your key" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Make my key" })).toBeEnabled();
   expect(errors.filter((e) => !/NotAllowedError|aborted/i.test(e))).toEqual([]);

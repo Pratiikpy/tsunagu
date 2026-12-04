@@ -2,18 +2,25 @@
 
 import { formatCkb, platformFee, SHANNONS_PER_CKB } from "@tsunagu/core";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { Pocket } from "@tsunagu/pocket";
 import { getPocket, requestStatus, tip, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { Svg } from "../../_ui/Svg";
 
 const AMOUNTS = [1n, 5n, 10n, 50n].map((c) => c * SHANNONS_PER_CKB);
-const CONFIRM_TRIES = 30;
 
 type State =
   | { kind: "idle" }
   | { kind: "working"; step: string }
+  | { kind: "waiting"; returnsAt: string | null }
   | { kind: "paid"; receipt: string | null }
+  | { kind: "returned" }
+  | { kind: "not-enough"; have: bigint }
   | { kind: "error"; message: string; needsPocket: boolean };
+
+const POLL_MS = 3000;
+const TIME = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true });
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 type Props = { handle: string; name: string; settings: PocketSettings; rpId: string; closeIcon: string; heartIcon: string };
 
@@ -24,27 +31,42 @@ export function TreatSheet({ handle, name, settings, rpId, closeIcon, heartIcon 
   const [state, setState] = useState<State>({ kind: "idle" });
   const { fee, payeeAmount } = platformFee(amount, settings.platformFeeBasisPoints);
   const busy = state.kind === "working";
+  // Stop following the payment when the visitor leaves; the pocket resumes on its next open.
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+
+  /**
+   * After the money leaves the pocket, follow the payment until it is final: keep signing (the
+   * hub needs our signatures to finish it) and read the server's status, which records receipts.
+   */
+  async function followUntilFinal(pocket: Pocket, id: string, paymentHash: string) {
+    while (alive.current) {
+      const s = await requestStatus(id).catch(() => null);
+      if (s?.status === "paid") { setState({ kind: "paid", receipt: s.receipt }); return; }
+      if (s?.status === "refunded" || s?.status === "failed" || s?.status === "expired") { setState({ kind: "returned" }); return; }
+      if (s?.status === "waiting") setState({ kind: "waiting", returnsAt: s.returnsAt });
+      await pocket.follow(paymentHash, POLL_MS).catch(() => undefined);
+      await sleep(250);
+    }
+  }
 
   async function handleSend() {
     try {
       setState({ kind: "working", step: "Unlocking your pocket…" });
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
-      if (!pocket?.channelId) {
+      if (!pocket?.channelId || (await pocket.isClosed())) {
         setState({ kind: "error", message: "Set up your pocket first, then come back to send this.", needsPocket: true });
         return;
       }
+      const have = (await pocket.balance())?.spendable ?? 0n;
+      if (have < amount) { setState({ kind: "not-enough", have }); return; }
       setState({ kind: "working", step: `Sending to ${name}…` });
-      const { id, status } = await tip(pocket, handle, amount, note);
-      if (status !== "Success") throw new Error("The payment didn't go through. Nothing left your pocket.");
+      const { id, paymentHash, status } = await tip(pocket, handle, amount, note);
+      if (status === "Failed") { setState({ kind: "returned" }); return; }
       setState({ kind: "working", step: "Confirming…" });
-      for (let i = 0; i < CONFIRM_TRIES; i++) {
-        const s = await requestStatus(id);
-        if (s.status === "paid") { setState({ kind: "paid", receipt: s.receipt }); return; }
-        await new Promise((r) => setTimeout(r, 1000));
-      }
-      setState({ kind: "paid", receipt: null });
+      await followUntilFinal(pocket, id, paymentHash);
     } catch (e) {
-      const message = e instanceof Error ? e.message : "Something went wrong. Nothing left your pocket.";
+      const message = e instanceof Error ? e.message : "Something went wrong.";
       setState({ kind: "error", message, needsPocket: /sign in/i.test(message) });
     }
   }
@@ -52,6 +74,54 @@ export function TreatSheet({ handle, name, settings, rpId, closeIcon, heartIcon 
   const close = (
     <Link href={`/${handle}`} aria-label={`Close and go back to ${name}'s page`} className="round-btn press sheet-close"><Svg svg={closeIcon} /></Link>
   );
+
+  if (state.kind === "waiting") {
+    return (
+      <>
+        {close}
+        <div className="sheet-title" data-testid="tip-waiting">
+          <span className="pill wait">Waiting <span lang="ja">待ち</span></span>
+          <h1 className="display">Waiting for {name} to come online</h1>
+          <p>Your {formatCkb(amount)} CKB treat is safely on its way. {name}&apos;s app has to be open to accept it.</p>
+        </div>
+        <div className="card">
+          <div className="kv"><span>If not accepted by</span><strong>{state.returnsAt ? TIME.format(new Date(state.returnsAt)) : "its time limit"}</strong></div>
+          <p className="lead" style={{ color: "var(--sub)" }}>It comes back to your pocket by itself. Nothing is lost. Keep this page open and it turns Paid the moment {name} accepts.</p>
+        </div>
+        <Link href={`/${handle}`} className="btn second">Back to {name}&apos;s page</Link>
+      </>
+    );
+  }
+
+  if (state.kind === "returned") {
+    return (
+      <>
+        {close}
+        <div className="sheet-title" data-testid="tip-returned">
+          <span lang="ja" className="pill no">もう一度</span>
+          <h1 className="display">That didn&apos;t go through</h1>
+          <p>{name} didn&apos;t receive it, so the {formatCkb(amount)} CKB stayed in, or came back to, your pocket. Nothing was taken.</p>
+        </div>
+        <button type="button" className="btn" onClick={() => setState({ kind: "idle" })}>Try again</button>
+        <Link href={`/${handle}`} className="btn second">Back to {name}&apos;s page</Link>
+      </>
+    );
+  }
+
+  if (state.kind === "not-enough") {
+    return (
+      <>
+        {close}
+        <div className="sheet-title" data-testid="tip-not-enough">
+          <span lang="ja" className="pill no">あと少し</span>
+          <h1 className="display">You need {formatCkb(amount - state.have)} CKB more</h1>
+          <p>Your pocket has {formatCkb(state.have)} CKB ready to spend. Nothing was sent.</p>
+        </div>
+        <Link href="/pocket/add" className="btn">Add money to my pocket</Link>
+        <button type="button" className="btn second" onClick={() => setState({ kind: "idle" })}>Choose a smaller treat</button>
+      </>
+    );
+  }
 
   if (state.kind === "paid") {
     return (

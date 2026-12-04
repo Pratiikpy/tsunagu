@@ -6,8 +6,11 @@
 export type PaymentRequestState = "open" | "waiting" | "held" | "paid" | "refunded" | "expired" | "failed";
 
 export interface HubObservation {
-  /** `get_invoice.status` for the payee's request. */
-  readonly invoice: "Open" | "Received" | "Paid" | "Cancelled" | "Expired";
+  /**
+   * `get_invoice.status` for the payee's request, or null when it was not read: reading it uses the
+   * payee's tenant token, which would wake an absent creator's sleeping runtime (T-16).
+   */
+  readonly invoice: "Open" | "Received" | "Paid" | "Cancelled" | "Expired" | null;
   /** The payer's `get_payment.status`, when the payer is known. */
   readonly payer: "Created" | "Inflight" | "Success" | "Failed" | null;
   /** The operator's `lsp_get_payment_delivery.status` for a payee who is offline. */
@@ -24,7 +27,9 @@ export function nextPaymentRequestState(current: PaymentRequestState, hub: HubOb
   if (isFinal(current)) {
     return current;
   }
-  if (hub.invoice === "Paid") {
+  // The payer's payment only succeeds once the payee released the preimage, so either side's
+  // record of completion is enough.
+  if (hub.invoice === "Paid" || hub.payer === "Success") {
     return "paid";
   }
   if (current === "held" || current === "waiting") {

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import pg from "pg";
-import { env, hubChannel, person, startMining } from "./helpers";
+import { env, hubChannel, person, startMining, onTestnet } from "./helpers";
 
 async function startOrder(page: Page, title: string, price: string, target: number): Promise<string> {
   await page.goto("/home/orders/new");
@@ -59,6 +59,7 @@ test("when the deadline passes unfilled, the creator's pocket gives the money ba
 });
 
 test("a fan whose pledge does not open is refunded with a proof; the others are charged (partial)", async ({ browser }, info) => {
+  test.skip(onTestnet, "Dev chain only: joins with a pledge that will not open, a dev-chain test hook");
   test.skip(info.project.name !== "phone", "one run per suite");
   test.setTimeout(1_200_000);
   const errors: string[] = [];

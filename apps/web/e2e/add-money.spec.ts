@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addTipJar, env, hubChannel, person, rpc, startMining } from "./helpers";
+import { addTipJar, env, hubChannel, onTestnet, person, rpc, startMining } from "./helpers";
 
 type Channels = { channels: Array<{ channel_id: string; remote_balance: string; state: { state_name: string } }> };
 
@@ -22,7 +22,13 @@ test("adding money moves the pocket to a bigger one that can pay", async ({ brow
   await fan.page.getByRole("button", { name: "200 CKB", exact: true }).click();
   await expect(fan.page.getByTestId("add-total")).toHaveText("600 CKB");
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-14-add-money.png`, fullPage: true });
+  // Off the dev chain the extra money comes from a wallet: connect one, then approve once.
+  if (onTestnet) {
+    await fan.page.getByRole("button", { name: "Use a QA test wallet (testnet)" }).click();
+    await expect(fan.page.getByTestId("wallet-connected")).toBeVisible({ timeout: 120_000 });
+  }
   await fan.page.getByRole("button", { name: "Add 200 CKB" }).click();
+  if (onTestnet) await fan.page.getByRole("button", { name: "Approve in the test wallet" }).click({ timeout: 600_000 });
   await expect(fan.page.getByTestId("add-done")).toContainText("600 CKB", { timeout: 600_000 });
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-15-added.png`, fullPage: true });
 

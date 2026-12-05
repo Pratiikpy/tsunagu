@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { env, hubChannel, rpc, signUp, startMining } from "./helpers";
+import { env, hubChannel, rpc, signUp, startMining, onTestnet } from "./helpers";
 
 /**
  * T-8: the pocket is filled from the person's own CKB wallet. On the dev chain the browser acts as
@@ -8,6 +8,7 @@ import { env, hubChannel, rpc, signUp, startMining } from "./helpers";
  * the person taps Approve, the wallet signs only the witnesses, and the pocket submits it.
  */
 test("a pocket is filled from the person's own wallet, after one approval", async ({ browser }, info) => {
+  test.skip(onTestnet, "Dev chain only: uses the dev chain funder key; testnet funding is covered by every testnet journey");
   test.skip(info.project.name !== "phone", "one run per suite");
   test.setTimeout(600_000);
   const errors: string[] = [];
@@ -75,6 +76,7 @@ test("a pocket is filled from the person's own wallet, after one approval", asyn
 });
 
 test("the wallet's chain endpoint is read-only and needs sign-in", async ({ request, page }) => {
+  test.skip(onTestnet, "Dev chain only: uses the dev chain funder key; testnet funding is covered by every testnet journey");
   expect((await request.post("/api/ckb-rpc", { data: { jsonrpc: "2.0", id: 1, method: "get_tip_block_number", params: [] } })).status()).toBe(401);
   await page.goto("/start");
   const send = (method: string) => page.evaluate(async (m) => (await fetch("/api/ckb-rpc", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: m, params: [] }) })).status, method);

@@ -63,6 +63,13 @@ const TRANSIENT = /timed out/i;
 /** Tenant methods that only read: a network failure or a garbled answer is safe to retry. */
 const TENANT_READS: ReadonlySet<string> = new Set(["list_channels", "get_invoice", "get_channel_signing_status", "get_watchtower_signing_status", "list_payments", "get_payment"]);
 const READ_RETRIES = 3;
+/**
+ * Writes the hub completes against the chain: building a funding transaction collects coins from
+ * a public CKB RPC, which took over 20 s on testnet (6 Dec). Writes are never retried, so cutting
+ * one short only invites the pocket to start a second; these get two minutes.
+ */
+const SLOW_WRITES: ReadonlySet<string> = new Set(["open_channel_with_external_funding", "submit_signed_funding_tx", "shutdown_channel"]);
+export const SLOW_WRITE_TIMEOUT_MS = 120_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function createGateway(config: HubConfig) {
@@ -84,9 +91,10 @@ export function createGateway(config: HubConfig) {
   }
 
   async function rpc(url: string, method: string, params: unknown[], token?: string): Promise<unknown> {
+    const limit = SLOW_WRITES.has(method) ? Math.max(timeoutMs, SLOW_WRITE_TIMEOUT_MS) : timeoutMs;
     for (let attempt = 0; ; attempt++) {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      const timer = setTimeout(() => controller.abort(), limit);
       let res: Response;
       try {
         res = await fetchImpl(url, {
@@ -135,6 +143,8 @@ export function createGateway(config: HubConfig) {
     evictTenant: (tenantId: string) => rpc(config.hubRpcUrl, "lsp_evict_tenant", [{ tenant_id: tenantId }], config.operatorToken),
     paymentDelivery: (paymentHash: string) => rpc(config.hubRpcUrl, "lsp_get_payment_delivery", [{ payment_hash: paymentHash }], config.operatorToken),
     hubStatus: () => rpc(config.hubRpcUrl, "lsp_get_status", [], config.operatorToken),
+    /** The hub's own node: its id and the lock its on-chain funds sit under. */
+    hubNodeInfo: () => rpc(config.hubRpcUrl, "node_info", [], config.operatorToken) as Promise<{ pubkey: string; default_funding_lock_script: { code_hash: string; hash_type: string; args: string } }>,
     /** Every tenant the hub knows, with its runtime status ("active" while its runtime is awake). */
     listTenants: () => rpc(config.hubRpcUrl, "lsp_list_tenants", [{}], config.operatorToken) as Promise<{ tenants: Array<{ tenant_id: string; runtime_status: string }> }>,
     /** Read-only: the hub's openings still in progress or failed, with Fiber's failure detail. */

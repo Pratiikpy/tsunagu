@@ -1,7 +1,7 @@
 import { createDecipheriv, createECDH, createHmac, randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage } from "node:http";
 import { expect, test } from "@playwright/test";
-import { addTipJar, person, startMining } from "./helpers";
+import { addTipJar, person, startMining, onTestnet } from "./helpers";
 
 
 const hmac = (key: Buffer, data: Buffer) => createHmac("sha256", key).update(data).digest();
@@ -34,6 +34,7 @@ const b64url = (b: Buffer) => b.toString("base64").replace(/\+/g, "-").replace(/
  * stand-in here), encrypted to her browser's keys, once.
  */
 test("a payment waiting for an away creator is pushed to her, once, readable only by her browser", async ({ browser }, info) => {
+  test.skip(onTestnet, "Dev chain only: uses a local stand-in push service, allowed only on the dev chain");
   test.skip(info.project.name !== "phone", "one run per suite");
   test.setTimeout(900_000);
   const received: Array<{ headers: IncomingMessage["headers"]; body: Buffer }> = [];

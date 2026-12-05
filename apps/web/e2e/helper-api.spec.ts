@@ -1,9 +1,12 @@
 import { expect, test } from "@playwright/test";
 import pg from "pg";
-import { env, hubChannel, person, rpc, startMining } from "./helpers";
+import { env, hubChannel, person, rpc, startMining, onTestnet } from "./helpers";
 
-/** A Fiber node outside Tsunagu, standing in for an app or AI agent (dev node 3, with a channel to the hub). */
-const AGENT = "http://127.0.0.1:21716";
+/**
+ * A Fiber node outside Tsunagu, standing in for an app or AI agent, with a channel to the hub: dev
+ * node 3 on the dev chain, or the testnet agent node (testnet/wsl/agent_node.sh) at AGENT_RPC_URL.
+ */
+const AGENT = process.env.AGENT_RPC_URL ?? "http://127.0.0.1:21716";
 
 async function agentPay(invoice: string, paymentHash: string): Promise<string> {
   // Pay with a long expiry, as plain Fiber nodes may (8 to 12.5 days observed): the helper once
@@ -24,6 +27,7 @@ async function agentPay(invoice: string, paymentHash: string): Promise<string> {
  * secret buys exactly one call; with no helper on, apps are told to try later.
  */
 test("an app pays per request over HTTP 402 and the creator's helper receives it", async ({ browser }, info) => {
+  test.skip(onTestnet && !process.env.AGENT_RPC_URL, "Testnet needs an outside Fiber node with a channel to the hub: set AGENT_RPC_URL");
   test.skip(info.project.name !== "phone", "one run per suite");
   test.setTimeout(600_000);
   const errors: string[] = [];
@@ -51,8 +55,13 @@ test("an app pays per request over HTTP 402 and the creator's helper receives it
 
   // The helper comes on (an always-on computer; here, this browser after the phone's pocket closed).
   await page.goto("/helper");
+  if (onTestnet) {
+    await page.getByRole("button", { name: "Use a QA test wallet (testnet)" }).click();
+    await expect(page.getByTestId("wallet-connected")).toBeVisible({ timeout: 120_000 });
+  }
   await page.getByRole("button", { name: /Set up .*helper here/ }).click();
-  await expect(page.getByTestId("helper-on").or(page.locator(".alert"))).toBeVisible({ timeout: 240_000 });
+  if (onTestnet) await page.getByRole("button", { name: "Approve in the test wallet" }).click({ timeout: 600_000 });
+  await expect(page.getByTestId("helper-on").or(page.locator(".alert"))).toBeVisible({ timeout: onTestnet ? 900_000 : 240_000 });
   await expect(page.locator(".alert")).toHaveCount(0);
   await expect(page.getByTestId("helper-balance")).not.toHaveText("…", { timeout: 60_000 });
   const helperChannel = (await page.getByTestId("helper-balance").getAttribute("data-channel-id"))!;
@@ -89,6 +98,16 @@ test("an app pays per request over HTTP 402 and the creator's helper receives it
   await page.goto("/pocket/out?from=helper");
   await page.getByRole("button", { name: "Check my pocket" }).click();
   await expect(page.getByTestId("takeout-amount")).toContainText("CKB", { timeout: 60_000 });
+  if (onTestnet) {
+    // Testnet: the money goes back to the QA wallet that funded the helper; the hub records the close.
+    await page.getByRole("button", { name: /^Take out .* and close my pocket$/ }).click();
+    await expect(page.getByTestId("takeout-done")).toBeVisible({ timeout: 900_000 });
+    const all = (await rpc(env.HUB_RPC_URL!, "list_channels", [{ include_closed: true }], env.LSP_OPERATOR_TOKEN)) as { channels: Array<{ channel_id: string; state: { state_name: string } }> };
+    expect(all.channels.find((c) => c.channel_id === helperChannel)?.state.state_name).toMatch(/Closed|ShuttingDown/);
+    await stop();
+    expect(errors).toEqual([]);
+    return;
+  }
   const { walletLockScript } = (await (await page.request.get("/api/dev/funding")).json()) as { walletLockScript: unknown };
   const atWallet = async () => BigInt(((await rpc(env.CKB_RPC_URL!, "get_cells_capacity", [{ script: walletLockScript, script_type: "lock" }])) as { capacity: string }).capacity);
   const walletBefore = await atWallet();

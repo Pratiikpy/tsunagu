@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addTipJar, hubChannel, person, startMining } from "./helpers";
+import { addTipJar, hubChannel, person, startMining, onTestnet } from "./helpers";
 
 const FANS = 10;
 
@@ -17,6 +17,7 @@ const pct = (xs: number[], p: number) => xs.slice().sort((a, b) => a - b)[Math.m
  * Run with TSUNAGU_LOAD=1 (it creates eleven pockets).
  */
 test("ten fans at once: one wins the last unit, and ten tips all land exactly", async ({ browser }, info) => {
+  test.skip(onTestnet, "Dev chain only: eleven pockets at once; a dev-chain load test");
   test.skip(info.project.name !== "phone" || process.env.TSUNAGU_LOAD !== "1", "set TSUNAGU_LOAD=1");
   test.setTimeout(3_600_000);
   const errors: string[] = [];

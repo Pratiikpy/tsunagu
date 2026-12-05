@@ -80,6 +80,22 @@ describe("hub gateway", () => {
     await expect(g.tenant("send_payment", [{}], "T")).rejects.toBeInstanceOf(HubError);
     expect(hub.calls).toHaveLength(1);
   });
+  test("a funding opening may take longer than ordinary calls, and is sent once", async () => {
+    let calls = 0;
+    const slow = (async (_url: string, init: RequestInit) => {
+      calls++;
+      await new Promise((r, reject) => {
+        const t = setTimeout(r, 200);
+        init.signal?.addEventListener("abort", () => { clearTimeout(t); reject(Object.assign(new Error("aborted"), { name: "AbortError" })); });
+      });
+      return new Response(JSON.stringify({ result: { channel_id: "0x1" } }), { status: 200 });
+    }) as typeof fetch;
+    const g = createGateway({ ...base, timeoutMs: 50, fetchImpl: slow });
+    await expect(g.tenant("open_channel_with_external_funding", [{}], "T")).resolves.toEqual({ channel_id: "0x1" });
+    expect(calls).toBe(1);
+    // An ordinary write with the same delay still times out at the ordinary limit.
+    await expect(g.tenant("send_payment", [{}], "T")).rejects.toMatchObject({ code: "timeout" });
+  });
 });
 
 describe("HubError identity", () => {

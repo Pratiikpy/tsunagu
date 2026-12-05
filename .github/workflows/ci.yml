@@ -75,5 +75,7 @@ jobs:
         run: |
           python3 -m pip install --quiet fonttools==4.55.0 brotli==1.1.0
           python3 scripts/jp-font-subset.py --check
+      - name: Pocket files match their pinned hashes
+        run: node apps/web/scripts/pocket-integrity.mjs --check
       - name: No secrets in the repository
         run: python3 scripts/secret-scan.py --all

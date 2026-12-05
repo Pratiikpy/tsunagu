@@ -33,3 +33,21 @@ test("the apps API is rate-limited per client", async ({ request }, info) => {
   for (let i = 0; i < 70; i++) if ((await request.get("/api/x/nobody_here_xyz")).status() === 429) limited++;
   expect(limited).toBeGreaterThan(0);
 });
+
+test("a pocket whose code was altered on the way is refused, not run", async ({ browser }, info) => {
+  test.skip(info.project.name !== "phone", "one run");
+  const { signUp } = await import("./helpers");
+  const errors: string[] = [];
+  const { page } = await signUp(await browser.newContext(info.project.use), "sri", errors);
+  // A CDN or proxy swaps one byte of the pocket's WASM.
+  await page.route("**/pocket/tsunagu_pocket_wasm_bg.wasm", async (route) => {
+    const res = await route.fetch();
+    const body = Buffer.from(await res.body());
+    body[body.length - 1] = (body[body.length - 1]! ^ 0xff) & 0xff;
+    await route.fulfill({ response: res, body });
+  });
+  await page.goto("/pocket");
+  await page.getByRole("button", { name: "Open my pocket" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "didn't match" })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("balance")).toHaveCount(0);
+});

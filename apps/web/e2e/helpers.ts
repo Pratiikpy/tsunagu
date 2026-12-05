@@ -1,8 +1,14 @@
 import { expect, type BrowserContext, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 
-/** Shared helpers for the dev-chain tests: hub and chain reads, and a signed-up person with a pocket. */
-export const env = Object.fromEntries(readFileSync(".env.local", "utf8").split("\n").filter((l) => /^[A-Z_]+=/.test(l)).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
+/**
+ * Shared helpers: hub and chain reads, and a signed-up person with a pocket. The same specs run on
+ * the dev chain (default) and on the public testnet (TSUNAGU_TESTNET=1, with the testnet app's
+ * environment loaded): there each pocket is filled from a QA wallet with 500 CKB (400 to spend, as
+ * the dev funder gives), the testnet hub is read, and nothing is mined.
+ */
+export const onTestnet = process.env.TSUNAGU_TESTNET === "1";
+export const env: Record<string, string | undefined> = onTestnet ? { ...process.env } : Object.fromEntries(readFileSync(".env.local", "utf8").split("\n").filter((l) => /^[A-Z_]+=/.test(l)).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
 
 export async function rpc(url: string, method: string, params: unknown[], token?: string) {
   const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
@@ -27,13 +33,23 @@ export async function person(context: BrowserContext, label: string, errors: str
   await page.getByLabel("Claim your link").fill(handle);
   await page.getByRole("button", { name: `Claim tsunagu/${handle}` }).click();
   await page.getByRole("button", { name: "Make my key" }).click();
-  await expect(page).toHaveURL(/\/look$/);
+  await expect(page).toHaveURL(/\/look$/, { timeout: 30_000 });
   await page.getByRole("button", { name: "Use Sticker" }).click();
-  await expect(page).toHaveURL(/\/home$/);
+  await expect(page).toHaveURL(/\/home$/, { timeout: 30_000 });
   await page.goto("/pocket");
-  await page.getByRole("button", { name: "Open my pocket" }).click();
-  await expect(page.getByTestId("balance")).toBeVisible({ timeout: 180_000 });
+  if (onTestnet) await fillFromQaWallet(page);
+  else await page.getByRole("button", { name: "Open my pocket" }).click();
+  await expect(page.getByTestId("balance")).toBeVisible({ timeout: onTestnet ? 900_000 : 180_000 });
   return { page, handle };
+}
+
+/** Testnet: fill a new pocket with 500 CKB from a QA wallet (one approval). */
+async function fillFromQaWallet(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "500 CKB", exact: true }).click();
+  await page.getByRole("button", { name: "Use a QA test wallet (testnet)" }).click();
+  await expect(page.getByTestId("wallet-connected")).toBeVisible({ timeout: 120_000 });
+  await page.getByRole("button", { name: "Open my pocket" }).click();
+  await page.getByRole("button", { name: "Approve in the test wallet" }).click({ timeout: 600_000 });
 }
 
 
@@ -43,6 +59,7 @@ export async function person(context: BrowserContext, label: string, errors: str
  * hours overflowed the dev chain (block_assembler "Overflow" at block 1,910,813 on 5 Dec).
  */
 export function startMining(): () => Promise<void> {
+  if (onTestnet) return async () => undefined;
   let mining = true;
   const loop = (async () => { while (mining) { await rpc(env.CKB_RPC_URL!, "generate_block", []).catch(() => undefined); await new Promise((r) => setTimeout(r, 1000)); } })();
   return async () => { mining = false; await loop; };
@@ -56,7 +73,7 @@ export async function addTipJar(page: Page, edit?: (page: Page) => Promise<void>
   await expect(page.getByRole("heading", { name: "Tip jar" })).toBeVisible();
   if (edit) await edit(page);
   await page.getByRole("button", { name: /Save and put it on my page|Save tip jar/ }).click();
-  await expect(page).toHaveURL(/\/home$/);
+  await expect(page).toHaveURL(/\/home$/, { timeout: 30_000 });
   await page.goto(back);
   // Leaving the pocket screen stops the pocket; reopen it so it keeps receiving.
   if (back.endsWith("/pocket")) {
@@ -79,9 +96,9 @@ export async function signUp(context: BrowserContext, label: string, errors: str
   await page.getByLabel("Claim your link").fill(handle);
   await page.getByRole("button", { name: `Claim tsunagu/${handle}` }).click();
   await page.getByRole("button", { name: "Make my key" }).click();
-  await expect(page).toHaveURL(/\/look$/);
+  await expect(page).toHaveURL(/\/look$/, { timeout: 30_000 });
   await page.getByRole("radio", { name: look }).click();
   await page.getByRole("button", { name: `Use ${look}` }).click();
-  await expect(page).toHaveURL(/\/home$/);
+  await expect(page).toHaveURL(/\/home$/, { timeout: 30_000 });
   return { page, handle };
 }

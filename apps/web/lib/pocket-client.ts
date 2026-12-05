@@ -1,5 +1,6 @@
 "use client";
 
+import { POCKET_INTEGRITY } from "./pocket-integrity";
 import type { FundingSource, WalletNetwork } from "./wallet";
 import { installHost, KIT_PRF_SALT, kitKeyFromPrf, openSignerStore, Pocket, type PayOutcome, type PocketApi, type RequestTerms, type WasmModule } from "@tsunagu/pocket";
 
@@ -70,14 +71,37 @@ export async function unlockKitKey(rpId: string): Promise<CryptoKey> {
   return kitKeyFromPrf(new Uint8Array(prf));
 }
 
+/** Fetch a file and check it against its pinned SHA-256; refuse anything else. */
+async function verifiedBytes(url: string, expected: string): Promise<ArrayBuffer> {
+  const res = await fetch(url, { cache: "no-cache" });
+  if (!res.ok) throw new Error("Your pocket couldn't be loaded. Check your connection and try again.");
+  const bytes = await res.arrayBuffer();
+  const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  if (digest !== expected) throw new Error("Your pocket's code didn't match what this app expects, so it wasn't run. Reload the page; if it persists, don't use Tsunagu on this network.");
+  return bytes;
+}
+
 let wasmModule: Promise<WasmModule> | null = null;
+/**
+ * Load the pocket: its JavaScript glue and WASM are checked against hashes pinned in the app bundle
+ * (lib/pocket-integrity.ts), and only the verified bytes run: the glue is imported from a blob of
+ * exactly those bytes, and the WASM is instantiated from its checked bytes.
+ */
 export async function loadWasm(): Promise<WasmModule> {
   wasmModule ??= (async () => {
-    const url = "/pocket/tsunagu_pocket_wasm.js";
-    const mod = (await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ url)) as WasmModule & { default: () => Promise<unknown> };
-    await mod.default();
-    return mod;
-  })();
+    const [glue, wasm] = await Promise.all([
+      verifiedBytes("/pocket/tsunagu_pocket_wasm.js", POCKET_INTEGRITY.glue),
+      verifiedBytes("/pocket/tsunagu_pocket_wasm_bg.wasm", POCKET_INTEGRITY.wasm),
+    ]);
+    const url = URL.createObjectURL(new Blob([glue], { type: "text/javascript" }));
+    try {
+      const mod = (await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ url)) as WasmModule & { default: (init: { module_or_path: ArrayBuffer }) => Promise<unknown> };
+      await mod.default({ module_or_path: wasm });
+      return mod;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  })().catch((e: unknown) => { wasmModule = null; throw e; });
   return wasmModule;
 }
 
@@ -206,6 +230,13 @@ export async function requestStatus(id: string): Promise<RequestStatus> {
  */
 export function friendlyError(e: unknown, fallback = "Something went wrong. Nothing was taken; please try again."): string {
   const message = e instanceof Error ? e.message : typeof e === "string" ? e : "";
+  // The hub couldn't add its side of a new pocket (short of coins, or a funding race): nothing of
+  // the person's moved, and it clears once the operator tops the hub up or the coin frees.
+  if (/capacity not enough|TxAbort|AbortFunding|Funding failed/i.test(message)) {
+    // eslint-disable-next-line no-console -- keep the detail for support; the person sees the explanation
+    console.warn("pocket error", message);
+    return "Tsunagu couldn't open your pocket just now because its side of the network is busy. Nothing was taken from your wallet; please try again in a few minutes.";
+  }
   const technical = !message || /JsValue\(|RPC|rpc|_[a-z]+_[a-z]+|\bat\s+\S+\s*\(|https?:\/\/|0x[0-9a-f]{16}/.test(message);
   if (!technical) return message;
   // eslint-disable-next-line no-console -- keep the detail for support; the person sees the fallback

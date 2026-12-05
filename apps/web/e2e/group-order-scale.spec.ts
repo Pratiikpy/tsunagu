@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { hubChannel, person, startMining } from "./helpers";
+import { hubChannel, person, startMining, onTestnet } from "./helpers";
 
 /**
  * PLAN Phase 3 exit: a 30-joiner order fills and settles, every joiner a real browser pocket.
@@ -15,6 +15,7 @@ async function serve(page: Page) {
 }
 
 test("thirty pockets join one order; it fills, the oracle signs, and all thirty are charged exactly", async ({ browser }, info) => {
+  test.skip(onTestnet, "Dev chain only: thirty pockets; a dev-chain scale test");
   test.skip(info.project.name !== "phone" || process.env.TSUNAGU_SCALE !== "1", "scale run: set TSUNAGU_SCALE=1");
   test.setTimeout(4 * 3_600_000);
   const errors: string[] = [];

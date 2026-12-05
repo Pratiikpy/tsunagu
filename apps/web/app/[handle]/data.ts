@@ -29,13 +29,13 @@ export async function wallTeaser(creatorId: string): Promise<{ latest: WallNote 
   return { latest: latest ? { from: latest.from ?? "Someone", body: latest.body } : null, total: n?.n ?? 0 };
 }
 
-export interface WallEntry { id: string; from: string; body: string; purpose: string; paid: bigint; at: Date; payerId: string | null }
+export interface WallEntry { id: string; from: string; body: string; purpose: string; paid: bigint; at: Date; payerId: string | null; reply: string | null }
 export const WALL_PAGE = 30;
 
 /** Public notes on paid payments to a creator, newest first, one page at a time. */
 export async function wallPage(creatorId: string, before: Date | null): Promise<WallEntry[]> {
   const rows = await db.select({
-    id: messages.id, body: messages.body, purpose: paymentRequests.purpose, from: receipts.payerLabel, payerId: paymentRequests.payerUserId,
+    id: messages.id, body: messages.body, reply: messages.reply, purpose: paymentRequests.purpose, from: receipts.payerLabel, payerId: paymentRequests.payerUserId,
     amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee, at: paymentRequests.updatedAt,
   }).from(messages)
     .innerJoin(paymentRequests, eq(messages.paymentRequestId, paymentRequests.id))
@@ -43,20 +43,20 @@ export async function wallPage(creatorId: string, before: Date | null): Promise<
     .where(and(eq(paymentRequests.payeeUserId, creatorId), eq(paymentRequests.status, "paid"), eq(messages.public, true),
       before ? lt(paymentRequests.updatedAt, before) : undefined))
     .orderBy(desc(paymentRequests.updatedAt)).limit(WALL_PAGE);
-  return rows.map((r) => ({ id: r.id, from: r.from ?? "Someone", body: r.body, purpose: r.purpose, paid: r.amount + r.fee, at: r.at, payerId: r.payerId }));
+  return rows.map((r) => ({ id: r.id, from: r.from ?? "Someone", body: r.body, purpose: r.purpose, paid: r.amount + r.fee, at: r.at, payerId: r.payerId, reply: r.reply }));
 }
 
 /** Public notes on payments that became paid after `after`, oldest first (for the stream overlay). */
 export async function wallSince(creatorId: string, after: Date, limit = 10): Promise<WallEntry[]> {
   const rows = await db.select({
-    id: messages.id, body: messages.body, purpose: paymentRequests.purpose, from: receipts.payerLabel, payerId: paymentRequests.payerUserId,
+    id: messages.id, body: messages.body, reply: messages.reply, purpose: paymentRequests.purpose, from: receipts.payerLabel, payerId: paymentRequests.payerUserId,
     amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee, at: paymentRequests.updatedAt,
   }).from(messages)
     .innerJoin(paymentRequests, eq(messages.paymentRequestId, paymentRequests.id))
     .leftJoin(receipts, eq(receipts.paymentRequestId, paymentRequests.id))
     .where(and(eq(paymentRequests.payeeUserId, creatorId), eq(paymentRequests.status, "paid"), eq(messages.public, true), gt(paymentRequests.updatedAt, after)))
     .orderBy(asc(paymentRequests.updatedAt)).limit(limit);
-  return rows.map((r) => ({ id: r.id, from: r.from ?? "Someone", body: r.body, purpose: r.purpose, paid: r.amount + r.fee, at: r.at, payerId: r.payerId }));
+  return rows.map((r) => ({ id: r.id, from: r.from ?? "Someone", body: r.body, purpose: r.purpose, paid: r.amount + r.fee, at: r.at, payerId: r.payerId, reply: r.reply }));
 }
 
 export interface Supporter { payerId: string; name: string; total: bigint; notes: number }

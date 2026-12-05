@@ -1,8 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { addTipJar, env, hubChannel, person, rpc, startMining } from "./helpers";
+import { addTipJar, env, hubChannel, person, rpc, startMining, onTestnet } from "./helpers";
 
 /** Phase 2 exit, on the dev chain: a stranger tips a creator; both sides see Paid; a public receipt exists. */
 test("a stranger tips a creator; both see Paid; the receipt is public; the hub agrees", async ({ browser }, info) => {
+  test.skip(onTestnet, "Dev chain only: checks take-out against the dev funder wallet; the testnet journey covers treats and take-out");
   test.skip(info.project.name !== "phone", "one run per suite");
   test.setTimeout(900_000);
   const errors: string[] = [];
@@ -71,6 +72,30 @@ test("a stranger tips a creator; both see Paid; the receipt is public; the hub a
   await expect(anon.getByTestId("top-supporters")).toContainText("1 note · 5 CKB");
   await expect(anon.getByRole("list", { name: "Supporter notes" }).locator(".level-friend")).toHaveCount(1);
   await anon.screenshot({ path: `e2e-shots/${info.project.name}-10-wall.png`, fullPage: true });
+  // Visitors get no reply box; the creator answers the note on their own wall.
+  await expect(anon.getByRole("button", { name: /Reply to/ })).toHaveCount(0);
+  const wall = await creatorCtx.newPage();
+  await wall.goto(`/${creator.handle}/wall`);
+  await wall.getByRole("button", { name: `Reply to ${fan.handle}` }).click();
+  const replyField = wall.getByLabel(`Your reply to ${fan.handle}`);
+  const noteId = ((await replyField.getAttribute("aria-describedby")) ?? "").replace("reply-count-", "");
+  expect(noteId).toMatch(/^[0-9a-f-]{36}$/);
+  await replyField.fill("Thank you so much! 🌸");
+  await wall.getByRole("button", { name: "Post reply" }).click();
+  await expect(wall.getByTestId("wall-reply")).toContainText("Thank you so much! 🌸");
+  await wall.screenshot({ path: `e2e-shots/${info.project.name}-10b-wall-reply.png`, fullPage: true });
+  await wall.close();
+  await anon.reload();
+  await expect(anon.getByTestId("wall-reply")).toContainText("Thank you so much! 🌸");
+  await anon.goto(receiptUrl);
+  await expect(anon.getByTestId("receipt-reply")).toContainText("Thank you so much! 🌸");
+  // Nobody else can reply: the fan (who paid) and a stranger both get a 404; overlong replies are refused.
+  const replyApi = (id: string) => `/api/messages/${id}/reply`;
+  expect((await fanCtx.request.put(replyApi(noteId), { data: { reply: "hijack" } })).status()).toBe(404);
+  expect((await stranger.request.put(replyApi(noteId), { data: { reply: "hijack" } })).status()).toBe(401);
+  expect((await creatorCtx.request.put(replyApi(noteId), { data: { reply: "x".repeat(281) } })).status()).toBe(400);
+  expect((await creatorCtx.request.put(replyApi(noteId), { data: { reply: "   " } })).status()).toBe(400);
+  expect((await creatorCtx.request.put(replyApi("not-an-id"), { data: { reply: "hi" } })).status()).toBe(404);
   await anon.goto(`/${creator.handle}`);
   // The same public pages on a desktop screen.
   await anon.setViewportSize({ width: 1280, height: 800 });

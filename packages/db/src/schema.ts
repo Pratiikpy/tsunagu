@@ -225,8 +225,12 @@ export const messages = pgTable("messages", {
   body: text("body").notNull(),
   public: boolean("public").notNull().default(true),
   shownAt: timestamp("shown_at", { withTimezone: true }),
+  /** The creator's public reply, shown under the note on the wall and the receipt. */
+  reply: text("reply"),
+  repliedAt: timestamp("replied_at", { withTimezone: true }),
   ...stamps,
-}, (t) => [uniqueIndex("messages_request_key").on(t.paymentRequestId), check("messages_length", sql`char_length(${t.body}) <= 280`)]);
+}, (t) => [uniqueIndex("messages_request_key").on(t.paymentRequestId), check("messages_length", sql`char_length(${t.body}) <= 280`),
+  check("messages_reply_length", sql`${t.reply} IS NULL OR char_length(${t.reply}) BETWEEN 1 AND 280`)]);
 
 export const receipts = pgTable("receipts", {
   id: id(),

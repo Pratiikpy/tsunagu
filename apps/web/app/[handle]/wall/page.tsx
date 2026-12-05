@@ -5,6 +5,8 @@ import { formatCkb, supporterLevel } from "@tsunagu/core";
 import { ICONS as WALL } from "../../_boards/V3Wall";
 import { plainArt, Svg } from "../../_ui/Svg";
 import { findCreator, publicSupporters, WALL_PAGE, wallPage, wallTeaser } from "../data";
+import { currentUser } from "@/lib/server";
+import { ReplyBox } from "./ReplyBox";
 
 type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ before?: string }> };
 
@@ -38,7 +40,8 @@ export default async function WallPage({ params, searchParams }: Props) {
   if (!c) notFound();
   const raw = (await searchParams).before;
   const before = raw && !Number.isNaN(Date.parse(raw)) ? new Date(raw) : null;
-  const [entries, { total }, supporters] = await Promise.all([wallPage(c.id, before), wallTeaser(c.id), publicSupporters(c.id)]);
+  const [entries, { total }, supporters, viewer] = await Promise.all([wallPage(c.id, before), wallTeaser(c.id), publicSupporters(c.id), currentUser()]);
+  const isOwner = viewer?.id === c.id;
   const levelOf = new Map(supporters.map((s) => [s.payerId, supporterLevel(s.total)]));
   const top = supporters.slice(0, TOP_SUPPORTERS);
   const now = new Date();
@@ -95,6 +98,8 @@ export default async function WallPage({ params, searchParams }: Props) {
                     <span className="pill ok" style={{ fontSize: 11 }}>Paid</span>
                   </div>
                   <p>&ldquo;{e.body}&rdquo;</p>
+                  {e.reply && <p className="wall-reply" data-testid="wall-reply"><span className="who">{c.name} replied</span>{e.reply}</p>}
+                  {isOwner && <ReplyBox id={e.id} from={e.from} reply={e.reply} />}
                 </div>
               </li>
               );

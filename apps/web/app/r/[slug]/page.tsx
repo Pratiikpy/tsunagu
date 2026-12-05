@@ -24,7 +24,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
   if (!/^[A-Za-z0-9_-]{6,40}$/.test(slug)) notFound();
   const [r] = await db.select().from(receipts).where(eq(receipts.publicSlug, slug));
   if (!r) notFound();
-  const [note] = await db.select({ body: messages.body, public: messages.public }).from(messages).where(eq(messages.paymentRequestId, r.paymentRequestId));
+  const [note] = await db.select({ body: messages.body, public: messages.public, reply: messages.reply }).from(messages).where(eq(messages.paymentRequestId, r.paymentRequestId));
   const s = r.summary as { amount: string; fee: string; paidAt: string; purpose?: string };
   const payouts = await payoutsFor(r.paymentRequestId);
   // What CKB was worth when this payment was asked for: shown in the reader's own money.
@@ -75,7 +75,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
         {note?.public && (
           <>
             <div className="ticket-tear" aria-hidden="true"><span /><span /><i /></div>
-            <div className="ticket-note"><span className="ticket-kicker">Their note</span><p>{note.body}</p></div>
+            <div className="ticket-note"><span className="ticket-kicker">Their note</span><p>{note.body}</p>{note.reply && <p className="wall-reply" data-testid="receipt-reply"><span className="who">{r.payeeHandle} replied</span>{note.reply}</p>}</div>
           </>
         )}
         <Svg svg={RECEIPT[5]} />

@@ -1,0 +1,79 @@
+# Lint, type checks and every unit test on each push and pull request. The end-to-end suite needs a
+# Fiber hub and a CKB chain, so it runs where those exist (see README, Running it).
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Pocket and oracle (Rust)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: packages/pocket/rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/pocket/rust
+      - name: Hold and oracle tests
+        run: cargo test --release --locked -p tsunagu-holds
+      - name: Pocket SDK tests (with the hold authorization change)
+        run: cargo test --release --locked -p fiber-lsp-sdk-tsunagu --features test-apis
+      - name: Oracle binary for the TypeScript tests
+        run: cargo build --release --locked -p tsunagu-holds --bin tsunagu-oracle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oracle
+          path: packages/pocket/rust/target/release/tsunagu-oracle
+          retention-days: 1
+
+  typescript:
+    name: Lint, types and unit tests
+    needs: rust
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: tsunagu
+          POSTGRES_PASSWORD: tsunagu-ci-only
+          POSTGRES_DB: tsunagu
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U tsunagu" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://tsunagu:tsunagu-ci-only@127.0.0.1:5432/tsunagu
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: oracle
+          path: packages/pocket/rust/target/release
+      - run: chmod +x packages/pocket/rust/target/release/tsunagu-oracle
+      - name: Build the packages
+        run: pnpm --filter "./packages/**" --filter "./apps/worker" run build
+      - name: Lint
+        run: pnpm lint
+      - name: Type checks
+        run: pnpm typecheck
+      - name: Unit tests
+        run: pnpm --filter "./packages/**" --filter "./apps/worker" run test
+      - name: Japanese font coverage
+        run: |
+          python3 -m pip install --quiet fonttools==4.55.0 brotli==1.1.0
+          python3 scripts/jp-font-subset.py --check
+      - name: No secrets in the repository
+        run: python3 scripts/secret-scan.py --all

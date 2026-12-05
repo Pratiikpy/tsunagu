@@ -80,15 +80,15 @@ export default async function WallPage({ params, searchParams }: Props) {
           </p>
         ) : (
           <ul aria-label="Supporter notes" className="wall-list">
-            {entries.map((e) => (
+            {entries.map((e) => {
+              const level = e.payerId ? levelOf.get(e.payerId) : undefined;
+              return (
               <li key={e.id}>
                 <Svg svg={mascotFor(e.from)} />
                 <div className="bubble">
                   <div className="bubble-head">
                     <strong>{e.from}</strong>
-                    {e.payerId && levelOf.get(e.payerId) && (
-                      <span className={`level level-${levelOf.get(e.payerId)!.key}`}>{levelOf.get(e.payerId)!.name}</span>
-                    )}
+                    {level && <span className={`level level-${level.key}`}>{level.name}</span>}
                     <span className="sub">{PURPOSE[e.purpose] ?? "Payment"} · <time dateTime={e.at.toISOString()}>{ago(e.at, now)}</time></span>
                     <span className="grow" />
                     <span className="display" style={{ fontSize: 13 }}>{formatCkb(e.paid)} CKB</span>
@@ -97,7 +97,8 @@ export default async function WallPage({ params, searchParams }: Props) {
                   <p>&ldquo;{e.body}&rdquo;</p>
                 </div>
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
         {entries.length === WALL_PAGE && last && (

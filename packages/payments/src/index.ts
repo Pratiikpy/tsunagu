@@ -201,7 +201,8 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
       targetCount: c.targetCount ?? (c.kind === "ask" ? 1 : Number.MAX_SAFE_INTEGER),
       deadlinePassed: now >= c.deadlineAt.getTime(),
       creatorConfirmed: c.confirmedAt !== null,
-      closedEarly: c.closedReason === "closed_early",
+      // Closed before its deadline by the creator: an order closed early, or a request declined.
+      closedEarly: c.closedReason !== null && c.closedReason !== "deadline",
       holdsPaid: count("paid"),
       holdsSettling: count("held"),
       holdsFailedToSettle: failedToSettle,

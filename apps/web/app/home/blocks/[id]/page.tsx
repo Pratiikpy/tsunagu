@@ -50,6 +50,8 @@ export default async function EditBlockPage({ params }: { params: Promise<{ id: 
   if (ask) {
     return <AskEditor id={ask.id} status={ask.status} name={user.displayName || user.handle || "me"} initial={{
       title: ask.title, price: ask.config.price.toString(), daysToAnswer: ask.config.daysToAnswer, maxOpen: ask.config.maxOpen, creatorPledgeKey: ask.config.creatorPledgeKey,
+      // Times that have passed drop off, so saving never trips over them.
+      kind: ask.config.kind, sessionMinutes: ask.config.sessionMinutes, slots: ask.config.slots.filter((s) => Date.parse(s) > Date.now()),
     }} />;
   }
   const block = (await listBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);

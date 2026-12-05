@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { bookableSlots } from "@tsunagu/core";
+import { asks, campaigns } from "@tsunagu/db";
 import { listAskBlocks } from "@/lib/blocks";
-import { currentUser, pocketSettings, rp } from "@/lib/server";
+import { currentUser, db, pocketSettings, rp } from "@/lib/server";
 import { findCreator } from "../data";
 import { AskForm } from "./AskForm";
 
@@ -9,10 +12,21 @@ type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ b?: 
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const c = await findCreator((await params).handle);
-  return { title: c ? `Ask ${c.name}` : "Not found" };
+  return { title: c ? `Request from ${c.name}` : "Not found" };
 }
 
-/** Ask a creator a paid question (design board F_Ask). */
+/** Times of a booking block nobody holds now (the same rule the server applies when booking). */
+async function freeSlots(blockId: string, slots: string[]): Promise<string[]> {
+  if (slots.length === 0) return [];
+  const taken = await db.select({ at: asks.slotAt }).from(asks).innerJoin(campaigns, eq(asks.campaignId, campaigns.id))
+    .where(and(eq(asks.blockId, blockId), isNotNull(asks.slotAt), isNull(asks.declinedAt),
+      inArray(campaigns.status, ["open", "filled", "settling", "complete", "partial"]),
+      or(isNotNull(asks.paymentRequestId), sql`${asks.createdAt} > now() - interval '15 minutes'`)));
+  const busy = new Set(taken.map((t) => t.at?.toISOString()));
+  return slots.filter((s) => !busy.has(s));
+}
+
+/** Ask a question, commission a piece or book a session (design board F_Ask). */
 export default async function AskPage({ params, searchParams }: Props) {
   const c = await findCreator((await params).handle);
   if (!c) notFound();
@@ -20,9 +34,11 @@ export default async function AskPage({ params, searchParams }: Props) {
   const block = (await listAskBlocks(c.id, { liveOnly: true })).find((x) => x.id === b);
   if (!block) notFound();
   const user = await currentUser();
+  const slots = block.config.kind === "booking" ? await freeSlots(block.id, bookableSlots(block.config, Date.now())) : [];
   return (
     <div className={`phone theme-${c.theme}`}>
       <AskForm handle={c.handle} name={c.name} blockId={block.id} title={block.title} price={block.config.price.toString()} days={block.config.daysToAnswer}
+        kind={block.config.kind} sessionMinutes={block.config.sessionMinutes} slots={slots}
         signedIn={Boolean(user)} isCreator={user?.id === c.id} settings={pocketSettings} rpId={rp.id} />
     </div>
   );

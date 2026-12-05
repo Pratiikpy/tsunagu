@@ -129,7 +129,9 @@ export default async function CreatorPage({ params }: Props) {
           {askBlocks.map((b) => (
             <Link key={b.id} href={`/${c.handle}/ask?b=${b.id}`} className="block-row press" data-testid="ask-block">
               <span className="tile" style={{ background: "var(--fuji-light)" }}><Svg svg={PAGE[6]} /></span>
-              <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>Answered in {b.config.daysToAnswer} day{b.config.daysToAnswer === 1 ? "" : "s"} or your money back</span></span>
+              <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.kind === "booking"
+                ? "Book a time · paid once it happens"
+                : `${b.config.kind === "commission" ? "Delivered" : "Answered"} in ${b.config.daysToAnswer} day${b.config.daysToAnswer === 1 ? "" : "s"} or your money back`}</span></span>
               <span className="display" style={{ fontSize: 14 }}>{formatCkb(b.config.price)} CKB</span>
             </Link>
           ))}

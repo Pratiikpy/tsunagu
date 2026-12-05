@@ -547,7 +547,12 @@ export class Pocket {
    * signature, release the secret, and settle. A pledge that does not open to its hash yields a
    * blame proof instead, and that hold is cancelled so the fan's money goes back.
    */
-  async settleHolds(holds: readonly HeldPledge[], attestation: unknown): Promise<SettleOutcome[]> {
+  /**
+   * `beforeCollect` runs with each opened secret before that hold is collected (a commission wraps
+   * its file key under it). If it fails, that hold is not collected now, so nobody is charged for
+   * something they can't open; it can be confirmed again.
+   */
+  async settleHolds(holds: readonly HeldPledge[], attestation: unknown, beforeCollect?: (paymentHash: string, preimage: string) => Promise<void>): Promise<SettleOutcome[]> {
     const root = await this.call((w) => w.rootSecretHex());
     const key = this.wasm.CreatorPledgeKey.fromRoot(root);
     const out: SettleOutcome[] = [];
@@ -556,7 +561,9 @@ export class Pocket {
         try {
           const opened = JSON.parse(key.open(JSON.stringify(h.pledge), JSON.stringify(attestation))) as { outcome: string; preimage?: string; proof?: unknown };
           if (opened.outcome === "preimage" && opened.preimage) {
-            this.preimages.set(h.paymentHash, opened.preimage.startsWith("0x") ? opened.preimage : `0x${opened.preimage}`);
+            const preimage = opened.preimage.startsWith("0x") ? opened.preimage : `0x${opened.preimage}`;
+            if (beforeCollect) await beforeCollect(h.paymentHash, preimage);
+            this.preimages.set(h.paymentHash, preimage);
             await this.collect(h.paymentHash);
             this.held.delete(h.paymentHash);
             out.push({ paymentHash: h.paymentHash, outcome: "settled" });

@@ -134,8 +134,20 @@ export function validateGoalDraft(d: GoalDraft, nowMs: number): Check {
   return { ok: true };
 }
 
+/**
+ * What a paid request is (PRD §3.0, signature row): a written answer, a commissioned piece delivered
+ * as a file and a message, or a booked session. Each is paid only on delivery, from a one-person hold.
+ */
+export type RequestKind = "question" | "commission" | "booking";
+export const REQUEST_KINDS: readonly RequestKind[] = ["question", "commission", "booking"];
+
 /** A paid question (design board C_EditAsk): answered within the time limit, or the money returns. */
 export interface AskConfig {
+  readonly kind: RequestKind;
+  /** Booking: how long a session is, in minutes. */
+  readonly sessionMinutes: number;
+  /** Booking: the session start times on offer (ISO, UTC), each held by one person at most. */
+  readonly slots: readonly string[];
   /** What a question costs, in shannons. */
   readonly price: bigint;
   /** Whole days the creator has to answer (1 to 12, the hold budget). */
@@ -147,14 +159,50 @@ export interface AskConfig {
 }
 
 export const QUESTION_MAX = 500;
+/** A commission brief can be longer than a question. */
+export const BRIEF_MAX = 1000;
+export const BOOKING_SLOTS_MAX = 50;
+/** After a session ends, the creator has this long to mark it done before the money goes back. */
+export const BOOKING_GRACE_MS = 24 * 3_600_000;
+const DAY_MS_ = 86_400_000;
 export const ANSWER_MAX = 2000;
 
 export function defaultAskConfig(creatorPledgeKey: string): AskConfig {
-  return { price: 10n * SHANNONS_PER_CKB, daysToAnswer: 7, maxOpen: 5, creatorPledgeKey };
+  return { kind: "question", sessionMinutes: 30, slots: [], price: 10n * SHANNONS_PER_CKB, daysToAnswer: 7, maxOpen: 5, creatorPledgeKey };
 }
 
-export function validateAskConfig(c: AskConfig): Check {
-  if (c.price < TIP_MIN || c.price > TIP_MAX) return fail("price", "A question costs between 1 and 100,000 CKB");
+/**
+ * When one request's money goes back if it isn't delivered: days to answer or deliver from now, or
+ * for a booking the session's end plus a day's grace to mark it done.
+ */
+export function requestDeadline(c: AskConfig, nowMs: number, slotAtMs?: number): number {
+  if (c.kind === "booking") return (slotAtMs ?? nowMs) + c.sessionMinutes * 60_000 + BOOKING_GRACE_MS;
+  return nowMs + c.daysToAnswer * DAY_MS_;
+}
+
+/** Booking slots still open to book: in the future and early enough that the hold fits its limit. */
+export function bookableSlots(c: AskConfig, nowMs: number): string[] {
+  return c.slots.filter((s) => {
+    const t = Date.parse(s);
+    return t > nowMs && requestDeadline(c, nowMs, t) - nowMs <= MAX_HOLD_DEADLINE_MS;
+  });
+}
+
+export function validateAskConfig(c: AskConfig, nowMs = Date.now()): Check {
+  if (!REQUEST_KINDS.includes(c.kind)) return fail("kind", "Choose a question, a commission or a booking");
+  if (c.price < TIP_MIN || c.price > TIP_MAX) return fail("price", "A request costs between 1 and 100,000 CKB");
+  if (c.kind === "booking") {
+    if (!Number.isInteger(c.sessionMinutes) || c.sessionMinutes < 5 || c.sessionMinutes > 480) return fail("sessionMinutes", "A session lasts 5 minutes to 8 hours");
+    if (c.slots.length === 0) return fail("slots", "Offer at least one time");
+    if (c.slots.length > BOOKING_SLOTS_MAX) return fail("slots", `Offer at most ${BOOKING_SLOTS_MAX} times`);
+    if (new Set(c.slots).size !== c.slots.length) return fail("slots", "Each time can be offered once");
+    for (const s of c.slots) {
+      const t = Date.parse(s);
+      if (Number.isNaN(t)) return fail("slots", "One of the times isn't a date");
+      if (t <= nowMs) return fail("slots", "Every time must be in the future");
+      if (requestDeadline(c, nowMs, t) - nowMs > MAX_HOLD_DEADLINE_MS) return fail("slots", "Offer times within the next 11 days, so the money can wait safely");
+    }
+  }
   if (!Number.isInteger(c.daysToAnswer) || c.daysToAnswer < 1 || c.daysToAnswer > 12) return fail("daysToAnswer", "Answer within 1 to 12 days");
   if (!Number.isInteger(c.maxOpen) || c.maxOpen < 1 || c.maxOpen > 20) return fail("maxOpen", "Between 1 and 20 questions open at once");
   if (!/^0[23][0-9a-f]{64}$/.test(c.creatorPledgeKey)) return fail("creatorPledgeKey", "Open your pocket on this device to set this up");
@@ -174,14 +222,24 @@ export function validateAnswer(a: string): Check {
 }
 
 export function askConfigToJson(c: AskConfig): Record<string, unknown> {
-  return { price: c.price.toString(), daysToAnswer: c.daysToAnswer, maxOpen: c.maxOpen, creatorPledgeKey: c.creatorPledgeKey };
+  return { kind: c.kind, sessionMinutes: c.sessionMinutes, slots: [...c.slots], price: c.price.toString(), daysToAnswer: c.daysToAnswer, maxOpen: c.maxOpen, creatorPledgeKey: c.creatorPledgeKey };
+}
+
+export function validateBrief(kind: RequestKind, text: string): Check {
+  const n = [...text.trim()].length;
+  const max = kind === "commission" ? BRIEF_MAX : QUESTION_MAX;
+  if (n === 0 && kind !== "booking") return fail("question", kind === "commission" ? "Describe what you'd like" : "Write your question");
+  return n <= max ? { ok: true } : fail("question", `At most ${max} characters`);
 }
 
 export function askConfigFromJson(raw: unknown): AskConfig | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.price !== "string" || !/^[0-9]{1,30}$/.test(r.price) || typeof r.daysToAnswer !== "number" || typeof r.maxOpen !== "number" || typeof r.creatorPledgeKey !== "string") return null;
-  return { price: BigInt(r.price), daysToAnswer: r.daysToAnswer, maxOpen: r.maxOpen, creatorPledgeKey: r.creatorPledgeKey };
+  const kind = (REQUEST_KINDS as readonly unknown[]).includes(r.kind) ? (r.kind as RequestKind) : "question";
+  const slots = Array.isArray(r.slots) ? r.slots.filter((x): x is string => typeof x === "string") : [];
+  const sessionMinutes = typeof r.sessionMinutes === "number" ? r.sessionMinutes : 30;
+  return { kind, sessionMinutes, slots, price: BigInt(r.price), daysToAnswer: r.daysToAnswer, maxOpen: r.maxOpen, creatorPledgeKey: r.creatorPledgeKey };
 }
 
 /** An unlock (design board C_EditUnlock): one encrypted file that opens the moment it is paid. */

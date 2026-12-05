@@ -307,13 +307,28 @@ export const asks = pgTable("asks", {
   /** The ask's one-person hold (ADR-5): the oracle signs once the answer is posted. */
   campaignId: uuid("campaign_id").references(() => campaigns.id, { onDelete: "restrict" }),
   paymentRequestId: uuid("payment_request_id").references(() => paymentRequests.id, { onDelete: "restrict" }),
+  /** question, commission or booking (core RequestKind). */
+  kind: text("kind").notNull().default("question"),
   question: text("question").notNull(),
   answer: text("answer"),
+  /** Booking: the session's start. */
+  slotAt: timestamp("slot_at", { withTimezone: true }),
+  /** Commission: the delivered file, readable only by the asker and the creator. */
+  deliveryAssetId: uuid("delivery_asset_id").references(() => mediaAssets.id, { onDelete: "set null" }),
+  /** Commission: the file key wrapped under the asker's hold secret (known to them once paid). */
+  deliveryWrap: text("delivery_wrap"),
   answerDeadlineAt: timestamp("answer_deadline_at", { withTimezone: true }).notNull(),
   answeredAt: timestamp("answered_at", { withTimezone: true }),
+  /** The creator said they can't do it; the hold is given back. */
+  declinedAt: timestamp("declined_at", { withTimezone: true }),
   status: text("status").notNull().default("open"),
   ...stamps,
-}, (t) => [uniqueIndex("asks_request_key").on(t.paymentRequestId)]);
+}, (t) => [
+  uniqueIndex("asks_request_key").on(t.paymentRequestId),
+  check("asks_kind_valid", sql`${t.kind} in ('question', 'commission', 'booking')`),
+  check("asks_booking_has_slot", sql`(${t.kind} = 'booking') = (${t.slotAt} is not null)`),
+  index("asks_block_slot_idx").on(t.blockId, t.slotAt),
+]);
 
 // ---- 3.5 Other features ----
 

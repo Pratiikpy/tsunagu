@@ -1,15 +1,17 @@
 "use client";
 
-import { formatCkb, QUESTION_MAX, validateQuestion } from "@tsunagu/core";
+import { BRIEF_MAX, formatCkb, QUESTION_MAX, validateBrief, type RequestKind } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { joinGroupOrder } from "@/lib/group-order-client";
 import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { LocalPrice } from "../../_ui/LocalPrice";
+import { LocalTime } from "../../_ui/LocalTime";
 
 type Props = {
   handle: string; name: string; blockId: string; title: string; price: string; days: number;
+  kind: RequestKind; sessionMinutes: number; slots: string[];
   signedIn: boolean; isCreator: boolean; settings: PocketSettings; rpId: string;
 };
 
@@ -17,25 +19,34 @@ type Props = {
  * Ask, then hold the price (F_Ask). The question is saved first; then the asker's pocket makes the
  * secret and holds the money against it. Nothing reaches the creator until she answers.
  */
-export function AskForm({ handle, name, blockId, title, price, days, signedIn, isCreator, settings, rpId }: Props) {
+export function AskForm({ handle, name, blockId, title, price, days, kind, sessionMinutes, slots, signedIn, isCreator, settings, rpId }: Props) {
   const router = useRouter();
   const [question, setQuestion] = useState("");
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const cost = formatCkb(BigInt(price));
-  const check = validateQuestion(question);
+  const [slotAt, setSlotAt] = useState<string | null>(null);
+  const check = validateBrief(kind, question);
+  const ready = check.ok && (kind !== "booking" || slotAt !== null);
+  const max = kind === "commission" ? BRIEF_MAX : QUESTION_MAX;
+  const words = kind === "booking"
+    ? { field: "Anything to know before? (optional)", sending: "Booking your time…", lead: `A ${sessionMinutes}-minute session with ${name}. ${cost} CKB.`, button: `Hold ${cost} CKB and book`, paidWhen: `${name} is paid once the session has happened.`, back: "If it doesn't happen, or isn't marked done within a day, it comes back by itself." }
+    : kind === "commission"
+      ? { field: "Describe what you'd like", sending: "Sending your request…", lead: `${name} makes it and delivers it here. ${cost} CKB.`, button: `Hold ${cost} CKB and request`, paidWhen: `${name} is paid only on delivery.`, back: `Not delivered in ${days} day${days === 1 ? "" : "s"}? It comes back by itself.` }
+      : { field: "Your question", sending: "Sending your question…", lead: `${name} replies in writing. ${cost} CKB a question.`, button: `Hold ${cost} CKB and ask`, paidWhen: `${name} is paid only after answering.`, back: `No answer in ${days} day${days === 1 ? "" : "s"}? It comes back by itself.` };
 
   async function handleAsk() {
     if (!check.ok) { setError(check.reason); return; }
+    if (kind === "booking" && !slotAt) { setError("Pick a time"); return; }
     setError(null);
     try {
       setStep("Unlocking your pocket…");
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
       if (!pocket?.channelId || (await pocket.isClosed())) throw new Error("Open your pocket and add money first.");
-      setStep("Sending your question…");
-      const r = await fetch("/api/asks", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ handle, blockId, question }) });
+      setStep(words.sending);
+      const r = await fetch("/api/asks", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ handle, blockId, question, ...(slotAt ? { slotAt } : {}) }) });
       const j = (await r.json().catch(() => ({}))) as { askId?: string; campaignId?: string; error?: string };
-      if (!r.ok || !j.askId || !j.campaignId) throw new Error(j.error ?? "Your question couldn't be sent. Nothing was taken.");
+      if (!r.ok || !j.askId || !j.campaignId) throw new Error(j.error ?? "Your request couldn't be sent. Nothing was taken.");
       setStep(`Holding ${cost} CKB for ${name}…`);
       await joinGroupOrder(pocket, j.campaignId);
       router.push(`/asks/${j.askId}`);
@@ -49,22 +60,34 @@ export function AskForm({ handle, name, blockId, title, price, days, signedIn, i
     <main className="pocket-body" style={{ gap: 14 }}>
       <Link href={`/${handle}`} className="see-all">← {name}&apos;s page</Link>
       <h1 className="display" style={{ margin: 0, fontSize: 22 }}>{title}</h1>
-      <p className="sub" style={{ margin: 0 }}>{name} replies in writing. {cost} CKB a question.<LocalPrice shannons={price} /></p>
+      <p className="sub" style={{ margin: 0 }}>{words.lead}<LocalPrice shannons={price} /></p>
+      {kind === "booking" && (
+        <fieldset className="form-field">
+          <legend>Pick a time (yours)</legend>
+          {slots.length === 0 ? <p className="hint" data-testid="no-slots">No times free right now. Check back soon.</p> : (
+            <div className="slot-grid" role="group" aria-label="Times">
+              {slots.map((s) => (
+                <button key={s} type="button" className="amount press" aria-pressed={slotAt === s} onClick={() => setSlotAt(s)}><LocalTime iso={s} /></button>
+              ))}
+            </div>
+          )}
+        </fieldset>
+      )}
       <label className="form-field">
-        <span>Your question</span>
-        <textarea rows={4} maxLength={QUESTION_MAX} value={question} onChange={(e) => setQuestion(e.target.value)} />
-        <span className="sub" style={{ textAlign: "right" }}>{[...question].length} / {QUESTION_MAX}</span>
+        <span>{words.field}</span>
+        <textarea rows={kind === "commission" ? 6 : 4} maxLength={max} value={question} onChange={(e) => setQuestion(e.target.value)} />
+        <span className="sub" style={{ textAlign: "right" }}>{[...question].length} / {max}</span>
       </label>
       <div className="card how-money" style={{ gap: 6 }}>
         <strong>Held now. Set aside, not sent to {name}.</strong>
-        <span className="sub">{name} is paid only after answering.</span>
-        <span className="sub">No answer in {days} day{days === 1 ? "" : "s"}? It comes back by itself.</span>
+        <span className="sub">{words.paidWhen}</span>
+        <span className="sub">{words.back}</span>
       </div>
       {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
       {error && <div className="alert" role="alert">{error}</div>}
       {isCreator ? <p className="hint">This is your own page.</p>
-        : !signedIn ? <Link href="/start" className="btn">Get a Tsunagu pocket to ask</Link>
-        : <button type="button" className="btn" disabled={Boolean(step) || !check.ok} onClick={handleAsk}>Hold {cost} CKB and ask</button>}
+        : !signedIn ? <Link href="/start" className="btn">Get a Tsunagu pocket to {kind === "booking" ? "book" : kind === "commission" ? "request" : "ask"}</Link>
+        : <button type="button" className="btn" disabled={Boolean(step) || !ready} onClick={handleAsk}>{words.button}</button>}
     </main>
   );
 }

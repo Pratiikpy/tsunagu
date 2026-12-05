@@ -1,19 +1,20 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { askView } from "@/lib/asks";
+import { askView, askViewFor } from "@/lib/asks";
 import { currentUser, pocketSettings, rp } from "@/lib/server";
 import { AskThread } from "./AskThread";
 
-export const metadata: Metadata = { title: "Question" };
+export const metadata: Metadata = { title: "Request" };
 
 /**
- * One question, seen by the asker (F_AskHeld, F_AskAnswered, F_AskRefunded) or the creator
- * (C_AnswerAsk). No one else can open it.
+ * One request (a question, a commission or a booking), seen by the asker (F_AskHeld,
+ * F_AskAnswered, F_AskRefunded) or the creator (C_AnswerAsk). No one else can open it.
  */
 export default async function AskPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await currentUser();
   if (!user) redirect("/signin");
   const view = await askView((await params).id);
   if (!view || (user.id !== view.askerId && user.id !== view.creatorId)) notFound();
-  return <div className="phone"><AskThread view={view} role={user.id === view.creatorId ? "creator" : "asker"} settings={pocketSettings} rpId={rp.id} /></div>;
+  const role = user.id === view.creatorId ? "creator" : "asker";
+  return <div className="phone"><AskThread view={askViewFor(view, role)} role={role} settings={pocketSettings} rpId={rp.id} /></div>;
 }

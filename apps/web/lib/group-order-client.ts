@@ -62,9 +62,9 @@ export async function joinGroupOrder(pocket: Pocket, campaignId: string, honest 
 }
 
 /** Confirm a filled order: the oracle signs, this pocket opens each pledge and settles. */
-export async function confirmGroupOrder(pocket: Pocket, campaignId: string): Promise<SettleOutcome[]> {
+export async function confirmGroupOrder(pocket: Pocket, campaignId: string, beforeCollect?: (paymentHash: string, preimage: string) => Promise<void>): Promise<SettleOutcome[]> {
   const { attestation, holds } = await post<{ attestation: unknown; holds: Array<{ paymentHash: string; pledge: unknown }> }>(`/api/campaigns/${campaignId}/confirm`, {});
-  const outcomes = await pocket.settleHolds(holds, attestation);
+  const outcomes = await pocket.settleHolds(holds, attestation, beforeCollect);
   await post(`/api/campaigns/${campaignId}/settled`, { outcomes });
   return outcomes;
 }

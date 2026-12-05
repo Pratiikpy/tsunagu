@@ -428,3 +428,25 @@ export function nextPeriodEnd(currentEnd: number | null, paidAt: number): number
   if (currentEnd !== null && paidAt < currentEnd + RENEW_GRACE_MS) return addMonth(currentEnd);
   return addMonth(paidAt);
 }
+
+/** A split (design board C_EditSplit): collaborators' shares of what a block earns, in basis points. */
+export interface SplitShare { readonly userId: string; readonly basisPoints: number }
+export const SPLIT_MAX_COLLABORATORS = 5;
+
+export function validateSplit(shares: readonly SplitShare[], ownerId: string): Check {
+  if (shares.length === 0 || shares.length > SPLIT_MAX_COLLABORATORS) return fail("shares", `Split with 1 to ${SPLIT_MAX_COLLABORATORS} people`);
+  if (shares.some((s) => s.userId === ownerId)) return fail("shares", "You keep what isn't shared; don't add yourself");
+  if (new Set(shares.map((s) => s.userId)).size !== shares.length) return fail("shares", "Each person appears once");
+  if (shares.some((s) => !Number.isInteger(s.basisPoints) || s.basisPoints < 100 || s.basisPoints > 10_000)) return fail("shares", "Each share is between 1% and 100%, in steps of 0.01%");
+  if (shares.reduce((t, s) => t + s.basisPoints, 0) > 10_000) return fail("shares", "Shares add up to more than 100%");
+  return { ok: true };
+}
+
+/**
+ * What each collaborator receives from one payment's net amount (LLD §6.6): floor(net × bp / 10000).
+ * The owner keeps the rest, rounding included, so the parts always add up to the net exactly.
+ */
+export function splitAmounts(net: bigint, shares: readonly SplitShare[]): { payouts: Array<{ userId: string; amount: bigint }>; ownerKeeps: bigint } {
+  const payouts = shares.map((s) => ({ userId: s.userId, amount: (net * BigInt(s.basisPoints)) / 10_000n }));
+  return { payouts, ownerKeeps: net - payouts.reduce((t, p) => t + p.amount, 0n) };
+}

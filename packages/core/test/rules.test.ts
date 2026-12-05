@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { holdFinalExpiryDelta, lockTimes, MAX_TLC_EXPIRY_LIMIT_MS, TRAMPOLINE_MARGIN_MS, validateGroupOrder, validateHandle, validateMessage, validateSplit, MAX_OPEN_HOLDS_PER_CREATOR } from "../src/rules.js";
+import { holdFinalExpiryDelta, lockTimes, MAX_TLC_EXPIRY_LIMIT_MS, TRAMPOLINE_MARGIN_MS, validateGroupOrder, validateHandle, validateMessage, MAX_OPEN_HOLDS_PER_CREATOR } from "../src/rules.js";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -47,16 +47,6 @@ describe("group order", () => {
   });
 });
 
-describe("split", () => {
-  test("1–10 recipients whose basis points sum to 10,000", () => {
-    expect(validateSplit([{ bp: 7000 }, { bp: 3000 }])).toEqual({ ok: true });
-    expect(validateSplit([]).ok).toBe(false);
-    expect(validateSplit(Array.from({ length: 11 }, () => ({ bp: 0 }))).ok).toBe(false);
-    expect(validateSplit([{ bp: 7000 }, { bp: 2999 }]).ok).toBe(false);
-    expect(validateSplit([{ bp: 10_001 }, { bp: -1 }]).ok).toBe(false);
-    expect(validateSplit([{ bp: 5000.5 }, { bp: 4999.5 }]).ok).toBe(false);
-  });
-});
 
 describe("message", () => {
   test("at most 280 characters (code points, not UTF-16 units)", () => {

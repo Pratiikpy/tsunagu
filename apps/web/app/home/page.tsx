@@ -148,6 +148,7 @@ export default async function HomePage() {
             ))}</ol>
           </section>
         )}
+        <Link href="/home/split" className="btn second plain" data-testid="split-link">Split earnings with friends</Link>
         <CopyLink handle={user.handle} icon={HOME[4]} />
         <div className="note-row" style={{ background: "var(--fuji-light)", alignItems: "flex-start" }}>
           <Svg svg={HOME[8]} />

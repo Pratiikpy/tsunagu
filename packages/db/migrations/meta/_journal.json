@@ -78,6 +78,13 @@
       "when": 1796439931439,
       "tag": "0010_memberships",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796440367158,
+      "tag": "0011_splits",
+      "breakpoints": true
     }
   ]
 }

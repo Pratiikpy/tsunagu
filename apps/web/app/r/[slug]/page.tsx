@@ -5,11 +5,17 @@ import { eq } from "drizzle-orm";
 import { formatCkb } from "@tsunagu/core";
 import { messages, receipts } from "@tsunagu/db";
 import { db } from "@/lib/server";
+import { payoutsFor } from "@/lib/splits";
 import { ShareButton } from "../../[handle]/ShareButton";
 import { ICONS as RECEIPT } from "../../_boards/V3Receipt";
 import { fillPattern, Svg } from "../../_ui/Svg";
 
 export const metadata: Metadata = { title: "Receipt" };
+
+const ITEM: Record<string, string> = {
+  tip: "Treat", shop_item: "Shop order", unlock: "Unlock", invoice: "Invoice", membership: "Membership, one month", group_order: "Group order",
+  goal: "Goal share", ask: "Answered question", split_payout: "Split share",
+};
 
 const TIME = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "UTC", timeZoneName: "short" });
 
@@ -20,10 +26,11 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
   const [r] = await db.select().from(receipts).where(eq(receipts.publicSlug, slug));
   if (!r) notFound();
   const [note] = await db.select({ body: messages.body, public: messages.public }).from(messages).where(eq(messages.paymentRequestId, r.paymentRequestId));
-  const s = r.summary as { amount: string; fee: string; paidAt: string };
+  const s = r.summary as { amount: string; fee: string; paidAt: string; purpose?: string };
+  const payouts = await payoutsFor(r.paymentRequestId);
   const total = BigInt(s.amount) + BigInt(s.fee);
   const rows: Array<[string, string]> = [
-    ["Item", "Treat"],
+    ["Item", ITEM[s.purpose ?? "tip"] ?? "Payment"],
     ["Paid", `${formatCkb(total)} CKB`],
     ["Tsunagu fee", `${formatCkb(BigInt(s.fee))} CKB`],
     ["From", r.payerLabel],
@@ -47,6 +54,20 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
           <h1 className="display ticket-amount" data-testid="receipt-amount">{formatCkb(BigInt(s.amount))} CKB</h1>
           <hr />
           {rows.map(([k, v]) => <div key={k} className="ticket-row"><span>{k}</span><strong>{v}</strong></div>)}
+          {payouts.length > 0 && (
+            <div data-testid="receipt-split" style={{ display: "grid", gap: 6 }}>
+              <hr />
+              <span className="ticket-kicker">Split between {payouts.length + 1}</span>
+              <div className="ticket-row"><span>{r.payeeHandle} keeps</span><strong>{formatCkb(BigInt(s.amount) - payouts.reduce((t, p) => t + BigInt(p.amount), 0n))} CKB</strong></div>
+              {payouts.map((p) => (
+                <div key={p.id} className="ticket-row" data-testid="receipt-share" data-status={p.status}>
+                  <span>{p.handle} · {p.basisPoints / 100}%</span>
+                  <strong>{formatCkb(BigInt(p.amount))} CKB · {p.status === "paid" ? "Paid" : p.inFlight ? "On its way" : "Waiting to send"}</strong>
+                </div>
+              ))}
+              <span style={{ fontSize: 12, color: "var(--sub)" }}>Each share is sent on its own and arrives less the 1% network fee.</span>
+            </div>
+          )}
         </div>
         {note?.public && (
           <>

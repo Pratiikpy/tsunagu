@@ -56,17 +56,6 @@ export function validateGroupOrder(o: GroupOrderInput): Check {
   return ok;
 }
 
-export function validateSplit(recipients: ReadonlyArray<{ readonly bp: number }>): Check {
-  if (recipients.length < 1 || recipients.length > 10) {
-    return fail("recipients", "Between 1 and 10 people");
-  }
-  if (recipients.some((r) => !Number.isInteger(r.bp) || r.bp < 0 || r.bp > 10_000)) {
-    return fail("recipients", "Each share is a whole number of basis points");
-  }
-  const total = recipients.reduce((t, r) => t + r.bp, 0);
-  return total === 10_000 ? ok : fail("recipients", "Shares must add up to 100%");
-}
-
 export function validateMessage(message: string): Check {
   return [...message].length <= 280 ? ok : fail("message", "At most 280 characters");
 }

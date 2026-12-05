@@ -163,7 +163,7 @@ export const splitRules = pgTable("split_rules", {
   blockId: uuid("block_id").references(() => blocks.id, { onDelete: "cascade" }),
   recipients: jsonb("recipients").$type<Array<{ user_id: string; basis_points: number }>>().notNull(),
   ...stamps,
-});
+}, (t) => [uniqueIndex("split_rules_block_key").on(t.blockId)]);
 
 // ---- 3.3 Payments ----
 
@@ -234,12 +234,16 @@ export const splitPayouts = pgTable("split_payouts", {
   id: id(),
   sourceRequestId: uuid("source_request_id").notNull().references(() => paymentRequests.id, { onDelete: "restrict" }),
   recipientUserId: uuid("recipient_user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+  /** The recipient's share, in basis points, as it was when the source payment landed. */
+  basisPoints: integer("basis_points").notNull(),
   assetAmount: amount("asset_amount").notNull(),
+  /** The owner-to-recipient payment currently carrying this share. */
+  paymentRequestId: uuid("payment_request_id").references(() => paymentRequests.id, { onDelete: "set null" }),
   paymentHash: text("payment_hash"),
   status: payoutStatus("status").notNull().default("pending"),
   attempts: integer("attempts").notNull().default(0),
   ...stamps,
-});
+}, (t) => [uniqueIndex("split_payouts_source_recipient_key").on(t.sourceRequestId, t.recipientUserId)]);
 
 // ---- 3.4 Money that waits ----
 

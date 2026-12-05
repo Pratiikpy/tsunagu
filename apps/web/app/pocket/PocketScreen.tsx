@@ -50,13 +50,22 @@ export function PocketScreen({ settings, rpId, activity, held }: Props) {
     // Duties only this pocket can do: give back held payments of orders that closed.
     const runDuties = async () => {
       const r = await fetch("/api/pocket/duties").catch(() => null);
-      const j = (await r?.json().catch(() => null)) as { cancel?: Array<{ campaignId: string; paymentHash: string }> } | null;
+      const j = (await r?.json().catch(() => null)) as { cancel?: Array<{ campaignId: string; paymentHash: string }>; payouts?: string[] } | null;
       for (const d of j?.cancel ?? []) {
         if (stopped.current) return;
         await pocket.cancelHold(d.paymentHash).catch(() => undefined);
         await fetch(`/api/campaigns/${d.campaignId}`).catch(() => undefined);
       }
       if (j?.cancel?.length) router.refresh();
+      // Send collaborators their shares of split sales; one that can't go now is retried next time.
+      for (const id of j?.payouts ?? []) {
+        if (stopped.current) return;
+        const start = await fetch(`/api/splits/payouts/${id}/start`, { method: "POST" }).catch(() => null);
+        const p = (await start?.json().catch(() => null)) as { id?: string; invoice?: string; paymentHash?: string; price?: string } | null;
+        if (!start?.ok || !p?.invoice || !p.paymentHash || !p.price || !p.id) continue;
+        await pocket.pay(p.invoice, p.paymentHash, BigInt(p.price)).catch(() => undefined);
+        await fetch(`/api/payment-requests/${p.id}`).catch(() => undefined);
+      }
       // Seal unlock keys to the hashes the pool just gained, so fans can buy while she is away.
       if (kitKeyRef.current) await sealUnlockKeys(pocket, kitKeyRef.current).catch(() => undefined);
     };

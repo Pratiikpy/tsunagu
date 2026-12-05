@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { addMonth, defaultMembershipConfig, hasPerks, membershipConfigFromJson, membershipConfigToJson, membershipState, nextPeriodEnd, validateMembershipConfig, invoiceNumber, invoiceState, invoiceTotal, validateInvoiceDraft, defaultShopConfig, nextFulfilment, shopConfigFromJson, shopConfigToJson, shopTotal, validateShopConfig, defaultUnlockConfig, UNLOCK_MAX_BYTES, unlockConfigFromJson, unlockConfigToJson, unlockKindOf, validateUnlockConfig, askConfigFromJson, askConfigToJson, defaultAskConfig, validateAnswer, validateAskConfig, validateQuestion, defaultTipConfig, themeOf, tipAmountAllowed, tipConfigFromJson, tipConfigToJson, validateBlockTitle, validateGroupOrderDraft, validateTipConfig, type TipConfig } from "../src/blocks.js";
+import { splitAmounts, validateSplit, addMonth, defaultMembershipConfig, hasPerks, membershipConfigFromJson, membershipConfigToJson, membershipState, nextPeriodEnd, validateMembershipConfig, invoiceNumber, invoiceState, invoiceTotal, validateInvoiceDraft, defaultShopConfig, nextFulfilment, shopConfigFromJson, shopConfigToJson, shopTotal, validateShopConfig, defaultUnlockConfig, UNLOCK_MAX_BYTES, unlockConfigFromJson, unlockConfigToJson, unlockKindOf, validateUnlockConfig, askConfigFromJson, askConfigToJson, defaultAskConfig, validateAnswer, validateAskConfig, validateQuestion, defaultTipConfig, themeOf, tipAmountAllowed, tipConfigFromJson, tipConfigToJson, validateBlockTitle, validateGroupOrderDraft, validateTipConfig, type TipConfig } from "../src/blocks.js";
 
 const CKB = 100_000_000n;
 const cfg = (o: Partial<TipConfig>): TipConfig => ({ ...defaultTipConfig(), ...o });
@@ -213,5 +213,24 @@ describe("membership", () => {
     expect(nextPeriodEnd(end, end + 2 * day)).toBe(addMonth(end));
     expect(nextPeriodEnd(end, end + 5 * day)).toBe(addMonth(end + 5 * day));
     expect(nextPeriodEnd(null, end)).toBe(addMonth(end));
+  });
+});
+
+describe("splits", () => {
+  test("validates collaborators and their shares", () => {
+    expect(validateSplit([{ userId: "yui", basisPoints: 3000 }], "hana")).toEqual({ ok: true });
+    expect(validateSplit([], "hana").ok).toBe(false);
+    expect(validateSplit([{ userId: "hana", basisPoints: 3000 }], "hana").ok).toBe(false);
+    expect(validateSplit([{ userId: "yui", basisPoints: 3000 }, { userId: "yui", basisPoints: 1000 }], "hana").ok).toBe(false);
+    expect(validateSplit([{ userId: "yui", basisPoints: 50 }], "hana").ok).toBe(false);
+    expect(validateSplit([{ userId: "yui", basisPoints: 6000 }, { userId: "ren", basisPoints: 5000 }], "hana").ok).toBe(false);
+  });
+  test("pays floor shares and the owner keeps the remainder, adding up exactly", () => {
+    const r = splitAmounts(49_500_000_000n, [{ userId: "yui", basisPoints: 3000 }]);
+    expect(r.payouts).toEqual([{ userId: "yui", amount: 14_850_000_000n }]);
+    expect(r.ownerKeeps).toBe(34_650_000_000n);
+    const odd = splitAmounts(101n, [{ userId: "a", basisPoints: 3333 }, { userId: "b", basisPoints: 3333 }]);
+    expect(odd.payouts.map((p) => p.amount)).toEqual([33n, 33n]);
+    expect(odd.ownerKeeps + odd.payouts.reduce((t, p) => t + p.amount, 0n)).toBe(101n);
   });
 });

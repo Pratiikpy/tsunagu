@@ -6,8 +6,8 @@
 import { randomBytes } from "node:crypto";
 import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import { isFinal, nextCampaignState, nextPaymentRequestState, type CampaignState, type HubObservation, type PaymentRequestState } from "@tsunagu/core";
-import { auditLog, campaignParticipants, campaigns, paymentRequests, pockets, receipts, users, type schema } from "@tsunagu/db";
+import { isFinal, nextCampaignState, nextPaymentRequestState, splitAmounts, type CampaignState, type HubObservation, type PaymentRequestState } from "@tsunagu/core";
+import { auditLog, campaignParticipants, campaigns, paymentRequests, pockets, receipts, splitPayouts, splitRules, users, type schema } from "@tsunagu/db";
 import type { Gateway } from "@tsunagu/gateway";
 import type { TokenCipher } from "./tokens.js";
 
@@ -78,7 +78,22 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
       if (!updated.length) return; // another reader already moved it
       await tx.insert(auditLog).values({ actor: "reconciler", action: "payment_status", subject: `payment_request:${req.id}`,
         before: { status: req.status }, after: { status: next }, hubEvidence: { invoice, payment, delivery } });
+      // A share's own payment: it lands, or the share waits to be sent again (LLD §6.6).
+      if (req.purpose === "split_payout") {
+        await tx.update(splitPayouts).set(next === "paid" ? { status: "paid" } : { status: "pending", paymentRequestId: null, paymentHash: null })
+          .where(and(eq(splitPayouts.paymentRequestId, req.id), eq(splitPayouts.status, "pending")));
+      }
       if (next !== "paid") return;
+      // A sale on a block with a split: record each collaborator's share of what reached the owner.
+      if (req.blockId && req.purpose !== "split_payout") {
+        const [rule] = await tx.select({ recipients: splitRules.recipients }).from(splitRules).where(eq(splitRules.blockId, req.blockId));
+        if (rule?.recipients.length) {
+          const shares = rule.recipients.map((r) => ({ userId: r.user_id, basisPoints: r.basis_points }));
+          const { payouts } = splitAmounts(req.assetAmount, shares);
+          const rows = payouts.filter((p) => p.amount > 0n).map((p) => ({ sourceRequestId: req.id, recipientUserId: p.userId, basisPoints: shares.find((x) => x.userId === p.userId)?.basisPoints ?? 0, assetAmount: p.amount }));
+          if (rows.length) await tx.insert(splitPayouts).values(rows).onConflictDoNothing();
+        }
+      }
       const [payeeUser] = await tx.select({ handle: users.handle }).from(users).where(eq(users.id, req.payeeUserId));
       const [payerUser] = req.payerUserId ? await tx.select({ handle: users.handle, displayName: users.displayName }).from(users).where(eq(users.id, req.payerUserId)) : [];
       await tx.insert(receipts).values({

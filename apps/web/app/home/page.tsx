@@ -54,7 +54,7 @@ export default async function HomePage() {
     <div className="phone wide">
       <header className="home-scene">
         <img src="/art/boardcemptyhome-1.svg" alt="" />
-        <Link href={`/${user.handle}`} aria-label="Tsunagu home" className="home-pill press top-left"><span lang="ja">つなぐ</span></Link>
+        <Link href={`/${user.handle}`} aria-label="つなぐ, Tsunagu home" className="home-pill press top-left"><span lang="ja">つなぐ</span></Link>
         <Link href="/look" aria-label="Change your look" className="round-btn press top-right"><Svg svg={HOME[0]} /></Link>
         <span lang="ja" aria-hidden="true" className="scene-tate">ようこそ</span>
       </header>

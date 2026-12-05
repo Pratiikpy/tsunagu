@@ -95,7 +95,7 @@ export function StartFlow({ initialHandle = "" }: { initialHandle?: string }) {
     <div className="phone">
       <header className="scene">
         <img src="/art/claim-header.svg" alt="" />
-        <div className="top-left"><Link href="/" aria-label="Tsunagu home" className="home-pill press"><span lang="ja">つなぐ</span></Link></div>
+        <div className="top-left"><Link href="/" aria-label="つなぐ, Tsunagu home" className="home-pill press"><span lang="ja">つなぐ</span></Link></div>
         <div className="top-right"><span className="chip"><Art name="step1" />Step 1 of 3</span></div>
         <span className="scene-tate" lang="ja" aria-hidden="true">はじめまして</span>
       </header>

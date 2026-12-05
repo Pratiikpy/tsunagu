@@ -1,11 +1,17 @@
 import type { Metadata, Viewport } from "next";
-import { Klee_One, Mochiy_Pop_One, Zen_Maru_Gothic } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { OfflineBanner } from "./OfflineBanner";
 
-const mochiy = Mochiy_Pop_One({ weight: "400", subsets: ["latin"], variable: "--font-mochiy", display: "swap" });
-const klee = Klee_One({ weight: ["600"], subsets: ["latin"], variable: "--font-klee", display: "swap" });
-const zen = Zen_Maru_Gothic({ weight: ["500", "700", "900"], subsets: ["latin"], variable: "--font-zen", display: "swap" });
+// Self-hosted subsets (scripts/jp-font-subset.py): Latin, currency signs and the Japanese the app
+// shows. Google's slices of these Japanese families made a cold landing load 5.3 MB in 266 requests.
+// Licences: app/fonts/OFL-*.txt. Text outside the subsets (a note in another script) uses system fonts.
+const mochiy = localFont({ src: "./fonts/mochiy-400.woff2", weight: "400", variable: "--font-mochiy", display: "swap" });
+const zen = localFont({
+  src: [{ path: "./fonts/zen-500.woff2", weight: "500" }, { path: "./fonts/zen-700.woff2", weight: "700" }, { path: "./fonts/zen-900.woff2", weight: "900" }],
+  variable: "--font-zen", display: "swap",
+});
+const klee = localFont({ src: "./fonts/klee-600.woff2", weight: "600", variable: "--font-klee", display: "swap", preload: false });
 
 export const metadata: Metadata = {
   title: { default: "Tsunagu", template: "%s · Tsunagu" },

@@ -20,7 +20,7 @@ export function Landing() {
   return (
     <div className="ld">
       <header className="ld-nav">
-        <Link href="/" className="ld-brand" aria-label="Tsunagu home"><span lang="ja" className="home-pill">つなぐ</span><span className="display">Tsunagu</span></Link>
+        <Link href="/" className="ld-brand"><span lang="ja" className="home-pill">つなぐ</span><span className="display">Tsunagu</span></Link>
         <nav aria-label="Main" className="ld-links">
           <a href="#ways">Ways to get paid</a>
           <a href="#waits">Money that waits</a>

@@ -42,7 +42,7 @@ export default async function CreatorPage({ params }: Props) {
     <div className={`phone theme-${c.theme}`} data-theme={c.theme}>
       <header className="page-scene">
         {(empty ? ["/art/boardfempty-1.svg", "/art/boardfempty-2.svg"] : SCENE[c.theme]).map((src) => <img key={src} src={src} alt="" />)}
-        <Link href="/" aria-label="Tsunagu home" className="home-pill press top-left"><span lang="ja">つなぐ</span></Link>
+        <Link href="/" aria-label="つなぐ, Tsunagu home" className="home-pill press top-left"><span lang="ja">つなぐ</span></Link>
         <ShareButton name={c.name} icon={PAGE[0]} />
       </header>
       <section className="page-head">

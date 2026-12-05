@@ -31,7 +31,7 @@ export function SignIn() {
     <div className="phone">
       <header className="scene">
         <img src="/art/key-header.svg" alt="" />
-        <div className="top-left"><Link href="/" aria-label="Tsunagu home" className="home-pill press"><span lang="ja">つなぐ</span></Link></div>
+        <div className="top-left"><Link href="/" aria-label="つなぐ, Tsunagu home" className="home-pill press"><span lang="ja">つなぐ</span></Link></div>
         <span className="scene-tate" lang="ja" aria-hidden="true">おかえり</span>
       </header>
       <main className="body">

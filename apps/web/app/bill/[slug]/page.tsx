@@ -1,0 +1,20 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { invoiceBySlug } from "@/lib/invoices";
+import { currentUser, pocketSettings, rp } from "@/lib/server";
+import { PayBill } from "./PayBill";
+
+type Props = { params: Promise<{ slug: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const v = await invoiceBySlug((await params).slug);
+  return { title: v ? `Pay ${v.issuerName}'s bill` : "Not found", robots: { index: false } };
+}
+
+/** A client pays an invoice from its link (F_InvoicePay). Only the link's holder can open it. */
+export default async function BillPage({ params }: Props) {
+  const view = await invoiceBySlug((await params).slug);
+  if (!view) notFound();
+  const user = await currentUser();
+  return <div className="phone"><PayBill view={view} signedIn={Boolean(user)} isIssuer={user?.id === view.issuerId} settings={pocketSettings} rpId={rp.id} /></div>;
+}

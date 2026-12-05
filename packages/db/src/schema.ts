@@ -334,14 +334,27 @@ export const shopOrders = pgTable("shop_orders", {
 export const invoices = pgTable("invoices", {
   id: id(),
   issuerUserId: uuid("issuer_user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+  /** Per-issuer running number, shown as TSG-B-0001. */
+  number: integer("number").notNull(),
+  /** The unguessable part of the pay link; whoever holds the link can see and pay the invoice. */
+  slug: text("slug").notNull(),
   clientLabel: text("client_label").notNull(),
   clientContact: text("client_contact"),
+  title: text("title").notNull(),
   lines: jsonb("lines").notNull(),
-  dueAt: timestamp("due_at", { withTimezone: true }),
+  note: text("note"),
+  total: amount("total").notNull(),
+  dueAt: timestamp("due_at", { withTimezone: true }).notNull(),
   paymentRequestId: uuid("payment_request_id").references(() => paymentRequests.id, { onDelete: "set null" }),
+  payerUserId: uuid("payer_user_id").references(() => users.id, { onDelete: "set null" }),
+  paidAt: timestamp("paid_at", { withTimezone: true }),
   status: text("status").notNull().default("open"),
   ...stamps,
-});
+}, (t) => [
+  uniqueIndex("invoices_slug_key").on(t.slug),
+  uniqueIndex("invoices_issuer_number_key").on(t.issuerUserId, t.number),
+  check("invoices_status", sql`${t.status} IN ('open', 'paid', 'void')`),
+]);
 
 export const auditLog = pgTable("audit_log", {
   id: id(),

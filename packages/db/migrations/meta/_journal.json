@@ -64,6 +64,13 @@
       "when": 1796437568100,
       "tag": "0008_shop_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796438153816,
+      "tag": "0009_invoices",
+      "breakpoints": true
     }
   ]
 }

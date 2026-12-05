@@ -310,3 +310,50 @@ export function nextFulfilment(current: FulfilmentStatus, action: "send" | "rece
   if (action === "receive" && actor === "buyer" && (current === "sent" || current === "new")) return "received";
   return null;
 }
+
+/** An invoice for a client (design board C_NewInvoice). */
+export interface InvoiceLine { readonly description: string; readonly quantity: number; readonly unitPrice: bigint }
+export interface InvoiceDraft {
+  readonly client: string;
+  readonly title: string;
+  readonly lines: readonly InvoiceLine[];
+  readonly note: string;
+  readonly dueDays: number;
+}
+
+export const INVOICE_DUE_DAYS = [7, 14, 30] as const;
+export const INVOICE_MAX_LINES = 20;
+
+export function invoiceTotal(lines: readonly InvoiceLine[]): bigint {
+  return lines.reduce((sum, l) => sum + l.unitPrice * BigInt(l.quantity), 0n);
+}
+
+export function validateInvoiceDraft(d: InvoiceDraft): Check {
+  if (d.client.trim().length === 0 || d.client.length > 80) return fail("client", "Who is it for? Up to 80 characters");
+  if (d.title.trim().length === 0 || d.title.length > 80) return fail("title", "What is it for? Up to 80 characters");
+  if (d.lines.length === 0 || d.lines.length > INVOICE_MAX_LINES) return fail("lines", `Add between 1 and ${INVOICE_MAX_LINES} items`);
+  for (const l of d.lines) {
+    if (l.description.trim().length === 0 || l.description.length > 120) return fail("lines", "Describe each item in up to 120 characters");
+    if (!Number.isInteger(l.quantity) || l.quantity < 1 || l.quantity > 1000) return fail("lines", "Quantities are whole numbers from 1 to 1,000");
+    if (l.unitPrice < TIP_MIN || l.unitPrice > TIP_MAX) return fail("lines", "Each item costs between 1 and 100,000 CKB");
+  }
+  if (invoiceTotal(d.lines) > TIP_MAX) return fail("lines", "An invoice totals at most 100,000 CKB");
+  if (d.note.length > GROUP_ORDER_DESCRIPTION_MAX) return fail("note", `Keep the note under ${GROUP_ORDER_DESCRIPTION_MAX + 1} characters`);
+  if (!(INVOICE_DUE_DAYS as readonly number[]).includes(d.dueDays)) return fail("dueDays", "Due in 7, 14 or 30 days");
+  return { ok: true };
+}
+
+/** Readable invoice numbers per creator: TSG-B-0001, TSG-B-0002, … */
+export function invoiceNumber(n: number): string {
+  return `TSG-B-${String(n).padStart(4, "0")}`;
+}
+
+export type InvoiceState = "open" | "paying" | "paid" | "overdue" | "void";
+
+/** What an invoice shows: paid wins; then a payment in flight; past its due date it is overdue. */
+export function invoiceState(f: { paid: boolean; voided: boolean; paymentInFlight: boolean; dueAt: number; now: number }): InvoiceState {
+  if (f.paid) return "paid";
+  if (f.voided) return "void";
+  if (f.paymentInFlight) return "paying";
+  return f.now > f.dueAt ? "overdue" : "open";
+}

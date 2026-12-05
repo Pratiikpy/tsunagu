@@ -53,6 +53,10 @@ export default async function MoneyPage() {
             <Link href="/pocket" className="btn" style={{ height: 52 }}>Accept {formatCkb(waitingTotal)} CKB</Link>
           </section>
         )}
+        <nav aria-label="Selling tools" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+          <Link href="/home/invoices" className="btn second plain" data-testid="money-invoices">Invoices</Link>
+          <Link href="/home/shop-orders" className="btn second plain">Orders to send</Link>
+        </nav>
         <section aria-labelledby="earned-title" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <div className="kv"><h2 id="earned-title" style={{ margin: 0, fontSize: 13.5, fontWeight: 900, color: "var(--sub)" }}>Earned this month</h2><span className="sub">{MONTH.format(new Date())}</span></div>
           <div className="card" style={{ gap: 8 }}>

@@ -8,7 +8,9 @@ export default defineConfig({
   // The suite shares one dev chain and one server: run files one at a time.
   workers: 1,
   reporter: [["list"]],
-  use: { baseURL: "http://localhost:3000", trace: "retain-on-failure", screenshot: "only-on-failure" },
+  // A click or fill that cannot happen within a minute (a disabled button, a missing field) fails
+  // then, instead of waiting out the whole test.
+  use: { baseURL: "http://localhost:3000", trace: "retain-on-failure", screenshot: "only-on-failure", actionTimeout: 60_000 },
   projects: [
     { name: "phone", use: { ...devices["Pixel 7"] } },
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { defaultShopConfig, nextFulfilment, shopConfigFromJson, shopConfigToJson, shopTotal, validateShopConfig, defaultUnlockConfig, UNLOCK_MAX_BYTES, unlockConfigFromJson, unlockConfigToJson, unlockKindOf, validateUnlockConfig, askConfigFromJson, askConfigToJson, defaultAskConfig, validateAnswer, validateAskConfig, validateQuestion, defaultTipConfig, themeOf, tipAmountAllowed, tipConfigFromJson, tipConfigToJson, validateBlockTitle, validateGroupOrderDraft, validateTipConfig, type TipConfig } from "../src/blocks.js";
+import { invoiceNumber, invoiceState, invoiceTotal, validateInvoiceDraft, defaultShopConfig, nextFulfilment, shopConfigFromJson, shopConfigToJson, shopTotal, validateShopConfig, defaultUnlockConfig, UNLOCK_MAX_BYTES, unlockConfigFromJson, unlockConfigToJson, unlockKindOf, validateUnlockConfig, askConfigFromJson, askConfigToJson, defaultAskConfig, validateAnswer, validateAskConfig, validateQuestion, defaultTipConfig, themeOf, tipAmountAllowed, tipConfigFromJson, tipConfigToJson, validateBlockTitle, validateGroupOrderDraft, validateTipConfig, type TipConfig } from "../src/blocks.js";
 
 const CKB = 100_000_000n;
 const cfg = (o: Partial<TipConfig>): TipConfig => ({ ...defaultTipConfig(), ...o });
@@ -150,5 +150,30 @@ describe("shop item", () => {
     expect(nextFulfilment("sent", "receive", "buyer")).toBe("received");
     expect(nextFulfilment("sent", "receive", "creator")).toBeNull();
     expect(nextFulfilment("received", "send", "creator")).toBeNull();
+  });
+});
+
+describe("invoices", () => {
+  const ckbN = (n: number) => BigInt(n) * 100_000_000n;
+  const base = { client: "Kumo Stationery", title: "Spring sticker designs", note: "", dueDays: 7, lines: [{ description: "Sticker design", quantity: 1, unitPrice: ckbN(400) }, { description: "Proof sheet", quantity: 2, unitPrice: ckbN(60) }] };
+  test("totals its lines and accepts a valid draft", () => {
+    expect(invoiceTotal(base.lines)).toBe(ckbN(520));
+    expect(validateInvoiceDraft(base)).toEqual({ ok: true });
+  });
+  test("refuses empty clients, bad lines, oversized totals and odd due dates", () => {
+    expect(validateInvoiceDraft({ ...base, client: " " }).ok).toBe(false);
+    expect(validateInvoiceDraft({ ...base, lines: [] }).ok).toBe(false);
+    expect(validateInvoiceDraft({ ...base, lines: [{ description: "x", quantity: 0, unitPrice: ckbN(1) }] }).ok).toBe(false);
+    expect(validateInvoiceDraft({ ...base, lines: [{ description: "x", quantity: 2, unitPrice: ckbN(60_000) }] }).ok).toBe(false);
+    expect(validateInvoiceDraft({ ...base, dueDays: 10 }).ok).toBe(false);
+  });
+  test("numbers read like bills, and state favours paid, then paying, then the due date", () => {
+    expect(invoiceNumber(12)).toBe("TSG-B-0012");
+    const at = { paid: false, voided: false, paymentInFlight: false, dueAt: 1000, now: 500 };
+    expect(invoiceState(at)).toBe("open");
+    expect(invoiceState({ ...at, now: 1500 })).toBe("overdue");
+    expect(invoiceState({ ...at, paymentInFlight: true, now: 1500 })).toBe("paying");
+    expect(invoiceState({ ...at, paid: true, now: 1500 })).toBe("paid");
+    expect(invoiceState({ ...at, voided: true })).toBe("void");
   });
 });

@@ -1,0 +1,36 @@
+import { expect, test } from "@playwright/test";
+import { addTipJar, hubChannel, person, startMining } from "./helpers";
+
+/** Shared state "not enough": a treat bigger than the pocket says how much is missing and sends nothing. */
+test("a treat bigger than the pocket asks for more money and sends nothing", async ({ browser }, info) => {
+  test.skip(info.project.name !== "phone", "one run per suite");
+  test.setTimeout(900_000);
+  const errors: string[] = [];
+  const stop = startMining();
+  const creator = await person(await browser.newContext(info.project.use), "ne", errors);
+  await addTipJar(creator.page, async (page) => {
+    await page.getByLabel("Amount 1").fill("1000");
+    for (const n of [2, 3, 4]) await page.getByLabel(`Amount ${n}`).fill("");
+  });
+  const fan = await person(await browser.newContext(info.project.use), "nf", errors);
+  const fanChannel = (await fan.page.getByTestId("balance").getAttribute("data-channel-id"))!;
+  const before = BigInt((await hubChannel(fanChannel))!.remote_balance);
+
+  await fan.page.goto(`/${creator.handle}/treat`);
+  await fan.page.getByRole("button", { name: "1,000 CKB", exact: true }).click();
+  await fan.page.getByRole("button", { name: "Send 1,000 CKB treat" }).click();
+  await expect(fan.page.getByTestId("tip-not-enough")).toBeVisible({ timeout: 120_000 });
+  await expect(fan.page.getByRole("heading", { name: "You need 600 CKB more" })).toBeVisible();
+  await expect(fan.page.getByText("Your pocket has 400 CKB ready to spend. Nothing was sent.")).toBeVisible();
+  await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-not-enough.png`, fullPage: true });
+  await expect(fan.page.getByRole("link", { name: "Add money to my pocket" })).toHaveAttribute("href", "/pocket/add");
+  await fan.page.getByRole("button", { name: "Choose a smaller treat" }).click();
+  await expect(fan.page.getByRole("button", { name: "Send 1,000 CKB treat" })).toBeVisible();
+
+  // Source of truth: the hub still holds the fan's whole balance, and no request was made.
+  expect(BigInt((await hubChannel(fanChannel))!.remote_balance)).toBe(before);
+  const csv = await (await creator.page.request.get("/api/money/export")).text();
+  expect(csv.trim().split("\r\n")).toHaveLength(1);
+  await stop();
+  expect(errors).toEqual([]);
+});

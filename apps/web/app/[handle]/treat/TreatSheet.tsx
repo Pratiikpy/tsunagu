@@ -177,7 +177,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
           <label htmlFor="own-amount">Or your own amount</label>
           <div className="field-row">
             <input id="own-amount" inputMode="decimal" autoComplete="off" placeholder="e.g. 25" value={own} disabled={busy}
-              onFocus={() => setPicked("own")} onChange={(e) => { setOwn(e.target.value); setPicked("own"); }} />
+              onFocus={() => { if (own.trim()) setPicked("own"); }} onChange={(e) => { setOwn(e.target.value); setPicked("own"); }} />
             <span>CKB</span>
           </div>
           {picked === "own" && own !== "" && !ownAmount && <span className="field-note" role="alert">Between 1 and 100,000 CKB, up to 8 decimals.</span>}

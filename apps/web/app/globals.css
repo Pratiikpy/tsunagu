@@ -459,3 +459,36 @@ html:has(.overlay-root), body:has(.overlay-root) { background: transparent !impo
 .week-bar { width: 100%; max-width: 28px; background: var(--matcha); border: 2px solid var(--ink); border-radius: 8px 8px 2px 2px; }
 .week-col:last-child .week-bar { background: var(--sakura); }
 .week-label { font-size: 10px; font-weight: 700; color: var(--sub); white-space: nowrap; }
+
+/*
+ * Creator dashboard on desktop (≥1100px): the wide screens (Home, Money, Stats, Invoices, Orders)
+ * become a two-column dashboard with the tab bar as a left sidebar. Fan-facing pages stay a phone
+ * card in the middle of the screen, as public link pages do on desktop.
+ */
+@media (min-width: 1100px) {
+  .phone.wide { max-width: 1120px; display: grid; grid-template-columns: 208px minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: start; }
+  .phone.wide > :not(.creator-nav) { grid-column: 2; }
+  .phone.wide > .creator-nav {
+    grid-column: 1; grid-row: 1 / span 2; order: -1; position: sticky; top: 0; align-self: stretch; height: auto; min-height: 100%;
+    margin: 0; border-top: 0; border-right: var(--outline); display: flex; flex-direction: column; justify-content: flex-start; gap: 8px; padding: 24px 14px;
+  }
+  .phone.wide > .creator-nav a { flex-direction: row; justify-content: flex-start; gap: 10px; padding: 12px 14px; font-size: 14px; }
+  /* Home is a two-column dashboard; lists and records (Money, Stats, Invoices, Orders) read as one column. */
+  .phone.wide .pocket-body { width: 100%; max-width: 880px; box-sizing: border-box; padding: 28px 32px 40px; }
+  .phone.wide .pocket-body.dash { max-width: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; }
+  .phone.wide .pocket-body.dash > :is(h1, h2, .see-all, a.btn, button.btn, nav, p, .alert, .note-row, [role="status"], div:has(> h1), section:has(.week-chart), section:has(.activity), .activity) { grid-column: 1 / -1; }
+  .phone.wide .pocket-body.dash > .see-all { justify-self: start; }
+}
+
+/* The creator's reply under a supporter's note (wall and receipt). */
+.wall-reply { margin-top: 6px; padding: 7px 10px; border-radius: 12px; background: var(--sakura-light); border: 2px solid var(--ink); font-size: 13.5px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.wall-reply .who { display: block; font-size: 11.5px; color: var(--sub); font-weight: 900; margin-bottom: 1px; }
+.link-btn { align-self: flex-start; margin-top: 4px; padding: 6px 2px; background: none; border: 0; font: inherit; font-size: 13px; font-weight: 900; color: var(--ink-blue); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; min-height: 32px; }
+.link-btn:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; border-radius: 6px; }
+.reply-box { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.reply-box textarea { width: 100%; box-sizing: border-box; border: var(--outline); border-radius: 12px; padding: 8px 10px; font: inherit; font-size: 14px; resize: vertical; }
+.reply-box textarea:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.reply-box .row { display: flex; gap: 8px; flex-wrap: wrap; }
+.reply-box .btn { width: auto; height: 40px; padding: 0 14px; font-size: 14px; border-radius: 14px; }
+.hint.error { color: var(--seal); text-align: left; }
+.reply-box .hint { text-align: left; }

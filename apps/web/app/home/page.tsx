@@ -60,7 +60,7 @@ export default async function HomePage() {
         <Link href="/look" aria-label="Change your look" className="round-btn press top-right"><Svg svg={HOME[0]} /></Link>
         <span lang="ja" aria-hidden="true" className="scene-tate">ようこそ</span>
       </header>
-      <main className="pocket-body" style={{ borderTop: 0 }}>
+      <main className="pocket-body dash" style={{ borderTop: 0 }}>
         <div>
           <h1 className="display" style={{ margin: 0, fontSize: 24, lineHeight: 1.25 }}>{blocks.length || orders.length || askBlocks.length || unlocks.length || shop.length || clubs.length || stories.length ? "My page" : `Welcome, ${name}!`}</h1>
           <p className="sub" style={{ margin: 0, fontSize: 13.5 }}>

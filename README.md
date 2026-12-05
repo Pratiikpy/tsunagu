@@ -63,7 +63,7 @@ from `apps/web`. Enable the pre-commit secret scan once with `git config core.ho
 | Notifications | Real Web Push (VAPID, encrypted); verified against a stand-in push service, a real phone not yet |
 | Unlock and chapter encryption | Real AES-256-GCM on the device; files stored encrypted |
 | Local-currency prices | Real CoinGecko rates, cached on the server; creators price in CKB |
-| Public CKB testnet | Wallet funding, treats, take-out and group orders run end to end on Tsunagu's own testnet hub (transactions in docs/TECHNICAL.md); the other features run on the dev chain |
+| Public CKB testnet | Wallet funding, treats, take-out, group orders, unlocks and commissions run end to end on Tsunagu's own testnet hub (transactions in docs/TECHNICAL.md); the other features run on the dev chain |
 | Stablecoin (RUSD) payments | **Not built**; all amounts are CKB |
 | Provable holds | Need a ~20-line change to `fiber-lsp-sdk` (hash-only hold authorization), carried in this repo and not yet accepted upstream |
 

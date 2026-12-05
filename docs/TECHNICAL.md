@@ -99,6 +99,8 @@ funded from the Nervos faucet):
   fan's own wallet.
 - A three-person group order: holds held with nothing reaching the creator, settled, creator
   +3 × 19.8 CKB and each fan −20 CKB on the hub.
+- An encrypted unlock sold for 3 CKB (opened byte for byte) and a 10 CKB commission held,
+  delivered with an encrypted file, paid on delivery and opened by the fan.
 
 **Release builds.** Lock times are checked against a release build of Fiber, where the minimum
 forwarding delta is 160 minutes rather than the debug build's ~1 second; hold margins derive from
@@ -118,7 +120,7 @@ phone profile; axe-core finds no serious or critical WCAG 2.2 AA issue on 18 scr
 | Cash-out to local money | Not built: no partner route to build against |
 | Creators pricing in local currency | Not built: prices show in local currency, but are set in CKB |
 | JoyID's own window on testnet | Built and tested with a CCC key signer on the same path; JoyID itself not yet run |
-| Other features on testnet | Treats, take-out and group orders run on testnet; the rest run on the dev chain |
+| Other features on testnet | Treats, take-out, group orders, unlocks and commissions run on testnet; the rest run on the dev chain |
 | Push on a real phone | Built and tested against a stand-in push service; needs a hosted HTTPS origin |
 | Hosting | Runs locally against the testnet hub; no public deployment yet |
 | Upstream SDK change | Carried in this repository; not proposed to Fiber |

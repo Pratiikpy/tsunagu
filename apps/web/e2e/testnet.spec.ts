@@ -133,3 +133,70 @@ test("on the public testnet: a group order fills with three held pockets and set
   test.info().annotations.push({ type: "testnet-order", description: `creator ${creatorChannel} fans ${fans.map((f) => f.channel).join(" ")}` });
   expect(errors).toEqual([]);
 });
+
+test("on the public testnet: an encrypted unlock is sold and a commission is delivered and opened", async ({ browser }, info) => {
+  test.skip(process.env.TSUNAGU_TESTNET !== "1" || info.project.name !== "phone", "testnet run: TSUNAGU_TESTNET=1");
+  test.setTimeout(3_600_000);
+  const errors: string[] = [];
+  const creator = await signUp(await browser.newContext(info.project.use), "tu", errors);
+  const creatorChannel = await fillPocket(creator.page, "9-unlock-creator");
+
+  // An unlock (its key sealed by her open pocket) and a commission block.
+  const notes = Buffer.from(`TESTNET-UNLOCK\n${"zine layout notes\n".repeat(2000)}`);
+  await creator.page.goto("/home/add");
+  await creator.page.getByRole("button", { name: /^Unlock/ }).click();
+  await expect(creator.page).toHaveURL(/\/home\/blocks\/[0-9a-f-]{36}$/, { timeout: 120_000 });
+  await creator.page.getByLabel("File fans unlock").setInputFiles({ name: "zine-notes.txt", mimeType: "text/plain", buffer: notes });
+  await creator.page.getByLabel("Title").fill("Zine layout notes");
+  await creator.page.getByLabel("Price (CKB)").fill("3");
+  await creator.page.getByRole("button", { name: "Save and put it on my page" }).click();
+  await expect(creator.page.getByTestId("home-unlock-block")).toContainText("Live", { timeout: 300_000 });
+  await creator.page.goto("/home/add");
+  await creator.page.getByRole("button", { name: /Reply or refund/ }).click();
+  await expect(creator.page).toHaveURL(/\/home\/blocks\/[0-9a-f-]{36}$/, { timeout: 120_000 });
+  await creator.page.getByRole("group", { name: "What fans ask for" }).getByRole("button", { name: "Commission" }).click();
+  await creator.page.getByLabel("Price per commission (CKB)").fill("10");
+  await creator.page.getByRole("button", { name: "Save and put it on my page" }).click();
+  await expect(creator.page.getByTestId("home-ask-block")).toContainText("Live");
+  await creator.page.goto("/pocket");
+  await creator.page.getByRole("button", { name: "Open my pocket" }).click();
+  await expect(creator.page.getByTestId("balance")).toBeVisible({ timeout: 300_000 });
+  const before = BigInt((await channel(creatorChannel))!.remote_balance);
+
+  const fan = await signUp(await browser.newContext(info.project.use), "tv", errors);
+  await fillPocket(fan.page, "10-unlock-fan");
+  await fan.page.goto(`/${creator.handle}`);
+  await fan.page.getByTestId("unlock-block").click();
+  await fan.page.getByRole("button", { name: "Unlock for 3 CKB" }).click();
+  await expect(fan.page.getByTestId("unlock-opened")).toBeVisible({ timeout: 600_000 });
+  const href = (await fan.page.getByTestId("unlock-download").getAttribute("href"))!;
+  const opened = await fan.page.evaluate(async (u) => new Uint8Array(await (await fetch(u)).arrayBuffer()).length, href);
+  expect(opened).toBe(notes.length);
+  await expect.poll(async () => BigInt((await channel(creatorChannel))!.remote_balance) - before, { timeout: 300_000 }).toBe(297_000_000n);
+
+  // The commission: held, delivered with a file, paid on delivery, opened by the fan.
+  await fan.page.goto(`/${creator.handle}`);
+  await fan.page.getByTestId("ask-block").click();
+  await fan.page.getByLabel("Describe what you'd like").fill("A small cover illustration for my zine, please.");
+  await fan.page.getByRole("button", { name: "Hold 10 CKB and request" }).click();
+  await expect(fan.page.getByTestId("ask-thread")).toHaveAttribute("data-state", "held", { timeout: 600_000 });
+  const askPath = new URL(fan.page.url()).pathname;
+  const piece = Buffer.from(Array.from({ length: 50_000 }, (_, i) => (i * 7 + 3) % 256));
+  await creator.page.goto(askPath);
+  await creator.page.getByLabel("Your piece", { exact: true }).setInputFiles({ name: "cover.png", mimeType: "image/png", buffer: piece });
+  await creator.page.getByLabel("A message with your piece").fill("Here's your cover. Enjoy!");
+  await creator.page.getByRole("button", { name: "Deliver and get paid 10 CKB" }).click();
+  await expect(creator.page.getByTestId("ask-paid")).toBeVisible({ timeout: 600_000 });
+  await expect.poll(async () => BigInt((await channel(creatorChannel))!.remote_balance) - before, { timeout: 300_000 }).toBe(297_000_000n + 990_000_000n);
+  await fan.page.reload();
+  await fan.page.getByRole("button", { name: "Open your piece" }).click();
+  await expect(fan.page.getByTestId("ask-download")).toBeVisible({ timeout: 300_000 });
+  const gotPiece = await fan.page.evaluate(async () => {
+    const a = document.querySelector('[data-testid="ask-download"]') as HTMLAnchorElement;
+    return Array.from(new Uint8Array(await (await fetch(a.href)).arrayBuffer()).slice(0, 16));
+  });
+  expect(gotPiece).toEqual(Array.from(piece.subarray(0, 16)));
+  await fan.page.screenshot({ path: "e2e-shots/testnet-11-commission-opened.png", fullPage: true });
+  test.info().annotations.push({ type: "testnet-unlock", description: `creator ${creatorChannel}` });
+  expect(errors).toEqual([]);
+});

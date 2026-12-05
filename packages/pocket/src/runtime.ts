@@ -238,6 +238,15 @@ export class Pocket {
   }
 
   private pumping: Promise<boolean> | null = null;
+  private lastTrace = "";
+
+  /** Debug-level record of what the signer decided, written only when it changes (hidden in normal consoles). */
+  private trace(kind: string, detail: string): void {
+    const line = `${kind} ${detail}`.slice(0, 400);
+    if (line === this.lastTrace) return;
+    this.lastTrace = line;
+    console.debug(`[pocket ${this.channelId?.slice(0, 10) ?? ""}] ${line}`);
+  }
 
   private async pumpOnce(): Promise<boolean> {
     const channelId = this.requireChannel();
@@ -246,9 +255,11 @@ export class Pocket {
     try {
       outcome = JSON.parse(await this.call((w) => w.handleChannelStatus(channelId, JSON.stringify(res.status), Date.now(), true)));
     } catch (e) {
+      this.trace("refused", String(e));
       await this.resolveRefusal(String(e));
       return false;
     }
+    this.trace(outcome.outcome, outcome.method ?? "");
     if (outcome.outcome === "submit" && outcome.method) {
       await this.saveKit();
       await this.api.tenant(outcome.method, [outcome.params], this.token());

@@ -18,3 +18,4 @@ apps/web/public/pocket/
 apps/web/.dev-contracts/
 apps/web/.dev-oracle/
 apps/web/.media/
+apps/web/test-results-*/

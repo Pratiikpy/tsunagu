@@ -1,6 +1,6 @@
 import { and, eq, inArray, notInArray } from "drizzle-orm";
 import { validateSplit } from "@tsunagu/core";
-import { blocks, splitRules, users } from "@tsunagu/db";
+import { blocks, pockets, splitRules, users } from "@tsunagu/db";
 import { db, jsonError, requireUser } from "@/lib/server";
 
 /**
@@ -23,6 +23,13 @@ export async function PUT(request: Request) {
   const missing = wanted.find((w) => !idOf.has(w.handle));
   if (missing) return jsonError(400, `No one has the name tsunagu/${missing.handle || "…"}`);
   const shares = wanted.map((w) => ({ userId: idOf.get(w.handle) as string, basisPoints: w.bp }));
+  // A share can only be sent to someone with a pocket (TEST-PLAN §3): refuse the rule until they have one.
+  if (shares.length) {
+    const withPocket = new Set((await db.select({ userId: pockets.userId }).from(pockets)
+      .where(and(inArray(pockets.userId, shares.map((s) => s.userId)), eq(pockets.status, "active"), eq(pockets.role, "main")))).map((p) => p.userId));
+    const noPocket = wanted.find((w) => !withPocket.has(idOf.get(w.handle) as string));
+    if (noPocket) return jsonError(400, `tsunagu/${noPocket.handle} hasn't set up a pocket yet, so their share couldn't be sent. Ask them to open Tsunagu first.`);
+  }
   if (blockIds.length > 0) {
     const check = validateSplit(shares, user.id);
     if (!check.ok) return jsonError(400, check.reason);

@@ -25,8 +25,9 @@ export function SplitEditor({ me, initial, blocks }: Props) {
     setBusy(true); setError(null); setSaved(false);
     const names = people.map((p) => p.handle.trim().replace(/^tsunagu\//, "").toLowerCase()).filter(Boolean);
     const bad = names.find((n) => !/^[a-z0-9_]{3,30}$/.test(n));
-    const check = bad ? { missing: [bad] } : (await (await fetch(`/api/handles/check?names=${encodeURIComponent(names.join(","))}`).catch(() => null))?.json().catch(() => null)) as { missing?: string[] } | null;
+    const check = bad ? { missing: [bad] } : (await (await fetch(`/api/handles/check?names=${encodeURIComponent(names.join(","))}`).catch(() => null))?.json().catch(() => null)) as { missing?: string[]; noPocket?: string[] } | null;
     if (check?.missing?.length) { setBusy(false); setError(`No one has the name tsunagu/${check.missing[0]}`); return; }
+    if (check?.noPocket?.length) { setBusy(false); setError(`tsunagu/${check.noPocket[0]} hasn't set up a pocket yet, so their share couldn't be sent. Ask them to open Tsunagu first.`); return; }
     const r = await fetch("/api/splits", {
       method: "PUT", headers: { "content-type": "application/json" },
       body: JSON.stringify({ recipients: people.filter((p) => p.handle.trim()).map((p) => ({ handle: p.handle, percent: Number(p.percent) })), blockIds: [...picked] }),

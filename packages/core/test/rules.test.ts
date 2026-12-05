@@ -56,8 +56,8 @@ describe("message", () => {
 });
 
 describe("lock times (T-7)", () => {
-  test("instant purchase: payer limit 3 days, payee accepts up to 7 days", () => {
-    expect(lockTimes({ kind: "instant", nowMs: NOW })).toEqual({ payerTlcExpiryLimitMs: 3 * DAY, payeeMaxTlcExpiryMs: NOW + 7 * DAY });
+  test("instant purchase: payer limit 3 days, payee accepts up to Fiber's maximum plus margin", () => {
+    expect(lockTimes({ kind: "instant", nowMs: NOW })).toEqual({ payerTlcExpiryLimitMs: 3 * DAY, payeeMaxTlcExpiryMs: NOW + MAX_TLC_EXPIRY_LIMIT_MS + TRAMPOLINE_MARGIN_MS + DAY });
   });
   test("hold: the payer's limit is the invoice's final delta plus the trampoline margin", () => {
     const deadlineMs = NOW + 5 * DAY;
@@ -78,5 +78,16 @@ describe("lock times (T-7)", () => {
     }
     const i = lockTimes({ kind: "instant", nowMs: NOW });
     expect(NOW + i.payerTlcExpiryLimitMs).toBeLessThan(i.payeeMaxTlcExpiryMs);
+  });
+});
+
+describe("instant payments from payers outside Tsunagu", () => {
+  test("a payee accepts an instant payment whose expiry is up to Fiber's maximum away", () => {
+    const lt = lockTimes({ kind: "instant", nowMs: NOW });
+    // Observed from a plain Fiber node paying a hosted pocket: 12.5 days out.
+    expect(NOW + 12.5 * DAY).toBeLessThanOrEqual(lt.payeeMaxTlcExpiryMs);
+    expect(NOW + MAX_TLC_EXPIRY_LIMIT_MS).toBeLessThanOrEqual(lt.payeeMaxTlcExpiryMs);
+    // Our own pockets still pay with a short limit.
+    expect(lt.payerTlcExpiryLimitMs).toBe(3 * DAY);
   });
 });

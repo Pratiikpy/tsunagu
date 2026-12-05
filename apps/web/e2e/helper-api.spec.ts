@@ -6,7 +6,9 @@ import { env, hubChannel, person, rpc, startMining } from "./helpers";
 const AGENT = "http://127.0.0.1:21716";
 
 async function agentPay(invoice: string, paymentHash: string): Promise<string> {
-  await rpc(AGENT, "send_payment", [{ invoice }]);
+  // Pay with a long expiry, as plain Fiber nodes may (8 to 12.5 days observed): the helper once
+  // refused these as outside its expiry bounds, so the test pins the long case on every run.
+  await rpc(AGENT, "send_payment", [{ invoice, tlc_expiry_limit: `0x${(13 * 86_400_000).toString(16)}` }]);
   for (let i = 0; i < 60; i++) {
     const p = (await rpc(AGENT, "get_payment", [{ payment_hash: paymentHash }]).catch(() => null)) as { status?: string; payment_preimage?: string } | null;
     if (p?.status === "Success" && p.payment_preimage) return p.payment_preimage;

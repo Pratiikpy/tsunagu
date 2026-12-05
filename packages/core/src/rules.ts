@@ -95,7 +95,11 @@ export interface LockTimes {
  */
 export function lockTimes(input: LockTimeInput): LockTimes {
   if (input.kind === "instant") {
-    return { payerTlcExpiryLimitMs: 3 * DAY, payeeMaxTlcExpiryMs: input.nowMs + 7 * DAY };
+    // The payee settles an instant payment at once, so a long expiry costs it nothing; it only ties
+    // up the payer's side. Payers outside Tsunagu (apps on their own Fiber nodes) pick expiries up to
+    // Fiber's 14-day maximum plus a random offset, observed at 8 to 12.5 days on the dev hub, so the
+    // payee accepts anything within that maximum. Tsunagu's own pockets still offer only 3 days.
+    return { payerTlcExpiryLimitMs: 3 * DAY, payeeMaxTlcExpiryMs: input.nowMs + MAX_TLC_EXPIRY_LIMIT_MS + TRAMPOLINE_MARGIN_MS + DAY };
   }
   // The payer's limit must cover the invoice's own final delta plus the trampoline's additions;
   // use the invoice's exact delta when known, since it was fixed when the invoice was made.

@@ -67,14 +67,17 @@ export type LockTimeInput =
 /** A hold lasts until the order's deadline plus this grace, in which the creator settles or cancels. */
 export const HOLD_GRACE_MS = DAY;
 /**
- * What the trampoline route adds on top of the payee's lock: 3 hops of 4 h (Fiber's
- * TRAMPOLINE_FORWARDING_ROUTE_DELTA_COUNT × DEFAULT_TLC_EXPIRY_DELTA) plus a random reserve of up
- * to 4 h (T-7), rounded up.
+ * What the trampoline route adds on top of the payee's lock (Fiber graph.rs,
+ * trampoline_forward_expiry_delta): per trampoline hop, 3 × DEFAULT_TLC_EXPIRY_DELTA (4 h) plus
+ * MIN_TLC_EXPIRY_DELTA, plus a random reserve of up to 4 h (T-7). MIN_TLC_EXPIRY_DELTA is 2/3 of
+ * an epoch: 160 minutes in a release build (4-hour epochs), about a second in a debug build. A
+ * margin sized on a debug hub (18 h) fell 40 minutes short on a release hub (5 Dec), so this uses
+ * the release value: 12 h + 2 h 40 min + 4 h = 18 h 40 min, rounded up to 20 h.
  */
-export const TRAMPOLINE_MARGIN_MS = 18 * HOUR;
+export const TRAMPOLINE_MARGIN_MS = 20 * HOUR;
 /** Fiber refuses any payment whose lock exceeds 14 days (MAX_PAYMENT_TLC_EXPIRY_LIMIT). */
 export const MAX_TLC_EXPIRY_LIMIT_MS = 14 * DAY;
-/** So the longest order still fits: 12 days + 1 day grace + 18 h margin is under 14 days. */
+/** So the longest order still fits: 12 days + 1 day grace + 20 h margin is under 14 days. */
 export const MAX_HOLD_DEADLINE_MS = 12 * DAY;
 
 /** The `final_expiry_delta` of a group order's hold invoice, created `nowMs`. */

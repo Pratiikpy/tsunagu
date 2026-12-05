@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { holdFinalExpiryDelta, lockTimes, MAX_TLC_EXPIRY_LIMIT_MS, TRAMPOLINE_MARGIN_MS, validateGroupOrder, validateHandle, validateMessage, MAX_OPEN_HOLDS_PER_CREATOR } from "../src/rules.js";
+import { holdFinalExpiryDelta, lockTimes, MAX_HOLD_DEADLINE_MS, MAX_TLC_EXPIRY_LIMIT_MS, TRAMPOLINE_MARGIN_MS, validateGroupOrder, validateHandle, validateMessage, MAX_OPEN_HOLDS_PER_CREATOR } from "../src/rules.js";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -89,5 +89,16 @@ describe("instant payments from payers outside Tsunagu", () => {
     expect(NOW + MAX_TLC_EXPIRY_LIMIT_MS).toBeLessThanOrEqual(lt.payeeMaxTlcExpiryMs);
     // Our own pockets still pay with a short limit.
     expect(lt.payerTlcExpiryLimitMs).toBe(3 * DAY);
+  });
+});
+
+describe("trampoline margin on a release hub", () => {
+  test("covers Fiber's release-build trampoline budget: 3 × 4 h + 160 min per hop, plus a 4 h reserve", () => {
+    const HOUR = 3_600_000;
+    const releaseMin = (4 * HOUR * 2) / 3;
+    expect(TRAMPOLINE_MARGIN_MS).toBeGreaterThanOrEqual(3 * 4 * HOUR + releaseMin + 4 * HOUR);
+  });
+  test("the longest hold still fits Fiber's 14-day cap with the margin", () => {
+    expect(MAX_HOLD_DEADLINE_MS + 24 * 3_600_000 + TRAMPOLINE_MARGIN_MS).toBeLessThanOrEqual(MAX_TLC_EXPIRY_LIMIT_MS);
   });
 });

@@ -6,6 +6,7 @@ import { listAskBlocks, listBlocks } from "@/lib/blocks";
 import { listUnlockBlocks } from "@/lib/unlocks";
 import { listShopBlocks } from "@/lib/shop";
 import { listMembershipBlocks } from "@/lib/memberships";
+import { listMeteredBlocks } from "@/lib/metered";
 import { campaignView, liveCampaignIds } from "@/lib/campaigns";
 import { AmountBar } from "../_ui/AmountBar";
 import { Thread } from "../_ui/Thread";
@@ -33,9 +34,10 @@ export default async function CreatorPage({ params }: Props) {
   const c = await findCreator((await params).handle);
   if (!c) notFound();
   const [blocks, askBlocks, unlocks, shop, clubs, wall, orderIds] = await Promise.all([listBlocks(c.id, { liveOnly: true }), listAskBlocks(c.id, { liveOnly: true }), listUnlockBlocks(c.id, { liveOnly: true }), listShopBlocks(c.id, { liveOnly: true }), listMembershipBlocks(c.id, { liveOnly: true }), wallTeaser(c.id), liveCampaignIds(c.id)]);
+  const stories = await listMeteredBlocks(c.id, { liveOnly: true });
   // Each question is its own one-person hold; those are private, not cards on the page.
   const orders = (await Promise.all(orderIds.map((id) => campaignView(id)))).filter((o): o is NonNullable<typeof o> => o !== null && o.kind !== "ask");
-  const empty = blocks.length === 0 && orders.length === 0 && askBlocks.length === 0 && unlocks.length === 0 && shop.length === 0 && clubs.length === 0;
+  const empty = blocks.length === 0 && orders.length === 0 && askBlocks.length === 0 && unlocks.length === 0 && shop.length === 0 && clubs.length === 0 && stories.length === 0;
   return (
     <div className={`phone theme-${c.theme}`} data-theme={c.theme}>
       <header className="page-scene">
@@ -96,6 +98,13 @@ export default async function CreatorPage({ params }: Props) {
               </Link>
             );
           })}
+          {stories.map((b) => (
+            <Link key={b.id} href={`/${c.handle}/listen?b=${b.id}`} className="block-row press" data-testid="story-block">
+              <span className="tile" style={{ background: "var(--sakura-light)" }}><Svg svg={PAGE[6]} /></span>
+              <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.chapters.length} chapters{b.config.firstFree ? " · first one free" : ""} · stop any time</span></span>
+              <span className="display" style={{ fontSize: 14 }}>{formatCkb(b.config.pricePerChapter)} CKB/ch</span>
+            </Link>
+          ))}
           {clubs.map((b) => (
             <Link key={b.id} href={`/${c.handle}/club?b=${b.id}`} className="block-row press" data-testid="club-block">
               <span className="tile" style={{ background: "var(--fuji-light)" }}><Svg svg={PAGE[6]} /></span>

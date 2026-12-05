@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { splitAmounts, validateSplit, addMonth, defaultMembershipConfig, hasPerks, membershipConfigFromJson, membershipConfigToJson, membershipState, nextPeriodEnd, validateMembershipConfig, invoiceNumber, invoiceState, invoiceTotal, validateInvoiceDraft, defaultShopConfig, nextFulfilment, shopConfigFromJson, shopConfigToJson, shopTotal, validateShopConfig, defaultUnlockConfig, UNLOCK_MAX_BYTES, unlockConfigFromJson, unlockConfigToJson, unlockKindOf, validateUnlockConfig, askConfigFromJson, askConfigToJson, defaultAskConfig, validateAnswer, validateAskConfig, validateQuestion, defaultTipConfig, themeOf, tipAmountAllowed, tipConfigFromJson, tipConfigToJson, validateBlockTitle, validateGroupOrderDraft, validateTipConfig, type TipConfig } from "../src/blocks.js";
+import { defaultMeteredConfig, meteredConfigFromJson, meteredConfigToJson, shouldBuyNext, validateMeteredConfig, splitAmounts, validateSplit, addMonth, defaultMembershipConfig, hasPerks, membershipConfigFromJson, membershipConfigToJson, membershipState, nextPeriodEnd, validateMembershipConfig, invoiceNumber, invoiceState, invoiceTotal, validateInvoiceDraft, defaultShopConfig, nextFulfilment, shopConfigFromJson, shopConfigToJson, shopTotal, validateShopConfig, defaultUnlockConfig, UNLOCK_MAX_BYTES, unlockConfigFromJson, unlockConfigToJson, unlockKindOf, validateUnlockConfig, askConfigFromJson, askConfigToJson, defaultAskConfig, validateAnswer, validateAskConfig, validateQuestion, defaultTipConfig, themeOf, tipAmountAllowed, tipConfigFromJson, tipConfigToJson, validateBlockTitle, validateGroupOrderDraft, validateTipConfig, type TipConfig } from "../src/blocks.js";
 
 const CKB = 100_000_000n;
 const cfg = (o: Partial<TipConfig>): TipConfig => ({ ...defaultTipConfig(), ...o });
@@ -232,5 +232,25 @@ describe("splits", () => {
     const odd = splitAmounts(101n, [{ userId: "a", basisPoints: 3333 }, { userId: "b", basisPoints: 3333 }]);
     expect(odd.payouts.map((p) => p.amount)).toEqual([33n, 33n]);
     expect(odd.ownerKeeps + odd.payouts.reduce((t, p) => t + p.amount, 0n)).toBe(101n);
+  });
+});
+
+describe("pay per chapter", () => {
+  const ch = (i: number) => ({ assetId: `a${i}`, title: `Chapter ${i}`, durationMs: 120_000, bytes: 1000 });
+  test("config validates and round-trips", () => {
+    const c = { ...defaultMeteredConfig(), chapters: [ch(1), ch(2)] };
+    expect(validateMeteredConfig(c, { requireChapters: true })).toEqual({ ok: true });
+    expect(validateMeteredConfig({ ...c, chapters: [ch(1)] }, { requireChapters: true }).ok).toBe(false);
+    expect(validateMeteredConfig({ ...c, pricePerChapter: 0n }, { requireChapters: false }).ok).toBe(false);
+    expect(meteredConfigFromJson(JSON.parse(JSON.stringify(meteredConfigToJson(c))))).toEqual(c);
+  });
+  test("buys the next chapter only when it's near, unpaid, and within the cap", () => {
+    const base = { nextIndex: 2, chapters: 8, nextIsPaid: false, secondsLeftInCurrent: 5, spent: 2n, price: 2n, cap: 10n };
+    expect(shouldBuyNext(base)).toBe(true);
+    expect(shouldBuyNext({ ...base, secondsLeftInCurrent: 30 })).toBe(false);
+    expect(shouldBuyNext({ ...base, nextIsPaid: true })).toBe(false);
+    expect(shouldBuyNext({ ...base, nextIndex: 8 })).toBe(false);
+    expect(shouldBuyNext({ ...base, spent: 9n })).toBe(false);
+    expect(shouldBuyNext({ ...base, spent: 8n })).toBe(true);
   });
 });

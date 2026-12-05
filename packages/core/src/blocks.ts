@@ -450,3 +450,58 @@ export function splitAmounts(net: bigint, shares: readonly SplitShare[]): { payo
   const payouts = shares.map((s) => ({ userId: s.userId, amount: (net * BigInt(s.basisPoints)) / 10_000n }));
   return { payouts, ownerKeeps: net - payouts.reduce((t, p) => t + p.amount, 0n) };
 }
+
+/** Pay as you go (design board C_EditMetered): a story in chapters, paid one chapter at a time. */
+export interface MeteredChapter { readonly assetId: string; readonly title: string; readonly durationMs: number; readonly bytes: number }
+export interface MeteredConfig {
+  readonly pricePerChapter: bigint;
+  readonly chapters: readonly MeteredChapter[];
+  /** The first chapter plays free, as a taste. */
+  readonly firstFree: boolean;
+  /** The first chapter's content key when it is free: anyone may open it. */
+  readonly freeKey: string | null;
+  readonly kind: "audio" | "video";
+  readonly description: string;
+}
+
+export const METERED_MAX_CHAPTERS = 60;
+
+export function defaultMeteredConfig(): MeteredConfig {
+  return { pricePerChapter: 1n * SHANNONS_PER_CKB, chapters: [], firstFree: true, freeKey: null, kind: "audio", description: "" };
+}
+
+export function validateMeteredConfig(c: MeteredConfig, { requireChapters }: { requireChapters: boolean }): Check {
+  if (c.pricePerChapter < TIP_MIN || c.pricePerChapter > 1_000n * SHANNONS_PER_CKB) return fail("pricePerChapter", "A chapter costs between 1 and 1,000 CKB");
+  if (c.chapters.length > METERED_MAX_CHAPTERS) return fail("chapters", `At most ${METERED_MAX_CHAPTERS} chapters`);
+  if (requireChapters && c.chapters.length < 2) return fail("chapters", "Add at least two chapters");
+  if (c.chapters.some((ch) => ch.title.trim().length === 0 || ch.title.length > 80)) return fail("chapters", "Name each chapter in up to 80 characters");
+  if (c.description.length > GROUP_ORDER_DESCRIPTION_MAX) return fail("description", `Keep the description under ${GROUP_ORDER_DESCRIPTION_MAX + 1} characters`);
+  return { ok: true };
+}
+
+export function meteredConfigToJson(c: MeteredConfig): Record<string, unknown> {
+  return { pricePerChapter: c.pricePerChapter.toString(), chapters: c.chapters.map((ch) => ({ ...ch })), firstFree: c.firstFree, freeKey: c.freeKey, kind: c.kind, description: c.description };
+}
+
+export function meteredConfigFromJson(raw: unknown): MeteredConfig | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.pricePerChapter !== "string" || !/^[0-9]{1,30}$/.test(r.pricePerChapter) || !Array.isArray(r.chapters) || typeof r.firstFree !== "boolean"
+    || !(r.freeKey === null || typeof r.freeKey === "string") || (r.kind !== "audio" && r.kind !== "video") || typeof r.description !== "string") return null;
+  const chapters: MeteredChapter[] = [];
+  for (const ch of r.chapters as Array<Record<string, unknown>>) {
+    if (typeof ch?.assetId !== "string" || typeof ch.title !== "string" || typeof ch.durationMs !== "number" || typeof ch.bytes !== "number") return null;
+    chapters.push({ assetId: ch.assetId, title: ch.title, durationMs: ch.durationMs, bytes: ch.bytes });
+  }
+  return { pricePerChapter: BigInt(r.pricePerChapter), chapters, firstFree: r.firstFree, freeKey: r.freeKey as string | null, kind: r.kind, description: r.description };
+}
+
+/**
+ * Should the player buy the next chapter now? Only when it exists, isn't paid yet, is coming up
+ * soon, and buying it stays within the listener's own spend cap.
+ */
+export function shouldBuyNext(f: { nextIndex: number; chapters: number; nextIsPaid: boolean; secondsLeftInCurrent: number; spent: bigint; price: bigint; cap: bigint; leadSeconds?: number }): boolean {
+  if (f.nextIndex >= f.chapters || f.nextIsPaid) return false;
+  if (f.secondsLeftInCurrent > (f.leadSeconds ?? 8)) return false;
+  return f.spent + f.price <= f.cap;
+}

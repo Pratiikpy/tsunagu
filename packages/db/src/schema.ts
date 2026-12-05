@@ -422,3 +422,12 @@ export const ledgerSettlements = pgTable("ledger_settlements", {
   paymentRequestId: uuid("payment_request_id").notNull().references(() => paymentRequests.id, { onDelete: "restrict" }),
   ...stamps,
 }, (t) => [uniqueIndex("ledger_settlements_request_key").on(t.paymentRequestId), index("ledger_settlements_ledger_idx").on(t.ledgerId)]);
+
+/** Which chapter (media asset) a pay-per-chapter payment bought. */
+export const chapterPurchases = pgTable("chapter_purchases", {
+  id: id(),
+  paymentRequestId: uuid("payment_request_id").notNull().references(() => paymentRequests.id, { onDelete: "restrict" }),
+  mediaAssetId: uuid("media_asset_id").notNull().references(() => mediaAssets.id, { onDelete: "restrict" }),
+  buyerUserId: uuid("buyer_user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+  ...stamps,
+}, (t) => [uniqueIndex("chapter_purchases_request_key").on(t.paymentRequestId), index("chapter_purchases_buyer_idx").on(t.buyerUserId, t.mediaAssetId)]);

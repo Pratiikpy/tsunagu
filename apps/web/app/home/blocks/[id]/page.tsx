@@ -5,10 +5,12 @@ import { currentUser, pocketSettings, rp } from "@/lib/server";
 import { listUnlockBlocks } from "@/lib/unlocks";
 import { listShopBlocks, unitsLeft, unitsTaken } from "@/lib/shop";
 import { listMembershipBlocks, memberCount } from "@/lib/memberships";
+import { listMeteredBlocks } from "@/lib/metered";
 import { AskEditor } from "./AskEditor";
 import { UnlockEditor } from "./UnlockEditor";
 import { ShopEditor } from "./ShopEditor";
 import { ClubEditor } from "./ClubEditor";
+import { MeteredEditor } from "./MeteredEditor";
 import { TipEditor } from "./TipEditor";
 
 export const metadata: Metadata = { title: "Edit block" };
@@ -17,6 +19,10 @@ export default async function EditBlockPage({ params }: { params: Promise<{ id: 
   const user = await currentUser();
   if (!user) redirect("/signin");
   const { id } = await params;
+  const story = (await listMeteredBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
+  if (story) {
+    return <MeteredEditor id={story.id} status={story.status} title={story.title} config={{ ...story.config, pricePerChapter: story.config.pricePerChapter.toString() }} settings={pocketSettings} rpId={rp.id} />;
+  }
   const club = (await listMembershipBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
   if (club) {
     return <ClubEditor id={club.id} status={club.status} title={club.title} price={club.config.price.toString()} perks={[...club.config.perks]} description={club.config.description} members={await memberCount(club.id)} />;

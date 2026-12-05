@@ -1,5 +1,5 @@
 import { and, eq, ne } from "drizzle-orm";
-import { membershipConfigFromJson, membershipConfigToJson, validateMembershipConfig, shopConfigFromJson, shopConfigToJson, validateShopConfig, askConfigFromJson, askConfigToJson, tipConfigFromJson, tipConfigToJson, unlockConfigFromJson, unlockConfigToJson, validateAskConfig, validateBlockTitle, validateTipConfig, validateUnlockConfig } from "@tsunagu/core";
+import { meteredConfigFromJson, meteredConfigToJson, validateMeteredConfig, membershipConfigFromJson, membershipConfigToJson, validateMembershipConfig, shopConfigFromJson, shopConfigToJson, validateShopConfig, askConfigFromJson, askConfigToJson, tipConfigFromJson, tipConfigToJson, unlockConfigFromJson, unlockConfigToJson, validateAskConfig, validateBlockTitle, validateTipConfig, validateUnlockConfig } from "@tsunagu/core";
 import { blocks } from "@tsunagu/db";
 import { db, jsonError, requireUser } from "@/lib/server";
 
@@ -27,7 +27,18 @@ export async function PATCH(request: Request, { params }: Params) {
     patch.title = body.title.trim();
   }
   if (body.config !== undefined) {
-    if (block.type === "membership") {
+    if (block.type === "metered") {
+      // Chapters are added by uploading them; the editor changes the price, the free first chapter
+      // (only before any chapter exists) and the description.
+      const current = meteredConfigFromJson(block.config);
+      const sent = body.config as { pricePerChapter?: unknown; firstFree?: unknown; description?: unknown };
+      if (!current || typeof sent.pricePerChapter !== "string" || !/^\d{1,30}$/.test(sent.pricePerChapter) || typeof sent.description !== "string" || typeof sent.firstFree !== "boolean") return jsonError(400, "Those settings could not be read");
+      if (current.chapters.length > 0 && sent.firstFree !== current.firstFree) return jsonError(400, "Choose the free first chapter before adding chapters");
+      const config = { ...current, pricePerChapter: BigInt(sent.pricePerChapter), firstFree: sent.firstFree, description: sent.description.trim() };
+      const check = validateMeteredConfig(config, { requireChapters: body.status === "live" || block.status === "live" });
+      if (!check.ok) return jsonError(400, check.reason);
+      patch.config = meteredConfigToJson(config);
+    } else if (block.type === "membership") {
       const config = membershipConfigFromJson(body.config);
       if (!config) return jsonError(400, "Those settings could not be read");
       const check = validateMembershipConfig({ ...config, perks: config.perks.map((p) => p.trim()).filter(Boolean) });
@@ -65,6 +76,7 @@ export async function PATCH(request: Request, { params }: Params) {
   if (body.status !== undefined) {
     if (body.status !== "live" && body.status !== "hidden" && body.status !== "draft") return jsonError(400, "Unknown status");
     // An unlock goes on the page only once it has its file.
+    if (body.status === "live" && block.type === "metered" && (meteredConfigFromJson(patch.config ?? block.config)?.chapters.length ?? 0) < 2) return jsonError(400, "Add at least two chapters");
     if (body.status === "live" && block.type === "unlock" && !unlockConfigFromJson(patch.config ?? block.config)?.assetId) return jsonError(400, "Choose the file fans unlock");
     patch.status = body.status;
   }

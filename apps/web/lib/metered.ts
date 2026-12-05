@@ -1,0 +1,41 @@
+import "server-only";
+import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import { meteredConfigFromJson, type MeteredConfig } from "@tsunagu/core";
+import { blocks, chapterPurchases, paymentRequests } from "@tsunagu/db";
+import { db, payments } from "./server";
+
+export interface MeteredBlockView { id: string; title: string; status: "draft" | "live" | "hidden"; config: MeteredConfig; userId: string }
+
+export async function listMeteredBlocks(userId: string, opts: { liveOnly: boolean }): Promise<MeteredBlockView[]> {
+  const rows = await db.select().from(blocks)
+    .where(and(eq(blocks.userId, userId), eq(blocks.type, "metered"), opts.liveOnly ? eq(blocks.status, "live") : ne(blocks.status, "archived")))
+    .orderBy(asc(blocks.position), asc(blocks.createdAt));
+  return rows.flatMap((r) => {
+    const config = meteredConfigFromJson(r.config);
+    if (!config || r.status === "archived" || (opts.liveOnly && config.chapters.length < 2)) return [];
+    return [{ id: r.id, title: r.title, status: r.status, config, userId: r.userId }];
+  });
+}
+
+export async function meteredBlock(id: string): Promise<MeteredBlockView | null> {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  const [r] = await db.select().from(blocks).where(and(eq(blocks.id, id), eq(blocks.type, "metered"), ne(blocks.status, "archived")));
+  const config = r ? meteredConfigFromJson(r.config) : null;
+  return r && config ? { id: r.id, title: r.title, status: r.status as MeteredBlockView["status"], config, userId: r.userId } : null;
+}
+
+/** Chapters this listener has paid for, with payments still under way recomputed from the hub. */
+export async function paidChapters(userId: string, assetIds: string[]): Promise<{ paid: Map<string, { requestId: string; paymentHash: string }>; pending: Set<string> }> {
+  const paid = new Map<string, { requestId: string; paymentHash: string }>();
+  const pending = new Set<string>();
+  if (assetIds.length === 0) return { paid, pending };
+  const rows = await db.select({ assetId: chapterPurchases.mediaAssetId, requestId: paymentRequests.id, status: paymentRequests.status, hash: paymentRequests.paymentHash, expiresAt: paymentRequests.expiresAt })
+    .from(chapterPurchases).innerJoin(paymentRequests, eq(chapterPurchases.paymentRequestId, paymentRequests.id))
+    .where(and(eq(chapterPurchases.buyerUserId, userId), inArray(chapterPurchases.mediaAssetId, assetIds)));
+  for (const r of rows) {
+    const status = ["open", "waiting", "held"].includes(r.status) ? ((await payments.reconcile(r.requestId).catch(() => null)) ?? r.status) : r.status;
+    if (status === "paid") paid.set(r.assetId, { requestId: r.requestId, paymentHash: r.hash });
+    else if (["open", "waiting", "held"].includes(status) && r.expiresAt > new Date()) pending.add(r.assetId);
+  }
+  return { paid, pending };
+}

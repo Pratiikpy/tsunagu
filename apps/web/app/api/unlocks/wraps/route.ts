@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { hashPool, mediaAssets } from "@tsunagu/db";
 import { db, jsonError, requireUser } from "@/lib/server";
+import { listMeteredBlocks } from "@/lib/metered";
 import { listUnlockBlocks } from "@/lib/unlocks";
 
 /**
@@ -10,7 +11,10 @@ import { listUnlockBlocks } from "@/lib/unlocks";
 export async function GET() {
   const { user, error } = await requireUser();
   if (!user) return error;
-  const ids = (await listUnlockBlocks(user.id, { liveOnly: false })).map((b) => b.config.assetId).filter((a): a is string => Boolean(a));
+  // Every sold file: each unlock and each paid chapter (a free first chapter needs no seal).
+  const unlockIds = (await listUnlockBlocks(user.id, { liveOnly: false })).map((b) => b.config.assetId).filter((a): a is string => Boolean(a));
+  const chapterIds = (await listMeteredBlocks(user.id, { liveOnly: false })).flatMap((b) => b.config.chapters.slice(b.config.firstFree ? 1 : 0).map((c) => c.assetId));
+  const ids = [...unlockIds, ...chapterIds];
   if (ids.length === 0) return Response.json({ assets: [], pool: [] });
   const assets = await db.select({ id: mediaAssets.id, creatorWrap: mediaAssets.creatorWrap }).from(mediaAssets)
     .where(and(eq(mediaAssets.userId, user.id), inArray(mediaAssets.id, ids)));

@@ -5,6 +5,7 @@ import { TakeOutBlocked, type Pocket } from "@tsunagu/pocket";
 import Link from "next/link";
 import { useState } from "react";
 import { getPocket, openFunded, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { useWalletFunding, WalletPanel } from "../../_ui/WalletFunding";
 import { ICONS as POCKET } from "../../_boards/F_Pocket";
 import { Svg } from "../../_ui/Svg";
 
@@ -28,6 +29,7 @@ export function AddMoney({ settings, rpId }: { settings: PocketSettings; rpId: s
   const [view, setView] = useState<View>({ kind: "locked" });
   const [extra, setExtra] = useState(CHOICES[1] as bigint);
   const [pocket, setPocket] = useState<Pocket | null>(null);
+  const walletFunding = useWalletFunding(settings);
 
   async function handleCheck() {
     try {
@@ -52,12 +54,15 @@ export function AddMoney({ settings, rpId }: { settings: PocketSettings; rpId: s
   async function handleAdd() {
     if (!pocket || view.kind !== "ready") return;
     const total = view.current + extra;
-    const funding = total + view.reserve;
+    const amount = total + view.reserve;
     const onStep = (step: string) => setView({ kind: "working", step });
     try {
+      // Off the dev chain the new pocket is filled from the person's wallet (connected first).
+      const wallet = settings.devChain ? undefined : await walletFunding.source();
+      if (!settings.devChain && !wallet) throw new Error("Connect your CKB wallet first. The new pocket is filled from it.");
       onStep("Moving your money out of the old pocket…");
       await pocket.takeOut();
-      await openFunded(pocket, settings, funding, onStep);
+      await openFunded(pocket, settings, amount, onStep, wallet);
       setView({ kind: "done", total: (await pocket.balance())?.spendable ?? total });
     } catch (e) {
       if (e instanceof TakeOutBlocked) { await handleCheck(); return; }
@@ -97,6 +102,7 @@ export function AddMoney({ settings, rpId }: { settings: PocketSettings; rpId: s
               <hr className="rule" />
               <div className="kv"><span>Your new pocket</span><span className="display" data-testid="add-total">{formatCkb(view.current + extra)} CKB</span></div>
             </div>
+            {!settings.devChain && <WalletPanel funding={walletFunding} settings={settings} amount={extra} />}
             <div className="note-row dashed"><p><strong>One approval from your wallet.</strong> Your current money passes through your wallet for a few minutes, which costs two tiny network fees.</p></div>
           </>
         )}
@@ -106,13 +112,14 @@ export function AddMoney({ settings, rpId }: { settings: PocketSettings; rpId: s
             <p className="lead">Your pocket now holds {formatCkb(view.total)} CKB, ready to spend.</p>
           </div>
         )}
+        {view.kind === "working" && walletFunding.approval && <WalletPanel funding={walletFunding} settings={settings} amount={extra} />}
         {view.kind === "working" && <p className="lead" role="status" aria-live="polite">{view.step}</p>}
         {view.kind === "error" && <div className="alert" role="alert">{view.message}</div>}
         <div style={{ flexGrow: 1 }} />
         {view.kind === "locked" || view.kind === "error" ? (
           <button type="button" className="btn" onClick={handleCheck}>Check my pocket</button>
         ) : view.kind === "ready" ? (
-          <button type="button" className="btn long" onClick={handleAdd}>Add {formatCkb(extra)} CKB</button>
+          <button type="button" className="btn long" onClick={handleAdd} disabled={!settings.devChain && !walletFunding.wallet}>Add {formatCkb(extra)} CKB</button>
         ) : view.kind === "blocked" ? (
           <button type="button" className="btn second" onClick={handleCheck}>Check again</button>
         ) : view.kind === "done" ? (

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { getPocket, openFunded, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { useWalletFunding, WalletPanel } from "../_ui/WalletFunding";
 import { sealUnlockKeys } from "@/lib/unlock-client";
 import { ICONS as POCKET } from "../_boards/F_Pocket";
 import { Svg } from "../_ui/Svg";
@@ -15,6 +16,13 @@ import { CurrencyPicker, LocalPrice } from "../_ui/LocalPrice";
 type Phase = "locked" | "working" | "ready" | "closed" | "error";
 
 const DEV_FUNDING = 50_000_000_000n;
+/** What a first pocket can be filled with from the person's wallet, in CKB. */
+const WALLET_CHOICES = [200n, 500n, 1000n].map((c) => c * 100_000_000n);
+/**
+ * What Fiber keeps aside from a new pocket for its closing cell, returned on close. Measured on the
+ * dev chain (100 CKB for every funding: 200 → 100 spendable, 500 → 400); NOT VERIFIED on testnet.
+ */
+const EXPECTED_RESERVE = 100n * 100_000_000n;
 const REFRESH_MS = 3000;
 const DUTIES_MS = 30_000;
 const STAMP: Record<ActivityRow["status"], string> = { paid: "Paid", held: "Held", waiting: "Waiting", refunded: "Returned", failed: "Failed" };
@@ -39,6 +47,11 @@ export function PocketScreen({ settings, rpId, activity, held }: Props) {
   const kitKeyRef = useRef<CryptoKey | null>(null);
   const stopped = useRef(false);
   const lastSpendable = useRef<bigint | null>(null);
+  const funding = useWalletFunding(settings);
+  // On testnet a pocket is always filled from the person's wallet; on the dev chain from the dev
+  // funder unless they choose their (test) wallet.
+  const [fromWallet, setFromWallet] = useState(!settings.devChain);
+  const [amount, setAmount] = useState(WALLET_CHOICES[1] as bigint);
 
   // While this screen is open the pocket keeps receiving: it signs, collects arriving payments
   // and keeps its pool of request hashes full (LLD §6.3).
@@ -99,7 +112,11 @@ export function PocketScreen({ settings, rpId, activity, held }: Props) {
         setPhase("closed");
         return;
       }
-      if (!pocket.channelId || closed) await openFunded(pocket, settings, DEV_FUNDING, setStep);
+      if (!pocket.channelId || closed) {
+        const wallet = fromWallet ? await funding.source() : undefined;
+        if (fromWallet && !wallet) throw new Error("Connect your CKB wallet first. It fills your pocket.");
+        await openFunded(pocket, settings, wallet ? amount : DEV_FUNDING, setStep, wallet);
+      }
       await pocket.fillHashPool();
       pocketRef.current = pocket;
       await refresh(pocket);
@@ -164,10 +181,35 @@ export function PocketScreen({ settings, rpId, activity, held }: Props) {
             <p className="lead">Only your key can move it. Unlock with the same face, fingerprint or screen lock you signed in with.</p>
           </div>
         )}
+        {!ready && fromWallet && (phase !== "working" || funding.approval) && (
+          <>
+            {phase !== "working" && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <span id="fill-label" style={{ fontSize: 13, fontWeight: 900, paddingLeft: 4 }}>Fill your pocket with</span>
+                <div role="group" aria-labelledby="fill-label" className="amount-grid three">
+                  {WALLET_CHOICES.map((c) => (
+                    <button key={c.toString()} type="button" aria-pressed={c === amount} className="amount press" onClick={() => setAmount(c)}>{formatCkb(c)} CKB</button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {phase !== "working" && (
+              <p className="sub" data-testid="fill-spendable" style={{ margin: 0 }}>
+                You can spend about {formatCkb(amount - EXPECTED_RESERVE)} CKB. About {formatCkb(EXPECTED_RESERVE)} CKB stays set aside while your pocket is open, for its place on the chain, and comes back to your wallet when you close it.
+              </p>
+            )}
+            <WalletPanel funding={funding} settings={settings} amount={amount} />
+          </>
+        )}
+        {!ready && settings.devChain && phase !== "working" && (
+          <button type="button" className="see-all" style={{ alignSelf: "flex-start", background: "none", border: 0, padding: 0 }} onClick={() => setFromWallet((w) => !w)}>
+            {fromWallet ? "Use the development funder instead" : "Fill it from a CKB wallet instead"}
+          </button>
+        )}
         {phase === "working" && <p className="lead" role="status" aria-live="polite">{step}</p>}
         {error && <div className="alert" role="alert">{error}</div>}
         {!ready && (
-          <button type="button" className="btn" onClick={() => handleOpen(phase === "closed")} disabled={phase === "working"}>
+          <button type="button" className="btn" onClick={() => handleOpen(phase === "closed")} disabled={phase === "working" || (fromWallet && !funding.wallet)}>
             {phase === "working" ? "Working…" : phase === "closed" ? "Set up a new pocket" : "Open my pocket"}
           </button>
         )}

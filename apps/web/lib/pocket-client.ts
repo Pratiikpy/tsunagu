@@ -1,8 +1,9 @@
 "use client";
 
+import type { FundingSource, WalletNetwork } from "./wallet";
 import { installHost, KIT_PRF_SALT, kitKeyFromPrf, openSignerStore, Pocket, type PayOutcome, type PocketApi, type RequestTerms, type WasmModule } from "@tsunagu/pocket";
 
-export interface PocketSettings { lspNodeId: string; platformFeeBasisPoints: number; devChain: boolean }
+export interface PocketSettings { lspNodeId: string; platformFeeBasisPoints: number; devChain: boolean; network: WalletNetwork }
 
 export type PocketRole = "main" | "helper";
 
@@ -107,14 +108,18 @@ export async function devSignFunding(unsignedFundingTx: unknown): Promise<unknow
  * Fund and open the pocket's channel, then wait until it is ready to pay and receive. On the
  * development chain Fiber's fixture node funds it; on testnet the user's CKB wallet will (T-8).
  */
-export async function openFunded(pocket: Pocket, settings: PocketSettings, amount: bigint, onStep: (step: string) => void): Promise<void> {
-  if (!settings.devChain) throw new Error("Adding money needs your CKB wallet, which is coming next.");
+export async function openFunded(pocket: Pocket, settings: PocketSettings, amount: bigint, onStep: (step: string) => void, wallet?: FundingSource): Promise<void> {
+  if (!wallet && !settings.devChain) throw new Error("Connect your CKB wallet first. It pays for your pocket.");
   // The hub can abort a funding after it was signed (observed on the dev hub: "peer-added input has
   // the local funding source lock args"). Nothing is spent then, so one fresh attempt is safe.
   for (let attempt = 1; attempt <= FUNDING_ATTEMPTS; attempt++) {
     onStep(attempt === 1 ? "Setting up your pocket on the network…" : "The network didn't take that one. Trying once more…");
-    const { fundingLockScript, walletLockScript } = await devFundingInfo();
-    await pocket.openChannel({ fundingShannons: amount, shutdownScript: walletLockScript, fundingLockScript, sign: devSignFunding });
+    if (wallet) {
+      await pocket.openChannel({ fundingShannons: amount, ...wallet });
+    } else {
+      const { fundingLockScript, walletLockScript } = await devFundingInfo();
+      await pocket.openChannel({ fundingShannons: amount, shutdownScript: walletLockScript, fundingLockScript, sign: devSignFunding });
+    }
     onStep("Waiting for the network to confirm…");
     const outcome = await waitForChannel(pocket);
     if (outcome === "ready") {

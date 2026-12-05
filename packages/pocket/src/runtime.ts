@@ -452,13 +452,15 @@ export class Pocket {
   }
 
   /** Open the pocket's channel with the hub, funded by `sign` (the user's wallet). */
-  async openChannel(opts: { fundingShannons: bigint; shutdownScript: unknown; fundingLockScript: unknown; sign: FundingSigner }): Promise<void> {
+  async openChannel(opts: { fundingShannons: bigint; shutdownScript: unknown; fundingLockScript: unknown; fundingLockScriptCellDeps?: unknown[]; sign: FundingSigner }): Promise<void> {
     const material = JSON.parse(await this.call((w) => w.allocatePendingChannel()));
     const { fundingLock, commitmentLock } = await this.api.contracts();
     const network = this.wasm.TsunaguWallet.openingNetworkJson(fundingLock, commitmentLock, false, 2000, 100_000_000);
     const opened = JSON.parse(await this.call((w) => w.openTenantChannel(JSON.stringify({
       pubkey: this.config.lspNodeId, public: false, funding_amount: hex(opts.fundingShannons), commitment_fee_rate: "0x3e8",
       commitment_delay_epoch: "0x10000000001", shutdown_script: opts.shutdownScript, funding_lock_script: opts.fundingLockScript,
+      // A wallet lock the hub doesn't know (JoyID, for one) needs its cell deps in the funding tx.
+      ...(opts.fundingLockScriptCellDeps ? { funding_lock_script_cell_deps: opts.fundingLockScriptCellDeps } : {}),
       external_channel_signer: material,
     }), network))) as { channel_id: string; unsigned_funding_tx: unknown };
     this.channelId = opened.channel_id;

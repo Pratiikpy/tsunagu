@@ -1,0 +1,71 @@
+import { expect, test } from "@playwright/test";
+import { env, hubChannel, rpc, signUp, startMining } from "./helpers";
+
+/**
+ * T-8: the pocket is filled from the person's own CKB wallet. On the dev chain the browser acts as
+ * the wallet with the dev chain's funded test key, through the same code a JoyID wallet uses: CCC
+ * reads the chain via /api/ckb-rpc, the hub builds the funding transaction from the wallet's cells,
+ * the person taps Approve, the wallet signs only the witnesses, and the pocket submits it.
+ */
+test("a pocket is filled from the person's own wallet, after one approval", async ({ browser }, info) => {
+  test.skip(info.project.name !== "phone", "one run per suite");
+  test.setTimeout(600_000);
+  const errors: string[] = [];
+  const stop = startMining();
+  const { page } = await signUp(await browser.newContext(info.project.use), "w", errors);
+  await page.goto("/pocket");
+
+  // Choose the wallet and an amount; Open stays off until a wallet is connected.
+  await page.getByRole("button", { name: "Fill it from a CKB wallet instead" }).click();
+  await expect(page.getByRole("button", { name: "Open my pocket" })).toBeDisabled();
+  await page.getByRole("button", { name: "200 CKB", exact: true }).click();
+  await expect(page.getByTestId("fill-spendable")).toContainText("You can spend about 100 CKB");
+  await page.getByRole("button", { name: "Use the test wallet (development chain)" }).click();
+  const connected = page.getByTestId("wallet-connected");
+  await expect(connected).toBeVisible({ timeout: 60_000 });
+  const walletBefore = await connected.getByTestId("wallet-balance").textContent();
+  expect(walletBefore).toMatch(/CKB$/);
+  await page.screenshot({ path: `e2e-shots/${info.project.name}-90-wallet-connected.png`, fullPage: true });
+
+  // Opening waits for the approval; nothing is signed before the tap.
+  await page.getByRole("button", { name: "Open my pocket" }).click();
+  const approve = page.getByRole("button", { name: "Approve in the test wallet" });
+  await expect(approve).toBeVisible({ timeout: 180_000 });
+  await page.screenshot({ path: `e2e-shots/${info.project.name}-91-wallet-approve.png`, fullPage: true });
+  await approve.click();
+
+  const balance = page.getByTestId("balance");
+  await expect(balance).toBeVisible({ timeout: 240_000 });
+  await page.screenshot({ path: `e2e-shots/${info.project.name}-92-wallet-funded.png`, fullPage: true });
+
+  // Truth: the hub has the channel with the pocket's side exactly 200 CKB less the 100 CKB reserve,
+  // and its funding transaction is on chain, spending cells of the wallet's lock.
+  const channelId = (await balance.getAttribute("data-channel-id"))!;
+  const all = (await rpc(env.HUB_RPC_URL!, "list_channels", [{ include_closed: true }], env.LSP_OPERATOR_TOKEN)) as {
+    channels: Array<{ channel_id: string; state: { state_name: string }; remote_balance: string; funding_tx_hash?: string; channel_outpoint?: string }>;
+  };
+  const ch = all.channels.find((c) => c.channel_id === channelId)!;
+  expect(ch.state.state_name).toBe("ChannelReady");
+  const pocketSide = BigInt(ch.remote_balance);
+  expect(pocketSide).toBe(100n * 100_000_000n);
+  await expect(balance).toContainText("100 CKB");
+  expect((await hubChannel(channelId))?.channel_id).toBe(channelId);
+  const fundingTx = (ch.channel_outpoint ?? "").slice(0, 66);
+  expect(fundingTx).toMatch(/^0x[0-9a-f]{64}$/);
+  const tx = (await rpc(env.CKB_RPC_URL!, "get_transaction", [fundingTx])) as { tx_status: { status: string }; transaction: { inputs: Array<{ previous_output: { tx_hash: string; index: string } }> } };
+  expect(tx.tx_status.status).toBe("committed");
+  const firstInput = tx.transaction.inputs[0]!.previous_output;
+  const prev = (await rpc(env.CKB_RPC_URL!, "get_transaction", [firstInput.tx_hash])) as { transaction: { outputs: Array<{ lock: { args: string } }> } };
+  const fixture = (await rpc(env.DEV_FIXTURE_RPC_URL!, "node_info", [])) as { default_funding_lock_script: { args: string } };
+  expect(prev.transaction.outputs[Number(firstInput.index)]!.lock.args).toBe(fixture.default_funding_lock_script.args);
+
+  await stop();
+  expect(errors).toEqual([]);
+});
+
+test("the wallet's chain endpoint is read-only and needs sign-in", async ({ request, page }) => {
+  expect((await request.post("/api/ckb-rpc", { data: { jsonrpc: "2.0", id: 1, method: "get_tip_block_number", params: [] } })).status()).toBe(401);
+  await page.goto("/start");
+  const send = (method: string) => page.evaluate(async (m) => (await fetch("/api/ckb-rpc", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: m, params: [] }) })).status, method);
+  expect(await send("get_tip_block_number")).toBe(401);
+});

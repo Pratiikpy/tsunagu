@@ -5,9 +5,12 @@ import type { DisplayedBalance, Pocket } from "@tsunagu/pocket";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { getPocket, openFunded, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { useWalletFunding, WalletPanel } from "../_ui/WalletFunding";
 import { sealUnlockKeys } from "@/lib/unlock-client";
 
 const DEV_FUNDING = 300n * 100_000_000n;
+/** The helper's pocket filled from the person's wallet: 100 CKB reserve plus a little. */
+const HELPER_WALLET_FUNDING = 150n * 100_000_000n;
 const SEAL_MS = 30_000;
 const BALANCE_MS = 5_000;
 
@@ -20,6 +23,7 @@ type Props = { hasMain: boolean; hasHelper: boolean; name: string; settings: Poc
 export function HelperScreen({ hasMain, hasHelper, name, settings, rpId }: Props) {
   const [phase, setPhase] = useState<"idle" | "working" | "on" | "error">("idle");
   const [step, setStep] = useState("");
+  const funding = useWalletFunding(settings);
   const [error, setError] = useState<string | null>(null);
   const [balance, setBalance] = useState<DisplayedBalance | null>(null);
   const [since, setSince] = useState<number | null>(null);
@@ -56,7 +60,13 @@ export function HelperScreen({ hasMain, hasHelper, name, settings, rpId }: Props
       setStep(hasHelper ? "Opening the helper…" : "Setting up the helper on this computer…");
       const p = await getPocket(settings, kit.current, true, "helper");
       if (!p) throw new Error("The helper couldn't open");
-      if (!p.channelId || (await p.isClosed())) await openFunded(p, settings, DEV_FUNDING, setStep);
+      if (!p.channelId || (await p.isClosed())) {
+        // Off the dev chain the helper's channel is filled from the person's wallet: it only
+        // receives, so the smallest pocket will do (most of it is the reserve, returned on close).
+        const wallet = settings.devChain ? undefined : await funding.source();
+        if (!settings.devChain && !wallet) throw new Error("Connect your CKB wallet first. It sets up the helper's pocket.");
+        await openFunded(p, settings, wallet ? HELPER_WALLET_FUNDING : DEV_FUNDING, setStep, wallet);
+      }
       await p.fillHashPool();
       pocket.current = p;
       setSince(Date.now());
@@ -89,9 +99,10 @@ export function HelperScreen({ hasMain, hasHelper, name, settings, rpId }: Props
               <span className="sub">It signs in with your passkey and keeps its own keys on this computer. When your phone is open, sales go to your phone as usual.</span>
               <span className="sub">Unlocks and chapters you sell are sealed for the helper too, so they open for buyers the moment they pay.</span>
             </div>
+            {!settings.devChain && (phase !== "working" || funding.approval) && <WalletPanel funding={funding} settings={settings} amount={HELPER_WALLET_FUNDING} />}
             {phase === "working" && <p className="hint" role="status" aria-live="polite">{step}</p>}
             {error && <div className="alert" role="alert">{error}</div>}
-            <button type="button" className="btn" disabled={!hasMain || phase === "working"} onClick={() => void handleStart()}>{hasHelper ? "Turn the helper on" : `Set up ${name}'s helper here`}</button>
+            <button type="button" className="btn" disabled={!hasMain || phase === "working" || (!settings.devChain && !funding.wallet)} onClick={() => void handleStart()}>{hasHelper ? "Turn the helper on" : `Set up ${name}'s helper here`}</button>
           </>
         )}
       </main>

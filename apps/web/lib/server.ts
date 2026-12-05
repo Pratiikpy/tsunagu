@@ -49,6 +49,8 @@ export const pocketSettings = {
   lspNodeId: required("LSP_NODE_ID"),
   platformFeeBasisPoints: Number(process.env.PLATFORM_FEE_BP ?? "100"),
   devChain: process.env.DEV_CHAIN === "true",
+  /** The CKB network wallets fund pockets on. */
+  network: (process.env.DEV_CHAIN === "true" ? "dev" : process.env.CKB_NETWORK === "mainnet" ? "mainnet" : "testnet") as "dev" | "testnet" | "mainnet",
 };
 
 /** Tenant tokens are encrypted at rest (AES-256-GCM, key from TOKEN_KEY, 32 bytes hex). */

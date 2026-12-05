@@ -29,6 +29,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@ckb-ccc/joy-id':
+        specifier: 1.2.8
+        version: 1.2.8(typescript@6.0.3)
       '@simplewebauthn/browser':
         specifier: 14.0.0
         version: 14.0.0
@@ -221,6 +224,9 @@ packages:
 
   '@ckb-ccc/core@1.24.0':
     resolution: {integrity: sha512-ZVu8uqzi0GmguTmZl6QaH1HFI7771IypKORzQyZ47pBUJTasUvxRM0eh/51K2xJ9of28trj8LeJxKEjMRLZZbw==}
+
+  '@ckb-ccc/joy-id@1.2.8':
+    resolution: {integrity: sha512-CZjrYCIEe0Rj+jJAcPCdnccqWNVankwBXNqRlHHAP7BJ5utNngLHyCfglF3UU07ZfP0rzQUrFebgxWWjegk5MA==}
 
   '@drizzle-team/brocli@0.10.2':
     resolution: {integrity: sha512-z33Il7l5dKjUgGULTqBsQBQwckHh5AbIuxhdsIxDDiZAzBOrZO6q9ogcWC65kU382AfynTfgNumVcNIjuIua6w==}
@@ -1257,6 +1263,12 @@ packages:
   '@rolldown/pluginutils@1.1.1':
     resolution: {integrity: sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA==}
 
+  '@scure/base@2.4.0':
+    resolution: {integrity: sha512-thZ1TuJwFwBblOhgsjDKvvGirBxNp+wSvY/DR6tJBJOTDhdAAcHJ8Vbr2eFnqaxeca4+t0i9KBf+uHYGWwZORg==}
+
+  '@scure/btc-signer@2.4.1':
+    resolution: {integrity: sha512-ch6h66o9nPhEoe/KciMMUJeH2MBPB8UAJI1if35Fxl6885lKTsc9YoCRqTW0/RjI0Vv9GSg1tmKtHHODyAw81g==}
+
   '@simplewebauthn/browser@14.0.0':
     resolution: {integrity: sha512-1odWVqeEBTl7lJ9zMKLEsmTlnyrDO5iRcTvfMKKk1WThUnp/i8JJdffdj2icP+tty159s4PgwE3BiMoEW9NFow==}
 
@@ -1854,6 +1866,10 @@ packages:
   magic-string@1.4.5:
     resolution: {integrity: sha512-oLLC2+YvQUfAa+vxoufE/yc1icb87M9iXIRqAoR/2EhE/8cb3SF/+Gi0c2By1B+5Vz2e2vQtUvHiu1+63Znh+w==}
 
+  micro-packed@0.11.1:
+    resolution: {integrity: sha512-agQGBnBCw8OoKQZMUxcaQPaOowdfxyEmBsq4CNAXAXCyB8KxlRG0lTl5GADJIsMEDaFb0trhXBHKYsjTWa5kuw==}
+    engines: {node: '>= 20.19.0'}
+
   minimalistic-assert@1.0.1:
     resolution: {integrity: sha512-UtJcAD4yEaGtjPezWuO9wC4nwUnVH/8/Im3yEHQP4b67cXlD/Qr9hdITCU1xDbSEXg2XKNaP8jsReV7vQd00/A==}
 
@@ -2362,6 +2378,19 @@ snapshots:
       isomorphic-ws: 5.0.0(ws@8.23.1)
       uint8array-extras: 1.6.0
       ws: 8.23.1
+    transitivePeerDependencies:
+      - bufferutil
+      - encoding
+      - typescript
+      - utf-8-validate
+      - zod
+
+  '@ckb-ccc/joy-id@1.2.8(typescript@6.0.3)':
+    dependencies:
+      '@ckb-ccc/core': 1.24.0(typescript@6.0.3)
+      '@joyid/ckb': 1.1.4(typescript@6.0.3)
+      '@joyid/common': 0.2.2(typescript@6.0.3)
+      '@scure/btc-signer': 2.4.1
     transitivePeerDependencies:
       - bufferutil
       - encoding
@@ -3080,6 +3109,15 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.1': {}
 
+  '@scure/base@2.4.0': {}
+
+  '@scure/btc-signer@2.4.1':
+    dependencies:
+      '@noble/curves': 2.4.0
+      '@noble/hashes': 2.4.0
+      '@scure/base': 2.4.0
+      micro-packed: 0.11.1
+
   '@simplewebauthn/browser@14.0.0': {}
 
   '@simplewebauthn/server@14.1.0':
@@ -3672,6 +3710,10 @@ snapshots:
   magic-string@1.4.5:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
+
+  micro-packed@0.11.1:
+    dependencies:
+      '@scure/base': 2.4.0
 
   minimalistic-assert@1.0.1: {}
 

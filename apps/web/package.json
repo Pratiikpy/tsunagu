@@ -11,6 +11,7 @@
     "test": "playwright test"
   },
   "dependencies": {
+    "@ckb-ccc/joy-id": "1.2.8",
     "@simplewebauthn/browser": "14.0.0",
     "@tsunagu/auth": "workspace:*",
     "@tsunagu/core": "workspace:*",

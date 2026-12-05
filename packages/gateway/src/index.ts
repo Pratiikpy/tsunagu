@@ -17,7 +17,9 @@ export const TENANT_METHODS: ReadonlySet<string> = new Set([
 ]);
 
 const CKB_READ_METHODS = ["get_live_cell", "get_transaction", "get_header", "get_header_by_number", "get_block_by_number",
-  "get_tip_header", "get_tip_block_number", "get_block_median_time", "get_cells_capacity"];
+  "get_tip_header", "get_tip_block_number", "get_block_median_time", "get_cells_capacity",
+  // Indexer reads a CKB wallet makes for its balance and its spendable cells.
+  "get_cells", "get_transactions", "get_fee_rate_statistics"];
 const CKB_DEV_METHODS = ["generate_epochs", "generate_block"];
 
 export interface HubConfig {

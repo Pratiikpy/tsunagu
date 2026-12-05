@@ -60,12 +60,28 @@ export class HubError extends Error {
 }
 
 const TRANSIENT = /timed out/i;
+/** Tenant methods that only read: a network failure or a garbled answer is safe to retry. */
+const TENANT_READS: ReadonlySet<string> = new Set(["list_channels", "get_invoice", "get_channel_signing_status", "get_watchtower_signing_status", "list_payments", "get_payment"]);
+const READ_RETRIES = 3;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function createGateway(config: HubConfig) {
   const fetchImpl = config.fetchImpl ?? fetch;
   const timeoutMs = config.timeoutMs ?? 20_000;
   const ckbMethods = new Set([...CKB_READ_METHODS, ...(config.devChain ? CKB_DEV_METHODS : [])]);
+
+  /** Retry a read on a network failure, an HTTP error or a garbled answer; never a refusal. */
+  async function withReadRetries<T>(read: () => Promise<T>, retries = READ_RETRIES): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await read();
+      } catch (e) {
+        const retryable = e instanceof HubError && (e.code === "timeout" || e.code === "http" || e.code === "bad_response");
+        if (!retryable || attempt >= retries) throw e;
+        await sleep(400 * 2 ** attempt);
+      }
+    }
+  }
 
   async function rpc(url: string, method: string, params: unknown[], token?: string): Promise<unknown> {
     for (let attempt = 0; ; attempt++) {
@@ -103,22 +119,15 @@ export function createGateway(config: HubConfig) {
     async tenant(method: string, params: unknown[], tenantToken: string): Promise<unknown> {
       if (!TENANT_METHODS.has(method)) throw new HubError("not_allowed", `${method} is not available`);
       if (!tenantToken) throw new HubError("not_allowed", "missing tenant token");
-      return rpc(config.hubRpcUrl, method, params, tenantToken);
+      if (!TENANT_READS.has(method)) return rpc(config.hubRpcUrl, method, params, tenantToken);
+      return withReadRetries(() => rpc(config.hubRpcUrl, method, params, tenantToken));
     },
     /** The pocket's independent chain source (read-only in production). */
     async ckb(method: string, params: unknown[]): Promise<unknown> {
       if (!ckbMethods.has(method)) throw new HubError("not_allowed", `${method} is not available`);
       // Chain reads change nothing, so a network failure or a garbled answer from a public CKB RPC
       // (seen on testnet) is retried before it reaches the pocket.
-      for (let attempt = 0; ; attempt++) {
-        try {
-          return await rpc(config.ckbRpcUrl, method, params);
-        } catch (e) {
-          const retryable = e instanceof HubError && (e.code === "timeout" || e.code === "http" || e.code === "bad_response");
-          if (!retryable || attempt >= CKB_READ_RETRIES) throw e;
-          await sleep(400 * 2 ** attempt);
-        }
-      }
+      return withReadRetries(() => rpc(config.ckbRpcUrl, method, params), CKB_READ_RETRIES);
     },
     // ---- Operator functions: named, server-only, never a passthrough. ----
     registerTenant: (request: unknown) => rpc(config.hubRpcUrl, "lsp_register_tenant", [request], config.operatorToken),

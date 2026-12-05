@@ -1,6 +1,6 @@
 import { HubError } from "@tsunagu/gateway";
 import { pocketRole, touchPocket } from "@/lib/payments";
-import { gateway, jsonError, requireUser } from "@/lib/server";
+import { gateway, jsonError, log, requireUser } from "@/lib/server";
 
 /** Allowlisted tenant RPC with the pocket's own tenant token (never the operator's). */
 export async function POST(request: Request) {
@@ -13,7 +13,10 @@ export async function POST(request: Request) {
     await touchPocket(user.id, pocketRole(request));
     return Response.json({ result: await gateway.tenant(body.method, body.params, token) });
   } catch (e) {
-    if (e instanceof HubError) return jsonError(e.code === "not_allowed" ? 403 : 502, e.message);
+    if (e instanceof HubError) {
+      if (e.code !== "not_allowed") log.error("tenant_call_failed", { method: body.method, code: String(e.code), error: e.message });
+      return jsonError(e.code === "not_allowed" ? 403 : 502, e.message);
+    }
     throw e;
   }
 }

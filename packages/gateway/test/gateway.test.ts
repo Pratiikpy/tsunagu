@@ -68,9 +68,17 @@ describe("hub gateway", () => {
     expect(hub2.calls).toHaveLength(1);
   });
 
-  test("a hung hub times out with a clear error", async () => {
-    const g = createGateway({ ...base, timeoutMs: 50, fetchImpl: fakeHub(["hang"]).fetchImpl });
+  test("a hung hub times out with a clear error, after a read's retries", async () => {
+    const hub = fakeHub(["hang", "hang", "hang", "hang"]);
+    const g = createGateway({ ...base, timeoutMs: 50, fetchImpl: hub.fetchImpl });
     await expect(g.tenant("get_invoice", [{}], "T")).rejects.toBeInstanceOf(HubError);
+    expect(hub.calls).toHaveLength(4);
+  });
+  test("a hung hub on a write fails at once (a write is never repeated blindly)", async () => {
+    const hub = fakeHub(["hang", "hang"]);
+    const g = createGateway({ ...base, timeoutMs: 50, fetchImpl: hub.fetchImpl });
+    await expect(g.tenant("send_payment", [{}], "T")).rejects.toBeInstanceOf(HubError);
+    expect(hub.calls).toHaveLength(1);
   });
 });
 
@@ -101,5 +109,19 @@ describe("chain reads", () => {
     const g = createGateway({ ...base, fetchImpl });
     await expect(g.ckb("send_transaction", [])).rejects.toThrow("not available");
     expect(calls).toBe(0);
+  });
+});
+
+describe("tenant reads and writes", () => {
+  test("a tenant read is retried after a network failure; a write is not", async () => {
+    let calls = 0;
+    const flaky = (async () => { calls++; if (calls === 1) return new Response("<html>bad gateway</html>", { status: 502 }); return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { ok: true } })); }) as unknown as typeof fetch;
+    const g = createGateway({ ...base, fetchImpl: flaky });
+    await expect(g.tenant("get_payment", [{}], "TOKEN")).resolves.toEqual({ ok: true });
+    expect(calls).toBe(2);
+    calls = 0;
+    const g2 = createGateway({ ...base, fetchImpl: flaky });
+    await expect(g2.tenant("send_payment", [{}], "TOKEN")).rejects.toThrow();
+    expect(calls).toBe(1);
   });
 });

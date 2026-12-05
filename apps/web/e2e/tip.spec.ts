@@ -55,6 +55,10 @@ test("a stranger tips a creator; both see Paid; the receipt is public; the hub a
   await anon.getByRole("link", { name: "See all 1" }).click();
   await expect(anon.getByRole("list", { name: "Supporter notes" })).toContainText("Thank you for the comic! 🌸");
   await expect(anon.getByRole("list", { name: "Supporter notes" })).toContainText("5 CKB");
+  // Supporter levels come from public totals: one 5 CKB note makes a Friend, top of the list.
+  await expect(anon.getByTestId("top-supporters")).toContainText("Friend");
+  await expect(anon.getByTestId("top-supporters")).toContainText("1 note · 5 CKB");
+  await expect(anon.getByRole("list", { name: "Supporter notes" }).locator(".level-friend")).toHaveCount(1);
   await anon.screenshot({ path: `e2e-shots/${info.project.name}-10-wall.png`, fullPage: true });
   await anon.goto(`/${creator.handle}`);
   // The same public pages on a desktop screen.

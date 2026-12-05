@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { formatCkb } from "@tsunagu/core";
+import { formatCkb, supporterLevel } from "@tsunagu/core";
 import { ICONS as WALL } from "../../_boards/V3Wall";
 import { plainArt, Svg } from "../../_ui/Svg";
-import { findCreator, WALL_PAGE, wallPage, wallTeaser } from "../data";
+import { findCreator, publicSupporters, WALL_PAGE, wallPage, wallTeaser } from "../data";
 
 type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ before?: string }> };
 
 /** Supporter avatars from the board, picked by name so a supporter keeps the same one. */
 const MASCOTS = [WALL[4], WALL[6], WALL[7], WALL[8]].map(plainArt);
-const PURPOSE: Record<string, string> = { tip: "Treat" };
+const PURPOSE: Record<string, string> = { tip: "Treat", ask: "Question", shop_item: "Shop", unlock: "Unlock", membership: "Club", chapter: "Chapter", invoice: "Invoice" };
+const TOP_SUPPORTERS = 3;
 
 function mascotFor(name: string): string {
   let h = 0;
@@ -37,7 +38,9 @@ export default async function WallPage({ params, searchParams }: Props) {
   if (!c) notFound();
   const raw = (await searchParams).before;
   const before = raw && !Number.isNaN(Date.parse(raw)) ? new Date(raw) : null;
-  const [entries, { total }] = await Promise.all([wallPage(c.id, before), wallTeaser(c.id)]);
+  const [entries, { total }, supporters] = await Promise.all([wallPage(c.id, before), wallTeaser(c.id), publicSupporters(c.id)]);
+  const levelOf = new Map(supporters.map((s) => [s.payerId, supporterLevel(s.total)]));
+  const top = supporters.slice(0, TOP_SUPPORTERS);
   const now = new Date();
   const last = entries.at(-1);
   return (
@@ -53,6 +56,24 @@ export default async function WallPage({ params, searchParams }: Props) {
         <span lang="ja" aria-hidden="true" className="tate-tag display">感謝</span>
       </header>
       <main className="page-blocks">
+        {top.length > 0 && !before && (
+          <section aria-labelledby="top-title" className="card" data-testid="top-supporters" style={{ gap: 8 }}>
+            <h2 id="top-title" className="label" style={{ margin: 0 }}>Top supporters</h2>
+            <ol className="top-supporters">
+              {top.map((s, i) => {
+                const level = supporterLevel(s.total);
+                return (
+                  <li key={s.payerId}>
+                    <span className="rank display" aria-hidden="true">{i + 1}</span>
+                    <Svg svg={mascotFor(s.name)} />
+                    <span className="grow"><strong>{s.name}</strong><span className="sub">{s.notes} {s.notes === 1 ? "note" : "notes"} · {formatCkb(s.total)} CKB</span></span>
+                    <span className={`level level-${level.key}`}><span lang="ja" aria-hidden="true">{level.jp}</span>{level.name}</span>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        )}
         {entries.length === 0 ? (
           <p className="lead" style={{ color: "var(--sub)", textAlign: "center", padding: "24px 0" }}>
             {before ? "That's every note." : `No notes yet. Send ${c.name} a treat and yours will be the first.`}
@@ -65,6 +86,9 @@ export default async function WallPage({ params, searchParams }: Props) {
                 <div className="bubble">
                   <div className="bubble-head">
                     <strong>{e.from}</strong>
+                    {e.payerId && levelOf.get(e.payerId) && (
+                      <span className={`level level-${levelOf.get(e.payerId)!.key}`}>{levelOf.get(e.payerId)!.name}</span>
+                    )}
                     <span className="sub">{PURPOSE[e.purpose] ?? "Payment"} · <time dateTime={e.at.toISOString()}>{ago(e.at, now)}</time></span>
                     <span className="grow" />
                     <span className="display" style={{ fontSize: 13 }}>{formatCkb(e.paid)} CKB</span>

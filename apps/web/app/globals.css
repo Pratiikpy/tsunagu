@@ -141,6 +141,17 @@ ul.points li { display: flex; align-items: center; gap: 12px; font-size: 14.5px;
 .bubble { flex-grow: 1; min-width: 0; background: var(--white); border: var(--outline); border-radius: 6px 18px 18px 18px; box-shadow: var(--s1); padding: 9px 12px 10px; display: flex; flex-direction: column; gap: 3px; }
 .bubble-head { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; flex-wrap: wrap; }
 .bubble-head strong { font-size: 13.5px; overflow-wrap: anywhere; }
+/* Supporter levels: a small sticker badge, one colour per level. */
+.level { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border: 2px solid var(--ink); border-radius: 999px; font-size: 11px; font-weight: 900; line-height: 1.5; white-space: nowrap; background: var(--white); }
+.level span[lang="ja"] { font-family: var(--font-display); font-size: 10px; }
+.level-regular { background: var(--matcha-light); }
+.level-champion { background: var(--yuzu); }
+.level-patron { background: var(--sakura); box-shadow: 0 2px 0 var(--ink); }
+.top-supporters { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.top-supporters li { display: flex; align-items: center; gap: 10px; }
+.top-supporters li > span:not(.grow):not(.rank):not(.level) svg { width: 36px; height: 36px; }
+.top-supporters .rank { width: 22px; text-align: center; font-size: 18px; }
+.top-supporters .grow { display: flex; flex-direction: column; min-width: 0; }
 .bubble-head .sub { color: var(--sub); }
 .bubble p { margin: 0; font-size: 14px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
 .btn.plain { font-family: var(--font-body); font-weight: 900; font-size: 15px; height: 46px; }

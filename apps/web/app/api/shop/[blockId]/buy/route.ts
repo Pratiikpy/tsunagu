@@ -5,6 +5,7 @@ import { HubError } from "@tsunagu/gateway";
 import { PayeeBusyError, ChargeLimitError, createInstantCharge, receivingPocket, sleepIfAway } from "@/lib/charge";
 import { db, jsonError, log, requireUser } from "@/lib/server";
 import { shopBlock, unitsLeft, unitsTaken } from "@/lib/shop";
+import { priced, RatesUnavailableError } from "@/lib/local-pricing";
 
 /**
  * Buy a shop item (F_Shop). The block row is locked while stock is counted, so two buyers cannot
@@ -27,7 +28,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
   const quantity = typeof body?.quantity === "number" ? body.quantity : NaN;
   const deliveryId = typeof body?.deliveryId === "string" ? body.deliveryId : "";
   const note = typeof body?.note === "string" ? body.note.trim() : "";
-  const total = shopTotal(block.config, quantity, deliveryId);
+  let config;
+  try { config = await priced(block); } catch (e) {
+    if (e instanceof RatesUnavailableError) return jsonError(503, e.message);
+    throw e;
+  }
+  const total = shopTotal(config, quantity, deliveryId);
   const delivery = block.config.delivery.find((d) => d.id === deliveryId);
   if (total === null || !delivery) return jsonError(400, `Choose how many (1 to ${block.config.maxPerOrder}) and how to get it`);
   if (note.length > DELIVERY_NOTE_MAX) return jsonError(400, `Keep the note under ${DELIVERY_NOTE_MAX + 1} characters`);

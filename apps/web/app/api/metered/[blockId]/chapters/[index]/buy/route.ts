@@ -4,6 +4,7 @@ import { HubError } from "@tsunagu/gateway";
 import { PayeeBusyError, ChargeLimitError, createInstantCharge, receivingPocket, sleepIfAway } from "@/lib/charge";
 import { meteredBlock, paidChapters } from "@/lib/metered";
 import { db, jsonError, log, requireUser } from "@/lib/server";
+import { priced, RatesUnavailableError } from "@/lib/local-pricing";
 
 /**
  * Buy one chapter (F_Player). The payment uses a pooled hash that already carries this chapter's
@@ -18,6 +19,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
   const chapter = block?.config.chapters[i];
   if (!block || block.status !== "live" || !chapter || !Number.isInteger(i)) return jsonError(404, "No such chapter");
   if (block.userId === user.id) return jsonError(400, "You can't buy your own chapter");
+  let config;
+  try { config = await priced(block); } catch (e) {
+    if (e instanceof RatesUnavailableError) return jsonError(503, e.message);
+    throw e;
+  }
   if (i === 0 && block.config.firstFree) return jsonError(409, "The first chapter is free");
   const mine = await paidChapters(user.id, [chapter.assetId]);
   if (mine.paid.has(chapter.assetId)) return jsonError(409, "You already have this chapter");
@@ -28,7 +34,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
   try {
     const req = await db.transaction(async (tx) => {
       const r = await createInstantCharge(tx, {
-        payeeUserId: block.userId, payeePocket: creatorPocket, payerUserId: user.id, blockId: block.id, purpose: "metered", price: block.config.pricePerChapter,
+        payeeUserId: block.userId, payeePocket: creatorPocket, payerUserId: user.id, blockId: block.id, purpose: "metered", price: config.pricePerChapter,
         description: `${block.title}, chapter ${i + 1}`,
         idempotencyKey: request.headers.get("idempotency-key") ?? `chapter:${chapter.assetId}:${user.id}:${Date.now()}`, requireWrapFor: chapter.assetId,
       });
@@ -37,7 +43,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
     });
     if (!req) return jsonError(409, `${creator?.name || creator?.handle} needs to open Tsunagu before this chapter can be bought`);
     await sleepIfAway(creatorPocket);
-    return Response.json({ id: req.id, invoice: req.invoiceAddress, paymentHash: req.paymentHash, price: block.config.pricePerChapter.toString() });
+    return Response.json({ id: req.id, invoice: req.invoiceAddress, paymentHash: req.paymentHash, price: config.pricePerChapter.toString() });
   } catch (e) {
     if (e instanceof ChargeLimitError) return jsonError(429, e.message);
     if (e instanceof PayeeBusyError) return jsonError(503, e.message);

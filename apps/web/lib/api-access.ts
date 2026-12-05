@@ -1,4 +1,6 @@
 import "server-only";
+import type { LocalPricing } from "@tsunagu/core";
+import { localOf, todayPrices } from "./local-pricing";
 import { and, asc, count, eq, gte, isNotNull, ne, sum } from "drizzle-orm";
 import { apiAccessConfigFromJson, formatCkb, type ApiAccessConfig } from "@tsunagu/core";
 import { blocks, paymentRequests } from "@tsunagu/db";
@@ -7,16 +9,16 @@ import { db } from "./server";
 import { listShopBlocks, unitsLeft, unitsTaken } from "./shop";
 import { listUnlockBlocks } from "./unlocks";
 
-export interface ApiBlockView { id: string; title: string; status: "draft" | "live" | "hidden"; config: ApiAccessConfig; userId: string }
+export interface ApiBlockView { id: string; title: string; status: "draft" | "live" | "hidden"; config: ApiAccessConfig; local?: LocalPricing | null; userId: string }
 
 export async function listApiBlocks(userId: string, opts: { liveOnly: boolean }): Promise<ApiBlockView[]> {
   const rows = await db.select().from(blocks)
     .where(and(eq(blocks.userId, userId), eq(blocks.type, "api_access"), opts.liveOnly ? eq(blocks.status, "live") : ne(blocks.status, "archived")))
     .orderBy(asc(blocks.position), asc(blocks.createdAt));
-  return rows.flatMap((r) => {
+  return todayPrices(rows.flatMap((r) => {
     const config = apiAccessConfigFromJson(r.config);
-    return config && r.status !== "archived" ? [{ id: r.id, title: r.title, status: r.status, config, userId: r.userId }] : [];
-  });
+    return config && r.status !== "archived" ? [{ id: r.id, title: r.title, status: r.status, config, local: localOf(r.config), userId: r.userId }] : [];
+  }));
 }
 
 /** What a paid call returns: only the parts the creator chose to share. */

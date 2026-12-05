@@ -1,11 +1,13 @@
 "use client";
 
-import { API_SCOPES, formatCkb, parseCkb, validateApiAccessConfig, validateBlockTitle, type ApiScope } from "@tsunagu/core";
+import { API_SCOPES, formatCkb, validateApiAccessConfig, validateBlockTitle, type ApiScope } from "@tsunagu/core";
+import type { LocalPricing } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ICONS as EDIT } from "../../../_boards/C_EditTip";
 import { Svg } from "../../../_ui/Svg";
+import { usePriceUnit } from "../../../_ui/PriceUnit";
 
 const SCOPE: Record<ApiScope, [string, string]> = {
   catalogue: ["Catalogue", "Names, prices and pay links of what you sell"],
@@ -13,26 +15,27 @@ const SCOPE: Record<ApiScope, [string, string]> = {
   group_orders: ["Group order progress", "How many joined, time left"],
 };
 
-type Props = { id: string; status: "draft" | "live" | "hidden"; title: string; price: string; scopes: ApiScope[]; description: string; address: string; month: { calls: number; earned: string } };
+type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; title: string; price: string; scopes: ApiScope[]; description: string; address: string; month: { calls: number; earned: string } };
 
 /** Access for apps and AI agents (design board C_EditApi). */
-export function ApiEditor({ id, status, title: initialTitle, price: initialPrice, scopes: initialScopes, description, address, month }: Props) {
+export function ApiEditor({ id, local, status, title: initialTitle, price: initialPrice, scopes: initialScopes, description, address, month }: Props) {
   const router = useRouter();
   const [title, setTitle] = useState(initialTitle);
-  const [price, setPrice] = useState(formatCkb(BigInt(initialPrice)).replace(/,/g, ""));
+  const pu = usePriceUnit(local);
+  const [price, setPrice] = useState(() => pu.initialText(initialPrice, "pricePerRequest"));
   const [scopes, setScopes] = useState<Set<ApiScope>>(new Set(initialScopes));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const shannons = ((): bigint | null => { try { return parseCkb(price); } catch { return null; } })();
+  const shannons = ((): bigint | null => { return pu.parse(price); })();
   const titleCheck = validateBlockTitle(title);
-  const check = shannons === null ? { ok: false as const, reason: "The price is a number of CKB, like 0.1" } : validateApiAccessConfig({ pricePerRequest: shannons, scopes: [...scopes], description });
+  const check = shannons === null ? { ok: false as const, reason: pu.problem } : validateApiAccessConfig({ pricePerRequest: shannons, scopes: [...scopes], description });
   const problem = !titleCheck.ok ? titleCheck.reason : !check.ok ? check.reason : null;
 
   async function handleSave(nextStatus: "live" | "hidden") {
     if (problem || shannons === null) { setError(problem); return; }
     setBusy(true); setError(null);
-    const r = await fetch(`/api/blocks/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ title, status: nextStatus, config: { pricePerRequest: shannons.toString(), scopes: [...scopes], description } }) }).catch(() => null);
+    const r = await fetch(`/api/blocks/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ title, status: nextStatus, config: { pricePerRequest: shannons.toString(), local: pu.local({ pricePerRequest: price }), scopes: [...scopes], description } }) }).catch(() => null);
     const j = (await r?.json().catch(() => ({}))) as { error?: string };
     if (!r?.ok) { setBusy(false); setError(j.error ?? "That didn't save. Try again."); return; }
     router.push("/home");
@@ -49,7 +52,9 @@ export function ApiEditor({ id, status, title: initialTitle, price: initialPrice
       <main className="pocket-body" style={{ borderTop: 0, gap: 14 }}>
         <p className="sub" style={{ margin: 0 }}>Apps and AI agents pay a tiny amount for each request, from their own Fiber node.</p>
         <label className="form-field"><span>Title</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
-        <label className="form-field"><span>Price per request (CKB)</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
+        {pu.select}
+        <label className="form-field"><span>Price per request ({pu.label})</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
+        {pu.today(price) && <p className="hint">{pu.today(price)}</p>}
         <fieldset className="form-field" style={{ gap: 6 }}>
           <legend>What they can read</legend>
           {API_SCOPES.map((s) => (

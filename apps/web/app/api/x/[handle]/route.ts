@@ -6,6 +6,7 @@ import { isConnected } from "@tsunagu/payments";
 import { apiPayload, listApiBlocks } from "@/lib/api-access";
 import { PayeeBusyError, createInstantCharge, receivingPocket } from "@/lib/charge";
 import { db, jsonError, log } from "@/lib/server";
+import { priced, RatesUnavailableError } from "@/lib/local-pricing";
 
 /**
  * Pay-per-request access for apps and AI agents (C_EditApi), in the shape of HTTP 402:
@@ -40,13 +41,18 @@ export async function GET(request: Request, { params }: { params: Promise<{ hand
   if (!pocket?.tokenCiphertext || !isConnected(pocket)) {
     return Response.json({ error: `${creator.name || handle} is offline right now and has no helper on. Try again later.` }, { status: 503, headers: { "retry-after": "300" } });
   }
+  let config;
+  try { config = await priced(block); } catch (e) {
+    if (e instanceof RatesUnavailableError) return Response.json({ error: e.message }, { status: 503, headers: { "retry-after": "300" } });
+    throw e;
+  }
   try {
     const req = await db.transaction((tx) => createInstantCharge(tx, {
-      payeeUserId: creator.id, payeePocket: pocket, payerUserId: null, blockId: block.id, purpose: "api_call", price: block.config.pricePerRequest,
+      payeeUserId: creator.id, payeePocket: pocket, payerUserId: null, blockId: block.id, purpose: "api_call", price: config.pricePerRequest,
       description: `${block.title}: one request`, idempotencyKey: `api:${crypto.randomUUID()}`,
     }));
     if (!req) return Response.json({ error: "No payment slot is free right now. Try again in a minute." }, { status: 503, headers: { "retry-after": "60" } });
-    const price = formatCkb(block.config.pricePerRequest);
+    const price = formatCkb(config.pricePerRequest);
     return Response.json({
       error: "Payment required", priceCkb: price, invoice: req.invoiceAddress, paymentHash: req.paymentHash, expiresAt: req.expiresAt.toISOString(),
       how: "Pay the invoice from your Fiber node, then repeat this request with the header Authorization: Payment <payment preimage>. Each payment buys one request.",

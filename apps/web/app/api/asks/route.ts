@@ -4,6 +4,7 @@ import { asks, blocks, campaigns, users } from "@tsunagu/db";
 import { listAskBlocks } from "@/lib/blocks";
 import { activePocket } from "@/lib/payments";
 import { db, jsonError, log, oracle, requireUser } from "@/lib/server";
+import { priced, RatesUnavailableError } from "@/lib/local-pricing";
 
 /**
  * Ask a creator a question, commission a piece or book a session (design board F_Ask). Each
@@ -37,6 +38,12 @@ export async function POST(request: Request) {
   if ((open?.n ?? 0) >= block.config.maxOpen) return jsonError(409, `${creator.name || creator.handle} has ${block.config.maxOpen} requests open. Try again soon.`);
 
   const deadline = new Date(requestDeadline(block.config, now, slotAt?.getTime()));
+  // A held request's price is fixed in CKB now, at today's rate when it is priced locally.
+  let price: bigint;
+  try { price = (await priced(block)).price; } catch (e) {
+    if (e instanceof RatesUnavailableError) return jsonError(503, e.message);
+    throw e;
+  }
   try {
     const oraclePubkey = await oracle.pubkey();
     const created = await db.transaction(async (tx) => {
@@ -51,7 +58,7 @@ export async function POST(request: Request) {
         if ((taken?.n ?? 0) > 0) return { taken: true } as const;
       }
       const [c] = await tx.insert(campaigns).values({
-        blockId: block.id, kind: "ask", unitPriceMinor: block.config.price, deadlineAt: deadline, status: "open",
+        blockId: block.id, kind: "ask", unitPriceMinor: price, deadlineAt: deadline, status: "open",
         oraclePubkey, creatorPledgeKey: block.config.creatorPledgeKey,
       }).returning({ id: campaigns.id });
       if (!c) throw new Error("campaign insert returned nothing");

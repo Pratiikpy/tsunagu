@@ -1,32 +1,34 @@
 "use client";
 
-import { formatCkb, parseCkb, SHOP_MAX_PER_ORDER, validateBlockTitle, validateShopConfig, type ShopConfig } from "@tsunagu/core";
+import { SHOP_MAX_PER_ORDER, validateBlockTitle, validateShopConfig, type LocalPricing, type ShopConfig } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ICONS as EDIT } from "../../../_boards/C_EditTip";
 import { ShareTools } from "../../../_ui/ShareTools";
 import { Svg } from "../../../_ui/Svg";
+import { usePriceUnit } from "../../../_ui/PriceUnit";
 
 interface DraftOption { id: string; kind: "meetup" | "courier"; label: string; fee: string }
 type Props = {
+  local?: LocalPricing | null;
   id: string; status: "draft" | "live" | "hidden"; title: string; config: { price: string; stock: number | null; description: string; maxPerOrder: number; delivery: DraftOption[] };
   payUrl: string; embedUrl: string; left: number | null;
 };
 
-const ckb = (t: string): bigint | null => { try { return parseCkb(t); } catch { return null; } };
-const shown = (s: string) => formatCkb(BigInt(s)).replace(/,/g, "");
 
 /** Edit a shop item (design board C_EditShop). Once it is live, its link, QR code and embed appear. */
-export function ShopEditor({ id, status, title: initialTitle, config, payUrl, embedUrl, left }: Props) {
+export function ShopEditor({ id, status, title: initialTitle, config, payUrl, embedUrl, left, local }: Props) {
+  const pu = usePriceUnit(local);
+  const ckb = (t: string): bigint | null => pu.parse(t);
   const router = useRouter();
   const [title, setTitle] = useState(initialTitle);
-  const [price, setPrice] = useState(shown(config.price));
+  const [price, setPrice] = useState(() => pu.initialText(config.price, "price"));
   const [limited, setLimited] = useState(config.stock !== null);
   const [stock, setStock] = useState(String(config.stock ?? 10));
   const [maxPerOrder, setMaxPerOrder] = useState(String(config.maxPerOrder));
   const [description, setDescription] = useState(config.description);
-  const [options, setOptions] = useState<DraftOption[]>(config.delivery.map((d) => ({ ...d, fee: shown(d.fee) })));
+  const [options, setOptions] = useState<DraftOption[]>(config.delivery.map((d, i) => ({ ...d, fee: pu.initialText(d.fee, "delivery[].fee", i) })));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,7 +39,7 @@ export function ShopEditor({ id, status, title: initialTitle, config, payUrl, em
     delivery: delivery.map((d) => ({ id: d.id, kind: d.kind, label: d.label, fee: d.fee as bigint })),
   };
   const titleCheck = validateBlockTitle(title);
-  const check = draft ? validateShopConfig(draft) : { ok: false as const, reason: "Prices and fees are numbers of CKB, like 12 or 2.5" };
+  const check = draft ? validateShopConfig(draft) : { ok: false as const, reason: pu.problem };
   const problem = !titleCheck.ok ? titleCheck.reason : !check.ok ? check.reason : null;
 
   const setOption = (i: number, change: Partial<DraftOption>) => setOptions(options.map((o, j) => (j === i ? { ...o, ...change } : o)));
@@ -48,7 +50,7 @@ export function ShopEditor({ id, status, title: initialTitle, config, payUrl, em
     setBusy(true); setError(null);
     const r = await fetch(`/api/blocks/${id}`, {
       method: "PATCH", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ title, status: nextStatus, config: { ...draft, price: draft.price.toString(), delivery: draft.delivery.map((d) => ({ ...d, fee: d.fee.toString() })) } }),
+      body: JSON.stringify({ title, status: nextStatus, config: { ...draft, price: draft.price.toString(), delivery: draft.delivery.map((d) => ({ ...d, fee: d.fee.toString() })), local: pu.local({ price, "delivery[].fee": options.map((o) => (o.kind === "meetup" ? "0" : o.fee)) }) } }),
     }).catch(() => null);
     const j = (await r?.json().catch(() => ({}))) as { error?: string };
     if (!r?.ok) { setBusy(false); setError(j.error ?? "That didn't save. Try again."); return; }
@@ -74,7 +76,9 @@ export function ShopEditor({ id, status, title: initialTitle, config, payUrl, em
         <label className="form-field"><span>Item name</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
         <label className="form-field"><span>What buyers get (optional)</span><textarea rows={2} maxLength={280} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-          <label className="form-field"><span>Price (CKB)</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
+          {pu.select}
+          <label className="form-field"><span>Price ({pu.label})</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
+          {pu.today(price) && <p className="hint">{pu.today(price)}</p>}
           <label className="form-field"><span>Most per order</span><input inputMode="numeric" value={maxPerOrder} onChange={(e) => setMaxPerOrder(e.target.value)} max={SHOP_MAX_PER_ORDER} /></label>
         </div>
         <div className="card toggles">
@@ -89,7 +93,7 @@ export function ShopEditor({ id, status, title: initialTitle, config, payUrl, em
               <div className="kv"><strong>{o.kind === "meetup" ? "Meet-up · free" : "Courier"}</strong>
                 {options.length > 1 && <button type="button" className="btn second plain small" onClick={() => setOptions(options.filter((_, j) => j !== i))}>Remove</button>}</div>
               <label className="form-field"><span>{o.kind === "meetup" ? "Where" : "Where you send to"}</span><input value={o.label} maxLength={60} onChange={(e) => setOption(i, { label: e.target.value })} /></label>
-              {o.kind === "courier" && <label className="form-field"><span>Delivery fee (CKB)</span><input inputMode="decimal" value={o.fee} onChange={(e) => setOption(i, { fee: e.target.value })} /></label>}
+              {o.kind === "courier" && <label className="form-field"><span>Delivery fee ({pu.label})</span><input inputMode="decimal" value={o.fee} onChange={(e) => setOption(i, { fee: e.target.value })} /></label>}
             </div>
           ))}
           {options.length < 4 && (

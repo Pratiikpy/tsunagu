@@ -1,6 +1,7 @@
 "use client";
 
-import { formatCkb, parseCkb, validateBlockTitle, validateMeteredConfig, type MeteredConfig } from "@tsunagu/core";
+import { formatCkb, validateBlockTitle, validateMeteredConfig, type MeteredConfig } from "@tsunagu/core";
+import type { LocalPricing } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -9,16 +10,18 @@ import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-clien
 import { sealUnlockKeys } from "@/lib/unlock-client";
 import { ICONS as EDIT } from "../../../_boards/C_EditTip";
 import { Svg } from "../../../_ui/Svg";
+import { usePriceUnit } from "../../../_ui/PriceUnit";
 
-type Props = { id: string; status: "draft" | "live" | "hidden"; title: string; config: Omit<MeteredConfig, "pricePerChapter"> & { pricePerChapter: string }; settings: PocketSettings; rpId: string };
+type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; title: string; config: Omit<MeteredConfig, "pricePerChapter"> & { pricePerChapter: string }; settings: PocketSettings; rpId: string };
 
 const mins = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.round((ms % 60000) / 1000)).padStart(2, "0")}`;
 
 /** Pay as you go (design board C_EditMetered): chapters, a price per chapter, a free first taste. */
-export function MeteredEditor({ id, status, title: initialTitle, config, settings, rpId }: Props) {
+export function MeteredEditor({ id, local, status, title: initialTitle, config, settings, rpId }: Props) {
   const router = useRouter();
   const [title, setTitle] = useState(initialTitle);
-  const [price, setPrice] = useState(formatCkb(BigInt(config.pricePerChapter)).replace(/,/g, ""));
+  const pu = usePriceUnit(local);
+  const [price, setPrice] = useState(() => pu.initialText(config.pricePerChapter, "pricePerChapter"));
   const [firstFree, setFirstFree] = useState(config.firstFree);
   const [description, setDescription] = useState(config.description);
   const [chapterTitle, setChapterTitle] = useState("");
@@ -27,9 +30,9 @@ export function MeteredEditor({ id, status, title: initialTitle, config, setting
   const [error, setError] = useState<string | null>(null);
   const kit = useRef<CryptoKey | null>(null);
   const chapters = config.chapters;
-  const shannons = ((): bigint | null => { try { return parseCkb(price); } catch { return null; } })();
+  const shannons = ((): bigint | null => { return pu.parse(price); })();
   const paidChapters = Math.max(0, chapters.length - (firstFree ? 1 : 0));
-  const check = shannons === null ? { ok: false as const, reason: "The price is a number of CKB, like 2" } : validateMeteredConfig({ ...config, pricePerChapter: shannons, firstFree, description }, { requireChapters: true });
+  const check = shannons === null ? { ok: false as const, reason: pu.problem } : validateMeteredConfig({ ...config, pricePerChapter: shannons, firstFree, description }, { requireChapters: true });
   const titleCheck = validateBlockTitle(title);
   const problem = !titleCheck.ok ? titleCheck.reason : !check.ok ? check.reason : null;
 
@@ -44,7 +47,7 @@ export function MeteredEditor({ id, status, title: initialTitle, config, setting
     try {
       // Settings first, so the free first chapter is decided before it uploads.
       if (chapters.length === 0 && shannons !== null) {
-        await fetch(`/api/blocks/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ title, config: { pricePerChapter: shannons.toString(), firstFree, description } }) });
+        await fetch(`/api/blocks/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ title, config: { pricePerChapter: shannons.toString(), local: pu.local({ pricePerChapter: price }), firstFree, description } }) });
       }
       setStep("Unlocking your key…");
       const k = await kitKey();
@@ -64,7 +67,7 @@ export function MeteredEditor({ id, status, title: initialTitle, config, setting
   async function handleSave(nextStatus: "live" | "hidden") {
     if (problem || shannons === null) { setError(problem); return; }
     setStep("Saving…"); setError(null);
-    const r = await fetch(`/api/blocks/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ title, status: nextStatus, config: { pricePerChapter: shannons.toString(), firstFree, description } }) }).catch(() => null);
+    const r = await fetch(`/api/blocks/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ title, status: nextStatus, config: { pricePerChapter: shannons.toString(), local: pu.local({ pricePerChapter: price }), firstFree, description } }) }).catch(() => null);
     const j = (await r?.json().catch(() => ({}))) as { error?: string };
     if (!r?.ok) { setStep(null); setError(j.error ?? "That didn't save. Try again."); return; }
     router.push("/home");
@@ -80,7 +83,9 @@ export function MeteredEditor({ id, status, title: initialTitle, config, setting
       </header>
       <main className="pocket-body" style={{ borderTop: 0, gap: 14 }}>
         <label className="form-field"><span>Title</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
-        <label className="form-field"><span>Price per chapter (CKB)</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
+        {pu.select}
+        <label className="form-field"><span>Price per chapter ({pu.label})</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
+        {pu.today(price) && <p className="hint">{pu.today(price)}</p>}
         <div className="card toggles">
           <label><span><strong>First chapter free</strong><span className="sub">{chapters.length ? "Set before the first chapter was added" : "A taste before anyone pays"}</span></span>
             <input type="checkbox" checked={firstFree} disabled={chapters.length > 0} onChange={(e) => setFirstFree(e.target.checked)} /></label>

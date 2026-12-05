@@ -1,18 +1,20 @@
 "use client";
 
-import { formatCkb, parseCkb, validateAskConfig, validateBlockTitle, type RequestKind } from "@tsunagu/core";
+import { formatCkb, validateAskConfig, validateBlockTitle, type RequestKind } from "@tsunagu/core";
+import type { LocalPricing } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ICONS as EDIT } from "../../../_boards/C_EditTip";
 import { LocalTime } from "../../../_ui/LocalTime";
 import { Svg } from "../../../_ui/Svg";
+import { usePriceUnit } from "../../../_ui/PriceUnit";
 
 interface Draft {
   title: string; price: string; daysToAnswer: number; maxOpen: number; creatorPledgeKey: string;
   kind: RequestKind; sessionMinutes: number; slots: string[];
 }
-type Props = { id: string; status: "draft" | "live" | "hidden"; name: string; initial: Draft };
+type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; name: string; initial: Draft };
 
 const DAYS = [1, 3, 7, 12];
 const SESSION_MINUTES = [15, 30, 60, 90];
@@ -24,10 +26,11 @@ const KIND: Record<RequestKind, { label: string; unit: string; deliver: string; 
 };
 
 /** Set up reply or refund (design board C_EditAsk), with a preview of what fans see. */
-export function AskEditor({ id, status, name, initial }: Props) {
+export function AskEditor({ id, local, status, name, initial }: Props) {
   const router = useRouter();
   const [title, setTitle] = useState(initial.title);
-  const [price, setPrice] = useState(formatCkb(BigInt(initial.price)).replace(/,/g, ""));
+  const pu = usePriceUnit(local);
+  const [price, setPrice] = useState(() => pu.initialText(initial.price, "price"));
   const [days, setDays] = useState(initial.daysToAnswer);
   const [maxOpen, setMaxOpen] = useState(String(initial.maxOpen));
   const [kind, setKindState] = useState<RequestKind>(initial.kind);
@@ -42,7 +45,7 @@ export function AskEditor({ id, status, name, initial }: Props) {
   const [newSlot, setNewSlot] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const shannons = ((): bigint | null => { try { return parseCkb(price); } catch { return null; } })();
+  const shannons = ((): bigint | null => { return pu.parse(price); })();
   const config = { kind, sessionMinutes, slots, price: shannons ?? 0n, daysToAnswer: days, maxOpen: Number(maxOpen), creatorPledgeKey: initial.creatorPledgeKey };
   const k = KIND[kind];
   function handleAddSlot() {
@@ -54,7 +57,7 @@ export function AskEditor({ id, status, name, initial }: Props) {
     setNewSlot("");
   }
   const titleCheck = validateBlockTitle(title);
-  const configCheck = shannons === null ? { ok: false as const, reason: "The price is a number of CKB, like 10" } : validateAskConfig(config);
+  const configCheck = shannons === null ? { ok: false as const, reason: pu.problem } : validateAskConfig(config);
   const problem = !titleCheck.ok ? titleCheck.reason : !configCheck.ok ? configCheck.reason : null;
 
   async function handleSave(nextStatus: "live" | "hidden") {
@@ -62,7 +65,7 @@ export function AskEditor({ id, status, name, initial }: Props) {
     setBusy(true); setError(null);
     const r = await fetch(`/api/blocks/${id}`, {
       method: "PATCH", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ title, config: { ...config, price: config.price.toString() }, status: nextStatus }),
+      body: JSON.stringify({ title, config: { ...config, price: config.price.toString(), local: pu.local({ price }) }, status: nextStatus }),
     }).catch(() => null);
     const j = (await r?.json().catch(() => ({}))) as { error?: string };
     if (!r?.ok) { setBusy(false); setError(j.error ?? "That didn't save. Check your connection and try again."); return; }
@@ -95,7 +98,9 @@ export function AskEditor({ id, status, name, initial }: Props) {
         </fieldset>
         <label className="form-field"><span>Block title</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-          <label className="form-field"><span>Price per {k.unit} (CKB)</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
+          {pu.select}
+        <label className="form-field"><span>Price per {k.unit} ({pu.label})</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
+        {pu.today(price) && <p className="hint">{pu.today(price)}</p>}
           <label className="form-field"><span>Open at once</span><input inputMode="numeric" value={maxOpen} onChange={(e) => setMaxOpen(e.target.value)} /></label>
         </div>
         {kind === "booking" ? (

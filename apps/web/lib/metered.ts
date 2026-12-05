@@ -1,27 +1,30 @@
 import "server-only";
+import type { LocalPricing } from "@tsunagu/core";
+import { localOf, todayPrices } from "./local-pricing";
 import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import { meteredConfigFromJson, type MeteredConfig } from "@tsunagu/core";
 import { blocks, chapterPurchases, paymentRequests } from "@tsunagu/db";
 import { db, payments } from "./server";
 
-export interface MeteredBlockView { id: string; title: string; status: "draft" | "live" | "hidden"; config: MeteredConfig; userId: string }
+export interface MeteredBlockView { id: string; title: string; status: "draft" | "live" | "hidden"; config: MeteredConfig; local?: LocalPricing | null; userId: string }
 
 export async function listMeteredBlocks(userId: string, opts: { liveOnly: boolean }): Promise<MeteredBlockView[]> {
   const rows = await db.select().from(blocks)
     .where(and(eq(blocks.userId, userId), eq(blocks.type, "metered"), opts.liveOnly ? eq(blocks.status, "live") : ne(blocks.status, "archived")))
     .orderBy(asc(blocks.position), asc(blocks.createdAt));
-  return rows.flatMap((r) => {
+  return todayPrices(rows.flatMap((r) => {
     const config = meteredConfigFromJson(r.config);
     if (!config || r.status === "archived" || (opts.liveOnly && config.chapters.length < 2)) return [];
-    return [{ id: r.id, title: r.title, status: r.status, config, userId: r.userId }];
-  });
+    return [{ id: r.id, title: r.title, status: r.status, config, local: localOf(r.config), userId: r.userId }];
+  }));
 }
 
 export async function meteredBlock(id: string): Promise<MeteredBlockView | null> {
   if (!/^[0-9a-f-]{36}$/.test(id)) return null;
   const [r] = await db.select().from(blocks).where(and(eq(blocks.id, id), eq(blocks.type, "metered"), ne(blocks.status, "archived")));
   const config = r ? meteredConfigFromJson(r.config) : null;
-  return r && config ? { id: r.id, title: r.title, status: r.status as MeteredBlockView["status"], config, userId: r.userId } : null;
+  const view = r && config ? { id: r.id, title: r.title, status: r.status as MeteredBlockView["status"], config, local: localOf(r.config), userId: r.userId } : null;
+  return view ? ((await todayPrices([view]))[0] ?? view) : null;
 }
 
 /** Chapters this listener has paid for, with payments still under way recomputed from the hub. */

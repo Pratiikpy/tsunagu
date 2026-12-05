@@ -1,26 +1,29 @@
 import "server-only";
+import type { LocalPricing } from "@tsunagu/core";
+import { localOf, todayPrices } from "./local-pricing";
 import { and, asc, desc, eq, gt, inArray, ne, or, sql } from "drizzle-orm";
 import { shopConfigFromJson, type ShopConfig } from "@tsunagu/core";
 import { blocks, paymentRequests, shopOrders, users } from "@tsunagu/db";
 import { db, payments } from "./server";
 
-export interface ShopBlockView { id: string; title: string; status: "draft" | "live" | "hidden"; config: ShopConfig; userId: string }
+export interface ShopBlockView { id: string; title: string; status: "draft" | "live" | "hidden"; config: ShopConfig; local?: LocalPricing | null; userId: string }
 
 export async function listShopBlocks(userId: string, opts: { liveOnly: boolean }): Promise<ShopBlockView[]> {
   const rows = await db.select().from(blocks)
     .where(and(eq(blocks.userId, userId), eq(blocks.type, "shop_item"), opts.liveOnly ? eq(blocks.status, "live") : ne(blocks.status, "archived")))
     .orderBy(asc(blocks.position), asc(blocks.createdAt));
-  return rows.flatMap((r) => {
+  return todayPrices(rows.flatMap((r) => {
     const config = shopConfigFromJson(r.config);
-    return config && r.status !== "archived" ? [{ id: r.id, title: r.title, status: r.status, config, userId: r.userId }] : [];
-  });
+    return config && r.status !== "archived" ? [{ id: r.id, title: r.title, status: r.status, config, local: localOf(r.config), userId: r.userId }] : [];
+  }));
 }
 
 export async function shopBlock(id: string): Promise<ShopBlockView | null> {
   if (!/^[0-9a-f-]{36}$/.test(id)) return null;
   const [r] = await db.select().from(blocks).where(and(eq(blocks.id, id), eq(blocks.type, "shop_item"), ne(blocks.status, "archived")));
   const config = r ? shopConfigFromJson(r.config) : null;
-  return r && config ? { id: r.id, title: r.title, status: r.status as ShopBlockView["status"], config, userId: r.userId } : null;
+  const view = r && config ? { id: r.id, title: r.title, status: r.status as ShopBlockView["status"], config, local: localOf(r.config), userId: r.userId } : null;
+  return view ? ((await todayPrices([view]))[0] ?? view) : null;
 }
 
 type Reader = Pick<typeof db, "select">;

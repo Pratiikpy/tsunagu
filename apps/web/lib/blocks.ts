@@ -1,4 +1,6 @@
 import "server-only";
+import type { LocalPricing } from "@tsunagu/core";
+import { localOf, todayPrices } from "./local-pricing";
 import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import { askConfigFromJson, tipConfigFromJson, type AskConfig, type TipConfig } from "@tsunagu/core";
 import { blocks } from "@tsunagu/db";
@@ -10,7 +12,7 @@ export interface TipBlockView {
   title: string;
   status: "draft" | "live" | "hidden";
   position: number;
-  config: TipConfig;
+  config: TipConfig; local?: LocalPricing | null;
 }
 
 /** A person's blocks in page order. `liveOnly` for the public page. Archived blocks never show. */
@@ -22,9 +24,9 @@ export async function listBlocks(userId: string, opts: { liveOnly: boolean }): P
   for (const r of rows) {
     const config = tipConfigFromJson(r.config);
     if (!config || r.status === "archived") continue; // a block we cannot read is never shown
-    out.push({ id: r.id, type: "tip", title: r.title, status: r.status, position: r.position, config });
+    out.push({ id: r.id, type: "tip", title: r.title, status: r.status, position: r.position, config, local: localOf(r.config) });
   }
-  return out;
+  return todayPrices(out);
 }
 
 /** One live tip block of a creator, for payment checks and the treat sheet. */
@@ -33,7 +35,7 @@ export async function liveTipBlock(userId: string, blockId: string): Promise<Tip
   return (await listBlocks(userId, { liveOnly: true })).find((b) => b.id === blockId) ?? null;
 }
 
-export interface AskBlockView { id: string; type: "ask"; title: string; status: "draft" | "live" | "hidden"; config: AskConfig }
+export interface AskBlockView { id: string; type: "ask"; title: string; status: "draft" | "live" | "hidden"; config: AskConfig; local?: LocalPricing | null }
 
 /** A creator's reply-or-refund blocks (questions), newest first. */
 export async function listAskBlocks(userId: string, opts: { liveOnly: boolean }): Promise<AskBlockView[]> {
@@ -44,7 +46,7 @@ export async function listAskBlocks(userId: string, opts: { liveOnly: boolean })
   for (const r of rows) {
     const config = askConfigFromJson(r.config);
     if (!config || r.status === "archived") continue;
-    out.push({ id: r.id, type: "ask", title: r.title, status: r.status, config });
+    out.push({ id: r.id, type: "ask", title: r.title, status: r.status, config, local: localOf(r.config) });
   }
-  return out;
+  return todayPrices(out);
 }

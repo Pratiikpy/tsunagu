@@ -1,6 +1,7 @@
 "use client";
 
-import { formatCkb, parseCkb, UNLOCK_MAX_BYTES, validateBlockTitle, validateUnlockConfig, type UnlockConfig } from "@tsunagu/core";
+import { UNLOCK_MAX_BYTES, validateBlockTitle, validateUnlockConfig, type UnlockConfig } from "@tsunagu/core";
+import type { LocalPricing } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -8,8 +9,9 @@ import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-clien
 import { sealUnlockKeys, uploadUnlockFile } from "@/lib/unlock-client";
 import { ICONS as EDIT } from "../../../_boards/C_EditTip";
 import { Svg } from "../../../_ui/Svg";
+import { usePriceUnit } from "../../../_ui/PriceUnit";
 
-type Props = { id: string; status: "draft" | "live" | "hidden"; title: string; config: Omit<UnlockConfig, "price"> & { price: string }; settings: PocketSettings; rpId: string };
+type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; title: string; config: Omit<UnlockConfig, "price"> & { price: string }; settings: PocketSettings; rpId: string };
 
 const sizeLabel = (n: number) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
@@ -17,18 +19,19 @@ const sizeLabel = (n: number) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} 
  * Set up an unlock (design board C_EditUnlock). The file is encrypted in this browser before it is
  * uploaded; Tsunagu stores only ciphertext and cannot open it.
  */
-export function UnlockEditor({ id, status, title: initialTitle, config, settings, rpId }: Props) {
+export function UnlockEditor({ id, local, status, title: initialTitle, config, settings, rpId }: Props) {
   const router = useRouter();
   const [title, setTitle] = useState(initialTitle);
-  const [price, setPrice] = useState(formatCkb(BigInt(config.price)).replace(/,/g, ""));
+  const pu = usePriceUnit(local);
+  const [price, setPrice] = useState(() => pu.initialText(config.price, "price"));
   const [description, setDescription] = useState(config.description);
   const [file, setFile] = useState<File | null>(null);
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const shannons = ((): bigint | null => { try { return parseCkb(price); } catch { return null; } })();
+  const shannons = ((): bigint | null => { return pu.parse(price); })();
   const hasFile = Boolean(config.assetId || file);
   const titleCheck = validateBlockTitle(title);
-  const check = shannons === null ? { ok: false as const, reason: "The price is a number of CKB, like 5" }
+  const check = shannons === null ? { ok: false as const, reason: pu.problem }
     : validateUnlockConfig({ ...config, price: shannons, description, assetId: hasFile ? "pending" : null, bytes: file?.size ?? config.bytes }, { requireFile: true });
   const problem = !titleCheck.ok ? titleCheck.reason : !check.ok ? check.reason : null;
 
@@ -50,7 +53,7 @@ export function UnlockEditor({ id, status, title: initialTitle, config, settings
       setStep("Saving…");
       const r = await fetch(`/api/blocks/${id}`, {
         method: "PATCH", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ title, config: { price: shannons.toString(), description }, status: nextStatus }),
+        body: JSON.stringify({ title, config: { price: shannons.toString(), description, local: pu.local({ price }) }, status: nextStatus }),
       });
       const j = (await r.json().catch(() => ({}))) as { error?: string };
       if (!r.ok) throw new Error(j.error ?? "That didn't save. Try again.");
@@ -87,7 +90,9 @@ export function UnlockEditor({ id, status, title: initialTitle, config, settings
           </span>
         </label>
         <label className="form-field"><span>Title</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
-        <label className="form-field"><span>Price (CKB)</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
+        {pu.select}
+        <label className="form-field"><span>Price ({pu.label})</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
+        {pu.today(price) && <p className="hint">{pu.today(price)}</p>}
         <label className="form-field"><span>What fans get (optional)</span>
           <textarea rows={2} maxLength={280} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
         <div className="card" style={{ gap: 6 }}>

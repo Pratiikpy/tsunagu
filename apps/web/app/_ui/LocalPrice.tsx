@@ -12,7 +12,7 @@ const STORE = "tsunagu-currency";
 const SHANNONS = 100_000_000;
 
 let ratesPromise: Promise<Rates | null> | null = null;
-function loadRates(): Promise<Rates | null> {
+export function loadRates(): Promise<Rates | null> {
   ratesPromise ??= fetch("/api/rates").then((r) => (r.ok ? (r.json() as Promise<Rates>) : null)).catch(() => null);
   return ratesPromise;
 }

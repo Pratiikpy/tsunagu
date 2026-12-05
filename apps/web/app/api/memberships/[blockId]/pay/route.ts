@@ -5,6 +5,7 @@ import { HubError } from "@tsunagu/gateway";
 import { membershipBlock, memberView } from "@/lib/memberships";
 import { PayeeBusyError, ChargeLimitError, createInstantCharge, receivingPocket, sleepIfAway } from "@/lib/charge";
 import { db, jsonError, log, requireUser } from "@/lib/server";
+import { priced, RatesUnavailableError } from "@/lib/local-pricing";
 
 /**
  * Join, or approve this month's renewal (F_Club, F_ClubRenew). Nothing is ever charged without the
@@ -24,7 +25,12 @@ export async function POST(_request: Request, { params }: { params: Promise<{ bl
   const [creator] = await db.select({ handle: users.handle, name: users.displayName }).from(users).where(eq(users.id, block.userId));
   const creatorPocket = await receivingPocket(block.userId);
   if (!creatorPocket?.tokenCiphertext) return jsonError(409, `${creator?.name || creator?.handle} hasn't set up their pocket yet`);
-  const price = block.config.price;
+  let config;
+  try { config = await priced(block); } catch (e) {
+    if (e instanceof RatesUnavailableError) return jsonError(503, e.message);
+    throw e;
+  }
+  const price = config.price;
   try {
     const out = await db.transaction(async (tx) => {
       const [m] = await tx.insert(memberships).values({ blockId: block.id, memberUserId: user.id })

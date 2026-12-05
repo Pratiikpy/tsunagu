@@ -1,27 +1,30 @@
 "use client";
 
-import { formatCkb, MEMBERSHIP_MAX_PERKS, parseCkb, validateBlockTitle, validateMembershipConfig } from "@tsunagu/core";
+import { MEMBERSHIP_MAX_PERKS, validateBlockTitle, validateMembershipConfig } from "@tsunagu/core";
+import type { LocalPricing } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ICONS as EDIT } from "../../../_boards/C_EditTip";
 import { Svg } from "../../../_ui/Svg";
+import { usePriceUnit } from "../../../_ui/PriceUnit";
 
-type Props = { id: string; status: "draft" | "live" | "hidden"; title: string; price: string; perks: string[]; description: string; members: number };
+type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; title: string; price: string; perks: string[]; description: string; members: number };
 
 /** Set up a membership (design board C_EditClub). */
-export function ClubEditor({ id, status, title: initialTitle, price: initialPrice, perks: initialPerks, description: initialDescription, members }: Props) {
+export function ClubEditor({ id, local, status, title: initialTitle, price: initialPrice, perks: initialPerks, description: initialDescription, members }: Props) {
   const router = useRouter();
   const [title, setTitle] = useState(initialTitle);
-  const [price, setPrice] = useState(formatCkb(BigInt(initialPrice)).replace(/,/g, ""));
+  const pu = usePriceUnit(local);
+  const [price, setPrice] = useState(() => pu.initialText(initialPrice, "price"));
   const [perks, setPerks] = useState(initialPerks.length ? initialPerks : [""]);
   const [description, setDescription] = useState(initialDescription);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const shannons = ((): bigint | null => { try { return parseCkb(price); } catch { return null; } })();
+  const shannons = ((): bigint | null => { return pu.parse(price); })();
   const clean = perks.map((p) => p.trim()).filter(Boolean);
   const titleCheck = validateBlockTitle(title);
-  const check = shannons === null ? { ok: false as const, reason: "The price is a number of CKB, like 10" } : validateMembershipConfig({ price: shannons, perks: clean, description });
+  const check = shannons === null ? { ok: false as const, reason: pu.problem } : validateMembershipConfig({ price: shannons, perks: clean, description });
   const problem = !titleCheck.ok ? titleCheck.reason : !check.ok ? check.reason : null;
 
   async function handleSave(nextStatus: "live" | "hidden") {
@@ -29,7 +32,7 @@ export function ClubEditor({ id, status, title: initialTitle, price: initialPric
     setBusy(true); setError(null);
     const r = await fetch(`/api/blocks/${id}`, {
       method: "PATCH", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ title, status: nextStatus, config: { price: shannons.toString(), perks: clean, description: description.trim() } }),
+      body: JSON.stringify({ title, status: nextStatus, config: { price: shannons.toString(), perks: clean, description: description.trim(), local: pu.local({ price }) } }),
     }).catch(() => null);
     const j = (await r?.json().catch(() => ({}))) as { error?: string };
     if (!r?.ok) { setBusy(false); setError(j.error ?? "That didn't save. Try again."); return; }
@@ -53,7 +56,9 @@ export function ClubEditor({ id, status, title: initialTitle, price: initialPric
       </header>
       <main className="pocket-body" style={{ borderTop: 0, gap: 14 }}>
         <label className="form-field"><span>Club name</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
-        <label className="form-field"><span>Monthly price (CKB)</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
+        {pu.select}
+        <label className="form-field"><span>Monthly price ({pu.label})</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
+        {pu.today(price) && <p className="hint">{pu.today(price)}</p>}
         <span className="sub" data-testid="club-members">{members} member{members === 1 ? "" : "s"} now</span>
         <fieldset className="form-field" style={{ gap: 8 }}>
           <legend>What members get</legend>

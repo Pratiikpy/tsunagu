@@ -1,27 +1,24 @@
 "use client";
 
-import { formatCkb, parseCkb, tipConfigFromJson, validateBlockTitle, validateTipConfig } from "@tsunagu/core";
+import { formatCkb, tipConfigFromJson, validateBlockTitle, validateTipConfig, type LocalPricing } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ICONS as EDIT } from "../../../_boards/C_EditTip";
 import { Svg } from "../../../_ui/Svg";
+import { usePriceUnit } from "../../../_ui/PriceUnit";
 
 interface Draft { title: string; amounts: string[]; anyAmount: boolean; messages: boolean; thankYou: string }
-type Props = { id: string; status: "draft" | "live" | "hidden"; name: string; initial: Draft };
+type Props = { id: string; status: "draft" | "live" | "hidden"; name: string; initial: Draft; local?: LocalPricing | null };
 
 const SLOTS = 4;
 
-/** Typed CKB → shannons string, or null if it is not a valid amount. Blank slots are skipped. */
-function toShannons(text: string): string | null {
-  try { return parseCkb(text).toString(); } catch { return null; }
-}
-
 /** Edit a tip jar (design board C_EditTip), with a live preview of what fans see. */
-export function TipEditor({ id, status, name, initial }: Props) {
+export function TipEditor({ id, status, name, initial, local }: Props) {
   const router = useRouter();
+  const pu = usePriceUnit(local);
   const [title, setTitle] = useState(initial.title);
-  const [slots, setSlots] = useState<string[]>(() => Array.from({ length: SLOTS }, (_, i) => (initial.amounts[i] ? formatCkb(BigInt(initial.amounts[i] as string)).replace(/,/g, "") : "")));
+  const [slots, setSlots] = useState<string[]>(() => Array.from({ length: SLOTS }, (_, i) => (initial.amounts[i] ? pu.initialText(initial.amounts[i] as string, "amounts", i) : "")));
   const [anyAmount, setAnyAmount] = useState(initial.anyAmount);
   const [messages, setMessages] = useState(initial.messages);
   const [thankYou, setThankYou] = useState(initial.thankYou);
@@ -29,11 +26,13 @@ export function TipEditor({ id, status, name, initial }: Props) {
   const [error, setError] = useState<string | null>(null);
 
   const filled = slots.map((s) => s.trim()).filter(Boolean);
-  const parsed = filled.map(toShannons);
-  const amounts = parsed.every((x) => x !== null) ? (parsed as string[]).sort((a, b) => (BigInt(a) < BigInt(b) ? -1 : 1)) : null;
+  // Typed amounts (CKB, or the chosen currency at today's rate), smallest first, with their text.
+  const typed = filled.map((text) => ({ text, shannons: pu.parse(text) }));
+  const valid = typed.every((t) => t.shannons !== null) ? [...typed].sort((a, b) => ((a.shannons as bigint) < (b.shannons as bigint) ? -1 : 1)) : null;
+  const amounts = valid ? valid.map((t) => (t.shannons as bigint).toString()) : null;
   const config = amounts ? tipConfigFromJson({ amounts, anyAmount, messages, thankYou }) : null;
   const titleCheck = validateBlockTitle(title);
-  const configCheck = config ? validateTipConfig(config) : { ok: false as const, field: "amounts", reason: "Amounts are numbers of CKB, like 5 or 2.5" };
+  const configCheck = config ? validateTipConfig(config) : { ok: false as const, field: "amounts", reason: pu.problem };
   const problem = !titleCheck.ok ? titleCheck.reason : !configCheck.ok ? configCheck.reason : null;
 
   async function handleSave(nextStatus: "live" | "hidden") {
@@ -41,7 +40,7 @@ export function TipEditor({ id, status, name, initial }: Props) {
     setBusy(true); setError(null);
     const r = await fetch(`/api/blocks/${id}`, {
       method: "PATCH", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ title, config: { amounts, anyAmount, messages, thankYou }, status: nextStatus }),
+      body: JSON.stringify({ title, config: { amounts, anyAmount, messages, thankYou, local: valid ? pu.local({ amounts: valid.map((t) => t.text) }) : null }, status: nextStatus }),
     }).catch(() => null);
     const j = (await r?.json().catch(() => ({}))) as { error?: string };
     if (!r?.ok) { setBusy(false); setError(j.error ?? "That didn't save. Check your connection and try again."); return; }
@@ -69,8 +68,9 @@ export function TipEditor({ id, status, name, initial }: Props) {
           <span>Block title</span>
           <input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} />
         </label>
+        {pu.select}
         <fieldset className="form-field">
-          <legend>Amounts to offer (CKB)</legend>
+          <legend>Amounts to offer ({pu.label})</legend>
           <div className="amount-inputs">
             {slots.map((v, i) => (
               <input key={i} aria-label={`Amount ${i + 1}`} inputMode="decimal" placeholder="—" value={v}

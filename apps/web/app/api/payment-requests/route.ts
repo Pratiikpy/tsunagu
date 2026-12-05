@@ -5,6 +5,7 @@ import { HubError } from "@tsunagu/gateway";
 import { liveTipBlock } from "@/lib/blocks";
 import { PayeeBusyError, ChargeLimitError, createInstantCharge, receivingPocket, sleepIfAway } from "@/lib/charge";
 import { db, jsonError, log, requireUser } from "@/lib/server";
+import { priced, RatesUnavailableError } from "@/lib/local-pricing";
 
 /** Start a tip: claim one of the creator's pool hashes and create her payment request. */
 export async function POST(request: Request) {
@@ -19,7 +20,7 @@ export async function POST(request: Request) {
   if (typeof body?.handle !== "string" || typeof body.blockId !== "string" || typeof body.price !== "string" || !/^\d{1,30}$/.test(body.price)) {
     return jsonError(400, "Missing creator, tip jar or amount");
   }
-  const price = BigInt(body.price);
+  let price = BigInt(body.price);
   const message = typeof body.message === "string" ? body.message.trim() : "";
   if (message && !validateMessage(message).ok) return jsonError(400, "Notes are at most 280 characters");
 
@@ -29,9 +30,20 @@ export async function POST(request: Request) {
   // The creator's own tip jar decides what may be paid: its amounts, and whether notes are taken.
   const block = await liveTipBlock(payee.id, body.blockId);
   if (!block) return jsonError(404, "This tip jar is no longer on the page");
-  if (!tipAmountAllowed(block.config, price)) {
-    const offered = block.config.amounts.map((a) => `${formatCkb(a)} CKB`).join(", ");
-    return jsonError(400, block.config.anyAmount ? "Treats are between 1 and 100,000 CKB" : `This tip jar takes ${offered}`);
+  let config;
+  try { config = await priced(block); } catch (e) {
+    if (e instanceof RatesUnavailableError) return jsonError(503, e.message);
+    throw e;
+  }
+  // A tip jar priced locally: the page showed amounts at the rate then; take the chosen one at
+  // today's rate if it is within 3% (the rate may have refreshed since), so nobody pays a stale price.
+  if (block.local && !block.config.anyAmount) {
+    const near = config.amounts.find((a) => (a > price ? a - price : price - a) * 100n <= a * 3n);
+    if (near !== undefined) price = near;
+  }
+  if (!tipAmountAllowed(config, price)) {
+    const offered = config.amounts.map((a) => `${formatCkb(a)} CKB`).join(", ");
+    return jsonError(400, config.anyAmount ? "Treats are between 1 and 100,000 CKB" : `This tip jar takes ${offered}`);
   }
   if (message && !block.config.messages) return jsonError(400, "This tip jar doesn't take notes");
   const payeePocket = await receivingPocket(payee.id);

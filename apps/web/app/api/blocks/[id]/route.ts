@@ -1,5 +1,5 @@
 import { and, eq, ne } from "drizzle-orm";
-import { apiAccessConfigFromJson, apiAccessConfigToJson, validateApiAccessConfig, meteredConfigFromJson, meteredConfigToJson, validateMeteredConfig, membershipConfigFromJson, membershipConfigToJson, validateMembershipConfig, shopConfigFromJson, shopConfigToJson, validateShopConfig, askConfigFromJson, askConfigToJson, tipConfigFromJson, tipConfigToJson, unlockConfigFromJson, unlockConfigToJson, validateAskConfig, validateBlockTitle, validateTipConfig, validateUnlockConfig } from "@tsunagu/core";
+import { localPricingFromJson, apiAccessConfigFromJson, apiAccessConfigToJson, validateApiAccessConfig, meteredConfigFromJson, meteredConfigToJson, validateMeteredConfig, membershipConfigFromJson, membershipConfigToJson, validateMembershipConfig, shopConfigFromJson, shopConfigToJson, validateShopConfig, askConfigFromJson, askConfigToJson, tipConfigFromJson, tipConfigToJson, unlockConfigFromJson, unlockConfigToJson, validateAskConfig, validateBlockTitle, validateTipConfig, validateUnlockConfig } from "@tsunagu/core";
 import { blocks } from "@tsunagu/db";
 import { db, jsonError, requireUser } from "@/lib/server";
 
@@ -77,6 +77,22 @@ export async function PATCH(request: Request, { params }: Params) {
       const check = validateTipConfig(config);
       if (!check.ok) return jsonError(400, check.reason);
       patch.config = tipConfigToJson(config);
+    }
+  }
+  // Prices set in the creator's own currency travel with the config (ADR-9 amended): validated,
+  // and only for fields this block type has; `local: null` switches the block back to CKB.
+  if (patch.config && body.config !== undefined) {
+    const raw = (body.config as { local?: unknown } | null)?.local;
+    if (raw !== undefined && raw !== null) {
+      const local = localPricingFromJson(raw);
+      if (!local) return jsonError(400, "That currency or price isn't supported");
+      const known = local.fields;
+      const target = patch.config as Record<string, unknown>;
+      for (const field of Object.keys(known)) {
+        const top = field.replace(/\[\]\..*$/, "");
+        if (!(top in target)) return jsonError(400, `This block has no ${top} to price`);
+      }
+      patch.config = { ...target, local: { currency: local.currency, fields: known } };
     }
   }
   if (body.status !== undefined) {

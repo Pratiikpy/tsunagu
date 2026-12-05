@@ -24,31 +24,31 @@ export default async function EditBlockPage({ params }: { params: Promise<{ id: 
   const api = (await listApiBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
   if (api) {
     const month = await apiMonth(api.id);
-    return <ApiEditor id={api.id} status={api.status} title={api.title} price={api.config.pricePerRequest.toString()} scopes={[...api.config.scopes]} description={api.config.description}
+    return <ApiEditor local={api.local ?? null} id={api.id} status={api.status} title={api.title} price={api.config.pricePerRequest.toString()} scopes={[...api.config.scopes]} description={api.config.description}
       address={`${rp.origin}/api/x/${user.handle}`} month={{ calls: month.calls, earned: month.earned.toString() }} />;
   }
   const story = (await listMeteredBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
   if (story) {
-    return <MeteredEditor id={story.id} status={story.status} title={story.title} config={{ ...story.config, pricePerChapter: story.config.pricePerChapter.toString() }} settings={pocketSettings} rpId={rp.id} />;
+    return <MeteredEditor local={story.local ?? null} id={story.id} status={story.status} title={story.title} config={{ ...story.config, pricePerChapter: story.config.pricePerChapter.toString() }} settings={pocketSettings} rpId={rp.id} />;
   }
   const club = (await listMembershipBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
   if (club) {
-    return <ClubEditor id={club.id} status={club.status} title={club.title} price={club.config.price.toString()} perks={[...club.config.perks]} description={club.config.description} members={await memberCount(club.id)} />;
+    return <ClubEditor local={club.local ?? null} id={club.id} status={club.status} title={club.title} price={club.config.price.toString()} perks={[...club.config.perks]} description={club.config.description} members={await memberCount(club.id)} />;
   }
   const shop = (await listShopBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
   if (shop) {
     const c = shop.config;
-    return <ShopEditor id={shop.id} status={shop.status} title={shop.title} left={unitsLeft(c, await unitsTaken(shop.id))}
+    return <ShopEditor local={shop.local ?? null} id={shop.id} status={shop.status} title={shop.title} left={unitsLeft(c, await unitsTaken(shop.id))}
       payUrl={`${rp.origin}/${user.handle}/shop?b=${shop.id}`} embedUrl={`${rp.origin}/embed/${user.handle}/${shop.id}`}
       config={{ price: c.price.toString(), stock: c.stock, description: c.description, maxPerOrder: c.maxPerOrder, delivery: c.delivery.map((d) => ({ ...d, fee: d.fee.toString() })) }} />;
   }
   const unlock = (await listUnlockBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
   if (unlock) {
-    return <UnlockEditor id={unlock.id} status={unlock.status} title={unlock.title} config={{ ...unlock.config, price: unlock.config.price.toString() }} settings={pocketSettings} rpId={rp.id} />;
+    return <UnlockEditor local={unlock.local ?? null} id={unlock.id} status={unlock.status} title={unlock.title} config={{ ...unlock.config, price: unlock.config.price.toString() }} settings={pocketSettings} rpId={rp.id} />;
   }
   const ask = (await listAskBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
   if (ask) {
-    return <AskEditor id={ask.id} status={ask.status} name={user.displayName || user.handle || "me"} initial={{
+    return <AskEditor local={ask.local ?? null} id={ask.id} status={ask.status} name={user.displayName || user.handle || "me"} initial={{
       title: ask.title, price: ask.config.price.toString(), daysToAnswer: ask.config.daysToAnswer, maxOpen: ask.config.maxOpen, creatorPledgeKey: ask.config.creatorPledgeKey,
       // Times that have passed drop off, so saving never trips over them.
       kind: ask.config.kind, sessionMinutes: ask.config.sessionMinutes, slots: ask.config.slots.filter((s) => Date.parse(s) > Date.now()),
@@ -57,7 +57,7 @@ export default async function EditBlockPage({ params }: { params: Promise<{ id: 
   const block = (await listBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
   if (!block) notFound();
   return (
-    <TipEditor id={block.id} status={block.status} name={user.displayName || user.handle || "me"} initial={{
+    <TipEditor local={block.local ?? null} id={block.id} status={block.status} name={user.displayName || user.handle || "me"} initial={{
       title: block.title, amounts: block.config.amounts.map(String), anyAmount: block.config.anyAmount,
       messages: block.config.messages, thankYou: block.config.thankYou,
     }} />

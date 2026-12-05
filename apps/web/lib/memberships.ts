@@ -1,26 +1,29 @@
 import "server-only";
+import type { LocalPricing } from "@tsunagu/core";
+import { localOf, todayPrices } from "./local-pricing";
 import { and, asc, eq, ne } from "drizzle-orm";
 import { hasPerks, membershipConfigFromJson, membershipState, nextPeriodEnd, type MembershipConfig, type MembershipState } from "@tsunagu/core";
 import { blocks, memberships, paymentRequests } from "@tsunagu/db";
 import { db, payments } from "./server";
 
-export interface MembershipBlockView { id: string; title: string; status: "draft" | "live" | "hidden"; config: MembershipConfig; userId: string }
+export interface MembershipBlockView { id: string; title: string; status: "draft" | "live" | "hidden"; config: MembershipConfig; local?: LocalPricing | null; userId: string }
 
 export async function listMembershipBlocks(userId: string, opts: { liveOnly: boolean }): Promise<MembershipBlockView[]> {
   const rows = await db.select().from(blocks)
     .where(and(eq(blocks.userId, userId), eq(blocks.type, "membership"), opts.liveOnly ? eq(blocks.status, "live") : ne(blocks.status, "archived")))
     .orderBy(asc(blocks.position), asc(blocks.createdAt));
-  return rows.flatMap((r) => {
+  return todayPrices(rows.flatMap((r) => {
     const config = membershipConfigFromJson(r.config);
-    return config && r.status !== "archived" ? [{ id: r.id, title: r.title, status: r.status, config, userId: r.userId }] : [];
-  });
+    return config && r.status !== "archived" ? [{ id: r.id, title: r.title, status: r.status, config, local: localOf(r.config), userId: r.userId }] : [];
+  }));
 }
 
 export async function membershipBlock(id: string): Promise<MembershipBlockView | null> {
   if (!/^[0-9a-f-]{36}$/.test(id)) return null;
   const [r] = await db.select().from(blocks).where(and(eq(blocks.id, id), eq(blocks.type, "membership"), ne(blocks.status, "archived")));
   const config = r ? membershipConfigFromJson(r.config) : null;
-  return r && config ? { id: r.id, title: r.title, status: r.status as MembershipBlockView["status"], config, userId: r.userId } : null;
+  const view = r && config ? { id: r.id, title: r.title, status: r.status as MembershipBlockView["status"], config, local: localOf(r.config), userId: r.userId } : null;
+  return view ? ((await todayPrices([view]))[0] ?? view) : null;
 }
 
 export interface MemberView {

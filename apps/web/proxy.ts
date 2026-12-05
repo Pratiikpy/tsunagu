@@ -17,6 +17,8 @@ const LIMITS: Array<{ prefix: string; perMinute: number }> = [
   { prefix: "/api/auth/", perMinute: 30 },
   { prefix: "/api/handles/", perMinute: 60 },
   { prefix: "/api/x/", perMinute: 60 },
+  // The stream overlay polls every few seconds; a little headroom for a reload.
+  { prefix: "/api/overlay/", perMinute: 40 },
 ];
 const WINDOW_MS = 60_000;
 const hits = new Map<string, { start: number; count: number }>();

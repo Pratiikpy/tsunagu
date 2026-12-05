@@ -1,5 +1,5 @@
 import "server-only";
-import { and, count, desc, eq, isNotNull, lt, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, isNotNull, lt, sql } from "drizzle-orm";
 import { messages, paymentRequests, receipts, users } from "@tsunagu/db";
 import { themeOf, type Theme } from "@tsunagu/core";
 import { db } from "@/lib/server";
@@ -43,6 +43,19 @@ export async function wallPage(creatorId: string, before: Date | null): Promise<
     .where(and(eq(paymentRequests.payeeUserId, creatorId), eq(paymentRequests.status, "paid"), eq(messages.public, true),
       before ? lt(paymentRequests.updatedAt, before) : undefined))
     .orderBy(desc(paymentRequests.updatedAt)).limit(WALL_PAGE);
+  return rows.map((r) => ({ id: r.id, from: r.from ?? "Someone", body: r.body, purpose: r.purpose, paid: r.amount + r.fee, at: r.at, payerId: r.payerId }));
+}
+
+/** Public notes on payments that became paid after `after`, oldest first (for the stream overlay). */
+export async function wallSince(creatorId: string, after: Date, limit = 10): Promise<WallEntry[]> {
+  const rows = await db.select({
+    id: messages.id, body: messages.body, purpose: paymentRequests.purpose, from: receipts.payerLabel, payerId: paymentRequests.payerUserId,
+    amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee, at: paymentRequests.updatedAt,
+  }).from(messages)
+    .innerJoin(paymentRequests, eq(messages.paymentRequestId, paymentRequests.id))
+    .leftJoin(receipts, eq(receipts.paymentRequestId, paymentRequests.id))
+    .where(and(eq(paymentRequests.payeeUserId, creatorId), eq(paymentRequests.status, "paid"), eq(messages.public, true), gt(paymentRequests.updatedAt, after)))
+    .orderBy(asc(paymentRequests.updatedAt)).limit(limit);
   return rows.map((r) => ({ id: r.id, from: r.from ?? "Someone", body: r.body, purpose: r.purpose, paid: r.amount + r.fee, at: r.at, payerId: r.payerId }));
 }
 

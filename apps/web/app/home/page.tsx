@@ -21,6 +21,7 @@ import { CreatorNav } from "../_ui/CreatorNav";
 import { Svg } from "../_ui/Svg";
 import { BlockList } from "./BlockList";
 import { CopyLink } from "./CopyLink";
+import { OverlayLink } from "./OverlayLink";
 import { SignOut } from "./SignOut";
 
 export const metadata: Metadata = { title: "Your page" };
@@ -179,6 +180,7 @@ export default async function HomePage() {
           <Link href="/helper" className="btn second plain" data-testid="helper-link">Helper</Link>
         </div>
         <CopyLink handle={user.handle} icon={HOME[4]} />
+        <OverlayLink handle={user.handle} />
         <div className="note-row" style={{ background: "var(--fuji-light)", alignItems: "flex-start" }}>
           <Svg svg={HOME[8]} />
           <p>When someone pays while your app is closed, it waits for you. Open the app within its time limit to accept it, or it goes back to them by itself.</p>

@@ -1,5 +1,5 @@
 import { and, eq, ne } from "drizzle-orm";
-import { askConfigFromJson, askConfigToJson, tipConfigFromJson, tipConfigToJson, unlockConfigFromJson, unlockConfigToJson, validateAskConfig, validateBlockTitle, validateTipConfig, validateUnlockConfig } from "@tsunagu/core";
+import { shopConfigFromJson, shopConfigToJson, validateShopConfig, askConfigFromJson, askConfigToJson, tipConfigFromJson, tipConfigToJson, unlockConfigFromJson, unlockConfigToJson, validateAskConfig, validateBlockTitle, validateTipConfig, validateUnlockConfig } from "@tsunagu/core";
 import { blocks } from "@tsunagu/db";
 import { db, jsonError, requireUser } from "@/lib/server";
 
@@ -27,7 +27,13 @@ export async function PATCH(request: Request, { params }: Params) {
     patch.title = body.title.trim();
   }
   if (body.config !== undefined) {
-    if (block.type === "unlock") {
+    if (block.type === "shop_item") {
+      const config = shopConfigFromJson(body.config);
+      if (!config) return jsonError(400, "Those settings could not be read");
+      const check = validateShopConfig(config);
+      if (!check.ok) return jsonError(400, check.reason);
+      patch.config = shopConfigToJson(config);
+    } else if (block.type === "unlock") {
       // The file itself is set only by uploading it; the editor changes the price and description.
       const current = unlockConfigFromJson(block.config);
       const sent = body.config as { price?: unknown; description?: unknown };

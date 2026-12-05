@@ -8,6 +8,7 @@ import { Svg } from "../../_ui/Svg";
 import { AddAsk } from "./AddAsk";
 import { AddTipJar } from "./AddTipJar";
 import { AddUnlock } from "./AddUnlock";
+import { AddShop } from "./AddShop";
 
 export const metadata: Metadata = { title: "Add a block" };
 
@@ -41,6 +42,7 @@ export default async function AddBlockPage() {
           <Svg svg={ADD[10]} />
         </Link>
         <AddTipJar heart={ADD[3]} plus={ADD[4]} />
+        <AddShop icon={ADD[6] ?? ADD[3]} plus={ADD[4]} />
         <AddUnlock icon={ADD[5] ?? ADD[3]} plus={ADD[4]} />
         <AddAsk icon={ADD[11] ?? ADD[3]} plus={ADD[4]} settings={pocketSettings} rpId={rp.id} />
       </main>

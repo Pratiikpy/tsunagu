@@ -3,8 +3,10 @@ import { notFound, redirect } from "next/navigation";
 import { listAskBlocks, listBlocks } from "@/lib/blocks";
 import { currentUser, pocketSettings, rp } from "@/lib/server";
 import { listUnlockBlocks } from "@/lib/unlocks";
+import { listShopBlocks, unitsLeft, unitsTaken } from "@/lib/shop";
 import { AskEditor } from "./AskEditor";
 import { UnlockEditor } from "./UnlockEditor";
+import { ShopEditor } from "./ShopEditor";
 import { TipEditor } from "./TipEditor";
 
 export const metadata: Metadata = { title: "Edit block" };
@@ -13,6 +15,13 @@ export default async function EditBlockPage({ params }: { params: Promise<{ id: 
   const user = await currentUser();
   if (!user) redirect("/signin");
   const { id } = await params;
+  const shop = (await listShopBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
+  if (shop) {
+    const c = shop.config;
+    return <ShopEditor id={shop.id} status={shop.status} title={shop.title} left={unitsLeft(c, await unitsTaken(shop.id))}
+      payUrl={`${rp.origin}/${user.handle}/shop?b=${shop.id}`} embedUrl={`${rp.origin}/embed/${user.handle}/${shop.id}`}
+      config={{ price: c.price.toString(), stock: c.stock, description: c.description, maxPerOrder: c.maxPerOrder, delivery: c.delivery.map((d) => ({ ...d, fee: d.fee.toString() })) }} />;
+  }
   const unlock = (await listUnlockBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
   if (unlock) {
     return <UnlockEditor id={unlock.id} status={unlock.status} title={unlock.title} config={{ ...unlock.config, price: unlock.config.price.toString() }} settings={pocketSettings} rpId={rp.id} />;

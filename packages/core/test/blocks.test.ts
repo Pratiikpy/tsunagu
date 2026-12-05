@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { defaultUnlockConfig, UNLOCK_MAX_BYTES, unlockConfigFromJson, unlockConfigToJson, unlockKindOf, validateUnlockConfig, askConfigFromJson, askConfigToJson, defaultAskConfig, validateAnswer, validateAskConfig, validateQuestion, defaultTipConfig, themeOf, tipAmountAllowed, tipConfigFromJson, tipConfigToJson, validateBlockTitle, validateGroupOrderDraft, validateTipConfig, type TipConfig } from "../src/blocks.js";
+import { defaultShopConfig, nextFulfilment, shopConfigFromJson, shopConfigToJson, shopTotal, validateShopConfig, defaultUnlockConfig, UNLOCK_MAX_BYTES, unlockConfigFromJson, unlockConfigToJson, unlockKindOf, validateUnlockConfig, askConfigFromJson, askConfigToJson, defaultAskConfig, validateAnswer, validateAskConfig, validateQuestion, defaultTipConfig, themeOf, tipAmountAllowed, tipConfigFromJson, tipConfigToJson, validateBlockTitle, validateGroupOrderDraft, validateTipConfig, type TipConfig } from "../src/blocks.js";
 
 const CKB = 100_000_000n;
 const cfg = (o: Partial<TipConfig>): TipConfig => ({ ...defaultTipConfig(), ...o });
@@ -115,5 +115,40 @@ describe("unlock", () => {
     expect(unlockKindOf("image/png")).toBe("image");
     expect(unlockKindOf("audio/mpeg")).toBe("audio");
     expect(unlockKindOf("application/pdf")).toBe("file");
+  });
+});
+
+describe("shop item", () => {
+  const courier = { id: "courier", kind: "courier" as const, label: "Courier in Japan", fee: 3n * 100_000_000n };
+  test("the default is valid and round-trips through JSON", () => {
+    const c = { ...defaultShopConfig(), delivery: [...defaultShopConfig().delivery, courier] };
+    expect(validateShopConfig(c)).toEqual({ ok: true });
+    expect(shopConfigFromJson(JSON.parse(JSON.stringify(shopConfigToJson(c))))).toEqual(c);
+  });
+  test("refuses bad prices, stock, limits and delivery options", () => {
+    const c = defaultShopConfig();
+    expect(validateShopConfig({ ...c, price: 0n }).ok).toBe(false);
+    expect(validateShopConfig({ ...c, stock: -1 }).ok).toBe(false);
+    expect(validateShopConfig({ ...c, stock: 1.5 }).ok).toBe(false);
+    expect(validateShopConfig({ ...c, maxPerOrder: 21 }).ok).toBe(false);
+    expect(validateShopConfig({ ...c, delivery: [] }).ok).toBe(false);
+    expect(validateShopConfig({ ...c, delivery: [{ ...courier, kind: "meetup" }] }).ok).toBe(false);
+    expect(validateShopConfig({ ...c, delivery: [courier, courier] }).ok).toBe(false);
+    expect(validateShopConfig({ ...c, stock: null }).ok).toBe(true);
+  });
+  test("totals price times quantity plus the delivery fee, and refuses impossible orders", () => {
+    const c = { ...defaultShopConfig(), delivery: [...defaultShopConfig().delivery, courier] };
+    expect(shopTotal(c, 2, "meetup")).toBe(20n * 100_000_000n);
+    expect(shopTotal(c, 2, "courier")).toBe(23n * 100_000_000n);
+    expect(shopTotal(c, 0, "meetup")).toBeNull();
+    expect(shopTotal(c, 6, "meetup")).toBeNull();
+    expect(shopTotal(c, 1, "drone")).toBeNull();
+  });
+  test("only the creator sends and only the buyer confirms receipt", () => {
+    expect(nextFulfilment("new", "send", "creator")).toBe("sent");
+    expect(nextFulfilment("new", "send", "buyer")).toBeNull();
+    expect(nextFulfilment("sent", "receive", "buyer")).toBe("received");
+    expect(nextFulfilment("sent", "receive", "creator")).toBeNull();
+    expect(nextFulfilment("received", "send", "creator")).toBeNull();
   });
 });

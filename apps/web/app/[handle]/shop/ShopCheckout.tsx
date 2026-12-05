@@ -1,0 +1,94 @@
+"use client";
+
+import { DELIVERY_NOTE_MAX, formatCkb } from "@tsunagu/core";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+
+type Option = { id: string; kind: "meetup" | "courier"; label: string; fee: string };
+type Props = {
+  handle: string; name: string; blockId: string; title: string; description: string; price: string; maxPerOrder: number; left: number | null;
+  delivery: Option[]; signedIn: boolean; isCreator: boolean; settings: PocketSettings; rpId: string;
+};
+
+/** Choose how many and how to get it, then pay from the pocket (F_Shop). */
+export function ShopCheckout({ handle, name, blockId, title, description, price, maxPerOrder, left, delivery, signedIn, isCreator, settings, rpId }: Props) {
+  const router = useRouter();
+  const most = Math.max(0, Math.min(maxPerOrder, left ?? maxPerOrder));
+  const [quantity, setQuantity] = useState(Math.min(1, most));
+  const [choice, setChoice] = useState(delivery[0]?.id ?? "");
+  const [note, setNote] = useState("");
+  const [step, setStep] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const option = delivery.find((d) => d.id === choice);
+  const unit = BigInt(price);
+  const total = unit * BigInt(quantity) + BigInt(option?.fee ?? "0");
+  const needsAddress = option?.kind === "courier";
+  const soldOut = left === 0;
+
+  async function handlePay() {
+    if (needsAddress && note.trim().length === 0) { setError("Where should it be sent? Add the address."); return; }
+    setError(null);
+    try {
+      setStep("Unlocking your pocket…");
+      const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
+      if (!pocket?.channelId || (await pocket.isClosed())) throw new Error("Open your pocket and add money first.");
+      setStep(`Paying ${formatCkb(total)} CKB…`);
+      const r = await fetch(`/api/shop/${blockId}/buy`, {
+        method: "POST", headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+        body: JSON.stringify({ quantity, deliveryId: choice, note: note.trim() }),
+      });
+      const j = (await r.json().catch(() => ({}))) as { orderId?: string; invoice?: string; paymentHash?: string; price?: string; error?: string };
+      if (!r.ok || !j.orderId || !j.invoice || !j.paymentHash || !j.price) throw new Error(j.error ?? "The order couldn't be started. Nothing was charged.");
+      const status = await pocket.pay(j.invoice, j.paymentHash, BigInt(j.price));
+      if (status === "Failed") throw new Error("The payment didn't go through. Nothing was taken.");
+      router.push(`/shop-orders/${j.orderId}`);
+    } catch (e) {
+      setStep(null);
+      setError(e instanceof Error ? e.message : "That didn't work. Try again.");
+    }
+  }
+
+  return (
+    <main className="pocket-body" style={{ gap: 14 }}>
+      <Link href={`/${handle}`} className="see-all">← {name}&apos;s page</Link>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 6 }}>
+        <span className="pill" style={{ background: "var(--yuzu-light)" }}>Shop 商品</span>
+        <h1 className="display" style={{ margin: 0, fontSize: 22 }}>{title}</h1>
+        <span className="sub">{formatCkb(unit)} CKB each{left !== null ? ` · ${left === 0 ? "sold out" : `${left} left`}` : ""}</span>
+      </div>
+      {description && <p style={{ margin: 0 }}>{description}</p>}
+      {soldOut ? <div className="card" data-testid="sold-out"><strong>Sold out</strong><span className="sub">{name} may add more later.</span></div> : (
+        <>
+          <div className="kv"><strong>How many</strong>
+            <span className="stepper">
+              <button type="button" aria-label="One fewer" disabled={quantity <= 1} onClick={() => setQuantity(quantity - 1)}>−</button>
+              <span className="display" data-testid="quantity" style={{ fontSize: 20, minWidth: 20, textAlign: "center" }}>{quantity}</span>
+              <button type="button" aria-label="One more" disabled={quantity >= most} onClick={() => setQuantity(quantity + 1)}>+</button>
+            </span></div>
+          <div role="radiogroup" aria-label="How to get it" style={{ display: "grid", gap: 8 }}>
+            {delivery.map((d) => (
+              <button key={d.id} type="button" role="radio" aria-checked={choice === d.id} className="choice press" onClick={() => setChoice(d.id)}>
+                <span className="grow" style={{ textAlign: "left" }}><strong>{d.label}</strong>
+                  <span className="sub" style={{ display: "block" }}>{d.kind === "meetup" ? "Free · you agree a time together" : `Delivery ${formatCkb(BigInt(d.fee))} CKB`}</span></span>
+              </button>
+            ))}
+          </div>
+          <label className="form-field"><span>{needsAddress ? `Ship to (only ${name} sees this)` : `A note for ${name} (optional)`}</span>
+            <textarea rows={2} maxLength={DELIVERY_NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+          <div className="card" style={{ gap: 6 }}>
+            <div className="kv"><span>{quantity} × {formatCkb(unit)} CKB</span><span>{formatCkb(unit * BigInt(quantity))} CKB</span></div>
+            {option && option.kind === "courier" && <div className="kv"><span>Delivery</span><span>{formatCkb(BigInt(option.fee))} CKB</span></div>}
+            <div className="kv"><strong>You pay</strong><strong data-testid="shop-total">{formatCkb(total)} CKB</strong></div>
+          </div>
+          {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
+          {error && <div className="alert" role="alert">{error}</div>}
+          {isCreator ? <p className="hint">This is your own item.</p>
+            : !signedIn ? <Link href="/start" className="btn">Get a Tsunagu pocket to buy</Link>
+            : <button type="button" className="btn" disabled={Boolean(step) || quantity < 1} onClick={handlePay}>Pay {formatCkb(total)} CKB</button>}
+        </>
+      )}
+    </main>
+  );
+}

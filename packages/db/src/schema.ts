@@ -319,10 +319,17 @@ export const shopOrders = pgTable("shop_orders", {
   buyerUserId: uuid("buyer_user_id").references(() => users.id, { onDelete: "set null" }),
   paymentRequestId: uuid("payment_request_id").notNull().references(() => paymentRequests.id, { onDelete: "restrict" }),
   quantity: integer("quantity").notNull().default(1),
+  /** The delivery option the buyer chose, copied with its fee so later edits don't change the order. */
+  delivery: jsonb("delivery"),
+  /** What the buyer wrote: where to send it, or anything the creator should know. */
   deliveryNote: text("delivery_note"),
   fulfilmentStatus: text("fulfilment_status").notNull().default("new"),
+  /** What the creator wrote on sending (a tracking number, a meeting place). */
+  sentNote: text("sent_note"),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+  receivedAt: timestamp("received_at", { withTimezone: true }),
   ...stamps,
-});
+}, (t) => [uniqueIndex("shop_orders_request_key").on(t.paymentRequestId), index("shop_orders_block_idx").on(t.blockId), check("shop_orders_fulfilment", sql`${t.fulfilmentStatus} IN ('new', 'sent', 'received')`)]);
 
 export const invoices = pgTable("invoices", {
   id: id(),

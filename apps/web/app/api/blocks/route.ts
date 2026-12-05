@@ -1,5 +1,5 @@
 import { desc, eq } from "drizzle-orm";
-import { askConfigToJson, defaultAskConfig, defaultTipConfig, defaultUnlockConfig, tipConfigToJson, unlockConfigToJson } from "@tsunagu/core";
+import { askConfigToJson, defaultAskConfig, defaultShopConfig, defaultTipConfig, defaultUnlockConfig, shopConfigToJson, tipConfigToJson, unlockConfigToJson } from "@tsunagu/core";
 import { blocks } from "@tsunagu/db";
 import { listBlocks } from "@/lib/blocks";
 import { db, jsonError, requireUser } from "@/lib/server";
@@ -19,7 +19,7 @@ export async function POST(request: Request) {
   const { user, error } = await requireUser();
   if (!user) return error;
   const body = (await request.json().catch(() => null)) as { type?: unknown; creatorPledgeKey?: unknown } | null;
-  if (body?.type !== "tip" && body?.type !== "ask" && body?.type !== "unlock") return jsonError(400, "This kind of block is not available yet");
+  if (body?.type !== "tip" && body?.type !== "ask" && body?.type !== "unlock" && body?.type !== "shop_item") return jsonError(400, "This kind of block is not available yet");
   // Reply-or-refund holds each question's money with the creator's pledge key (ADR-5).
   if (body.type === "ask" && (typeof body.creatorPledgeKey !== "string" || !/^0[23][0-9a-f]{64}$/.test(body.creatorPledgeKey))) {
     return jsonError(400, "Open your pocket on this device to set this up");
@@ -32,6 +32,7 @@ export async function POST(request: Request) {
   const draft = type === "ask"
     ? { title: `Ask ${name} anything`, config: askConfigToJson(defaultAskConfig(body.creatorPledgeKey as string)) }
     : type === "unlock" ? { title: "Something special", config: unlockConfigToJson(defaultUnlockConfig()) }
+    : type === "shop_item" ? { title: "New item", config: shopConfigToJson(defaultShopConfig()) }
     : { title: `Send ${name} a treat`, config: tipConfigToJson(defaultTipConfig()) };
   const [created] = await db.insert(blocks).values({
     userId: user.id, type, position: (last?.position ?? -1) + 1, status: "draft", title: draft.title.slice(0, 60), config: draft.config,

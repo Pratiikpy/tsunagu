@@ -232,3 +232,81 @@ export function unlockConfigFromJson(raw: unknown): UnlockConfig | null {
     || !kinds.includes(r.kind as UnlockKind) || typeof r.fileName !== "string" || typeof r.bytes !== "number" || typeof r.description !== "string") return null;
   return { price: BigInt(r.price), assetId: r.assetId as string | null, kind: r.kind as UnlockKind, fileName: r.fileName, bytes: r.bytes, description: r.description };
 }
+
+/** How a shop item reaches the buyer (design board C_EditShop). */
+export interface DeliveryOption {
+  readonly id: string;
+  readonly kind: "meetup" | "courier";
+  /** Where or how, as the buyer sees it: "Meet-up in Quezon City", "Courier anywhere in Japan". */
+  readonly label: string;
+  /** What the buyer pays on top for this option, in shannons (0 for a meet-up). */
+  readonly fee: bigint;
+}
+
+/** A shop item: a thing with a price, a stock count and ways to get it. */
+export interface ShopConfig {
+  readonly price: bigint;
+  /** Units left to sell; null means no limit. */
+  readonly stock: number | null;
+  readonly description: string;
+  readonly delivery: readonly DeliveryOption[];
+  /** The most one order may buy. */
+  readonly maxPerOrder: number;
+}
+
+export const SHOP_MAX_PER_ORDER = 20;
+export const DELIVERY_NOTE_MAX = 300;
+
+export function defaultShopConfig(): ShopConfig {
+  return { price: 10n * SHANNONS_PER_CKB, stock: 10, description: "", delivery: [{ id: "meetup", kind: "meetup", label: "Meet-up", fee: 0n }], maxPerOrder: 5 };
+}
+
+export function validateShopConfig(c: ShopConfig): Check {
+  if (c.price < TIP_MIN || c.price > TIP_MAX) return fail("price", "The price is between 1 and 100,000 CKB");
+  if (c.stock !== null && (!Number.isInteger(c.stock) || c.stock < 0 || c.stock > 100_000)) return fail("stock", "Stock is a whole number up to 100,000");
+  if (c.description.length > GROUP_ORDER_DESCRIPTION_MAX) return fail("description", `Keep the description under ${GROUP_ORDER_DESCRIPTION_MAX + 1} characters`);
+  if (!Number.isInteger(c.maxPerOrder) || c.maxPerOrder < 1 || c.maxPerOrder > SHOP_MAX_PER_ORDER) return fail("maxPerOrder", `Between 1 and ${SHOP_MAX_PER_ORDER} per order`);
+  if (c.delivery.length === 0 || c.delivery.length > 4) return fail("delivery", "Offer between one and four ways to get it");
+  for (const d of c.delivery) {
+    if (!/^[a-z0-9-]{1,20}$/.test(d.id) || (d.kind !== "meetup" && d.kind !== "courier")) return fail("delivery", "That delivery option can't be read");
+    if (d.label.trim().length === 0 || d.label.length > 60) return fail("delivery", "Name each delivery option in up to 60 characters");
+    if (d.fee < 0n || d.fee > TIP_MAX || (d.kind === "meetup" && d.fee !== 0n)) return fail("delivery", "A meet-up is free; a courier fee is up to 100,000 CKB");
+  }
+  if (new Set(c.delivery.map((d) => d.id)).size !== c.delivery.length) return fail("delivery", "Each delivery option needs its own id");
+  return { ok: true };
+}
+
+/** What one order costs: items times price, plus the chosen delivery's fee. */
+export function shopTotal(c: ShopConfig, quantity: number, deliveryId: string): bigint | null {
+  const d = c.delivery.find((x) => x.id === deliveryId);
+  if (!d || !Number.isInteger(quantity) || quantity < 1 || quantity > c.maxPerOrder) return null;
+  return c.price * BigInt(quantity) + d.fee;
+}
+
+export function shopConfigToJson(c: ShopConfig): Record<string, unknown> {
+  return { price: c.price.toString(), stock: c.stock, description: c.description, maxPerOrder: c.maxPerOrder, delivery: c.delivery.map((d) => ({ id: d.id, kind: d.kind, label: d.label, fee: d.fee.toString() })) };
+}
+
+export function shopConfigFromJson(raw: unknown): ShopConfig | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  const amount = (v: unknown) => (typeof v === "string" && /^[0-9]{1,30}$/.test(v) ? BigInt(v) : null);
+  const price = amount(r.price);
+  if (price === null || !(r.stock === null || typeof r.stock === "number") || typeof r.description !== "string" || typeof r.maxPerOrder !== "number" || !Array.isArray(r.delivery)) return null;
+  const delivery: DeliveryOption[] = [];
+  for (const d of r.delivery as Array<Record<string, unknown>>) {
+    const fee = amount(d?.fee);
+    if (fee === null || typeof d.id !== "string" || (d.kind !== "meetup" && d.kind !== "courier") || typeof d.label !== "string") return null;
+    delivery.push({ id: d.id, kind: d.kind, label: d.label, fee });
+  }
+  return { price, stock: r.stock as number | null, description: r.description, maxPerOrder: r.maxPerOrder, delivery };
+}
+
+/** A shop order's journey after payment (F_ShopPaid): the creator marks it sent, the buyer confirms. */
+export type FulfilmentStatus = "new" | "sent" | "received";
+
+export function nextFulfilment(current: FulfilmentStatus, action: "send" | "receive", actor: "creator" | "buyer"): FulfilmentStatus | null {
+  if (action === "send" && actor === "creator" && current === "new") return "sent";
+  if (action === "receive" && actor === "buyer" && (current === "sent" || current === "new")) return "received";
+  return null;
+}

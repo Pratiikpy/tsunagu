@@ -1,0 +1,3 @@
+#!/bin/sh
+# Refuse commits that contain secrets (docs/SECURITY.md §4).
+python scripts/secret-scan.py || { echo "Commit refused: remove the secret (or mark a false positive with 'secret-scan: allow')."; exit 1; }

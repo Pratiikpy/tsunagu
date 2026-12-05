@@ -37,7 +37,7 @@ test("pages people first land on are fast on a mid-range phone", async ({ browse
     results[path] = Math.round(cold);
     results[`${path} (again)`] = Math.round(warm);
   }
+  // Recorded in the report: see the "lcp-ms" annotation.
   test.info().annotations.push({ type: "lcp-ms", description: JSON.stringify(results) });
-  console.log("LCP ms", JSON.stringify(results));
   for (const [path, ms] of Object.entries(results)) expect(ms, `${path} LCP`).toBeLessThan(2500);
 });

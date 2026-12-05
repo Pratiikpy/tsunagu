@@ -3,7 +3,7 @@ import { grossForNet } from "@tsunagu/core";
 import { ledgerSettlements, users } from "@tsunagu/db";
 import { HubError } from "@tsunagu/gateway";
 import { isMember, ledgerView } from "@/lib/ledgers";
-import { createInstantCharge, receivingPocket, sleepIfAway } from "@/lib/charge";
+import { ChargeLimitError, createInstantCharge, receivingPocket, sleepIfAway } from "@/lib/charge";
 import { db, jsonError, log, pocketSettings, requireUser } from "@/lib/server";
 
 /**
@@ -41,6 +41,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     await sleepIfAway(receiverPocket);
     return Response.json({ id: out.id, invoice: out.invoiceAddress, paymentHash: out.paymentHash, price: gross.toString() });
   } catch (e) {
+    if (e instanceof ChargeLimitError) return jsonError(429, e.message);
     if (e instanceof HubError) { log.error("settle_hub_error", { error: e.message }); return jsonError(502, "The network couldn't create this payment. Nothing was charged. Please try again."); }
     throw e;
   }

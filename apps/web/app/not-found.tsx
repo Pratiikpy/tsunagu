@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { ICONS as NF } from "./_boards/F_NotFound";
 import { fillPattern, Svg } from "./_ui/Svg";
 import { NotFoundBody } from "./NotFoundBody";
@@ -7,7 +8,9 @@ import { NotFoundBody } from "./NotFoundBody";
 export const metadata: Metadata = { title: "Page not found" };
 
 /** Not found (design board F_NotFound): any unknown link, receipt or page. */
-export default function NotFound() {
+export default async function NotFound() {
+  // Rendered per request, so its scripts carry this request's CSP nonce (proxy.ts).
+  await connection();
   return (
     <div className="phone pocket-page" style={{ background: "var(--fuji-light)" }}>
       <header className="pocket-scene nf">

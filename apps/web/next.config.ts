@@ -14,7 +14,8 @@ const nextConfig: NextConfig = {
       // No page may be framed, except the embed cards: they show a price and open the real page in
       // a new tab, so they hold nothing a framing site could click through.
       { source: "/((?!embed/).*)", headers: [...common, { key: "X-Frame-Options", value: "DENY" }] },
-      { source: "/embed/:path*", headers: [...common, { key: "Content-Security-Policy", value: "frame-ancestors *" }] },
+      // The page's Content Security Policy (and its frame-ancestors) comes from proxy.ts.
+      { source: "/embed/:path*", headers: common },
     ];
   },
 };

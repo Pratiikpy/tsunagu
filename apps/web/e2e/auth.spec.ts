@@ -25,7 +25,9 @@ test("claim a link, make a passkey, sign out and sign back in", async ({ page },
   await addPasskeyDevice(page);
   const handle = uniqueHandle();
 
+  // Signed out, the root is the landing page; Claim your link leads to sign-up.
   await page.goto("/");
+  await page.getByRole("link", { name: "Claim your link" }).first().click();
   await expect(page).toHaveURL(/\/start$/);
   await expect(page.getByRole("heading", { name: "One link. Every way to get paid. Straight to you." })).toBeVisible();
   await page.screenshot({ path: `e2e-shots/${info.project.name}-1-claim-empty.png`, fullPage: true });

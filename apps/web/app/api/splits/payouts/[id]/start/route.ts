@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { paymentRequests, splitPayouts, users } from "@tsunagu/db";
 import { HubError } from "@tsunagu/gateway";
-import { createInstantCharge, receivingPocket, sleepIfAway } from "@/lib/charge";
+import { ChargeLimitError, createInstantCharge, receivingPocket, sleepIfAway } from "@/lib/charge";
 import { db, jsonError, log, requireUser } from "@/lib/server";
 
 /**
@@ -42,6 +42,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     await sleepIfAway(recipientPocket);
     return Response.json({ id: out.req.id, invoice: out.req.invoiceAddress, paymentHash: out.req.paymentHash, price: (out.req.assetAmount + out.req.platformFee).toString() });
   } catch (e) {
+    if (e instanceof ChargeLimitError) return jsonError(429, e.message);
     if (e instanceof HubError) { log.error("split_hub_error", { error: e.message }); return jsonError(502, "The network couldn't create this payment. Try again."); }
     throw e;
   }

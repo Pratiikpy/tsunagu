@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
+import { and, count, eq, gt, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { platformFee } from "@tsunagu/core";
 import { hashPool, paymentRequests, type pockets } from "@tsunagu/db";
 import { isConnected } from "@tsunagu/payments";
@@ -39,12 +39,27 @@ export interface ChargeInput {
   requireWrapFor?: string;
 }
 
+/** How many unpaid payment requests one person may have open at once (docs/SECURITY.md §3.5). */
+export const MAX_OPEN_REQUESTS_PER_PAYER = 20;
+
+/** Refused because the payer already has too many payments under way. */
+export class ChargeLimitError extends Error {
+  constructor() { super(`You have ${MAX_OPEN_REQUESTS_PER_PAYER} payments waiting already. Let them finish, then try again.`); }
+}
+
 /**
  * Create an instant payment request on one of the payee's pooled hashes, inside the caller's
  * transaction: claim the hash (skipping ones another buyer holds), create the hub invoice, record
  * the request. Returns null when the payee has no free hash, which means they must open Tsunagu.
  */
 export async function createInstantCharge(tx: Tx, c: ChargeInput) {
+  // Each request holds one of the payee's payment slots; a cap per payer stops one person from
+  // exhausting a creator's slots with payments they never finish.
+  if (c.payerUserId) {
+    const [open] = await tx.select({ n: count() }).from(paymentRequests)
+      .where(and(eq(paymentRequests.payerUserId, c.payerUserId), inArray(paymentRequests.status, ["open", "waiting"]), gt(paymentRequests.expiresAt, new Date())));
+    if ((open?.n ?? 0) >= MAX_OPEN_REQUESTS_PER_PAYER) throw new ChargeLimitError();
+  }
   const isHelper = c.payeePocket.role === "helper";
   const filters: SQL[] = [eq(hashPool.userId, c.payeeUserId), isNull(hashPool.usedByRequestId), isHelper ? eq(hashPool.pocketId, c.payeePocket.id) : isNull(hashPool.pocketId)];
   if (c.requireWrapFor) filters.push(sql`${hashPool.wrappedKeys} ? ${c.requireWrapFor}`);

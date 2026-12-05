@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { invoices, paymentRequests } from "@tsunagu/db";
 import { HubError } from "@tsunagu/gateway";
 import { invoiceBySlug } from "@/lib/invoices";
-import { createInstantCharge, receivingPocket, sleepIfAway } from "@/lib/charge";
+import { ChargeLimitError, createInstantCharge, receivingPocket, sleepIfAway } from "@/lib/charge";
 import { db, jsonError, log, requireUser } from "@/lib/server";
 
 /**
@@ -44,6 +44,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ sl
     await sleepIfAway(issuerPocket);
     return Response.json({ id: out.req.id, invoice: out.req.invoiceAddress, paymentHash: out.req.paymentHash, price: total.toString() });
   } catch (e) {
+    if (e instanceof ChargeLimitError) return jsonError(429, e.message);
     if (e instanceof HubError) { log.error("bill_hub_error", { error: e.message }); return jsonError(502, "The network couldn't create this payment. Nothing was charged. Please try again."); }
     throw e;
   }

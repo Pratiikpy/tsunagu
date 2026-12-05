@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatCkb, type Theme } from "@tsunagu/core";
 import { listAskBlocks, listBlocks } from "@/lib/blocks";
+import { listUnlockBlocks } from "@/lib/unlocks";
 import { campaignView, liveCampaignIds } from "@/lib/campaigns";
 import { AmountBar } from "../_ui/AmountBar";
 import { Thread } from "../_ui/Thread";
@@ -29,10 +30,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function CreatorPage({ params }: Props) {
   const c = await findCreator((await params).handle);
   if (!c) notFound();
-  const [blocks, askBlocks, wall, orderIds] = await Promise.all([listBlocks(c.id, { liveOnly: true }), listAskBlocks(c.id, { liveOnly: true }), wallTeaser(c.id), liveCampaignIds(c.id)]);
+  const [blocks, askBlocks, unlocks, wall, orderIds] = await Promise.all([listBlocks(c.id, { liveOnly: true }), listAskBlocks(c.id, { liveOnly: true }), listUnlockBlocks(c.id, { liveOnly: true }), wallTeaser(c.id), liveCampaignIds(c.id)]);
   // Each question is its own one-person hold; those are private, not cards on the page.
   const orders = (await Promise.all(orderIds.map((id) => campaignView(id)))).filter((o): o is NonNullable<typeof o> => o !== null && o.kind !== "ask");
-  const empty = blocks.length === 0 && orders.length === 0 && askBlocks.length === 0;
+  const empty = blocks.length === 0 && orders.length === 0 && askBlocks.length === 0 && unlocks.length === 0;
   return (
     <div className={`phone theme-${c.theme}`} data-theme={c.theme}>
       <header className="page-scene">
@@ -93,6 +94,13 @@ export default async function CreatorPage({ params }: Props) {
               </Link>
             );
           })}
+          {unlocks.map((b) => (
+            <Link key={b.id} href={`/${c.handle}/unlock?b=${b.id}`} className="block-row press" data-testid="unlock-block">
+              <span className="tile" style={{ background: "var(--sakura-light)" }}><Svg svg={PAGE[6]} /></span>
+              <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.kind === "video" ? "Video" : b.config.kind === "audio" ? "Audio" : b.config.kind === "image" ? "Photo" : "File"} · opens the moment it&apos;s paid</span></span>
+              <span className="display" style={{ fontSize: 14 }}>{formatCkb(b.config.price)} CKB</span>
+            </Link>
+          ))}
           {askBlocks.map((b) => (
             <Link key={b.id} href={`/${c.handle}/ask?b=${b.id}`} className="block-row press" data-testid="ask-block">
               <span className="tile" style={{ background: "var(--fuji-light)" }}><Svg svg={PAGE[6]} /></span>

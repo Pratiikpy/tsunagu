@@ -1,0 +1,96 @@
+"use client";
+
+import { decryptFile, encryptFile, newContentKey, UNLOCK_MAX_BYTES, unlockKeyFromSecret, unwrapForCreator, unwrapKey, wrapForCreator, wrapKey } from "@tsunagu/core";
+import type { Pocket } from "@tsunagu/pocket";
+
+/**
+ * Unlocks on the device (LLD §6.5). The creator's browser encrypts the file and seals its key; the
+ * fan's browser opens it with the secret their payment revealed. The server only relays ciphertext
+ * and sealed keys.
+ */
+
+async function json<T>(r: Response): Promise<T> {
+  const j = (await r.json().catch(() => ({}))) as T & { error?: string };
+  if (!r.ok) throw new Error(j.error ?? `Request failed (${r.status})`);
+  return j;
+}
+
+/** Encrypt a file here and upload only the ciphertext, with the key sealed for the creator. */
+export async function uploadUnlockFile(blockId: string, file: File, kitKey: CryptoKey): Promise<string> {
+  if (file.size > UNLOCK_MAX_BYTES) throw new Error("Files can be up to 100 MB");
+  const contentKey = newContentKey();
+  const sealed = await encryptFile(new Uint8Array(await file.arrayBuffer()), contentKey);
+  const creatorWrap = await wrapForCreator(kitKey, contentKey);
+  const r = await fetch(`/api/unlocks/${blockId}/asset`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/octet-stream", "x-creator-wrap": creatorWrap, "x-file-name": encodeURIComponent(file.name),
+      "x-file-type": file.type || "application/octet-stream", "x-plain-bytes": String(file.size),
+    },
+    body: new Blob([new Uint8Array(sealed)]),
+  });
+  return (await json<{ assetId: string }>(r)).assetId;
+}
+
+/**
+ * Seal every unlock's key to every unused pooled hash that lacks it, so fans can buy while the
+ * creator is away. Runs whenever her pocket is open; returns how many keys it sealed.
+ */
+export async function sealUnlockKeys(pocket: Pocket, kitKey: CryptoKey): Promise<number> {
+  const need = await json<{ assets: Array<{ id: string; creatorWrap: string | null }>; pool: Array<{ hash: string; missing: string[] }> }>(await fetch("/api/unlocks/wraps"));
+  if (need.pool.length === 0) return 0;
+  const keys = new Map<string, Uint8Array>();
+  for (const a of need.assets) if (a.creatorWrap) keys.set(a.id, await unwrapForCreator(kitKey, a.creatorWrap));
+  const wraps: Array<{ hash: string; assetId: string; wrap: string }> = [];
+  for (const p of need.pool) {
+    const secret = pocket.secretForPooledHash(p.hash);
+    if (!secret) continue;
+    for (const assetId of p.missing) {
+      const key = keys.get(assetId);
+      if (key) wraps.push({ hash: p.hash, assetId, wrap: await wrapKey(await unlockKeyFromSecret(secret, p.hash, assetId), key) });
+    }
+  }
+  if (wraps.length === 0) return 0;
+  return (await json<{ stored: number }>(await fetch("/api/unlocks/wraps", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ wraps }) }))).stored;
+}
+
+/** Buy an unlock from this device's pocket. Returns the payment's outcome. */
+export async function buyUnlock(pocket: Pocket, blockId: string): Promise<{ id: string; status: string }> {
+  const r = await fetch(`/api/unlocks/${blockId}/buy`, { method: "POST", headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() }, body: "{}" });
+  const j = await json<{ id: string; invoice: string; paymentHash: string; price: string }>(r);
+  const status = await pocket.pay(j.invoice, j.paymentHash, BigInt(j.price));
+  return { id: j.id, status };
+}
+
+const STORE = "tsunagu-unlock:";
+
+function rememberKey(assetId: string, key: Uint8Array): void {
+  try { localStorage.setItem(STORE + assetId, btoa(String.fromCharCode(...key))); } catch { /* private mode: reopening asks the pocket again */ }
+}
+
+function rememberedKey(assetId: string): Uint8Array | null {
+  try {
+    const v = localStorage.getItem(STORE + assetId);
+    return v ? Uint8Array.from(atob(v), (c) => c.charCodeAt(0)) : null;
+  } catch { return null; }
+}
+
+/**
+ * Open a bought unlock: the content key comes from this device's memory, or is recovered from the
+ * sealed key plus the payment's secret, which the pocket reads from its own payment record.
+ */
+export async function openUnlock(blockId: string, pocket: () => Promise<Pocket | null>, requestId?: string): Promise<{ url: string; mime: string; fileName: string }> {
+  const k = await json<{ assetId: string; paymentHash: string; wrap: string; mime: string; fileName: string }>(await fetch(`/api/unlocks/${blockId}/key${requestId ? `?request=${requestId}` : ""}`));
+  let contentKey = rememberedKey(k.assetId);
+  if (!contentKey) {
+    const p = await pocket();
+    const secret = p ? await p.paymentSecret(k.paymentHash) : null;
+    if (!secret) throw new Error("Open your pocket on the device you paid with to open this.");
+    contentKey = await unwrapKey(await unlockKeyFromSecret(secret, k.paymentHash, k.assetId), k.wrap);
+    rememberKey(k.assetId, contentKey);
+  }
+  const file = await fetch(`/api/unlocks/asset/${k.assetId}`);
+  if (!file.ok) throw new Error("The file couldn't be fetched. Try again.");
+  const plain = await decryptFile(new Uint8Array(await file.arrayBuffer()), contentKey);
+  return { url: URL.createObjectURL(new Blob([new Uint8Array(plain)], { type: k.mime })), mime: k.mime, fileName: k.fileName };
+}

@@ -1,0 +1,32 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { currentUser, pocketSettings, rp } from "@/lib/server";
+import { paidUnlock, unlockBlock } from "@/lib/unlocks";
+import { findCreator } from "../data";
+import { UnlockView } from "./UnlockView";
+
+type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ b?: string }> };
+
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+  const [c, { b }] = await Promise.all([findCreator((await params).handle), searchParams]);
+  const block = b ? await unlockBlock(b) : null;
+  return { title: c && block ? `${block.title} from ${c.name}` : "Not found" };
+}
+
+/** Buy an unlock (V3Unlock), then open it right here (F_Unlocked). */
+export default async function UnlockPage({ params, searchParams }: Props) {
+  const c = await findCreator((await params).handle);
+  if (!c) notFound();
+  const { b } = await searchParams;
+  const block = b ? await unlockBlock(b) : null;
+  if (!block || block.userId !== c.id || block.status !== "live" || !block.config.assetId) notFound();
+  const user = await currentUser();
+  const paid = user ? Boolean(await paidUnlock(user.id, block.id)) : false;
+  return (
+    <div className={`phone theme-${c.theme}`}>
+      <UnlockView handle={c.handle} name={c.name} blockId={block.id} title={block.title} description={block.config.description}
+        price={block.config.price.toString()} kind={block.config.kind} fileName={block.config.fileName} bytes={block.config.bytes}
+        signedIn={Boolean(user)} isCreator={user?.id === c.id} paid={paid} settings={pocketSettings} rpId={rp.id} />
+    </div>
+  );
+}

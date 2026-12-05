@@ -183,3 +183,52 @@ export function askConfigFromJson(raw: unknown): AskConfig | null {
   if (typeof r.price !== "string" || !/^[0-9]{1,30}$/.test(r.price) || typeof r.daysToAnswer !== "number" || typeof r.maxOpen !== "number" || typeof r.creatorPledgeKey !== "string") return null;
   return { price: BigInt(r.price), daysToAnswer: r.daysToAnswer, maxOpen: r.maxOpen, creatorPledgeKey: r.creatorPledgeKey };
 }
+
+/** An unlock (design board C_EditUnlock): one encrypted file that opens the moment it is paid. */
+export interface UnlockConfig {
+  readonly price: bigint;
+  /** The uploaded encrypted file, or null while the creator has not chosen one yet. */
+  readonly assetId: string | null;
+  /** What the file is, so the fan's page can play or show it: video, audio, image or file. */
+  readonly kind: UnlockKind;
+  readonly fileName: string;
+  readonly bytes: number;
+  /** A line about what the fan gets, shown before buying. */
+  readonly description: string;
+}
+
+export type UnlockKind = "video" | "audio" | "image" | "file";
+/** Largest file an unlock takes; the whole file is decrypted in the fan's browser. */
+export const UNLOCK_MAX_BYTES = 100 * 1024 * 1024;
+
+export function unlockKindOf(mime: string): UnlockKind {
+  if (mime.startsWith("video/")) return "video";
+  if (mime.startsWith("audio/")) return "audio";
+  if (mime.startsWith("image/")) return "image";
+  return "file";
+}
+
+export function defaultUnlockConfig(): UnlockConfig {
+  return { price: 5n * SHANNONS_PER_CKB, assetId: null, kind: "file", fileName: "", bytes: 0, description: "" };
+}
+
+export function validateUnlockConfig(c: UnlockConfig, { requireFile }: { requireFile: boolean }): Check {
+  if (c.price < TIP_MIN || c.price > TIP_MAX) return fail("price", "The price is between 1 and 100,000 CKB");
+  if (c.description.length > GROUP_ORDER_DESCRIPTION_MAX) return fail("description", `Keep the description under ${GROUP_ORDER_DESCRIPTION_MAX + 1} characters`);
+  if (requireFile && !c.assetId) return fail("assetId", "Choose the file fans unlock");
+  if (c.bytes < 0 || c.bytes > UNLOCK_MAX_BYTES) return fail("bytes", "Files can be up to 100 MB");
+  return { ok: true };
+}
+
+export function unlockConfigToJson(c: UnlockConfig): Record<string, unknown> {
+  return { price: c.price.toString(), assetId: c.assetId, kind: c.kind, fileName: c.fileName, bytes: c.bytes, description: c.description };
+}
+
+export function unlockConfigFromJson(raw: unknown): UnlockConfig | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  const kinds: UnlockKind[] = ["video", "audio", "image", "file"];
+  if (typeof r.price !== "string" || !/^[0-9]{1,30}$/.test(r.price) || !(r.assetId === null || typeof r.assetId === "string")
+    || !kinds.includes(r.kind as UnlockKind) || typeof r.fileName !== "string" || typeof r.bytes !== "number" || typeof r.description !== "string") return null;
+  return { price: BigInt(r.price), assetId: r.assetId as string | null, kind: r.kind as UnlockKind, fileName: r.fileName, bytes: r.bytes, description: r.description };
+}

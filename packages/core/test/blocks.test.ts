@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { askConfigFromJson, askConfigToJson, defaultAskConfig, validateAnswer, validateAskConfig, validateQuestion, defaultTipConfig, themeOf, tipAmountAllowed, tipConfigFromJson, tipConfigToJson, validateBlockTitle, validateGroupOrderDraft, validateTipConfig, type TipConfig } from "../src/blocks.js";
+import { defaultUnlockConfig, UNLOCK_MAX_BYTES, unlockConfigFromJson, unlockConfigToJson, unlockKindOf, validateUnlockConfig, askConfigFromJson, askConfigToJson, defaultAskConfig, validateAnswer, validateAskConfig, validateQuestion, defaultTipConfig, themeOf, tipAmountAllowed, tipConfigFromJson, tipConfigToJson, validateBlockTitle, validateGroupOrderDraft, validateTipConfig, type TipConfig } from "../src/blocks.js";
 
 const CKB = 100_000_000n;
 const cfg = (o: Partial<TipConfig>): TipConfig => ({ ...defaultTipConfig(), ...o });
@@ -93,5 +93,27 @@ describe("reply or refund", () => {
     expect(validateQuestion("Which paper?").ok).toBe(true);
     expect(validateQuestion("x".repeat(501)).ok).toBe(false);
     expect(validateAnswer("y".repeat(2001)).ok).toBe(false);
+  });
+});
+
+describe("unlock", () => {
+  test("a draft without a file is valid to save but not to publish", () => {
+    const c = defaultUnlockConfig();
+    expect(validateUnlockConfig(c, { requireFile: false })).toEqual({ ok: true });
+    expect(validateUnlockConfig(c, { requireFile: true }).ok).toBe(false);
+    expect(validateUnlockConfig({ ...c, assetId: "a" }, { requireFile: true })).toEqual({ ok: true });
+  });
+  test("refuses bad prices and files over 100 MB, and round-trips through JSON", () => {
+    const c = { ...defaultUnlockConfig(), assetId: "a", kind: "video" as const, fileName: "vlog.mp4", bytes: 1234 };
+    expect(validateUnlockConfig({ ...c, price: 0n }, { requireFile: true }).ok).toBe(false);
+    expect(validateUnlockConfig({ ...c, bytes: UNLOCK_MAX_BYTES + 1 }, { requireFile: true }).ok).toBe(false);
+    expect(unlockConfigFromJson(JSON.parse(JSON.stringify(unlockConfigToJson(c))))).toEqual(c);
+    expect(unlockConfigFromJson({ ...unlockConfigToJson(c), kind: "exe" })).toBeNull();
+  });
+  test("classifies files by type", () => {
+    expect(unlockKindOf("video/mp4")).toBe("video");
+    expect(unlockKindOf("image/png")).toBe("image");
+    expect(unlockKindOf("audio/mpeg")).toBe("audio");
+    expect(unlockKindOf("application/pdf")).toBe("file");
   });
 });

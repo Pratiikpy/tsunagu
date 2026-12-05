@@ -147,6 +147,10 @@ export const mediaAssets = pgTable("media_assets", {
   kind: text("kind").notNull(),
   storageKey: text("storage_key").notNull(),
   contentKeyId: text("content_key_id").notNull(),
+  /** The content key sealed under the creator's own wrapping key (LLD §6.5); the server cannot open it. */
+  creatorWrap: text("creator_wrap"),
+  mime: text("mime"),
+  fileName: text("file_name"),
   bytes: integer("bytes").notNull(),
   durationMs: integer("duration_ms"),
   chapterIndex: integer("chapter_index"),

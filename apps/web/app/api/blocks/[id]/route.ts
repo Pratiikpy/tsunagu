@@ -1,5 +1,5 @@
 import { and, eq, ne } from "drizzle-orm";
-import { askConfigFromJson, askConfigToJson, tipConfigFromJson, tipConfigToJson, validateAskConfig, validateBlockTitle, validateTipConfig } from "@tsunagu/core";
+import { askConfigFromJson, askConfigToJson, tipConfigFromJson, tipConfigToJson, unlockConfigFromJson, unlockConfigToJson, validateAskConfig, validateBlockTitle, validateTipConfig, validateUnlockConfig } from "@tsunagu/core";
 import { blocks } from "@tsunagu/db";
 import { db, jsonError, requireUser } from "@/lib/server";
 
@@ -27,7 +27,16 @@ export async function PATCH(request: Request, { params }: Params) {
     patch.title = body.title.trim();
   }
   if (body.config !== undefined) {
-    if (block.type === "ask") {
+    if (block.type === "unlock") {
+      // The file itself is set only by uploading it; the editor changes the price and description.
+      const current = unlockConfigFromJson(block.config);
+      const sent = body.config as { price?: unknown; description?: unknown };
+      if (!current || typeof sent.price !== "string" || !/^\d{1,30}$/.test(sent.price) || typeof sent.description !== "string") return jsonError(400, "Those settings could not be read");
+      const config = { ...current, price: BigInt(sent.price), description: sent.description.trim() };
+      const check = validateUnlockConfig(config, { requireFile: body.status === "live" || block.status === "live" });
+      if (!check.ok) return jsonError(400, check.reason);
+      patch.config = unlockConfigToJson(config);
+    } else if (block.type === "ask") {
       const config = askConfigFromJson(body.config);
       if (!config) return jsonError(400, "Those settings could not be read");
       const check = validateAskConfig(config);
@@ -43,6 +52,8 @@ export async function PATCH(request: Request, { params }: Params) {
   }
   if (body.status !== undefined) {
     if (body.status !== "live" && body.status !== "hidden" && body.status !== "draft") return jsonError(400, "Unknown status");
+    // An unlock goes on the page only once it has its file.
+    if (body.status === "live" && block.type === "unlock" && !unlockConfigFromJson(patch.config ?? block.config)?.assetId) return jsonError(400, "Choose the file fans unlock");
     patch.status = body.status;
   }
   if (Object.keys(patch).length === 0) return jsonError(400, "Nothing to change");

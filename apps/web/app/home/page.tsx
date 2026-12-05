@@ -8,6 +8,7 @@ import { listBlocks } from "@/lib/blocks";
 import { openAsksFor } from "@/lib/asks";
 import { LocalTime } from "../_ui/LocalTime";
 import { listAskBlocks } from "@/lib/blocks";
+import { listUnlockBlocks } from "@/lib/unlocks";
 import { campaignView, liveCampaignIds } from "@/lib/campaigns";
 import { activePocket } from "@/lib/payments";
 import { currentUser, db } from "@/lib/server";
@@ -34,11 +35,11 @@ export default async function HomePage() {
     db.select({ theme: users.theme }).from(users).where(eq(users.id, user.id)),
   ]);
   const orders = (await Promise.all((await liveCampaignIds(user.id)).map((id) => campaignView(id)))).filter((o): o is NonNullable<typeof o> => o !== null && o.kind !== "ask");
-  const [askBlocks, questions] = await Promise.all([listAskBlocks(user.id, { liveOnly: false }), openAsksFor(user.id)]);
+  const [askBlocks, unlocks, questions] = await Promise.all([listAskBlocks(user.id, { liveOnly: false }), listUnlockBlocks(user.id, { liveOnly: false }), openAsksFor(user.id)]);
   const name = user.displayName || user.handle;
   const total = BigInt(earned?.total ?? "0");
   const steps = [
-    { done: blocks.length > 0 || orders.length > 0 || askBlocks.length > 0, title: "Add your first block", detail: "A tip jar takes a minute", href: "/home/add", icon: HOME[2] },
+    { done: blocks.length > 0 || orders.length > 0 || askBlocks.length > 0 || unlocks.length > 0, title: "Add your first block", detail: "A tip jar takes a minute", href: "/home/add", icon: HOME[2] },
     { done: Boolean(pocket), title: "Set up your pocket", detail: "Where your money arrives, straight to you", href: "/pocket", icon: HOME[6] },
   ];
   return (
@@ -51,7 +52,7 @@ export default async function HomePage() {
       </header>
       <main className="pocket-body" style={{ borderTop: 0 }}>
         <div>
-          <h1 className="display" style={{ margin: 0, fontSize: 24, lineHeight: 1.25 }}>{blocks.length || orders.length || askBlocks.length ? "My page" : `Welcome, ${name}!`}</h1>
+          <h1 className="display" style={{ margin: 0, fontSize: 24, lineHeight: 1.25 }}>{blocks.length || orders.length || askBlocks.length || unlocks.length ? "My page" : `Welcome, ${name}!`}</h1>
           <p className="sub" style={{ margin: 0, fontSize: 13.5 }}>
             Your page is live at <Link href={`/${user.handle}`} data-testid="my-link">tsunagu/{user.handle}</Link> · {LOOK_NAME[themeOf(profile?.theme)]} look
           </p>
@@ -98,6 +99,17 @@ export default async function HomePage() {
           </section>
         )}
         {blocks.length > 0 && <BlockList blocks={blocks.map((b) => ({ id: b.id, title: b.title, status: b.status, from: b.config.amounts[0]?.toString() ?? null }))} />}
+        {unlocks.length > 0 && (
+          <section className="block-list" aria-labelledby="unlocks-title">
+            <h2 id="unlocks-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Unlocks</h2>
+            <ol>{unlocks.map((b) => (
+              <li key={b.id}><Link href={`/home/blocks/${b.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="home-unlock-block">
+                <span className="grow"><strong>{b.title}</strong><span className="sub">{formatCkb(b.config.price)} CKB · {b.config.fileName || "no file yet"}</span></span>
+                <span className="stamp">{b.status === "live" ? "Live" : b.status === "hidden" ? "Hidden" : "Draft"}</span>
+              </Link></li>
+            ))}</ol>
+          </section>
+        )}
         {askBlocks.length > 0 && (
           <section className="block-list" aria-labelledby="asks-title">
             <h2 id="asks-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Reply or refund</h2>

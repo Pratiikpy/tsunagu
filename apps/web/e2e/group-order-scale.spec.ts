@@ -32,7 +32,7 @@ test("thirty pockets join one order; it fills, the oracle signs, and all thirty 
   await serve(creator.page);
   const before = BigInt((await hubChannel(creatorChannel))!.remote_balance);
 
-  const fans: Array<{ ctx: Awaited<ReturnType<typeof browser.newContext>>; channel: string; start: bigint }> = [];
+  const fans: Array<{ ctx: Awaited<ReturnType<typeof browser.newContext>>; page: Page; channel: string; start: bigint }> = [];
   for (let i = 0; i < JOINERS; i++) {
     const ctx = await browser.newContext(info.project.use);
     const fan = await person(ctx, `y${i}x`, errors);
@@ -41,8 +41,10 @@ test("thirty pockets join one order; it fills, the oracle signs, and all thirty 
     await fan.page.goto(`/${creator.handle}/order/${id}`);
     await fan.page.getByRole("button", { name: /Hold .* CKB and join/ }).click();
     await expect(fan.page.getByTestId("order-held")).toBeVisible({ timeout: 300_000 });
-    await fan.page.close(); // the fan leaves; their pocket and its storage stay in the context
-    fans.push({ ctx, channel, start });
+    // The fan leaves the order page. The page stays open on a blank screen: Chrome's virtual
+    // authenticator lives with the page's DevTools session, so closing it would lose the passkey.
+    await fan.page.goto("about:blank");
+    fans.push({ ctx, page: fan.page, channel, start });
     test.info().annotations.push({ type: "joined", description: String(i + 1) });
   }
   // Held means held: nothing reached the creator before she confirmed.
@@ -58,10 +60,9 @@ test("thirty pockets join one order; it fills, the oracle signs, and all thirty 
   // Hub: the creator gained exactly 30 × 4.95 CKB; each fan, once back, paid exactly 5 CKB.
   await expect.poll(async () => BigInt((await hubChannel(creatorChannel))!.remote_balance) - before, { timeout: 300_000 }).toBe(BigInt(JOINERS) * 495_000_000n);
   for (const f of fans) {
-    const page = await f.ctx.newPage();
-    await serve(page);
+    await serve(f.page);
     await expect.poll(async () => f.start - BigInt((await hubChannel(f.channel))!.remote_balance), { timeout: 180_000 }).toBe(PRICE_CKB * 100_000_000n);
-    await page.close();
+    await f.page.goto("about:blank");
   }
   await stop();
   expect(errors).toEqual([]);

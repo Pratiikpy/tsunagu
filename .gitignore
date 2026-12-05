@@ -17,3 +17,4 @@ apps/web/next-env.d.ts
 apps/web/public/pocket/
 apps/web/.dev-contracts/
 apps/web/.dev-oracle/
+apps/web/.media/

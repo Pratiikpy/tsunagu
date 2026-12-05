@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { getPocket, openFunded, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { sealUnlockKeys } from "@/lib/unlock-client";
 import { ICONS as POCKET } from "../_boards/F_Pocket";
 import { Svg } from "../_ui/Svg";
 import type { ActivityRow } from "./activity";
@@ -34,6 +35,7 @@ export function PocketScreen({ settings, rpId, activity, held }: Props) {
   const [balance, setBalance] = useState<DisplayedBalance | null>(null);
   const [channelId, setChannelId] = useState<string | null>(null);
   const pocketRef = useRef<Pocket | null>(null);
+  const kitKeyRef = useRef<CryptoKey | null>(null);
   const stopped = useRef(false);
   const lastSpendable = useRef<bigint | null>(null);
 
@@ -55,6 +57,8 @@ export function PocketScreen({ settings, rpId, activity, held }: Props) {
         await fetch(`/api/campaigns/${d.campaignId}`).catch(() => undefined);
       }
       if (j?.cancel?.length) router.refresh();
+      // Seal unlock keys to the hashes the pool just gained, so fans can buy while she is away.
+      if (kitKeyRef.current) await sealUnlockKeys(pocket, kitKeyRef.current).catch(() => undefined);
     };
     void runDuties();
     const d = setInterval(() => { void runDuties(); }, DUTIES_MS);
@@ -75,6 +79,7 @@ export function PocketScreen({ settings, rpId, activity, held }: Props) {
     try {
       setStep("Unlocking your backup with your key…");
       const kitKey = await unlockKitKey(rpId);
+      kitKeyRef.current = kitKey;
       setStep("Opening your pocket…");
       const pocket = await getPocket(settings, kitKey, true);
       if (!pocket) throw new Error("Could not open your pocket");

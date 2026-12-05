@@ -7,11 +7,12 @@ import { CreatorNav } from "../../_ui/CreatorNav";
 import { Svg } from "../../_ui/Svg";
 import { AddAsk } from "./AddAsk";
 import { AddTipJar } from "./AddTipJar";
+import { AddUnlock } from "./AddUnlock";
 
 export const metadata: Metadata = { title: "Add a block" };
 
 /**
- * Add a block (design board V3AddBlock). Only blocks that work end to end are offered; the unlock,
+ * Add a block (design board V3AddBlock). Only blocks that work end to end are offered; the
  * membership and split blocks appear here as each one ships.
  */
 export default async function AddBlockPage() {
@@ -40,6 +41,7 @@ export default async function AddBlockPage() {
           <Svg svg={ADD[10]} />
         </Link>
         <AddTipJar heart={ADD[3]} plus={ADD[4]} />
+        <AddUnlock icon={ADD[5] ?? ADD[3]} plus={ADD[4]} />
         <AddAsk icon={ADD[11] ?? ADD[3]} plus={ADD[4]} settings={pocketSettings} rpId={rp.id} />
       </main>
       <CreatorNav current="add" handle={user.handle} />

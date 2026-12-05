@@ -1,5 +1,5 @@
 import { desc, eq } from "drizzle-orm";
-import { askConfigToJson, defaultAskConfig, defaultTipConfig, tipConfigToJson } from "@tsunagu/core";
+import { askConfigToJson, defaultAskConfig, defaultTipConfig, defaultUnlockConfig, tipConfigToJson, unlockConfigToJson } from "@tsunagu/core";
 import { blocks } from "@tsunagu/db";
 import { listBlocks } from "@/lib/blocks";
 import { db, jsonError, requireUser } from "@/lib/server";
@@ -19,7 +19,7 @@ export async function POST(request: Request) {
   const { user, error } = await requireUser();
   if (!user) return error;
   const body = (await request.json().catch(() => null)) as { type?: unknown; creatorPledgeKey?: unknown } | null;
-  if (body?.type !== "tip" && body?.type !== "ask") return jsonError(400, "This kind of block is not available yet");
+  if (body?.type !== "tip" && body?.type !== "ask" && body?.type !== "unlock") return jsonError(400, "This kind of block is not available yet");
   // Reply-or-refund holds each question's money with the creator's pledge key (ADR-5).
   if (body.type === "ask" && (typeof body.creatorPledgeKey !== "string" || !/^0[23][0-9a-f]{64}$/.test(body.creatorPledgeKey))) {
     return jsonError(400, "Open your pocket on this device to set this up");
@@ -28,11 +28,13 @@ export async function POST(request: Request) {
   if (existing.length >= MAX_BLOCKS) return jsonError(400, `A page holds up to ${MAX_BLOCKS} blocks`);
   const [last] = await db.select({ position: blocks.position }).from(blocks).where(eq(blocks.userId, user.id)).orderBy(desc(blocks.position)).limit(1);
   const name = user.displayName || user.handle || "me";
-  const isAsk = body.type === "ask";
+  const type = body.type;
+  const draft = type === "ask"
+    ? { title: `Ask ${name} anything`, config: askConfigToJson(defaultAskConfig(body.creatorPledgeKey as string)) }
+    : type === "unlock" ? { title: "Something special", config: unlockConfigToJson(defaultUnlockConfig()) }
+    : { title: `Send ${name} a treat`, config: tipConfigToJson(defaultTipConfig()) };
   const [created] = await db.insert(blocks).values({
-    userId: user.id, type: isAsk ? "ask" : "tip", position: (last?.position ?? -1) + 1, status: "draft",
-    title: (isAsk ? `Ask ${name} anything` : `Send ${name} a treat`).slice(0, 60),
-    config: isAsk ? askConfigToJson(defaultAskConfig(body.creatorPledgeKey as string)) : tipConfigToJson(defaultTipConfig()),
+    userId: user.id, type, position: (last?.position ?? -1) + 1, status: "draft", title: draft.title.slice(0, 60), config: draft.config,
   }).returning({ id: blocks.id });
   return Response.json({ id: created?.id }, { status: 201 });
 }

@@ -1,0 +1,76 @@
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+import { hubChannel, person, startMining } from "./helpers";
+
+const MARKER = "TSUNAGU-UNLOCK-PLAINTEXT-MARKER";
+const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+
+async function serve(page: Page) {
+  await page.goto("/pocket");
+  await page.getByRole("button", { name: "Open my pocket" }).click();
+  await expect(page.getByTestId("balance")).toBeVisible({ timeout: 180_000 });
+}
+
+/**
+ * Unlock: the creator's browser encrypts a file; the server stores only ciphertext; a fan pays and
+ * the file opens in their browser byte for byte. Nobody else can fetch its key or its file.
+ */
+test("an unlock is encrypted on the device, sold, and opens byte for byte for the payer only", async ({ browser }, info) => {
+  test.skip(info.project.name !== "phone", "one run per suite");
+  test.setTimeout(900_000);
+  const errors: string[] = [];
+  const stop = startMining();
+  const plain = Buffer.from(`${MARKER}\n${"sticker sheet layout, batch 3\n".repeat(4000)}`);
+  const creator = await person(await browser.newContext(info.project.use), "u", errors);
+  const creatorChannel = (await creator.page.getByTestId("balance").getAttribute("data-channel-id"))!;
+
+  await creator.page.goto("/home/add");
+  await creator.page.getByRole("button", { name: /^Unlock/ }).click();
+  await expect(creator.page).toHaveURL(/\/home\/blocks\/[0-9a-f-]{36}$/, { timeout: 60_000 });
+  await creator.page.getByLabel("File fans unlock").setInputFiles({ name: "layout-notes.txt", mimeType: "text/plain", buffer: plain });
+  await creator.page.getByLabel("Title").fill("Batch 3 layout notes");
+  await creator.page.getByLabel("Price (CKB)").fill("3");
+  await creator.page.getByRole("button", { name: "Save and put it on my page" }).click();
+  await expect(creator.page.getByTestId("home-unlock-block").or(creator.page.locator(".alert"))).toBeVisible({ timeout: 180_000 });
+  await expect(creator.page.locator(".alert")).toHaveCount(0);
+  await expect(creator.page.getByTestId("home-unlock-block")).toContainText("Live");
+
+  // What the server stored is ciphertext: the plaintext marker appears in no stored file.
+  const media = join(process.cwd(), ".media");
+  const stored = readdirSync(media).map((f) => readFileSync(join(media, f)));
+  expect(stored.length).toBeGreaterThan(0);
+  expect(stored.some((b) => b.includes(MARKER))).toBe(false);
+
+  await serve(creator.page);
+  const before = BigInt((await hubChannel(creatorChannel))!.remote_balance);
+
+  const fan = await person(await browser.newContext(info.project.use), "v", errors);
+  await fan.page.goto(`/${creator.handle}`);
+  await fan.page.getByTestId("unlock-block").click();
+  await fan.page.getByRole("button", { name: "Unlock for 3 CKB" }).click();
+  await expect(fan.page.getByTestId("unlock-opened").or(fan.page.locator(".alert"))).toBeVisible({ timeout: 300_000 });
+  await expect(fan.page.locator(".alert")).toHaveCount(0);
+  await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-47-unlock-opened.png`, fullPage: true });
+  // The opened file is exactly the original.
+  const href = (await fan.page.getByTestId("unlock-download").getAttribute("href"))!;
+  const opened = await fan.page.evaluate(async (u) => Array.from(new Uint8Array(await (await fetch(u)).arrayBuffer())), href);
+  expect(sha(Uint8Array.from(opened))).toBe(sha(plain));
+  // The creator received 3 CKB less the 1% fee, exactly.
+  await expect.poll(async () => BigInt((await hubChannel(creatorChannel))!.remote_balance) - before, { timeout: 120_000 }).toBe(297_000_000n);
+
+  // Reopening later on the same device works without paying again.
+  await fan.page.reload();
+  await fan.page.getByRole("button", { name: "Open it" }).click();
+  await expect(fan.page.getByTestId("unlock-opened")).toBeVisible({ timeout: 120_000 });
+
+  // A stranger gets neither the sealed key nor the file.
+  const other = await person(await browser.newContext(info.project.use), "w", errors);
+  const blockId = new URL(fan.page.url()).searchParams.get("b")!;
+  expect((await other.page.request.get(`/api/unlocks/${blockId}/key`)).status()).toBe(403);
+  const assetId = (await (await fan.page.request.get(`/api/unlocks/${blockId}/key`)).json()).assetId as string;
+  expect((await other.page.request.get(`/api/unlocks/asset/${assetId}`)).status()).toBe(403);
+  await stop();
+  expect(errors).toEqual([]);
+});

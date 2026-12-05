@@ -188,6 +188,20 @@ export class Pocket {
     await this.meta.put(utf8("pool"), utf8(JSON.stringify(Object.fromEntries(this.preimages))));
   }
 
+  /**
+   * The secret behind one of this pocket's own pooled hashes, so the creator's page can seal an
+   * unlock's content key to it (LLD §6.5). It never leaves this device in the clear.
+   */
+  secretForPooledHash(paymentHash: string): string | null {
+    return this.preimages.get(paymentHash) ?? null;
+  }
+
+  /** A payment this pocket made, once it succeeded: its secret, which opens what was bought. */
+  async paymentSecret(paymentHash: string): Promise<string | null> {
+    const p = (await this.api.tenant("get_payment", [{ payment_hash: paymentHash }], this.token()).catch(() => null)) as { status?: string; payment_preimage?: string } | null;
+    return p?.status === "Success" && p.payment_preimage ? p.payment_preimage : null;
+  }
+
   /** Keep at least `target` unused hashes on the server so fans can pay while we are away. */
   async fillHashPool(target = 10): Promise<number> {
     const fresh: string[] = [];

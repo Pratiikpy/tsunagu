@@ -90,7 +90,8 @@ gateway 10, payments 9, auth 7, db 6, notify 4, oracle 2, worker 2), the Rust cr
 (holds 12, plus the SDK's), and 31 end-to-end specs that drive real pockets in Chromium with a
 virtual passkey authenticator against a Fiber dev chain, checking every amount against the hub.
 
-**Public CKB testnet** (Tsunagu's own hub, Fiber v0.11.0-rc2 LSP, funded from the Nervos faucet):
+**Public CKB testnet** (Tsunagu's own hub, a release build of Fiber v0.11.0-rc2 with the LSP,
+funded from the Nervos faucet):
 
 - Two wallets filled 200 CKB pockets; a 5 CKB treat landed; the fan took 95 CKB out. Funding
   transactions `0x8e79c255…feed26` and `0xeb1487a5…0f36f4`; the closing transaction
@@ -98,6 +99,10 @@ virtual passkey authenticator against a Fiber dev chain, checking every amount a
   fan's own wallet.
 - A three-person group order: holds held with nothing reaching the creator, settled, creator
   +3 × 19.8 CKB and each fan −20 CKB on the hub.
+
+**Release builds.** Lock times are checked against a release build of Fiber, where the minimum
+forwarding delta is 160 minutes rather than the debug build's ~1 second; hold margins derive from
+Fiber's own trampoline formula (core rules, tested).
 
 **Load.** Ten fans at once: exactly one wins the last unit of an item, nine are refused with
 nothing taken, ten simultaneous treats all land exactly (p95 27 s).

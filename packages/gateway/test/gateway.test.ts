@@ -82,3 +82,24 @@ describe("HubError identity", () => {
     expect(new HubError("timeout", "t") instanceof HubError).toBe(true);
   });
 });
+
+describe("chain reads", () => {
+  test("retries a garbled answer from the CKB RPC, then returns the result", async () => {
+    let calls = 0;
+    const fetchImpl = (async () => {
+      calls++;
+      if (calls < 3) return new Response("<html>bad gateway</html>", { status: 502 });
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x10" }));
+    }) as unknown as typeof fetch;
+    const g = createGateway({ ...base, fetchImpl });
+    await expect(g.ckb("get_tip_block_number", [])).resolves.toBe("0x10");
+    expect(calls).toBe(3);
+  });
+  test("never retries a method that is not allowed", async () => {
+    let calls = 0;
+    const fetchImpl = (async () => { calls++; return new Response("{}"); }) as unknown as typeof fetch;
+    const g = createGateway({ ...base, fetchImpl });
+    await expect(g.ckb("send_transaction", [])).rejects.toThrow("not available");
+    expect(calls).toBe(0);
+  });
+});

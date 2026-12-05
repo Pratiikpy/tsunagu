@@ -81,3 +81,55 @@ test("on the public testnet: two wallets fill pockets, one treats the other, and
   test.info().annotations.push({ type: "testnet", description: `creator ${creatorChannel} fan ${fanChannel} tip block ${BigInt(tip)}` });
   expect(errors).toEqual([]);
 });
+
+test("on the public testnet: a group order fills with three held pockets and settles", async ({ browser }, info) => {
+  test.skip(process.env.TSUNAGU_TESTNET !== "1" || info.project.name !== "phone", "testnet run: TSUNAGU_TESTNET=1");
+  test.setTimeout(3_600_000);
+  const errors: string[] = [];
+  const creator = await signUp(await browser.newContext(info.project.use), "tg", errors);
+  const creatorChannel = await fillPocket(creator.page, "5-order-creator");
+  await creator.page.goto("/home/orders/new");
+  await creator.page.getByLabel("What are you ordering?").fill("Washi tape set, testnet batch");
+  await creator.page.getByLabel("Price per person (CKB)").fill("20");
+  await creator.page.getByLabel("People needed").fill("3");
+  await creator.page.getByRole("button", { name: "3 days", exact: true }).click();
+  await creator.page.getByRole("button", { name: "Publish group order" }).click();
+  await expect(creator.page).toHaveURL(/\/home\/orders\/[0-9a-f-]{36}$/, { timeout: 120_000 });
+  const id = creator.page.url().split("/").pop() as string;
+  await creator.page.goto("/pocket");
+  await creator.page.getByRole("button", { name: "Open my pocket" }).click();
+  await expect(creator.page.getByTestId("balance")).toBeVisible({ timeout: 300_000 });
+  const before = BigInt((await channel(creatorChannel))!.remote_balance);
+
+  const fans = [];
+  for (const label of ["th", "ti", "tj"]) {
+    const fan = await signUp(await browser.newContext(info.project.use), label, errors);
+    fans.push({ ...fan, channel: await fillPocket(fan.page, `6-${label}`) });
+  }
+  const fanBefore = await Promise.all(fans.map(async (f) => BigInt((await channel(f.channel))!.remote_balance)));
+  for (const f of fans) {
+    await f.page.goto(`/${creator.handle}/order/${id}`);
+    await f.page.getByRole("button", { name: /Hold .* CKB and join/ }).click();
+    await expect(f.page.getByTestId("order-held")).toBeVisible({ timeout: 600_000 });
+  }
+  await fans[2]!.page.screenshot({ path: "e2e-shots/testnet-7-held.png", fullPage: true });
+  // Held means held: nothing has reached the creator.
+  expect(BigInt((await channel(creatorChannel))!.remote_balance)).toBe(before);
+
+  await creator.page.goto(`/home/orders/${id}`);
+  await expect(creator.page.getByTestId("order-filled")).toBeVisible({ timeout: 120_000 });
+  await creator.page.getByRole("button", { name: "Confirm and charge everyone" }).click();
+  await expect(creator.page.getByTestId("order-done")).toBeVisible({ timeout: 600_000 });
+  await creator.page.screenshot({ path: "e2e-shots/testnet-8-order-done.png", fullPage: true });
+  await expect.poll(async () => BigInt((await channel(creatorChannel))!.remote_balance) - before, { timeout: 300_000 }).toBe(3n * 1_980_000_000n);
+  for (const f of fans) {
+    await f.page.goto("/pocket");
+    await f.page.getByRole("button", { name: "Open my pocket" }).click();
+    await expect(f.page.getByTestId("balance")).toBeVisible({ timeout: 300_000 });
+  }
+  for (const [i, f] of fans.entries()) {
+    await expect.poll(async () => (fanBefore[i] as bigint) - BigInt((await channel(f.channel))!.remote_balance), { timeout: 300_000 }).toBe(2_000_000_000n);
+  }
+  test.info().annotations.push({ type: "testnet-order", description: `creator ${creatorChannel} fans ${fans.map((f) => f.channel).join(" ")}` });
+  expect(errors).toEqual([]);
+});

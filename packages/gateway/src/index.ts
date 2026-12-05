@@ -21,6 +21,7 @@ const CKB_READ_METHODS = ["get_live_cell", "get_transaction", "get_header", "get
   // Indexer reads a CKB wallet makes for its balance and its spendable cells.
   "get_cells", "get_transactions", "get_fee_rate_statistics"];
 const CKB_DEV_METHODS = ["generate_epochs", "generate_block"];
+const CKB_READ_RETRIES = 3;
 
 export interface HubConfig {
   /** The hub's private RPC endpoint (never exposed to browsers). */
@@ -107,7 +108,17 @@ export function createGateway(config: HubConfig) {
     /** The pocket's independent chain source (read-only in production). */
     async ckb(method: string, params: unknown[]): Promise<unknown> {
       if (!ckbMethods.has(method)) throw new HubError("not_allowed", `${method} is not available`);
-      return rpc(config.ckbRpcUrl, method, params);
+      // Chain reads change nothing, so a network failure or a garbled answer from a public CKB RPC
+      // (seen on testnet) is retried before it reaches the pocket.
+      for (let attempt = 0; ; attempt++) {
+        try {
+          return await rpc(config.ckbRpcUrl, method, params);
+        } catch (e) {
+          const retryable = e instanceof HubError && (e.code === "timeout" || e.code === "http" || e.code === "bad_response");
+          if (!retryable || attempt >= CKB_READ_RETRIES) throw e;
+          await sleep(400 * 2 ** attempt);
+        }
+      }
     },
     // ---- Operator functions: named, server-only, never a passthrough. ----
     registerTenant: (request: unknown) => rpc(config.hubRpcUrl, "lsp_register_tenant", [request], config.operatorToken),

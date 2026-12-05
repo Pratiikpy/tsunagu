@@ -13,6 +13,7 @@
     "@tsunagu/auth": "workspace:*",
     "@tsunagu/db": "workspace:*",
     "@tsunagu/gateway": "workspace:*",
+    "@tsunagu/notify": "workspace:*",
     "@tsunagu/payments": "workspace:*",
     "drizzle-orm": "0.45.4",
     "pg": "8.23.1"

@@ -22,6 +22,7 @@ import { Svg } from "../_ui/Svg";
 import { BlockList } from "./BlockList";
 import { CopyLink } from "./CopyLink";
 import { OverlayLink } from "./OverlayLink";
+import { NotifyCard } from "../_ui/NotifyCard";
 import { SignOut } from "./SignOut";
 
 export const metadata: Metadata = { title: "Your page" };
@@ -180,6 +181,7 @@ export default async function HomePage() {
           <Link href="/helper" className="btn second plain" data-testid="helper-link">Helper</Link>
         </div>
         <CopyLink handle={user.handle} icon={HOME[4]} />
+        <NotifyCard />
         <OverlayLink handle={user.handle} />
         <div className="note-row" style={{ background: "var(--fuji-light)", alignItems: "flex-start" }}>
           <Svg svg={HOME[8]} />

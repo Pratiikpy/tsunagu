@@ -330,6 +330,30 @@ export const asks = pgTable("asks", {
   index("asks_block_slot_idx").on(t.blockId, t.slotAt),
 ]);
 
+// ---- Notifications (Web Push) ----
+
+/** A browser's push subscription for a person (one per browser or device). */
+export const pushSubscriptions = pgTable("push_subscriptions", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  endpoint: text("endpoint").notNull(),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
+  lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
+  failures: integer("failures").notNull().default(0),
+  ...stamps,
+}, (t) => [uniqueIndex("push_subscriptions_endpoint_key").on(t.endpoint), index("push_subscriptions_user_idx").on(t.userId)]);
+
+/** Every notification sent, once per person, kind and subject, so nothing is sent twice. */
+export const notificationLog = pgTable("notification_log", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  subject: text("subject").notNull(),
+  delivered: integer("delivered").notNull().default(0),
+  ...stamps,
+}, (t) => [uniqueIndex("notification_log_once_key").on(t.userId, t.kind, t.subject)]);
+
 // ---- 3.5 Other features ----
 
 export const memberships = pgTable("memberships", {

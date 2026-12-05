@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { friendlyError, getPocket, openFunded, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { NotifyCard } from "../_ui/NotifyCard";
 import { useWalletFunding, WalletPanel } from "../_ui/WalletFunding";
 import { sealUnlockKeys } from "@/lib/unlock-client";
 import { ICONS as POCKET } from "../_boards/F_Pocket";
@@ -175,6 +176,7 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
               <Link href="/settle" className="see-all" data-testid="settle-link">Settle up with friends</Link>
             </div>
             <CurrencyPicker />
+            <NotifyCard />
           </>
         ) : phase === "closed" ? (
           <div className="card" data-testid="pocket-closed">

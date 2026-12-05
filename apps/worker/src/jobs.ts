@@ -1,6 +1,7 @@
 import { sweepExpired } from "@tsunagu/auth";
 import type { schema } from "@tsunagu/db";
 import type { Gateway } from "@tsunagu/gateway";
+import { runNotifications, type Sender } from "@tsunagu/notify";
 import type { Payments } from "@tsunagu/payments";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import type { Job } from "./schedule.js";
@@ -12,9 +13,11 @@ const MINUTE = 60 * SECOND;
 export const MAX_TIP_AGE_MS = 10 * MINUTE;
 
 /** The jobs that today's features need (LLD §7). Campaign, ask and membership jobs arrive with them. */
-export function buildJobs(deps: { db: NodePgDatabase<typeof schema>; gateway: Gateway; payments: Payments; idleEvictMs: number }): Job[] {
+export function buildJobs(deps: { db: NodePgDatabase<typeof schema>; gateway: Gateway; payments: Payments; idleEvictMs: number; push: Sender | null; onPushError?: (error: unknown) => void }): Job[] {
   const { db, gateway, payments } = deps;
   return [
+    // Web Push: a payment waiting, a request to deliver or delivered, a renewal open (only when set up).
+    ...(deps.push ? [{ name: "notify.send", everyMs: MINUTE, run: async () => { await runNotifications(db, deps.push as Sender, new Date(), deps.onPushError); return undefined; } }] : []),
     { name: "request.reconcile", everyMs: 30 * SECOND, run: () => payments.reconcileOpen({ all: false }) },
     { name: "request.reconcile-all", everyMs: 60 * MINUTE, run: () => payments.reconcileOpen({ all: true }) },
     { name: "tenant.sweep", everyMs: MINUTE, run: () => payments.sweepIdleTenants(deps.idleEvictMs) },

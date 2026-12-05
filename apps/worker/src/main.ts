@@ -2,6 +2,7 @@
 import { connect } from "@tsunagu/db";
 import { createGateway } from "@tsunagu/gateway";
 import { createPayments, IDLE_EVICT_MS, tokenCipher } from "@tsunagu/payments";
+import { vapidSubject, webPushSender, type Sender } from "@tsunagu/notify";
 import { buildJobs } from "./jobs.js";
 import { startJobs, type Logger } from "./schedule.js";
 
@@ -23,8 +24,15 @@ const gateway = createGateway({
 });
 const payments = createPayments({ db, gateway, tokens: tokenCipher(required("TOKEN_KEY")), log: (event, detail) => log("error", event, detail) });
 const idleEvictMs = Number(process.env.TENANT_IDLE_MS ?? IDLE_EVICT_MS);
-const jobs = startJobs(buildJobs({ db, gateway, payments, idleEvictMs }), log);
-log("info", "worker.started", { idleEvictMs });
+// Web Push, when this deployment has VAPID keys (see apps/web/.env.example).
+const subject = vapidSubject(process.env);
+const vapid = process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY && subject
+  ? { publicKey: process.env.VAPID_PUBLIC_KEY, privateKey: process.env.VAPID_PRIVATE_KEY, subject }
+  : null;
+if (process.env.VAPID_PUBLIC_KEY && !subject) log("error", "notify.no_subject", { reason: "set VAPID_SUBJECT to an https: URL or mailto: address" });
+const push: Sender | null = vapid ? webPushSender(vapid) : null;
+const jobs = startJobs(buildJobs({ db, gateway, payments, idleEvictMs, push, onPushError: (e) => log("error", "notify.send_failed", { error: String((e as { body?: string }).body ?? e) }) }), log);
+log("info", "worker.started", { idleEvictMs, notifications: push !== null });
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {

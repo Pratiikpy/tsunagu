@@ -4,7 +4,7 @@ import { formatCkb } from "@tsunagu/core";
 import { paymentRequests, users } from "@tsunagu/db";
 import { isConnected } from "@tsunagu/payments";
 import { apiPayload, listApiBlocks } from "@/lib/api-access";
-import { PayeeBusyError, createInstantCharge, receivingPocket } from "@/lib/charge";
+import { PayeeBusyError, ReceiveLimitError, createInstantCharge, receivingPocket } from "@/lib/charge";
 import { db, jsonError, log } from "@/lib/server";
 import { priced, RatesUnavailableError } from "@/lib/local-pricing";
 
@@ -59,6 +59,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ hand
     }, { status: 402, headers: { "www-authenticate": `Payment realm="tsunagu", invoice="${req.invoiceAddress}", hash="${req.paymentHash}"`, "cache-control": "no-store" } });
   } catch (e) {
     if (e instanceof PayeeBusyError) return Response.json({ error: e.message }, { status: 503, headers: { "retry-after": "5" } });
+    if (e instanceof ReceiveLimitError) return Response.json({ error: e.message }, { status: 409 });
     log.error("api_quote_failed", { error: String(e) });
     return jsonError(502, "The network couldn't create an invoice. Try again.");
   }

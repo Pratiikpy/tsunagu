@@ -3,7 +3,7 @@ import { formatCkb, tipAmountAllowed, validateMessage } from "@tsunagu/core";
 import { messages, paymentRequests, users } from "@tsunagu/db";
 import { HubError } from "@tsunagu/gateway";
 import { liveTipBlock } from "@/lib/blocks";
-import { PayeeBusyError, ChargeLimitError, createInstantCharge, receivingPocket, sleepIfAway } from "@/lib/charge";
+import { PayeeBusyError, ChargeLimitError, createInstantCharge, receivingPocket, sleepIfAway , ReceiveLimitError} from "@/lib/charge";
 import { db, jsonError, log, requireUser } from "@/lib/server";
 import { priced, RatesUnavailableError } from "@/lib/local-pricing";
 
@@ -64,6 +64,7 @@ export async function POST(request: Request) {
     return Response.json({ id: created.id, invoice: created.invoiceAddress, paymentHash: created.paymentHash, price: price.toString() });
   } catch (e) {
     if (e instanceof ChargeLimitError) return jsonError(429, e.message);
+    if (e instanceof ReceiveLimitError) return jsonError(409, e.message);
     if (e instanceof PayeeBusyError) return jsonError(503, e.message);
     if (e instanceof HubError) {
       log.error("payment_request_hub_error", { error: e.message });

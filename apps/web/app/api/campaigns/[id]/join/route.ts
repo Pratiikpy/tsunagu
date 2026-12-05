@@ -6,6 +6,7 @@ import { campaignView } from "@/lib/campaigns";
 import { activePocket, isConnected } from "@/lib/payments";
 import { quoteFor } from "@/lib/rates";
 import { db, decryptToken, gateway, jsonError, log, payments, pocketSettings, requireUser } from "@/lib/server";
+import { receivable, ReceiveLimitError } from "@/lib/charge";
 
 const hex64 = /^[0-9a-f]{64}$/;
 
@@ -56,6 +57,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     price = share;
   }
   const { fee, payeeAmount } = platformFee(price, pocketSettings.platformFeeBasisPoints);
+  // Held money also has to fit what the creator's pocket can receive (with the holds already in it).
+  const limit = await receivable(creatorPocket);
+  if (limit !== null && payeeAmount > limit) return jsonError(409, new ReceiveLimitError(limit).message);
   const deadline = Date.parse(c.deadline);
   const now = Date.now();
   const finalExpiryDeltaMs = holdFinalExpiryDelta(deadline, now);

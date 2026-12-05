@@ -29,7 +29,7 @@ async function agentPay(invoice: string, paymentHash: string): Promise<string> {
 test("an app pays per request over HTTP 402 and the creator's helper receives it", async ({ browser }, info) => {
   test.skip(onTestnet && !process.env.AGENT_RPC_URL, "Testnet needs an outside Fiber node with a channel to the hub: set AGENT_RPC_URL");
   test.skip(info.project.name !== "phone", "one run per suite");
-  test.setTimeout(600_000);
+  test.setTimeout(onTestnet ? 1_800_000 : 600_000);
   const errors: string[] = [];
   const stop = startMining();
   const creator = await person(await browser.newContext(info.project.use), "u", errors);

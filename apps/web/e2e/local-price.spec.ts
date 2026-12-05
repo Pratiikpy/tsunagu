@@ -14,19 +14,19 @@ test("a tip jar priced in dollars charges today's CKB for it", async ({ browser 
   const creator = await person(await browser.newContext(info.project.use), "lp", errors);
   await addTipJar(creator.page, async (page) => {
     await page.getByLabel("Price in").selectOption("usd");
-    await page.getByLabel("Amount 1").fill("0.50");
+    await page.getByLabel("Amount 1").fill("0.20");
     for (const n of [2, 3, 4]) await page.getByLabel(`Amount ${n}`).fill("");
     await expect(page.getByText("Amounts to offer (USD)")).toBeVisible();
   });
   const rates = (await (await creator.page.request.get("/api/rates")).json()) as { perCkb: { usd: number } };
-  const expected = localToShannons(50n, "usd", rates.perCkb.usd);
+  const expected = localToShannons(20n, "usd", rates.perCkb.usd);
   const label = `${formatCkb(expected)} CKB`;
 
   // The editor reopens in dollars.
   await creator.page.goto("/home");
   await creator.page.getByRole("link", { name: /^Edit / }).first().click();
   await expect(creator.page.getByLabel("Price in")).toHaveValue("usd");
-  await expect(creator.page.getByLabel("Amount 1")).toHaveValue("0.50");
+  await expect(creator.page.getByLabel("Amount 1")).toHaveValue("0.20");
   await creator.page.screenshot({ path: `e2e-shots/${info.project.name}-local-price-editor.png`, fullPage: true });
   await creator.page.goto("/pocket");
   await creator.page.getByRole("button", { name: "Open my pocket" }).click();
@@ -34,7 +34,7 @@ test("a tip jar priced in dollars charges today's CKB for it", async ({ browser 
   const creatorChannel = (await creator.page.getByTestId("balance").getAttribute("data-channel-id"))!;
   const before = BigInt((await hubChannel(creatorChannel))!.remote_balance);
 
-  // The fan sees today's CKB for $0.50 and pays exactly that.
+  // The fan sees today's CKB for $0.20 and pays exactly that.
   const fan = await person(await browser.newContext(info.project.use), "lq", errors);
   await fan.page.goto(`/${creator.handle}/treat`);
   await fan.page.getByRole("button", { name: label, exact: true }).click();

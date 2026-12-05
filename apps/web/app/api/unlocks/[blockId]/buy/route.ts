@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { paymentRequests, users } from "@tsunagu/db";
 import { HubError } from "@tsunagu/gateway";
-import { PayeeBusyError, ChargeLimitError, createInstantCharge, receivingPocket, sleepIfAway } from "@/lib/charge";
+import { PayeeBusyError, ChargeLimitError, createInstantCharge, receivingPocket, sleepIfAway , ReceiveLimitError} from "@/lib/charge";
 import { db, jsonError, log, requireUser } from "@/lib/server";
 import { unlockBlock } from "@/lib/unlocks";
 import { priced, RatesUnavailableError } from "@/lib/local-pricing";
@@ -41,6 +41,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
     return Response.json({ id: created.id, invoice: created.invoiceAddress, paymentHash: created.paymentHash, price: price.toString() });
   } catch (e) {
     if (e instanceof ChargeLimitError) return jsonError(429, e.message);
+    if (e instanceof ReceiveLimitError) return jsonError(409, e.message);
     if (e instanceof PayeeBusyError) return jsonError(503, e.message);
     if (e instanceof HubError) { log.error("unlock_hub_error", { error: e.message }); return jsonError(502, "The network couldn't create this payment. Nothing was charged. Please try again."); }
     throw e;

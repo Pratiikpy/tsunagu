@@ -1,6 +1,6 @@
 import "server-only";
 import { and, count, eq, gt, inArray, isNull, sql, type SQL } from "drizzle-orm";
-import { platformFee } from "@tsunagu/core";
+import { formatCkb, platformFee } from "@tsunagu/core";
 import { hashPool, paymentRequests, type pockets } from "@tsunagu/db";
 import { isConnected } from "@tsunagu/payments";
 import { quoteFor } from "./rates";
@@ -51,6 +51,30 @@ export class ChargeLimitError extends Error {
  * Refused because the payee's pocket is open but every one of its payment hashes is in use: a burst
  * of payments arrived faster than the pocket tops its pool up (every few seconds). Retrying shortly works.
  */
+/**
+ * The payee's pocket can't take this much in one payment: what they can receive is what the hub
+ * holds on its side of their pocket. Refused before anything is charged, with the limit named.
+ */
+export class ReceiveLimitError extends Error {
+  constructor(public readonly limit: bigint) {
+    super(limit > 0n
+      ? `This can't be received in one payment right now: the most this pocket can take at once is ${formatCkb(limit)} CKB. Choose a smaller amount; nothing was taken.`
+      : "This pocket can't receive payments right now. Nothing was taken; try again later.");
+  }
+}
+
+/** The most the payee can receive in one payment, from their own channel view; null if unknown. */
+export async function receivable(p: PocketRow): Promise<bigint | null> {
+  if (!p.tokenCiphertext) return null;
+  try {
+    const { channels } = (await gateway.tenant("list_channels", [{}], decryptToken(p.tokenCiphertext))) as { channels: Array<{ state: { state_name: string }; remote_balance: string }> };
+    const ready = channels.filter((c) => c.state.state_name === "ChannelReady").map((c) => BigInt(c.remote_balance));
+    return ready.length ? ready.reduce((a, b) => (a > b ? a : b)) : null;
+  } catch {
+    return null; // The hub couldn't say: let the payment try, as before.
+  }
+}
+
 export class PayeeBusyError extends Error {
   constructor() { super("Lots of payments are arriving right now. Try again in a few seconds."); }
 }
@@ -76,6 +100,8 @@ export async function createInstantCharge(tx: Tx, c: ChargeInput) {
   // No hash: an away payee can't make more (the caller says so); an open pocket is only busy.
   if (!slot) { if (isConnected(c.payeePocket)) throw new PayeeBusyError(); return null; }
   const { fee, payeeAmount } = platformFee(c.price, pocketSettings.platformFeeBasisPoints);
+  const limit = await receivable(c.payeePocket);
+  if (limit !== null && payeeAmount > limit) throw new ReceiveLimitError(limit);
   const quote = await quoteFor();
   const invoice = (await gateway.tenant("new_invoice", [{
     amount: `0x${payeeAmount.toString(16)}`, currency: pocketSettings.invoiceCurrency, description: c.description.slice(0, 120), expiry: "0xe10",

@@ -27,6 +27,16 @@ test("a treat bigger than the pocket asks for more money and sends nothing", asy
   await fan.page.getByRole("button", { name: "Choose a smaller treat" }).click();
   await expect(fan.page.getByRole("button", { name: "Send 1,000 CKB treat" })).toBeVisible();
 
+  // More than the creator's pocket can take in one payment: refused before anything is charged,
+  // with the limit named (a new pocket receives what the hub put on its side: ~400 CKB dev, ~200 testnet).
+  const { blocks } = (await (await creator.page.request.get("/api/blocks")).json()) as { blocks: Array<{ id: string }> };
+  const big = await fan.page.request.post("/api/payment-requests", {
+    headers: { "idempotency-key": `big-${Date.now()}` },
+    data: { handle: creator.handle, blockId: blocks[0]?.id, price: "100000000000" },
+  });
+  expect(big.status()).toBe(409);
+  expect(((await big.json()) as { error: string }).error).toMatch(/the most this pocket can take at once is [\d,.]+ CKB\. Choose a smaller amount; nothing was taken\./);
+
   // Source of truth: the hub still holds the fan's whole balance, and no request was made.
   expect(BigInt((await hubChannel(fanChannel))!.remote_balance)).toBe(before);
   const csv = await (await creator.page.request.get("/api/money/export")).text();

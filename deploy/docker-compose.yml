@@ -1,0 +1,79 @@
+# Tsunagu on the public CKB testnet: Postgres, the Fiber hub, the web app and the job worker.
+#   cd deploy && ./setup.sh && docker compose up -d --build
+# The app listens on 127.0.0.1:3000; put an HTTPS proxy (Caddy, nginx) in front of it, because
+# passkeys and Web Push need https. Only the hub's P2P port is public.
+name: tsunagu
+
+x-app-env: &app-env
+  DATABASE_URL: postgres://tsunagu:${POSTGRES_PASSWORD}@db:5432/tsunagu
+  HUB_RPC_URL: http://hub:8227
+  CKB_RPC_URL: ${CKB_RPC_URL:-https://testnet.ckbapp.dev/}
+  CKB_NETWORK: testnet
+  DEV_CHAIN: "false"
+  RP_ID: ${RP_ID}
+  RP_ORIGIN: ${RP_ORIGIN}
+  TSUNAGU_BASE_URL: ${RP_ORIGIN}
+  TRUST_PROXY_HEADERS: "true"
+  LSP_NODE_ID: ${LSP_NODE_ID}
+  LSP_OPERATOR_TOKEN: ${LSP_OPERATOR_TOKEN}
+  TOKEN_KEY: ${TOKEN_KEY}
+  TSUNAGU_ORACLE_SECRET: ${TSUNAGU_ORACLE_SECRET}
+  PLATFORM_FEE_BP: ${PLATFORM_FEE_BP:-100}
+  VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+  VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+  VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+
+services:
+  db:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tsunagu
+      POSTGRES_DB: tsunagu
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tsunagu -d tsunagu"]
+      interval: 5s
+      retries: 20
+
+  hub:
+    build: ./hub
+    restart: unless-stopped
+    environment:
+      HUB_CKB_PRIVATE_KEY: ${HUB_CKB_PRIVATE_KEY:-}
+      HUB_BISCUIT_PUBLIC_KEY: ${HUB_BISCUIT_PUBLIC_KEY}
+      HUB_BISCUIT_PRIVATE_KEY: ${HUB_BISCUIT_PRIVATE_KEY}
+      FIBER_SECRET_KEY_PASSWORD: ${FIBER_SECRET_KEY_PASSWORD}
+      HUB_AUTO_ACCEPT_SHANNONS: ${HUB_AUTO_ACCEPT_SHANNONS:-30000000000}
+    ports: ["${HUB_P2P_PORT:-8228}:8228"]
+    volumes: [hub:/data]
+
+  migrate:
+    build: { context: .., dockerfile: deploy/Dockerfile }
+    image: tsunagu-app
+    environment: *app-env
+    command: ["node", "--experimental-strip-types", "packages/db/src/migrate.ts"]
+    depends_on: { db: { condition: service_healthy } }
+    restart: "no"
+
+  web:
+    image: tsunagu-app
+    restart: unless-stopped
+    environment: *app-env
+    ports: ["127.0.0.1:${APP_PORT:-3000}:3000"]
+    volumes: [media:/data/media, oracle:/data/oracle]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      hub: { condition: service_started }
+
+  worker:
+    image: tsunagu-app
+    restart: unless-stopped
+    environment: *app-env
+    command: ["node", "apps/worker/dist/main.js"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      hub: { condition: service_started }
+
+volumes: { db: {}, hub: {}, media: {}, oracle: {} }

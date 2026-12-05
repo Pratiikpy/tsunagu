@@ -5,6 +5,7 @@ import { formatCkb, type Theme } from "@tsunagu/core";
 import { listAskBlocks, listBlocks } from "@/lib/blocks";
 import { listUnlockBlocks } from "@/lib/unlocks";
 import { listShopBlocks } from "@/lib/shop";
+import { listMembershipBlocks } from "@/lib/memberships";
 import { campaignView, liveCampaignIds } from "@/lib/campaigns";
 import { AmountBar } from "../_ui/AmountBar";
 import { Thread } from "../_ui/Thread";
@@ -31,10 +32,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function CreatorPage({ params }: Props) {
   const c = await findCreator((await params).handle);
   if (!c) notFound();
-  const [blocks, askBlocks, unlocks, shop, wall, orderIds] = await Promise.all([listBlocks(c.id, { liveOnly: true }), listAskBlocks(c.id, { liveOnly: true }), listUnlockBlocks(c.id, { liveOnly: true }), listShopBlocks(c.id, { liveOnly: true }), wallTeaser(c.id), liveCampaignIds(c.id)]);
+  const [blocks, askBlocks, unlocks, shop, clubs, wall, orderIds] = await Promise.all([listBlocks(c.id, { liveOnly: true }), listAskBlocks(c.id, { liveOnly: true }), listUnlockBlocks(c.id, { liveOnly: true }), listShopBlocks(c.id, { liveOnly: true }), listMembershipBlocks(c.id, { liveOnly: true }), wallTeaser(c.id), liveCampaignIds(c.id)]);
   // Each question is its own one-person hold; those are private, not cards on the page.
   const orders = (await Promise.all(orderIds.map((id) => campaignView(id)))).filter((o): o is NonNullable<typeof o> => o !== null && o.kind !== "ask");
-  const empty = blocks.length === 0 && orders.length === 0 && askBlocks.length === 0 && unlocks.length === 0 && shop.length === 0;
+  const empty = blocks.length === 0 && orders.length === 0 && askBlocks.length === 0 && unlocks.length === 0 && shop.length === 0 && clubs.length === 0;
   return (
     <div className={`phone theme-${c.theme}`} data-theme={c.theme}>
       <header className="page-scene">
@@ -95,6 +96,13 @@ export default async function CreatorPage({ params }: Props) {
               </Link>
             );
           })}
+          {clubs.map((b) => (
+            <Link key={b.id} href={`/${c.handle}/club?b=${b.id}`} className="block-row press" data-testid="club-block">
+              <span className="tile" style={{ background: "var(--fuji-light)" }}><Svg svg={PAGE[6]} /></span>
+              <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.perks[0]}</span></span>
+              <span className="display" style={{ fontSize: 14 }}>{formatCkb(b.config.price)} CKB/mo</span>
+            </Link>
+          ))}
           {shop.map((b) => (
             <Link key={b.id} href={`/${c.handle}/shop?b=${b.id}`} className="block-row press" data-testid="shop-block">
               <span className="tile" style={{ background: "var(--yuzu-light)" }}><Svg svg={PAGE[6]} /></span>

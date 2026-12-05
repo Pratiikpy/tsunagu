@@ -137,6 +137,7 @@ export function PocketScreen({ settings, rpId, activity, held }: Props) {
               <Link href="/pocket/add" className="pocket-action press" style={{ background: "var(--yuzu)" }}><Svg svg={POCKET[3]} />Add money</Link>
               <Link href="/pocket/out" className="pocket-action press"><Svg svg={POCKET[4]} />Take money out</Link>
             </div>
+            <Link href="/clubs" className="see-all" data-testid="my-clubs-link">My clubs and renewals</Link>
           </>
         ) : phase === "closed" ? (
           <div className="card" data-testid="pocket-closed">

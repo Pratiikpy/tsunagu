@@ -9,12 +9,12 @@ import { AddAsk } from "./AddAsk";
 import { AddTipJar } from "./AddTipJar";
 import { AddUnlock } from "./AddUnlock";
 import { AddShop } from "./AddShop";
+import { AddClub } from "./AddClub";
 
 export const metadata: Metadata = { title: "Add a block" };
 
 /**
- * Add a block (design board V3AddBlock). Only blocks that work end to end are offered; the
- * membership and split blocks appear here as each one ships.
+ * Add a block (design board V3AddBlock). Only blocks that work end to end are offered.
  */
 export default async function AddBlockPage() {
   const user = await currentUser();
@@ -42,6 +42,7 @@ export default async function AddBlockPage() {
           <Svg svg={ADD[10]} />
         </Link>
         <AddTipJar heart={ADD[3]} plus={ADD[4]} />
+        <AddClub icon={ADD[7] ?? ADD[3]} plus={ADD[4]} />
         <AddShop icon={ADD[6] ?? ADD[3]} plus={ADD[4]} />
         <AddUnlock icon={ADD[5] ?? ADD[3]} plus={ADD[4]} />
         <AddAsk icon={ADD[11] ?? ADD[3]} plus={ADD[4]} settings={pocketSettings} rpId={rp.id} />

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { invoiceNumber, invoiceState, invoiceTotal, validateInvoiceDraft, defaultShopConfig, nextFulfilment, shopConfigFromJson, shopConfigToJson, shopTotal, validateShopConfig, defaultUnlockConfig, UNLOCK_MAX_BYTES, unlockConfigFromJson, unlockConfigToJson, unlockKindOf, validateUnlockConfig, askConfigFromJson, askConfigToJson, defaultAskConfig, validateAnswer, validateAskConfig, validateQuestion, defaultTipConfig, themeOf, tipAmountAllowed, tipConfigFromJson, tipConfigToJson, validateBlockTitle, validateGroupOrderDraft, validateTipConfig, type TipConfig } from "../src/blocks.js";
+import { addMonth, defaultMembershipConfig, hasPerks, membershipConfigFromJson, membershipConfigToJson, membershipState, nextPeriodEnd, validateMembershipConfig, invoiceNumber, invoiceState, invoiceTotal, validateInvoiceDraft, defaultShopConfig, nextFulfilment, shopConfigFromJson, shopConfigToJson, shopTotal, validateShopConfig, defaultUnlockConfig, UNLOCK_MAX_BYTES, unlockConfigFromJson, unlockConfigToJson, unlockKindOf, validateUnlockConfig, askConfigFromJson, askConfigToJson, defaultAskConfig, validateAnswer, validateAskConfig, validateQuestion, defaultTipConfig, themeOf, tipAmountAllowed, tipConfigFromJson, tipConfigToJson, validateBlockTitle, validateGroupOrderDraft, validateTipConfig, type TipConfig } from "../src/blocks.js";
 
 const CKB = 100_000_000n;
 const cfg = (o: Partial<TipConfig>): TipConfig => ({ ...defaultTipConfig(), ...o });
@@ -175,5 +175,43 @@ describe("invoices", () => {
     expect(invoiceState({ ...at, paymentInFlight: true, now: 1500 })).toBe("paying");
     expect(invoiceState({ ...at, paid: true, now: 1500 })).toBe("paid");
     expect(invoiceState({ ...at, voided: true })).toBe("void");
+  });
+});
+
+describe("membership", () => {
+  const day = 86_400_000;
+  test("config validates and round-trips", () => {
+    const c = defaultMembershipConfig();
+    expect(validateMembershipConfig(c)).toEqual({ ok: true });
+    expect(membershipConfigFromJson(JSON.parse(JSON.stringify(membershipConfigToJson(c))))).toEqual(c);
+    expect(validateMembershipConfig({ ...c, perks: [] }).ok).toBe(false);
+    expect(validateMembershipConfig({ ...c, price: 0n }).ok).toBe(false);
+  });
+  test("a month is a calendar month, clamped at short months", () => {
+    expect(new Date(addMonth(Date.UTC(2026, 0, 31))).toISOString().slice(0, 10)).toBe("2026-02-28");
+    expect(new Date(addMonth(Date.UTC(2026, 11, 5))).toISOString().slice(0, 10)).toBe("2027-01-05");
+  });
+  test("moves from active to renew-due to grace to lapsed; perks hold until lapsed", () => {
+    const end = Date.UTC(2026, 11, 31);
+    const at = (now: number) => membershipState({ everPaid: true, cancelled: false, periodEnd: end, now });
+    expect(at(end - 10 * day)).toBe("active");
+    expect(at(end - 2 * day)).toBe("renew_due");
+    expect(at(end + day)).toBe("grace");
+    expect(at(end + 4 * day)).toBe("lapsed");
+    expect(hasPerks(at(end + day))).toBe(true);
+    expect(hasPerks(at(end + 4 * day))).toBe(false);
+    expect(membershipState({ everPaid: false, cancelled: false, periodEnd: end, now: end - 10 * day })).toBe("joining");
+  });
+  test("a member who stops keeps perks to the end of the paid month", () => {
+    const end = Date.UTC(2026, 11, 31);
+    expect(membershipState({ everPaid: true, cancelled: true, periodEnd: end, now: end - day })).toBe("cancelled");
+    expect(membershipState({ everPaid: true, cancelled: true, periodEnd: end, now: end + day })).toBe("lapsed");
+  });
+  test("renewing on time continues the month; renewing late starts a new one", () => {
+    const end = Date.UTC(2026, 11, 31);
+    expect(nextPeriodEnd(end, end - day)).toBe(addMonth(end));
+    expect(nextPeriodEnd(end, end + 2 * day)).toBe(addMonth(end));
+    expect(nextPeriodEnd(end, end + 5 * day)).toBe(addMonth(end + 5 * day));
+    expect(nextPeriodEnd(null, end)).toBe(addMonth(end));
   });
 });

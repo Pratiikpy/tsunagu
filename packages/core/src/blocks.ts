@@ -357,3 +357,74 @@ export function invoiceState(f: { paid: boolean; voided: boolean; paymentInFligh
   if (f.paymentInFlight) return "paying";
   return f.now > f.dueAt ? "overdue" : "open";
 }
+
+/** A membership (design board C_EditClub): a monthly price and what members get. */
+export interface MembershipConfig {
+  readonly price: bigint;
+  readonly perks: readonly string[];
+  readonly description: string;
+}
+
+export const MEMBERSHIP_MAX_PERKS = 6;
+/** Renewal opens this long before a month ends… */
+export const RENEW_OPENS_MS = 3 * 86_400_000;
+/** …and a member keeps their perks this long after it ends, to approve late. */
+export const RENEW_GRACE_MS = 3 * 86_400_000;
+
+export function defaultMembershipConfig(): MembershipConfig {
+  return { price: 10n * SHANNONS_PER_CKB, perks: ["A members-only post each month"], description: "" };
+}
+
+export function validateMembershipConfig(c: MembershipConfig): Check {
+  if (c.price < TIP_MIN || c.price > TIP_MAX) return fail("price", "The monthly price is between 1 and 100,000 CKB");
+  if (c.perks.length === 0 || c.perks.length > MEMBERSHIP_MAX_PERKS) return fail("perks", `List between 1 and ${MEMBERSHIP_MAX_PERKS} things members get`);
+  if (c.perks.some((p) => p.trim().length === 0 || p.length > 100)) return fail("perks", "Describe each perk in up to 100 characters");
+  if (c.description.length > GROUP_ORDER_DESCRIPTION_MAX) return fail("description", `Keep the description under ${GROUP_ORDER_DESCRIPTION_MAX + 1} characters`);
+  return { ok: true };
+}
+
+export function membershipConfigToJson(c: MembershipConfig): Record<string, unknown> {
+  return { price: c.price.toString(), perks: [...c.perks], description: c.description };
+}
+
+export function membershipConfigFromJson(raw: unknown): MembershipConfig | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.price !== "string" || !/^[0-9]{1,30}$/.test(r.price) || !Array.isArray(r.perks) || !r.perks.every((p) => typeof p === "string") || typeof r.description !== "string") return null;
+  return { price: BigInt(r.price), perks: r.perks as string[], description: r.description };
+}
+
+/** One calendar month later, kept on the same day where the month allows (Jan 31 → Feb 28). */
+export function addMonth(ms: number): number {
+  const d = new Date(ms);
+  const day = d.getUTCDate();
+  const next = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1, d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), d.getUTCMilliseconds()));
+  const last = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)).getUTCDate();
+  next.setUTCDate(Math.min(day, last));
+  return next.getTime();
+}
+
+export type MembershipState = "joining" | "active" | "renew_due" | "grace" | "lapsed" | "cancelled";
+
+/**
+ * Where a membership stands (LLD §5.4). Perks hold while active, while renewal is due and through
+ * the grace days; a member who stopped renewing keeps them until the paid month ends.
+ */
+export function membershipState(f: { everPaid: boolean; cancelled: boolean; periodEnd: number; now: number }): MembershipState {
+  if (!f.everPaid) return "joining";
+  if (f.cancelled) return f.now < f.periodEnd ? "cancelled" : "lapsed";
+  if (f.now >= f.periodEnd + RENEW_GRACE_MS) return "lapsed";
+  if (f.now >= f.periodEnd) return "grace";
+  if (f.now >= f.periodEnd - RENEW_OPENS_MS) return "renew_due";
+  return "active";
+}
+
+export function hasPerks(s: MembershipState): boolean {
+  return s === "active" || s === "renew_due" || s === "grace" || s === "cancelled";
+}
+
+/** A renewal continues the month that is ending; after the grace days it starts a fresh month. */
+export function nextPeriodEnd(currentEnd: number | null, paidAt: number): number {
+  if (currentEnd !== null && paidAt < currentEnd + RENEW_GRACE_MS) return addMonth(currentEnd);
+  return addMonth(paidAt);
+}

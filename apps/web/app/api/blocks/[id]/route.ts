@@ -1,5 +1,5 @@
 import { and, eq, ne } from "drizzle-orm";
-import { shopConfigFromJson, shopConfigToJson, validateShopConfig, askConfigFromJson, askConfigToJson, tipConfigFromJson, tipConfigToJson, unlockConfigFromJson, unlockConfigToJson, validateAskConfig, validateBlockTitle, validateTipConfig, validateUnlockConfig } from "@tsunagu/core";
+import { membershipConfigFromJson, membershipConfigToJson, validateMembershipConfig, shopConfigFromJson, shopConfigToJson, validateShopConfig, askConfigFromJson, askConfigToJson, tipConfigFromJson, tipConfigToJson, unlockConfigFromJson, unlockConfigToJson, validateAskConfig, validateBlockTitle, validateTipConfig, validateUnlockConfig } from "@tsunagu/core";
 import { blocks } from "@tsunagu/db";
 import { db, jsonError, requireUser } from "@/lib/server";
 
@@ -27,7 +27,13 @@ export async function PATCH(request: Request, { params }: Params) {
     patch.title = body.title.trim();
   }
   if (body.config !== undefined) {
-    if (block.type === "shop_item") {
+    if (block.type === "membership") {
+      const config = membershipConfigFromJson(body.config);
+      if (!config) return jsonError(400, "Those settings could not be read");
+      const check = validateMembershipConfig({ ...config, perks: config.perks.map((p) => p.trim()).filter(Boolean) });
+      if (!check.ok) return jsonError(400, check.reason);
+      patch.config = membershipConfigToJson({ ...config, perks: config.perks.map((p) => p.trim()).filter(Boolean) });
+    } else if (block.type === "shop_item") {
       const config = shopConfigFromJson(body.config);
       if (!config) return jsonError(400, "Those settings could not be read");
       const check = validateShopConfig(config);

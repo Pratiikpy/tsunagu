@@ -307,11 +307,19 @@ export const memberships = pgTable("memberships", {
   id: id(),
   blockId: uuid("block_id").notNull().references(() => blocks.id, { onDelete: "restrict" }),
   memberUserId: uuid("member_user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+  /** "active" while the member renews; "cancelled" once they stop (perks last to the paid month's end). */
   status: text("status").notNull().default("active"),
-  currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }).notNull(),
+  /** End of the last paid month; null until the first payment lands. */
+  currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }),
+  /** How many months have been paid in total. */
+  monthsPaid: integer("months_paid").notNull().default(0),
+  /** The join or renewal payment under way, applied once when it is paid. */
   renewalRequestId: uuid("renewal_request_id").references(() => paymentRequests.id, { onDelete: "set null" }),
   ...stamps,
-});
+}, (t) => [
+  uniqueIndex("memberships_block_member_key").on(t.blockId, t.memberUserId),
+  check("memberships_status", sql`${t.status} IN ('active', 'cancelled')`),
+]);
 
 export const shopOrders = pgTable("shop_orders", {
   id: id(),

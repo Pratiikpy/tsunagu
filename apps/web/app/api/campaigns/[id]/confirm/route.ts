@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { campaigns } from "@tsunagu/db";
+import { asks, campaigns } from "@tsunagu/db";
 import { ownedCampaign } from "@/lib/campaign-owner";
 import { heldPledges } from "@/lib/campaigns";
 import { db, jsonError, log, oracle, payments, requireUser } from "@/lib/server";
@@ -16,11 +16,17 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   if (!c) return jsonError(404, "No such order");
   const state = await payments.reconcileCampaign(c.id);
   if (state !== "filled" && state !== "settling" && state !== "partial") return jsonError(409, "This order hasn't filled, so its money can't be taken");
+  // A question is taken only once it is answered: the oracle signs nothing before that.
+  if (c.kind === "ask") {
+    const [a] = await db.select({ answeredAt: asks.answeredAt }).from(asks).where(eq(asks.campaignId, c.id));
+    if (!a?.answeredAt) return jsonError(409, "Answer the question first; then you're paid");
+  }
   let attestation = c.attestation;
   if (!attestation) {
-    if (!c.oracleNonce || !c.targetCount) return jsonError(500, "This order is missing its oracle commitment");
+    const target = c.kind === "goal" ? c.targetAmount : c.kind === "ask" ? 1n : c.targetCount;
+    if (!c.oracleNonce || target === null) return jsonError(500, "This order is missing its oracle commitment");
     try {
-      attestation = await oracle.sign({ campaign_id: c.id, target: c.targetCount, deadline_ms: c.deadlineAt.getTime() }, c.oracleNonce);
+      attestation = await oracle.sign({ campaign_id: c.id, target: Number(target), deadline_ms: c.deadlineAt.getTime() }, c.oracleNonce);
     } catch (e) {
       log.error("oracle_sign_failed", { campaign: c.id, error: String(e) });
       return jsonError(502, "The confirmation could not be signed. Nothing was taken; try again.");

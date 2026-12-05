@@ -98,6 +98,8 @@ export interface PocketConfig {
 }
 
 export type PayOutcome = "Success" | "Failed" | "Pending";
+const SETTLE_BASE_MS = 120_000;
+const SETTLE_PER_HOLD_MS = 20_000;
 /** How long `pay` waits for the payee before reporting the payment as still on its way. */
 export const PAY_WAIT_MS = 45_000;
 
@@ -380,21 +382,6 @@ export class Pocket {
     return ch ? channelReserve(funding ? BigInt(fromUtf8(funding)) : null, ch) : null;
   }
 
-  /**
-   * If the hub gave up on this pocket's opening (for example a rejected funding transaction),
-   * its reason; null while the opening is fine or finished. Read from Fiber's pending list, which
-   * keeps failed openings with a `failure_detail`.
-   */
-  async openingFailure(): Promise<string | null> {
-    if (!this.channelId) return null;
-    const res = (await this.api.tenant("list_channels", [{ pubkey: this.config.lspNodeId, only_pending: true }], this.token())) as
-      { channels: Array<{ channel_id: string; state?: { state_name?: string }; failure_detail?: string | null }> };
-    const c = res.channels.find((x) => x.channel_id === this.channelId);
-    if (!c) return null;
-    const name = c.state?.state_name ?? "";
-    return c.failure_detail || /Abort|Abandon|Fail/i.test(name) ? (c.failure_detail ?? name) : null;
-  }
-
   /** Is this pocket's channel closed (money taken out), so a new pocket must be set up to pay again? */
   async isClosed(): Promise<boolean> {
     const name = (await this.channel())?.state?.state_name;
@@ -506,9 +493,11 @@ export class Pocket {
     } finally {
       key.free();
     }
-    // Sign until the settled holds have left the channel, so both balances are final.
+    // Sign until every settled hold has left the channel, so both balances are final. Each takes
+    // its own signing rounds, so the limit grows with the number of holds (30 holds took over
+    // the 2 minutes once allowed, leaving 29 unfinished until the pocket next opened).
     const settled = new Set(out.filter((o) => o.outcome === "settled").map((o) => o.paymentHash));
-    await this.settle(async () => !(await this.channel())?.pending_tlcs?.some((t) => settled.has(t.payment_hash)), 120_000);
+    await this.settle(async () => !(await this.channel())?.pending_tlcs?.some((t) => settled.has(t.payment_hash)), SETTLE_BASE_MS + SETTLE_PER_HOLD_MS * settled.size);
     return out;
   }
 

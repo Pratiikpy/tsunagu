@@ -9,6 +9,8 @@ import { closeGroupOrder, confirmGroupOrder } from "@/lib/group-order-client";
 import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { ICONS as DETAIL } from "../../../_boards/C_OrderDetail";
 import { Svg } from "../../../_ui/Svg";
+import { AmountBar } from "../../../_ui/AmountBar";
+import { LocalTime } from "../../../_ui/LocalTime";
 import { Thread } from "../../../_ui/Thread";
 
 interface Joiner { name: string; status: string; at: string; blamed: boolean }
@@ -23,7 +25,8 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
   const price = BigInt(view.unitPrice);
-  const held = price * BigInt(view.joined);
+  const isGoal = view.kind === "goal" && view.targetAmount !== null;
+  const held = isGoal ? BigInt(view.heldAmount) : price * BigInt(view.joined);
   const { fee, payeeAmount } = held > 0n ? platformFee(held, settings.platformFeeBasisPoints) : { fee: 0n, payeeAmount: 0n };
   const deadline = new Date(view.deadline);
   const s = view.status;
@@ -44,7 +47,7 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
     }
   }
 
-  const handleConfirm = () => withPocket("Charging everyone together…", async (p) => {
+  const handleConfirm = () => withPocket("Charging everyone together… keep this page open until it finishes.", async (p) => {
     const out = await confirmGroupOrder(p, view.id);
     const failed = out.filter((o) => o.outcome !== "settled").length;
     if (failed) setError(`${failed} payment${failed === 1 ? "" : "s"} could not be taken and went back to the joiner.`);
@@ -64,14 +67,14 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
           <span lang="ja" className="sub">みんなで買う</span>
         </div>
         <div className="card" style={{ gap: 10 }}>
-          <Thread joined={view.joined} target={view.target} />
-          <div className="kv"><strong data-testid="order-count">{view.joined} of {view.target}</strong><span>{formatCkb(held)} CKB {s === "complete" || s === "partial" ? "paid" : "held"}</span></div>
+          {isGoal ? <AmountBar held={held} target={BigInt(view.targetAmount as string)} /> : <Thread joined={view.joined} target={view.target} />}
+          <div className="kv"><strong data-testid="order-count">{isGoal ? `${formatCkb(held)} of ${formatCkb(BigInt(view.targetAmount as string))} CKB` : `${view.joined} of ${view.target}`}</strong><span>{formatCkb(held)} CKB {s === "complete" || s === "partial" ? "paid" : "held"}</span></div>
           {(s === "open" || s === "filled") && <p className="sub" style={{ margin: 0 }}>Closes {WHEN.format(deadline)}. Not full by then? Everyone is refunded by itself.</p>}
         </div>
         {s === "filled" && (
           <div className="card" style={{ gap: 8, background: "var(--yuzu-light)" }} data-testid="order-filled">
             <strong className="display" style={{ fontSize: 17 }}>It&apos;s full! まんいん</strong>
-            <div className="kv"><span>Held, {view.joined} × {formatCkb(price)} CKB</span><strong>{formatCkb(held)} CKB</strong></div>
+            <div className="kv"><span>{isGoal ? `Held from ${view.joined} supporters` : `Held, ${view.joined} × ${formatCkb(price)} CKB`}</span><strong>{formatCkb(held)} CKB</strong></div>
             <div className="kv"><span>Fee, {settings.platformFeeBasisPoints / 100}% of a filled order</span><strong>− {formatCkb(fee)} CKB</strong></div>
             <hr className="rule" />
             <div className="kv"><strong>You get</strong><span className="display" style={{ fontSize: 18 }}>{formatCkb(payeeAmount)} CKB</span></div>
@@ -89,7 +92,7 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
           <h2 id="joiners-title">Joiners{s === "open" || s === "filled" ? " · money held, not sent" : ""}</h2>
           {joiners.length === 0 ? <p className="sub">No one yet. Share your page to fill it.</p> : (
             <ul>{joiners.map((j, i) => (
-              <li key={`${j.at}${i}`}><span className="grow"><span className="row-title">{j.name}</span><span className="sub">joined {new Date(j.at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}{j.blamed ? " · pledge didn't open, refunded" : ""}</span></span>
+              <li key={`${j.at}${i}`}><span className="grow"><span className="row-title">{j.name}</span><span className="sub">joined <LocalTime iso={j.at} style="date" />{j.blamed ? " · pledge didn't open, refunded" : ""}</span></span>
                 <span className="display act-amount">{formatCkb(price)} CKB</span><span className="stamp">{STAMP[j.status] ?? j.status}</span></li>
             ))}</ul>
           )}

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import type { CampaignState } from "@tsunagu/core";
 import { blocks, campaignParticipants, campaigns, paymentRequests, users } from "@tsunagu/db";
 import { db } from "./server";
@@ -7,6 +7,10 @@ import { db } from "./server";
 /** Everything a fan needs to see a group order and to build their pledge (ADR-5). */
 export interface CampaignView {
   id: string;
+  kind: "group_order" | "goal" | "ask";
+  /** Goal only: the amount to reach and the amount held so far (shannons, decimal). */
+  targetAmount: string | null;
+  heldAmount: string;
   blockId: string;
   creatorId: string;
   handle: string;
@@ -27,16 +31,21 @@ export async function campaignView(id: string): Promise<CampaignView | null> {
   const [c] = await db.select({ c: campaigns, b: blocks, u: users }).from(campaigns)
     .innerJoin(blocks, eq(campaigns.blockId, blocks.id)).innerJoin(users, eq(blocks.userId, users.id))
     .where(eq(campaigns.id, id));
-  if (!c || !c.c.oraclePubkey || !c.c.oracleNonce || !c.c.creatorPledgeKey || !c.c.targetCount || !c.c.unitPriceMinor || !c.u.handle) return null;
-  const [n] = await db.select({ n: count() }).from(campaignParticipants)
+  // A question is a one-person hold; its statement's target is 1.
+  const target = c?.c.kind === "goal" ? c.c.targetAmount : c?.c.kind === "ask" ? 1 : c?.c.targetCount;
+  if (!c || !c.c.oraclePubkey || !c.c.oracleNonce || !c.c.creatorPledgeKey || target === null || target === undefined || !c.c.unitPriceMinor || !c.u.handle) return null;
+  const counted = await db.select({ gross: sql<string>`${paymentRequests.assetAmount} + ${paymentRequests.platformFee}` }).from(campaignParticipants)
+    .innerJoin(paymentRequests, eq(campaignParticipants.paymentRequestId, paymentRequests.id))
     .where(and(eq(campaignParticipants.campaignId, id), inArray(campaignParticipants.status, ["held", "paid"])));
+  const n = { n: counted.length };
+  const heldAmount = counted.reduce((s, r) => s + BigInt(r.gross), 0n);
   const config = c.b.config as { description?: string };
   return {
-    id: c.c.id, blockId: c.b.id, creatorId: c.u.id, handle: c.u.handle, creatorName: c.u.displayName || c.u.handle,
-    title: c.b.title, description: config.description ?? "", unitPrice: c.c.unitPriceMinor.toString(), target: c.c.targetCount,
+    id: c.c.id, kind: c.c.kind, targetAmount: c.c.targetAmount?.toString() ?? null, heldAmount: heldAmount.toString(), blockId: c.b.id, creatorId: c.u.id, handle: c.u.handle, creatorName: c.u.displayName || c.u.handle,
+    title: c.b.title, description: config.description ?? "", unitPrice: c.c.unitPriceMinor.toString(), target: c.c.kind === "ask" ? 1 : c.c.targetCount ?? 0,
     joined: n?.n ?? 0, deadline: c.c.deadlineAt.toISOString(), status: c.c.status,
     terms: {
-      statement: { campaign_id: c.c.id, target: c.c.targetCount, deadline_ms: c.c.deadlineAt.getTime() },
+      statement: { campaign_id: c.c.id, target: Number(target), deadline_ms: c.c.deadlineAt.getTime() },
       oracle_pubkey: c.c.oraclePubkey, oracle_nonce: c.c.oracleNonce, creator_pubkey: c.c.creatorPledgeKey,
     },
   };

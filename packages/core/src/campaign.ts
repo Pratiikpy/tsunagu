@@ -8,6 +8,9 @@ export interface CampaignFacts {
   /** Participants whose hold the hub reads as Received. */
   readonly heldCount: number;
   readonly targetCount: number;
+  /** For a goal: the sum held (or settled) and the amount it must reach. Absent for group orders. */
+  readonly heldAmount?: bigint;
+  readonly targetAmount?: bigint;
   readonly deadlinePassed: boolean;
   readonly creatorConfirmed: boolean;
   readonly closedEarly: boolean;
@@ -27,7 +30,7 @@ export function nextCampaignState(current: CampaignState, f: CampaignFacts): Cam
       return current; // draft leaves only by an explicit publish
     case "open":
       if (f.deadlinePassed || f.closedEarly) return "closing";
-      return f.heldCount >= f.targetCount ? "filled" : "open";
+      return reached(f) ? "filled" : "open";
     case "filled":
       if (f.creatorConfirmed) return "settling";
       return f.deadlinePassed || f.closedEarly ? "closing" : "filled";
@@ -39,4 +42,10 @@ export function nextCampaignState(current: CampaignState, f: CampaignFacts): Cam
     case "closing":
       return f.holdsOpen === 0 ? "refunded" : "closing";
   }
+}
+
+/** A group order fills on people; a goal fills on the amount held. */
+function reached(f: CampaignFacts): boolean {
+  if (f.targetAmount !== undefined) return (f.heldAmount ?? 0n) >= f.targetAmount;
+  return f.heldCount >= f.targetCount;
 }

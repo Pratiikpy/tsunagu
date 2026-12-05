@@ -7,8 +7,12 @@ import type { Pocket, SettleOutcome } from "@tsunagu/pocket";
 import { loadWasm, requestStatus } from "./pocket-client";
 
 const FOLLOW_MS = 3000;
-/** A hold only completes at settlement, so joining follows it until the server reads it as held. */
-const JOIN_LIMIT_MS = 5 * 60_000;
+/**
+ * A hold only completes at settlement, so joining follows it until the server reads it as held.
+ * If the creator is away, the money waits on the network for her device instead; that can take
+ * hours, so after a minute the join returns "waiting" and the page says so.
+ */
+const JOIN_LIMIT_MS = 60_000;
 
 async function post<T>(path: string, body: unknown, headers: Record<string, string> = {}): Promise<T> {
   const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
@@ -18,6 +22,13 @@ async function post<T>(path: string, body: unknown, headers: Record<string, stri
 }
 
 export interface NewOrder { title: string; description: string; unitPrice: bigint; target: number; deadlineMs: number }
+export interface NewGoal { title: string; description: string; targetAmount: bigint; minShare: bigint; deadlineMs: number }
+
+/** Publish a funding goal: like a group order, but it fills on the amount held. */
+export async function startGoal(pocket: Pocket, goal: NewGoal): Promise<{ id: string }> {
+  const creatorPledgeKey = await pocket.pledgePublicKey();
+  return post("/api/campaigns", { ...goal, kind: "goal", targetAmount: goal.targetAmount.toString(), minShare: goal.minShare.toString(), creatorPledgeKey });
+}
 
 /** Publish a group order. The pocket sends its pledge public key; the server has the oracle commit. */
 export async function startGroupOrder(pocket: Pocket, order: NewOrder): Promise<{ id: string }> {
@@ -29,7 +40,7 @@ export async function startGroupOrder(pocket: Pocket, order: NewOrder): Promise<
  * Join: make a secret on this device, seal it into a pledge bound to this order, send the hash and
  * pledge (never the secret), then pay the creator's hold invoice as a hold until the deadline.
  */
-export async function joinGroupOrder(pocket: Pocket, campaignId: string, honest = true): Promise<{ id: string; status: string }> {
+export async function joinGroupOrder(pocket: Pocket, campaignId: string, honest = true, amount?: bigint): Promise<{ id: string; status: string }> {
   const view = (await (await fetch(`/api/campaigns/${campaignId}`)).json()) as { terms?: unknown; error?: string };
   if (!view.terms) throw new Error(view.error ?? "This order can't be joined right now");
   const wasm = await loadWasm();
@@ -38,7 +49,7 @@ export async function joinGroupOrder(pocket: Pocket, campaignId: string, honest 
   const make = honest ? wasm.fanCreatePledge : (wasm as unknown as { fanCreateBadPledge: (t: string) => string }).fanCreateBadPledge;
   const made = JSON.parse(make(JSON.stringify(view.terms))) as { payment_hash: string; pledge: unknown };
   const join = await post<{ id: string; invoice: string; paymentHash: string; price: string; deadlineMs: number; finalExpiryDeltaMs: number }>(
-    `/api/campaigns/${campaignId}/join`, { pledge: made.pledge, paymentHash: `0x${made.payment_hash}` }, { "idempotency-key": crypto.randomUUID() });
+    `/api/campaigns/${campaignId}/join`, { pledge: made.pledge, paymentHash: `0x${made.payment_hash}`, ...(amount ? { amount: amount.toString() } : {}) }, { "idempotency-key": crypto.randomUUID() });
   await pocket.pay(join.invoice, join.paymentHash, BigInt(join.price), { deadlineMs: join.deadlineMs, hashAlgorithm: "sha256", finalExpiryDeltaMs: join.finalExpiryDeltaMs }, FOLLOW_MS);
   // Keep signing until the hub holds the money for the creator (or gives it back).
   const until = Date.now() + JOIN_LIMIT_MS;

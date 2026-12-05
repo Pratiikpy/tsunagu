@@ -239,7 +239,7 @@ export const splitPayouts = pgTable("split_payouts", {
 
 // ---- 3.4 Money that waits ----
 
-export const campaignKind = pgEnum("campaign_kind", ["group_order", "goal"]);
+export const campaignKind = pgEnum("campaign_kind", ["group_order", "goal", "ask"]);
 export const campaignStatus = pgEnum("campaign_status", ["draft", "open", "filled", "settling", "partial", "complete", "closing", "refunded"]);
 export const participantStatus = pgEnum("participant_status", ["joining", "held", "paid", "refunded", "failed"]);
 
@@ -286,10 +286,13 @@ export const asks = pgTable("asks", {
   id: id(),
   blockId: uuid("block_id").notNull().references(() => blocks.id, { onDelete: "restrict" }),
   payerUserId: uuid("payer_user_id").references(() => users.id, { onDelete: "set null" }),
-  paymentRequestId: uuid("payment_request_id").notNull().references(() => paymentRequests.id, { onDelete: "restrict" }),
+  /** The ask's one-person hold (ADR-5): the oracle signs once the answer is posted. */
+  campaignId: uuid("campaign_id").references(() => campaigns.id, { onDelete: "restrict" }),
+  paymentRequestId: uuid("payment_request_id").references(() => paymentRequests.id, { onDelete: "restrict" }),
   question: text("question").notNull(),
   answer: text("answer"),
   answerDeadlineAt: timestamp("answer_deadline_at", { withTimezone: true }).notNull(),
+  answeredAt: timestamp("answered_at", { withTimezone: true }),
   status: text("status").notNull().default("open"),
   ...stamps,
 }, (t) => [uniqueIndex("asks_request_key").on(t.paymentRequestId)]);

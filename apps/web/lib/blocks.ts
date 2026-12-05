@@ -1,6 +1,6 @@
 import "server-only";
 import { and, asc, eq, inArray, ne } from "drizzle-orm";
-import { tipConfigFromJson, type TipConfig } from "@tsunagu/core";
+import { askConfigFromJson, tipConfigFromJson, type AskConfig, type TipConfig } from "@tsunagu/core";
 import { blocks } from "@tsunagu/db";
 import { db } from "./server";
 
@@ -31,4 +31,20 @@ export async function listBlocks(userId: string, opts: { liveOnly: boolean }): P
 export async function liveTipBlock(userId: string, blockId: string): Promise<TipBlockView | null> {
   if (!/^[0-9a-f-]{36}$/.test(blockId)) return null;
   return (await listBlocks(userId, { liveOnly: true })).find((b) => b.id === blockId) ?? null;
+}
+
+export interface AskBlockView { id: string; type: "ask"; title: string; status: "draft" | "live" | "hidden"; config: AskConfig }
+
+/** A creator's reply-or-refund blocks (questions), newest first. */
+export async function listAskBlocks(userId: string, opts: { liveOnly: boolean }): Promise<AskBlockView[]> {
+  const rows = await db.select().from(blocks)
+    .where(and(eq(blocks.userId, userId), eq(blocks.type, "ask"), opts.liveOnly ? eq(blocks.status, "live") : ne(blocks.status, "archived")))
+    .orderBy(asc(blocks.position), asc(blocks.createdAt));
+  const out: AskBlockView[] = [];
+  for (const r of rows) {
+    const config = askConfigFromJson(r.config);
+    if (!config || r.status === "archived") continue;
+    out.push({ id: r.id, type: "ask", title: r.title, status: r.status, config });
+  }
+  return out;
 }

@@ -41,6 +41,15 @@ export interface HubConfig {
 }
 
 export class HubError extends Error {
+  /**
+   * Recognise a HubError by its name, not its class identity: the Next.js build can place this
+   * package in more than one chunk, and a plain instanceof then misses errors from the other copy
+   * (observed: a hub refusal escaped a route's catch as a 500).
+   */
+  static override [Symbol.hasInstance](value: unknown): boolean {
+    return value instanceof Error && value.name === "HubError";
+  }
+
   constructor(public readonly code: number | "not_allowed" | "timeout" | "http" | "bad_response", message: string) {
     super(message);
     this.name = "HubError";
@@ -104,6 +113,10 @@ export function createGateway(config: HubConfig) {
     evictTenant: (tenantId: string) => rpc(config.hubRpcUrl, "lsp_evict_tenant", [{ tenant_id: tenantId }], config.operatorToken),
     paymentDelivery: (paymentHash: string) => rpc(config.hubRpcUrl, "lsp_get_payment_delivery", [{ payment_hash: paymentHash }], config.operatorToken),
     hubStatus: () => rpc(config.hubRpcUrl, "lsp_get_status", [], config.operatorToken),
+    /** Every tenant the hub knows, with its runtime status ("active" while its runtime is awake). */
+    listTenants: () => rpc(config.hubRpcUrl, "lsp_list_tenants", [{}], config.operatorToken) as Promise<{ tenants: Array<{ tenant_id: string; runtime_status: string }> }>,
+    /** Read-only: the hub's openings still in progress or failed, with Fiber's failure detail. */
+    pendingChannels: () => rpc(config.hubRpcUrl, "list_channels", [{ only_pending: true }], config.operatorToken),
     /** Development chain only: the fixture node's funding signer and its lock script. */
     dev: config.devChain && config.devFixtureRpcUrl
       ? {

@@ -21,7 +21,11 @@ export async function POST(request: Request) {
     });
     return Response.json(result);
   } catch (e) {
-    if (e instanceof HubError) return jsonError(502, "The hub could not register your pocket. Please try again.");
+    if (e instanceof HubError) {
+      // The hub keeps a limited number of pockets awake; idle ones are put to sleep every minute.
+      if (/active tenant limit/.test(e.message)) return jsonError(503, "Tsunagu is busy right now. Please try again in a minute.");
+      return jsonError(502, "The hub could not register your pocket. Please try again.");
+    }
     throw e;
   }
 }

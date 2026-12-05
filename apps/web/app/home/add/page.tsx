@@ -1,17 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { currentUser } from "@/lib/server";
+import { currentUser, pocketSettings, rp } from "@/lib/server";
 import { ICONS as ADD } from "../../_boards/V3AddBlock";
 import { CreatorNav } from "../../_ui/CreatorNav";
 import { Svg } from "../../_ui/Svg";
+import { AddAsk } from "./AddAsk";
 import { AddTipJar } from "./AddTipJar";
 
 export const metadata: Metadata = { title: "Add a block" };
 
 /**
  * Add a block (design board V3AddBlock). Only blocks that work end to end are offered; the unlock,
- * reply-or-refund, membership and split blocks appear here as each one ships.
+ * membership and split blocks appear here as each one ships.
  */
 export default async function AddBlockPage() {
   const user = await currentUser();
@@ -33,7 +34,13 @@ export default async function AddBlockPage() {
           <span className="grow"><strong>Group order <span className="pill" style={{ background: "var(--yuzu-light)", fontFamily: "var(--font-body)", fontWeight: 900 }}>Popular</span></strong><span className="sub">Only happens if enough people join. Refunds itself.</span></span>
           <Svg svg={ADD[2]} />
         </Link>
+        <Link href="/home/goals/new" className="kind-row press">
+          <span className="tile" style={{ background: "var(--fuji-light)" }}><Svg svg={ADD[9]} /></span>
+          <span className="grow"><strong>Funding goal</strong><span className="sub">Everyone is charged only if the goal is reached.</span></span>
+          <Svg svg={ADD[10]} />
+        </Link>
         <AddTipJar heart={ADD[3]} plus={ADD[4]} />
+        <AddAsk icon={ADD[11] ?? ADD[3]} plus={ADD[4]} settings={pocketSettings} rpId={rp.id} />
       </main>
       <CreatorNav current="add" handle={user.handle} />
     </div>

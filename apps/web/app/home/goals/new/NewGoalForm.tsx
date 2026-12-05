@@ -1,0 +1,82 @@
+"use client";
+
+import { formatCkb, parseCkb, validateGoalDraft } from "@tsunagu/core";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { startGoal } from "@/lib/group-order-client";
+import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { ICONS as NEW } from "../../../_boards/V3NewOrder";
+import { Svg } from "../../../_ui/Svg";
+
+const DAYS = [3, 7, 10, 12];
+const DAY_MS = 86_400_000;
+const ckb = (t: string): bigint | null => { try { return parseCkb(t); } catch { return null; } };
+
+/** Start a funding goal (design board C_EditGoal). */
+export function NewGoalForm({ settings, rpId }: { settings: PocketSettings; rpId: string }) {
+  const router = useRouter();
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [target, setTarget] = useState("");
+  const [minShare, setMinShare] = useState("5");
+  const [days, setDays] = useState(7);
+  const [step, setStep] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const targetAmount = ckb(target) ?? 0n;
+  const min = ckb(minShare) ?? 0n;
+  const deadlineMs = Date.now() + days * DAY_MS;
+  const check = validateGoalDraft({ title, description, target: targetAmount, minShare: min, deadlineMs }, Date.now());
+
+  async function handlePublish() {
+    if (!check.ok) { setError(check.reason); return; }
+    setError(null);
+    try {
+      setStep("Unlocking your pocket…");
+      const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
+      if (!pocket?.channelId || (await pocket.isClosed())) throw new Error("Set up your pocket first: that is where the goal's money is held.");
+      setStep("Publishing…");
+      const { id } = await startGoal(pocket, { title: title.trim(), description: description.trim(), targetAmount, minShare: min, deadlineMs });
+      router.push(`/home/orders/${id}`);
+    } catch (e) {
+      setStep(null);
+      setError(e instanceof Error ? e.message : "That didn't work. Try again.");
+    }
+  }
+
+  return (
+    <div className="phone">
+      <header className="edit-scene" style={{ height: 172, background: "var(--fuji-light)" }}>
+        <img src="/art/boardv3neworder-1.svg" alt="" />
+        <Link href="/home/add" aria-label="Back" className="round-btn press top-left"><Svg svg={NEW[0]} /></Link>
+        <div className="edit-title" style={{ top: 96 }}><h1 className="display">Funding goal</h1><span lang="ja">もくひょう</span></div>
+      </header>
+      <main className="pocket-body" style={{ borderTop: 0, gap: 14 }}>
+        <label className="form-field"><span>What it&apos;s for</span>
+          <input value={title} maxLength={60} placeholder="A new sticker printer" onChange={(e) => setTitle(e.target.value)} /></label>
+        <label className="form-field"><span>A few words for supporters (optional)</span>
+          <textarea rows={2} maxLength={280} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+          <label className="form-field"><span>Target (CKB)</span><input inputMode="decimal" value={target} placeholder="250" onChange={(e) => setTarget(e.target.value)} /></label>
+          <label className="form-field"><span>Smallest share (CKB)</span><input inputMode="decimal" value={minShare} onChange={(e) => setMinShare(e.target.value)} /></label>
+        </div>
+        <fieldset className="form-field">
+          <legend>Ends in</legend>
+          <div className="amount-grid" role="group" aria-label="Ends in">
+            {DAYS.map((d) => <button key={d} type="button" className="amount press" aria-pressed={days === d} onClick={() => setDays(d)}>{d} days</button>)}
+          </div>
+          <span className="sub" style={{ paddingLeft: 4 }}>12 days at most: that&apos;s how long money can stay safely held.</span>
+        </fieldset>
+        <div className="card" style={{ gap: 6 }}>
+          <strong>If the goal is…</strong>
+          <span className="sub"><b>Reached:</b> you confirm with one tap and every supporter is charged together.</span>
+          <span className="sub"><b>Not reached:</b> everyone&apos;s money goes back by itself. You pay nothing.</span>
+          {targetAmount > 0n && <span className="sub">Fans see: 0 of {formatCkb(targetAmount)} CKB · money back if it isn&apos;t reached</span>}
+        </div>
+        {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
+        {error && <div className="alert" role="alert">{error}</div>}
+        <button type="button" className="btn" disabled={Boolean(step)} onClick={handlePublish}>Publish goal<Svg svg={NEW[3]} /></button>
+      </main>
+    </div>
+  );
+}

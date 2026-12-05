@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatCkb, type Theme } from "@tsunagu/core";
-import { listBlocks } from "@/lib/blocks";
+import { listAskBlocks, listBlocks } from "@/lib/blocks";
 import { campaignView, liveCampaignIds } from "@/lib/campaigns";
+import { AmountBar } from "../_ui/AmountBar";
 import { Thread } from "../_ui/Thread";
 import { ICONS as PAGE } from "../_boards/V3Page";
 import { plainArt, Svg } from "../_ui/Svg";
@@ -28,9 +29,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function CreatorPage({ params }: Props) {
   const c = await findCreator((await params).handle);
   if (!c) notFound();
-  const [blocks, wall, orderIds] = await Promise.all([listBlocks(c.id, { liveOnly: true }), wallTeaser(c.id), liveCampaignIds(c.id)]);
-  const orders = (await Promise.all(orderIds.map((id) => campaignView(id)))).filter((o) => o !== null);
-  const empty = blocks.length === 0 && orders.length === 0;
+  const [blocks, askBlocks, wall, orderIds] = await Promise.all([listBlocks(c.id, { liveOnly: true }), listAskBlocks(c.id, { liveOnly: true }), wallTeaser(c.id), liveCampaignIds(c.id)]);
+  // Each question is its own one-person hold; those are private, not cards on the page.
+  const orders = (await Promise.all(orderIds.map((id) => campaignView(id)))).filter((o): o is NonNullable<typeof o> => o !== null && o.kind !== "ask");
+  const empty = blocks.length === 0 && orders.length === 0 && askBlocks.length === 0;
   return (
     <div className={`phone theme-${c.theme}`} data-theme={c.theme}>
       <header className="page-scene">
@@ -57,6 +59,23 @@ export default async function CreatorPage({ params }: Props) {
           <>
           {orders.map((o) => {
             const left = Math.max(0, Math.ceil((Date.parse(o.deadline) - Date.now()) / 86_400_000));
+            if (o.kind === "goal" && o.targetAmount) {
+              const held = BigInt(o.heldAmount);
+              const goal = BigInt(o.targetAmount);
+              return (
+                <Link key={o.id} href={`/${c.handle}/order/${o.id}`} className="order-card press" data-testid="goal-card">
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                    <span className="pill" style={{ background: "var(--fuji-light)" }}>Goal <span lang="ja">目標</span></span>
+                    <span className="sub">{o.status === "filled" ? "Reached!" : `${left} day${left === 1 ? "" : "s"} left`}</span>
+                  </div>
+                  <h2>{o.title}</h2>
+                  <AmountBar held={held} target={goal} />
+                  <div className="kv" style={{ fontSize: 13.5 }}><strong>{formatCkb(held)} of {formatCkb(goal)} CKB</strong><span className="sub">{o.joined} supporter{o.joined === 1 ? "" : "s"}</span></div>
+                  <span className="cta">Hold a share from {formatCkb(BigInt(o.unitPrice))} CKB</span>
+                  <span className="sub" style={{ textAlign: "center" }}>Not reached? Every bit comes back by itself.</span>
+                </Link>
+              );
+            }
             return (
               <Link key={o.id} href={`/${c.handle}/order/${o.id}`} className="order-card press" data-testid="order-card">
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
@@ -74,6 +93,13 @@ export default async function CreatorPage({ params }: Props) {
               </Link>
             );
           })}
+          {askBlocks.map((b) => (
+            <Link key={b.id} href={`/${c.handle}/ask?b=${b.id}`} className="block-row press" data-testid="ask-block">
+              <span className="tile" style={{ background: "var(--fuji-light)" }}><Svg svg={PAGE[6]} /></span>
+              <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>Answered in {b.config.daysToAnswer} day{b.config.daysToAnswer === 1 ? "" : "s"} or your money back</span></span>
+              <span className="display" style={{ fontSize: 14 }}>{formatCkb(b.config.price)} CKB</span>
+            </Link>
+          ))}
           {blocks.map((b) => {
             const from = b.config.amounts[0];
             return (

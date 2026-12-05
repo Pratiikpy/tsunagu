@@ -51,3 +51,14 @@ describe("campaign state machine (LLD §5.2)", () => {
     expect(nextCampaignState("refunded", facts({ heldCount: 10 }))).toBe("refunded");
   });
 });
+
+describe("goal (fills on amount, not people)", () => {
+  const base = { heldCount: 3, targetCount: Number.MAX_SAFE_INTEGER, deadlinePassed: false, creatorConfirmed: false, closedEarly: false, holdsPaid: 0, holdsSettling: 0, holdsFailedToSettle: 0, holdsOpen: 3 };
+  test("stays open below the target amount and fills at it", () => {
+    expect(nextCampaignState("open", { ...base, heldAmount: 99n, targetAmount: 100n })).toBe("open");
+    expect(nextCampaignState("open", { ...base, heldAmount: 100n, targetAmount: 100n })).toBe("filled");
+  });
+  test("a deadline passing unreached closes it", () => {
+    expect(nextCampaignState("open", { ...base, heldAmount: 50n, targetAmount: 100n, deadlinePassed: true })).toBe("closing");
+  });
+});

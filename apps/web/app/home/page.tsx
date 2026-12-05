@@ -5,6 +5,9 @@ import { and, eq, sum } from "drizzle-orm";
 import { formatCkb, themeOf } from "@tsunagu/core";
 import { paymentRequests, users } from "@tsunagu/db";
 import { listBlocks } from "@/lib/blocks";
+import { openAsksFor } from "@/lib/asks";
+import { LocalTime } from "../_ui/LocalTime";
+import { listAskBlocks } from "@/lib/blocks";
 import { campaignView, liveCampaignIds } from "@/lib/campaigns";
 import { activePocket } from "@/lib/payments";
 import { currentUser, db } from "@/lib/server";
@@ -30,11 +33,12 @@ export default async function HomePage() {
     db.select({ total: sum(paymentRequests.assetAmount) }).from(paymentRequests).where(and(eq(paymentRequests.payeeUserId, user.id), eq(paymentRequests.status, "paid"))),
     db.select({ theme: users.theme }).from(users).where(eq(users.id, user.id)),
   ]);
-  const orders = (await Promise.all((await liveCampaignIds(user.id)).map((id) => campaignView(id)))).filter((o) => o !== null);
+  const orders = (await Promise.all((await liveCampaignIds(user.id)).map((id) => campaignView(id)))).filter((o): o is NonNullable<typeof o> => o !== null && o.kind !== "ask");
+  const [askBlocks, questions] = await Promise.all([listAskBlocks(user.id, { liveOnly: false }), openAsksFor(user.id)]);
   const name = user.displayName || user.handle;
   const total = BigInt(earned?.total ?? "0");
   const steps = [
-    { done: blocks.length > 0 || orders.length > 0, title: "Add your first block", detail: "A tip jar takes a minute", href: "/home/add", icon: HOME[2] },
+    { done: blocks.length > 0 || orders.length > 0 || askBlocks.length > 0, title: "Add your first block", detail: "A tip jar takes a minute", href: "/home/add", icon: HOME[2] },
     { done: Boolean(pocket), title: "Set up your pocket", detail: "Where your money arrives, straight to you", href: "/pocket", icon: HOME[6] },
   ];
   return (
@@ -47,7 +51,7 @@ export default async function HomePage() {
       </header>
       <main className="pocket-body" style={{ borderTop: 0 }}>
         <div>
-          <h1 className="display" style={{ margin: 0, fontSize: 24, lineHeight: 1.25 }}>{blocks.length || orders.length ? "My page" : `Welcome, ${name}!`}</h1>
+          <h1 className="display" style={{ margin: 0, fontSize: 24, lineHeight: 1.25 }}>{blocks.length || orders.length || askBlocks.length ? "My page" : `Welcome, ${name}!`}</h1>
           <p className="sub" style={{ margin: 0, fontSize: 13.5 }}>
             Your page is live at <Link href={`/${user.handle}`} data-testid="my-link">tsunagu/{user.handle}</Link> · {LOOK_NAME[themeOf(profile?.theme)]} look
           </p>
@@ -70,18 +74,41 @@ export default async function HomePage() {
             ))}
           </ol>
         )}
+        {questions.length > 0 && (
+          <section className="block-list" aria-labelledby="questions-title">
+            <h2 id="questions-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Questions to answer</h2>
+            <ol>{questions.map((q) => (
+              <li key={q.id}><Link href={`/asks/${q.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="home-question">
+                <span className="grow"><strong>{q.question.length > 60 ? `${q.question.slice(0, 60)}…` : q.question}</strong>
+                  <span className="sub">{formatCkb(BigInt(q.price))} CKB {q.waiting ? "waiting for you" : "held"} · answer by <LocalTime iso={q.deadline} style="date" /></span></span>
+                <span className="stamp">Answer</span>
+              </Link></li>
+            ))}</ol>
+          </section>
+        )}
         {orders.length > 0 && (
           <section className="block-list" aria-labelledby="orders-title">
-            <h2 id="orders-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Group orders</h2>
+            <h2 id="orders-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Group orders and goals</h2>
             <ol>{orders.map((o) => (
               <li key={o.id}><Link href={`/home/orders/${o.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="home-order">
-                <span className="grow"><strong>{o.title}</strong><span className="sub">{o.joined} of {o.target} joined · {formatCkb(BigInt(o.unitPrice))} CKB each</span></span>
+                <span className="grow"><strong>{o.title}</strong><span className="sub">{o.kind === "goal" && o.targetAmount ? `${formatCkb(BigInt(o.heldAmount))} of ${formatCkb(BigInt(o.targetAmount))} CKB · ${o.joined} supporters` : `${o.joined} of ${o.target} joined · ${formatCkb(BigInt(o.unitPrice))} CKB each`}</span></span>
                 <span className="stamp">{o.status === "filled" ? "Full" : o.status === "open" ? "Open" : o.status === "closing" ? "Refund" : "Charging"}</span>
               </Link></li>
             ))}</ol>
           </section>
         )}
         {blocks.length > 0 && <BlockList blocks={blocks.map((b) => ({ id: b.id, title: b.title, status: b.status, from: b.config.amounts[0]?.toString() ?? null }))} />}
+        {askBlocks.length > 0 && (
+          <section className="block-list" aria-labelledby="asks-title">
+            <h2 id="asks-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Reply or refund</h2>
+            <ol>{askBlocks.map((b) => (
+              <li key={b.id}><Link href={`/home/blocks/${b.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="home-ask-block">
+                <span className="grow"><strong>{b.title}</strong><span className="sub">{formatCkb(b.config.price)} CKB · {b.config.daysToAnswer} days to answer</span></span>
+                <span className="stamp">{b.status === "live" ? "Live" : b.status === "hidden" ? "Hidden" : "Draft"}</span>
+              </Link></li>
+            ))}</ol>
+          </section>
+        )}
         <CopyLink handle={user.handle} icon={HOME[4]} />
         <div className="note-row" style={{ background: "var(--fuji-light)", alignItems: "flex-start" }}>
           <Svg svg={HOME[8]} />

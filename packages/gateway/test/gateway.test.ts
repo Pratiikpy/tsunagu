@@ -73,3 +73,12 @@ describe("hub gateway", () => {
     await expect(g.tenant("get_invoice", [{}], "T")).rejects.toBeInstanceOf(HubError);
   });
 });
+
+describe("HubError identity", () => {
+  test("is recognised by name, so a copy from another bundle chunk still matches", () => {
+    const foreign = Object.assign(new Error("lsp_ensure_tenant: active tenant limit 64 reached"), { name: "HubError" });
+    expect(foreign instanceof HubError).toBe(true);
+    expect(new Error("x") instanceof HubError).toBe(false);
+    expect(new HubError("timeout", "t") instanceof HubError).toBe(true);
+  });
+});

@@ -43,6 +43,13 @@
       "when": 1796425457813,
       "tag": "0005_participant_joining",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796432302140,
+      "tag": "0006_asks_on_holds",
+      "breakpoints": true
     }
   ]
 }

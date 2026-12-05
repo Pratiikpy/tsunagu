@@ -16,7 +16,14 @@ export * from "./tokens.js";
 type Db = NodePgDatabase<typeof schema>;
 
 /** Pockets seen within this window count as connected: no T-16 eviction for them. */
-export const CONNECTED_MS = 60_000;
+/**
+ * A pocket counts as connected (able to sign an incoming payment now) only if it was seen in the
+ * last 25 seconds. An open pocket calls the hub every few seconds and is recorded at most every 10,
+ * so 25 s keeps an open pocket connected while a closed one is treated as away quickly. At 60 s a
+ * creator who had just closed the app still counted as present, the hub sent the payment straight
+ * to her sleeping device, and it waited in flight instead of being held for her (dev chain run).
+ */
+export const CONNECTED_MS = 25_000;
 /** A pocket unseen for this long has its hub runtime put to sleep. It wakes on its next call. */
 export const IDLE_EVICT_MS = 10 * 60_000;
 /** Open requests older than this are left to the hourly sweep instead of the 30-second loop. */
@@ -98,24 +105,36 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
   }
 
   /** Worker job `tenant.sweep`: put to sleep the hub runtime of every pocket idle for `idleMs`. */
+  /**
+   * Put idle pockets' runtimes to sleep. The hub's own list decides what is awake: any read with a
+   * pocket's token wakes its runtime again (reconciling a payer's payment does), so a flag we set
+   * at the last eviction says nothing about now. A runtime is idle when its pocket has not been
+   * seen within `idleMs`, or when no pocket owns it (a setup that never finished).
+   */
   async function sweepIdleTenants(idleMs = IDLE_EVICT_MS): Promise<{ evicted: number; busy: number; failed: number }> {
     const cutoff = new Date(Date.now() - idleMs);
-    const idle = await db.select({ id: pockets.id, tenantId: pockets.tenantId }).from(pockets)
-      .where(and(eq(pockets.status, "active"), isNull(pockets.tenantEvictedAt), or(isNull(pockets.lastSeenAt), lt(pockets.lastSeenAt, cutoff))));
+    const awake = (await gateway.listTenants()).tenants.filter((t) => t.runtime_status === "active").map((t) => t.tenant_id);
+    if (awake.length === 0) return { evicted: 0, busy: 0, failed: 0 };
+    const owned = await db.select({ id: pockets.id, tenantId: pockets.tenantId, lastSeenAt: pockets.lastSeenAt }).from(pockets).where(inArray(pockets.tenantId, awake));
+    const byTenant = new Map(owned.map((p) => [p.tenantId, p]));
     let evicted = 0, busy = 0, failed = 0;
-    for (const p of idle) {
+    for (const tenantId of awake) {
+      const p = byTenant.get(tenantId);
+      if (p?.lastSeenAt && p.lastSeenAt >= cutoff) continue;
       try {
-        await gateway.evictTenant(p.tenantId);
+        await gateway.evictTenant(tenantId);
         // Only mark it if it is still idle: a pocket that just connected keeps its runtime.
-        await db.update(pockets).set({ tenantEvictedAt: new Date() })
-          .where(and(eq(pockets.id, p.id), or(isNull(pockets.lastSeenAt), lt(pockets.lastSeenAt, cutoff))));
+        if (p) {
+          await db.update(pockets).set({ tenantEvictedAt: new Date() })
+            .where(and(eq(pockets.id, p.id), or(isNull(pockets.lastSeenAt), lt(pockets.lastSeenAt, cutoff))));
+        }
         evicted++;
       } catch (e) {
         // The hub refuses while the runtime still has work in flight (a busy runtime, or a payment
         // it is still delivering); that is normal, so try again next run.
         if (/runtime is busy|unfinished hosted payment deliver/.test(String(e))) { busy++; continue; }
         failed++;
-        log("evict_failed", { tenant: p.tenantId, error: String(e) });
+        log("evict_failed", { tenant: tenantId, error: String(e) });
       }
     }
     return { evicted, busy, failed };
@@ -133,7 +152,7 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
   async function reconcileCampaign(campaignId: string, now = Date.now()): Promise<CampaignState | null> {
     const [c] = await db.select().from(campaigns).where(eq(campaigns.id, campaignId));
     if (!c) return null;
-    const rows = await db.select({ pid: campaignParticipants.id, pstatus: campaignParticipants.status, rid: paymentRequests.id, rstatus: paymentRequests.status, blamed: campaignParticipants.blame })
+    const rows = await db.select({ pid: campaignParticipants.id, pstatus: campaignParticipants.status, rid: paymentRequests.id, rstatus: paymentRequests.status, blamed: campaignParticipants.blame, gross: sql<string>`${paymentRequests.assetAmount} + ${paymentRequests.platformFee}` })
       .from(campaignParticipants).innerJoin(paymentRequests, eq(campaignParticipants.paymentRequestId, paymentRequests.id))
       .where(eq(campaignParticipants.campaignId, campaignId));
     const states: PaymentRequestState[] = [];
@@ -149,9 +168,13 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     // refunded or failed (for example a pledge that did not open, whose proof may land a moment
     // later) was not taken. They count toward what was held, so the order reads partial.
     const failedToSettle = rows.filter((r, i) => r.blamed !== null || states[i] === "failed" || (settling && states[i] === "refunded")).length;
+    // A goal fills on the amount supporters hold (what they pay, fee included), not on people.
+    const heldAmount = rows.reduce((sum, r, i) => (states[i] === "held" || (settling && states[i] === "paid") ? sum + BigInt(r.gross) : sum), 0n);
     const facts = {
+      ...(c.kind === "goal" && c.targetAmount !== null ? { heldAmount, targetAmount: c.targetAmount } : {}),
       heldCount: settling ? count("held") + count("paid") + failedToSettle : count("held"),
-      targetCount: c.targetCount ?? Number.MAX_SAFE_INTEGER,
+      // A question is a one-person hold; it is "filled" once that one payment is held.
+      targetCount: c.targetCount ?? (c.kind === "ask" ? 1 : Number.MAX_SAFE_INTEGER),
       deadlinePassed: now >= c.deadlineAt.getTime(),
       creatorConfirmed: c.confirmedAt !== null,
       closedEarly: c.closedReason === "closed_early",

@@ -109,3 +109,77 @@ export function validateGroupOrderDraft(d: GroupOrderDraft, nowMs: number): Chec
   if (ahead > MAX_HOLD_DEADLINE_MS) return fail("deadline", "The deadline can be at most 12 days away");
   return { ok: true };
 }
+
+/** A funding goal as the creator sets it up (design board C_EditGoal). */
+export interface GoalDraft {
+  readonly title: string;
+  readonly description: string;
+  /** The amount to reach, in shannons. */
+  readonly target: bigint;
+  /** The smallest share a supporter can hold. */
+  readonly minShare: bigint;
+  readonly deadlineMs: number;
+}
+
+export function validateGoalDraft(d: GoalDraft, nowMs: number): Check {
+  const title = validateBlockTitle(d.title);
+  if (!title.ok) return title;
+  if (d.description.length > GROUP_ORDER_DESCRIPTION_MAX) return fail("description", `Keep the description under ${GROUP_ORDER_DESCRIPTION_MAX + 1} characters`);
+  if (d.target < 10n * SHANNONS_PER_CKB) return fail("target", "Aim for at least 10 CKB");
+  if (d.target > 1_000_000n * SHANNONS_PER_CKB) return fail("target", "Aim for at most 1,000,000 CKB");
+  if (d.minShare < TIP_MIN || d.minShare > d.target) return fail("minShare", "The smallest share is at least 1 CKB and at most the target");
+  const ahead = d.deadlineMs - nowMs;
+  if (ahead < HOUR_MS) return fail("deadline", "The deadline must be at least an hour away");
+  if (ahead > MAX_HOLD_DEADLINE_MS) return fail("deadline", "The deadline can be at most 12 days away");
+  return { ok: true };
+}
+
+/** A paid question (design board C_EditAsk): answered within the time limit, or the money returns. */
+export interface AskConfig {
+  /** What a question costs, in shannons. */
+  readonly price: bigint;
+  /** Whole days the creator has to answer (1 to 12, the hold budget). */
+  readonly daysToAnswer: number;
+  /** Questions open at once; new askers wait for a free spot. */
+  readonly maxOpen: number;
+  /** The creator's pledge public key; askers seal their secrets to it (ADR-5). */
+  readonly creatorPledgeKey: string;
+}
+
+export const QUESTION_MAX = 500;
+export const ANSWER_MAX = 2000;
+
+export function defaultAskConfig(creatorPledgeKey: string): AskConfig {
+  return { price: 10n * SHANNONS_PER_CKB, daysToAnswer: 7, maxOpen: 5, creatorPledgeKey };
+}
+
+export function validateAskConfig(c: AskConfig): Check {
+  if (c.price < TIP_MIN || c.price > TIP_MAX) return fail("price", "A question costs between 1 and 100,000 CKB");
+  if (!Number.isInteger(c.daysToAnswer) || c.daysToAnswer < 1 || c.daysToAnswer > 12) return fail("daysToAnswer", "Answer within 1 to 12 days");
+  if (!Number.isInteger(c.maxOpen) || c.maxOpen < 1 || c.maxOpen > 20) return fail("maxOpen", "Between 1 and 20 questions open at once");
+  if (!/^0[23][0-9a-f]{64}$/.test(c.creatorPledgeKey)) return fail("creatorPledgeKey", "Open your pocket on this device to set this up");
+  return { ok: true };
+}
+
+export function validateQuestion(q: string): Check {
+  const n = [...q.trim()].length;
+  if (n === 0) return fail("question", "Write your question");
+  return n <= QUESTION_MAX ? { ok: true } : fail("question", `At most ${QUESTION_MAX} characters`);
+}
+
+export function validateAnswer(a: string): Check {
+  const n = [...a.trim()].length;
+  if (n === 0) return fail("answer", "Write your answer");
+  return n <= ANSWER_MAX ? { ok: true } : fail("answer", `At most ${ANSWER_MAX} characters`);
+}
+
+export function askConfigToJson(c: AskConfig): Record<string, unknown> {
+  return { price: c.price.toString(), daysToAnswer: c.daysToAnswer, maxOpen: c.maxOpen, creatorPledgeKey: c.creatorPledgeKey };
+}
+
+export function askConfigFromJson(raw: unknown): AskConfig | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.price !== "string" || !/^[0-9]{1,30}$/.test(r.price) || typeof r.daysToAnswer !== "number" || typeof r.maxOpen !== "number" || typeof r.creatorPledgeKey !== "string") return null;
+  return { price: BigInt(r.price), daysToAnswer: r.daysToAnswer, maxOpen: r.maxOpen, creatorPledgeKey: r.creatorPledgeKey };
+}

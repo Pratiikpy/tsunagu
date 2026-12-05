@@ -22,16 +22,19 @@ afterAll(async () => { await pool.end(); await admin.query(`DROP DATABASE ${NAME
 
 const KEY = "11".repeat(32);
 
-function fakeGateway(failFor: Set<string> = new Set(), busyFor: Set<string> = new Set()) {
+/** A hub with a set of awake runtimes: evicting one puts it to sleep; any read wakes it again. */
+function fakeGateway(awake: string[], failFor: Set<string> = new Set(), busyFor: Set<string> = new Set()) {
   const evicted: string[] = [];
+  const running = new Set(awake);
   const gw = {
+    listTenants: async () => ({ tenants: [...running].map((tenant_id) => ({ tenant_id, runtime_status: "active" })) }),
     evictTenant: async (id: string) => {
       if (failFor.has(id)) throw new Error("hub down");
       if (busyFor.has(id)) throw new Error(`lsp_evict_tenant: cannot evict tenant ${id}: hosted tenant runtime is busy`);
-      evicted.push(id); return {};
+      running.delete(id); evicted.push(id); return {};
     },
   } as unknown as Gateway;
-  return { gw, evicted };
+  return { gw, evicted, wake: (id: string) => running.add(id) };
 }
 
 async function pocketSeen(handle: string, lastSeenAt: Date | null) {
@@ -57,34 +60,44 @@ describe("tenant token cipher", () => {
   });
 });
 
-describe("idle tenant sweep", () => {
+describe("idle tenant sweep (driven by the hub's own list of awake runtimes)", () => {
   test("puts idle and never-seen pockets to sleep, leaves connected ones, and marks only what it evicted", async () => {
     const now = Date.now();
     const idle = await pocketSeen("idle_one", new Date(now - 20 * 60_000));
     const never = await pocketSeen("never_seen", null);
     const fresh = await pocketSeen("fresh_one", new Date(now - 30_000));
-    const { gw, evicted } = fakeGateway();
+    const { gw, evicted } = fakeGateway(["tenant-idle_one", "tenant-never_seen", "tenant-fresh_one"]);
     const payments = createPayments({ db, gateway: gw, tokens: tokenCipher(KEY) });
-    const r = await payments.sweepIdleTenants(10 * 60_000);
-    expect(r).toEqual({ evicted: 2, busy: 0, failed: 0 });
+    expect(await payments.sweepIdleTenants(10 * 60_000)).toEqual({ evicted: 2, busy: 0, failed: 0 });
     expect(evicted.sort()).toEqual(["tenant-idle_one", "tenant-never_seen"]);
     const marked = async (id: string) => (await db.select().from(pockets).where(eq(pockets.id, id)))[0]!.tenantEvictedAt;
     expect(await marked(idle.pocketId)).not.toBeNull();
     expect(await marked(never.pocketId)).not.toBeNull();
     expect(await marked(fresh.pocketId)).toBeNull();
-    // A second run does not evict the same pockets again.
+    // Asleep now: a second run has nothing to do.
     expect(await payments.sweepIdleTenants(10 * 60_000)).toEqual({ evicted: 0, busy: 0, failed: 0 });
-    // The pocket talks again: it is awake, and becomes eligible again only after going idle.
-    await payments.touchPocket(idle.userId);
-    expect(await marked(idle.pocketId)).toBeNull();
-    expect(await payments.sweepIdleTenants(10 * 60_000)).toEqual({ evicted: 0, busy: 0, failed: 0 });
+  });
+
+  test("a runtime woken again by a background read is put back to sleep (the leak that filled the hub)", async () => {
+    await pocketSeen("woken_one", new Date(Date.now() - 30 * 60_000));
+    const hub = fakeGateway(["tenant-woken_one"]);
+    const payments = createPayments({ db, gateway: hub.gw, tokens: tokenCipher(KEY) });
+    expect((await payments.sweepIdleTenants(10 * 60_000)).evicted).toBe(1);
+    hub.wake("tenant-woken_one");
+    expect((await payments.sweepIdleTenants(10 * 60_000)).evicted).toBe(1);
+    expect(hub.evicted).toEqual(["tenant-woken_one", "tenant-woken_one"]);
+  });
+
+  test("a runtime no pocket owns (a setup that never finished) is put to sleep", async () => {
+    const hub = fakeGateway(["tenant-orphan"]);
+    expect(await createPayments({ db, gateway: hub.gw, tokens: tokenCipher(KEY) }).sweepIdleTenants(10 * 60_000)).toEqual({ evicted: 1, busy: 0, failed: 0 });
   });
 
   test("a hub failure is counted and the pocket is retried next run", async () => {
     const stuck = await pocketSeen("stuck_one", new Date(Date.now() - 60 * 60_000));
-    const failing = createPayments({ db, gateway: fakeGateway(new Set(["tenant-stuck_one"])).gw, tokens: tokenCipher(KEY) });
+    const failing = createPayments({ db, gateway: fakeGateway(["tenant-stuck_one"], new Set(["tenant-stuck_one"])).gw, tokens: tokenCipher(KEY) });
     expect(await failing.sweepIdleTenants(10 * 60_000)).toEqual({ evicted: 0, busy: 0, failed: 1 });
-    const { gw, evicted } = fakeGateway();
+    const { gw, evicted } = fakeGateway(["tenant-stuck_one"]);
     expect(await createPayments({ db, gateway: gw, tokens: tokenCipher(KEY) }).sweepIdleTenants(10 * 60_000)).toEqual({ evicted: 1, busy: 0, failed: 0 });
     expect(evicted).toEqual(["tenant-stuck_one"]);
     expect((await db.select().from(pockets).where(eq(pockets.id, stuck.pocketId)))[0]!.tenantEvictedAt).not.toBeNull();
@@ -95,25 +108,28 @@ describe("busy runtimes", () => {
   test("a busy runtime is skipped without an error and evicted once it is free", async () => {
     await pocketSeen("busy_one", new Date(Date.now() - 60 * 60_000));
     const logged: string[] = [];
-    const busyRun = createPayments({ db, gateway: fakeGateway(new Set(), new Set(["tenant-busy_one"])).gw, tokens: tokenCipher(KEY), log: (e) => logged.push(e) });
+    const busyRun = createPayments({ db, gateway: fakeGateway(["tenant-busy_one"], new Set(), new Set(["tenant-busy_one"])).gw, tokens: tokenCipher(KEY), log: (e) => logged.push(e) });
     expect(await busyRun.sweepIdleTenants(10 * 60_000)).toEqual({ evicted: 0, busy: 1, failed: 0 });
     expect(logged).toEqual([]);
-    expect(await createPayments({ db, gateway: fakeGateway().gw, tokens: tokenCipher(KEY) }).sweepIdleTenants(10 * 60_000)).toEqual({ evicted: 1, busy: 0, failed: 0 });
+    expect(await createPayments({ db, gateway: fakeGateway(["tenant-busy_one"]).gw, tokens: tokenCipher(KEY) }).sweepIdleTenants(10 * 60_000)).toEqual({ evicted: 1, busy: 0, failed: 0 });
   });
   test("a runtime still delivering a payment is skipped the same way", async () => {
     await pocketSeen("delivering", new Date(Date.now() - 60 * 60_000));
-    const gw = { evictTenant: async (id: string) => { throw new Error(`lsp_evict_tenant: tenant ${id} has unfinished hosted payment deliveries`); } } as unknown as Gateway;
+    const gw = {
+      listTenants: async () => ({ tenants: [{ tenant_id: "tenant-delivering", runtime_status: "active" }] }),
+      evictTenant: async (id: string) => { throw new Error(`lsp_evict_tenant: tenant ${id} has unfinished hosted payment deliveries`); },
+    } as unknown as Gateway;
     const logged: string[] = [];
-    expect(await createPayments({ db, gateway: gw, tokens: tokenCipher(KEY), log: (e) => logged.push(e) }).sweepIdleTenants(10 * 60_000)).toMatchObject({ evicted: 0, failed: 0 });
+    expect(await createPayments({ db, gateway: gw, tokens: tokenCipher(KEY), log: (e) => logged.push(e) }).sweepIdleTenants(10 * 60_000)).toEqual({ evicted: 0, busy: 1, failed: 0 });
     expect(logged).toEqual([]);
   });
 });
 
 describe("connected window", () => {
-  test("a pocket seen in the last minute counts as connected", () => {
+  test("a pocket seen in the last 25 seconds counts as connected", () => {
     const now = Date.now();
-    expect(isConnected({ lastSeenAt: new Date(now - 59_000) }, now)).toBe(true);
-    expect(isConnected({ lastSeenAt: new Date(now - 61_000) }, now)).toBe(false);
+    expect(isConnected({ lastSeenAt: new Date(now - 24_000) }, now)).toBe(true);
+    expect(isConnected({ lastSeenAt: new Date(now - 26_000) }, now)).toBe(false);
     expect(isConnected({ lastSeenAt: null }, now)).toBe(false);
   });
 });

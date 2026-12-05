@@ -13,5 +13,6 @@ export default defineConfig({
     { name: "phone", use: { ...devices["Pixel 7"] } },
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
   ],
-  webServer: { command: "npx next start -p 3000", url: "http://localhost:3000/start", reuseExistingServer: false, timeout: 120_000 },
+  // Server output goes to the run log, so a 500 during a run can be traced to its route.
+  webServer: { command: "npx next start -p 3000", url: "http://localhost:3000/start", reuseExistingServer: false, timeout: 120_000, stdout: "pipe", stderr: "pipe" },
 });

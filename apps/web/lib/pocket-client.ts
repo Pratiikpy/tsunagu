@@ -112,13 +112,18 @@ export async function openFunded(pocket: Pocket, settings: PocketSettings, amoun
 const FUNDING_ATTEMPTS = 2;
 const READY_LIMIT_MS = 180_000;
 
+async function openingFailed(channelId: string): Promise<boolean> {
+  const r = await fetch(`/api/pocket/opening/${channelId}`).catch(() => null);
+  return Boolean(((await r?.json().catch(() => null)) as { failed?: boolean } | null)?.failed);
+}
+
 async function waitForChannel(pocket: Pocket): Promise<"ready" | "aborted" | "slow"> {
   const start = Date.now();
   let outcome: "ready" | "aborted" | "slow" = "slow";
   await pocket.settle(async () => {
     const ch = await pocket.channel();
     if (ch?.state?.state_name === "ChannelReady") { outcome = "ready"; return true; }
-    if (await pocket.openingFailure().catch(() => null)) { outcome = "aborted"; return true; }
+    if (pocket.channelId && (await openingFailed(pocket.channelId))) { outcome = "aborted"; return true; }
     return Date.now() - start > READY_LIMIT_MS;
   }, READY_LIMIT_MS + 5_000);
   return outcome;

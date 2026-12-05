@@ -1,6 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { holdFinalExpiryDelta, platformFee } from "@tsunagu/core";
-import { campaignParticipants, paymentRequests } from "@tsunagu/db";
+import { formatCkb, holdFinalExpiryDelta, platformFee, TIP_MAX } from "@tsunagu/core";
+import { asks, campaignParticipants, paymentRequests } from "@tsunagu/db";
 import { HubError } from "@tsunagu/gateway";
 import { campaignView } from "@/lib/campaigns";
 import { activePocket, isConnected } from "@/lib/payments";
@@ -29,8 +29,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const mine = await db.select({ id: campaignParticipants.id }).from(campaignParticipants)
     .where(and(eq(campaignParticipants.campaignId, c.id), eq(campaignParticipants.payerUserId, user.id), inArray(campaignParticipants.status, ["joining", "held", "paid"])));
   if (mine.length) return jsonError(409, "You're already in this order");
+  // A question's hold is for the person who asked it, and no one else.
+  if (c.kind === "ask") {
+    const [mineAsk] = await db.select({ id: asks.id }).from(asks).where(and(eq(asks.campaignId, c.id), eq(asks.payerUserId, user.id)));
+    if (!mineAsk) return jsonError(403, "This question belongs to someone else");
+  }
 
-  const body = (await request.json().catch(() => null)) as { pledge?: unknown; paymentHash?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { pledge?: unknown; paymentHash?: unknown; amount?: unknown } | null;
   const pledge = body?.pledge as { context?: Record<string, unknown> } | undefined;
   const ctx = pledge?.context;
   const hash = typeof body?.paymentHash === "string" ? body.paymentHash.replace(/^0x/, "") : "";
@@ -42,25 +47,33 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   const creatorPocket = await activePocket(c.creatorId);
   if (!creatorPocket?.tokenCiphertext) return jsonError(409, `${c.creatorName} hasn't set up their pocket yet`);
-  const price = BigInt(c.unitPrice);
+  // A group order has one price; a goal takes any share from its minimum up to 100,000 CKB.
+  let price = BigInt(c.unitPrice);
+  if (c.kind === "goal") {
+    const share = typeof body?.amount === "string" && /^\d{1,30}$/.test(body.amount) ? BigInt(body.amount) : null;
+    if (share === null || share < price || share > TIP_MAX) return jsonError(400, `Shares are at least ${formatCkb(price)} CKB`);
+    price = share;
+  }
   const { fee, payeeAmount } = platformFee(price, pocketSettings.platformFeeBasisPoints);
   const deadline = Date.parse(c.deadline);
   const now = Date.now();
   const finalExpiryDeltaMs = holdFinalExpiryDelta(deadline, now);
   try {
     const invoice = (await gateway.tenant("new_invoice", [{
-      amount: `0x${payeeAmount.toString(16)}`, currency: "Fibd", description: `${c.title} (group order)`,
+      amount: `0x${payeeAmount.toString(16)}`, currency: "Fibd", description: `${c.title} (${c.kind === "ask" ? "question" : c.kind === "goal" ? "goal" : "group order"})`,
       expiry: `0x${Math.max(60, Math.floor((deadline - now) / 1000)).toString(16)}`, allow_trampoline_routing: true,
       final_expiry_delta: `0x${finalExpiryDeltaMs.toString(16)}`, payment_hash: `0x${hash}`, hash_algorithm: "sha256",
     }], decryptToken(creatorPocket.tokenCiphertext))) as { invoice_address: string };
     const created = await db.transaction(async (tx) => {
       const [req] = await tx.insert(paymentRequests).values({
-        payeeUserId: c.creatorId, payerUserId: user.id, blockId: c.blockId, purpose: "group_order", paymentHash: `0x${hash}`, hashAlgorithm: "sha256",
+        payeeUserId: c.creatorId, payerUserId: user.id, blockId: c.blockId, purpose: c.kind, paymentHash: `0x${hash}`, hashAlgorithm: "sha256",
         invoiceAddress: invoice.invoice_address, assetId: "ckb", assetAmount: payeeAmount, kind: "hold", holdDeadlineAt: new Date(deadline),
         expiresAt: new Date(deadline), platformFee: fee, idempotencyKey: idem,
       }).returning();
       if (!req) throw new Error("payment request insert returned nothing");
       await tx.insert(campaignParticipants).values({ campaignId: c.id, payerUserId: user.id, paymentRequestId: req.id, status: "joining", pledge: pledge as object });
+      // A question belongs to the person who asked it.
+      if (c.kind === "ask") await tx.update(asks).set({ paymentRequestId: req.id }).where(and(eq(asks.campaignId, c.id), eq(asks.payerUserId, user.id)));
       return req;
     });
     // T-16: while the creator is away, keep her runtime asleep so the payment waits, bounded.

@@ -1,5 +1,5 @@
 import { and, eq, ne } from "drizzle-orm";
-import { tipConfigFromJson, tipConfigToJson, validateBlockTitle, validateTipConfig } from "@tsunagu/core";
+import { askConfigFromJson, askConfigToJson, tipConfigFromJson, tipConfigToJson, validateAskConfig, validateBlockTitle, validateTipConfig } from "@tsunagu/core";
 import { blocks } from "@tsunagu/db";
 import { db, jsonError, requireUser } from "@/lib/server";
 
@@ -27,11 +27,19 @@ export async function PATCH(request: Request, { params }: Params) {
     patch.title = body.title.trim();
   }
   if (body.config !== undefined) {
-    const config = tipConfigFromJson(body.config);
-    if (!config) return jsonError(400, "Those settings could not be read");
-    const check = validateTipConfig(config);
-    if (!check.ok) return jsonError(400, check.reason);
-    patch.config = tipConfigToJson(config);
+    if (block.type === "ask") {
+      const config = askConfigFromJson(body.config);
+      if (!config) return jsonError(400, "Those settings could not be read");
+      const check = validateAskConfig(config);
+      if (!check.ok) return jsonError(400, check.reason);
+      patch.config = askConfigToJson(config);
+    } else {
+      const config = tipConfigFromJson(body.config);
+      if (!config) return jsonError(400, "Those settings could not be read");
+      const check = validateTipConfig(config);
+      if (!check.ok) return jsonError(400, check.reason);
+      patch.config = tipConfigToJson(config);
+    }
   }
   if (body.status !== undefined) {
     if (body.status !== "live" && body.status !== "hidden" && body.status !== "draft") return jsonError(400, "Unknown status");

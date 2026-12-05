@@ -10,7 +10,7 @@ export function CreatorNav({ current, handle }: { current: Tab; handle: string }
     { id: "home", label: "Home", href: "/home", icon: NAV[9] },
     { id: "page", label: "My page", href: `/${handle}`, icon: NAV[10] },
     { id: "add", label: "Add", href: "/home/add", icon: NAV[11] },
-    { id: "money", label: "Money", href: "/pocket", icon: NAV[12] },
+    { id: "money", label: "Money", href: "/money", icon: NAV[12] },
   ];
   return (
     <nav aria-label="Main" className="creator-nav">

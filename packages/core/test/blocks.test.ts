@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { defaultTipConfig, themeOf, tipAmountAllowed, tipConfigFromJson, tipConfigToJson, validateBlockTitle, validateGroupOrderDraft, validateTipConfig, type TipConfig } from "../src/blocks.js";
+import { askConfigFromJson, askConfigToJson, defaultAskConfig, validateAnswer, validateAskConfig, validateQuestion, defaultTipConfig, themeOf, tipAmountAllowed, tipConfigFromJson, tipConfigToJson, validateBlockTitle, validateGroupOrderDraft, validateTipConfig, type TipConfig } from "../src/blocks.js";
 
 const CKB = 100_000_000n;
 const cfg = (o: Partial<TipConfig>): TipConfig => ({ ...defaultTipConfig(), ...o });
@@ -72,5 +72,26 @@ describe("group order drafts", () => {
     expect(validateGroupOrderDraft({ ...d, deadlineMs: now + 14 * 86_400_000 }, now)).toMatchObject({ ok: false, field: "deadline" });
     expect(validateGroupOrderDraft({ ...d, description: "x".repeat(281) }, now)).toMatchObject({ ok: false, field: "description" });
     expect(validateGroupOrderDraft({ ...d, title: "" }, now)).toMatchObject({ ok: false, field: "title" });
+  });
+});
+
+describe("reply or refund", () => {
+  const key = `02${"ab".repeat(32)}`;
+  test("the default is valid and round-trips through JSON", () => {
+    const c = defaultAskConfig(key);
+    expect(validateAskConfig(c)).toEqual({ ok: true });
+    expect(askConfigFromJson(JSON.parse(JSON.stringify(askConfigToJson(c))))).toEqual(c);
+  });
+  test("refuses bad prices, answer windows, limits and a missing key", () => {
+    expect(validateAskConfig({ ...defaultAskConfig(key), price: 0n }).ok).toBe(false);
+    expect(validateAskConfig({ ...defaultAskConfig(key), daysToAnswer: 13 }).ok).toBe(false);
+    expect(validateAskConfig({ ...defaultAskConfig(key), maxOpen: 0 }).ok).toBe(false);
+    expect(validateAskConfig({ ...defaultAskConfig("nope") }).ok).toBe(false);
+  });
+  test("questions and answers must have words, within their limits", () => {
+    expect(validateQuestion("  ").ok).toBe(false);
+    expect(validateQuestion("Which paper?").ok).toBe(true);
+    expect(validateQuestion("x".repeat(501)).ok).toBe(false);
+    expect(validateAnswer("y".repeat(2001)).ok).toBe(false);
   });
 });

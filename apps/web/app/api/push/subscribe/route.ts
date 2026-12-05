@@ -6,11 +6,9 @@ import { db, jsonError, pocketSettings, requireUser } from "@/lib/server";
 
 const KEY = /^[A-Za-z0-9_-]{16,200}$/;
 
-/** The public VAPID key a browser subscribes with, or 404 when push isn't set up here. */
+/** The public VAPID key a browser subscribes with; null when this server has no push set up. */
 export async function GET() {
-  const v = vapid();
-  if (!v) return jsonError(404, "Notifications aren't set up on this server");
-  return Response.json({ publicKey: v.publicKey });
+  return Response.json({ publicKey: vapid()?.publicKey ?? null });
 }
 
 /** Turn notifications on in this browser: store its push subscription for the signed-in person. */

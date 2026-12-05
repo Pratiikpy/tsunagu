@@ -30,7 +30,8 @@ export function NotifyCard() {
         if (alive) setState(ios ? "ios-install" : "unsupported");
         return;
       }
-      if ((await fetch("/api/push/subscribe").catch(() => null))?.status !== 200) { if (alive) setState("unavailable"); return; }
+      const key = (await (await fetch("/api/push/subscribe").catch(() => null))?.json().catch(() => null)) as { publicKey?: string | null } | null;
+      if (!key?.publicKey) { if (alive) setState("unavailable"); return; }
       const reg = await navigator.serviceWorker.register("/sw.js").catch(() => null);
       const sub = await reg?.pushManager.getSubscription().catch(() => null);
       if (!alive) return;
@@ -43,7 +44,8 @@ export function NotifyCard() {
     setBusy(true); setNote(null);
     try {
       if ((await Notification.requestPermission()) !== "granted") { setState("denied"); return; }
-      const { publicKey } = (await (await fetch("/api/push/subscribe")).json()) as { publicKey: string };
+      const { publicKey } = (await (await fetch("/api/push/subscribe")).json()) as { publicKey: string | null };
+      if (!publicKey) throw new Error("Notifications aren't set up on this server");
       const reg = await navigator.serviceWorker.register("/sw.js");
       await navigator.serviceWorker.ready;
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) });

@@ -35,7 +35,18 @@ export interface WasmWallet {
   exportRecoveryKit(): Promise<string>;
 }
 
+/** The creator's pledge key (ADR-5), derived from the pocket's root secret inside WASM. */
+export interface WasmPledgeKey {
+  publicKey(): string;
+  /** `{"outcome":"preimage","preimage":hex}` or `{"outcome":"blame","proof":…}`; throws if it cannot open. */
+  open(pledgeJson: string, attestationJson: string): string;
+  free(): void;
+}
+
 export interface WasmModule {
+  CreatorPledgeKey: { fromRoot(rootHex: string): WasmPledgeKey };
+  /** Fan side: a fresh secret, its sha256 hash, and the pledge that seals it (ADR-5). */
+  fanCreatePledge(termsJson: string): string;
   TsunaguWallet: {
     createDurable(): Promise<WasmWallet>;
     openDurable(rootHex: string, sessionStateJson: string): Promise<WasmWallet>;
@@ -54,9 +65,27 @@ export interface PocketApi {
   contracts(): Promise<{ fundingLock: Uint8Array; commitmentLock: Uint8Array }>;
   /** Upload fresh pool hashes (never the secrets). */
   uploadHashes(hashes: string[]): Promise<void>;
-  /** The server's record of a request made on one of this pocket's pool hashes. */
-  requestTerms(paymentHash: string): Promise<{ amount: string } | null>;
+  /**
+   * The server's record of a request made for this pocket: on one of its pool hashes (an instant
+   * sale), or on a fan's hash for a group-order hold, with the time the hold may last until.
+   */
+  requestTerms(paymentHash: string): Promise<RequestTerms | null>;
 }
+
+export interface RequestTerms {
+  amount: string;
+  kind?: "instant" | "hold";
+  hashAlgorithm?: "ckb_hash" | "sha256";
+  /** For holds: the order's deadline (ms). The pocket accepts locks up to the deadline plus grace. */
+  deadlineMs?: number;
+}
+
+/** One held payment to settle once the oracle has signed that its order filled. */
+export interface HeldPledge { paymentHash: string; pledge: unknown }
+export type SettleOutcome =
+  | { paymentHash: string; outcome: "settled" }
+  | { paymentHash: string; outcome: "blame"; proof: unknown }
+  | { paymentHash: string; outcome: "failed"; error: string };
 
 /** Signs the external funding transaction: the user's CKB wallet, or the dev-chain fixture. */
 export type FundingSigner = (unsignedFundingTx: unknown) => Promise<unknown>;
@@ -233,6 +262,18 @@ export class Pocket {
       }
       for (const tlc of pending.filter((t) => t.status.Inbound && !this.preimages.has(t.payment_hash))) {
         const now = Date.now();
+        if (this.held.has(tlc.payment_hash)) continue;
+        // A group-order hold on the fan's own hash: keep it, if it is exactly what the server recorded.
+        const terms = await this.api.requestTerms(tlc.payment_hash).catch(() => null);
+        const deadlineMs = terms?.kind === "hold" ? terms.deadlineMs : undefined;
+        if (terms && deadlineMs && BigInt(terms.amount) === BigInt(tlc.amount)) {
+          await this.call((w) => w.authorizeHoldInvoice(channelId, JSON.stringify({
+            payment_hash: tlc.payment_hash, hash_algorithm: terms.hashAlgorithm ?? "sha256", inbound: true, amount: Number(BigInt(tlc.amount)),
+            expires_at_ms: now + 600_000, min_tlc_expiry_delta_ms: 1, max_tlc_expiry_ms: lockTimes({ kind: "hold", nowMs: now, deadlineMs }).payeeMaxTlcExpiryMs,
+          })));
+          this.held.add(tlc.payment_hash);
+          continue;
+        }
         await this.call((w) => w.authorizeHoldInvoice(channelId, JSON.stringify({
           payment_hash: tlc.payment_hash, hash_algorithm: "ckb_hash", inbound: true, amount: Number(BigInt(tlc.amount)),
           expires_at_ms: now + 600_000, min_tlc_expiry_delta_ms: 1, max_tlc_expiry_ms: now + 15 * 86_400_000,
@@ -245,6 +286,8 @@ export class Pocket {
   }
 
   private readonly refuseAfterCommit = new Set<string>();
+  /** Group-order holds this pocket accepted; they wait until settled or cancelled. */
+  private readonly held = new Set<string>();
 
   /** After an unauthorized incoming TLC is committed, refund it (order matters: T-12). */
   private async refundRefused(): Promise<void> {
@@ -325,6 +368,21 @@ export class Pocket {
     return ch ? channelReserve(funding ? BigInt(fromUtf8(funding)) : null, ch) : null;
   }
 
+  /**
+   * If the hub gave up on this pocket's opening (for example a rejected funding transaction),
+   * its reason; null while the opening is fine or finished. Read from Fiber's pending list, which
+   * keeps failed openings with a `failure_detail`.
+   */
+  async openingFailure(): Promise<string | null> {
+    if (!this.channelId) return null;
+    const res = (await this.api.tenant("list_channels", [{ pubkey: this.config.lspNodeId, only_pending: true }], this.token())) as
+      { channels: Array<{ channel_id: string; state?: { state_name?: string }; failure_detail?: string | null }> };
+    const c = res.channels.find((x) => x.channel_id === this.channelId);
+    if (!c) return null;
+    const name = c.state?.state_name ?? "";
+    return c.failure_detail || /Abort|Abandon|Fail/i.test(name) ? (c.failure_detail ?? name) : null;
+  }
+
   /** Is this pocket's channel closed (money taken out), so a new pocket must be set up to pay again? */
   async isClosed(): Promise<boolean> {
     const name = (await this.channel())?.state?.state_name;
@@ -400,6 +458,57 @@ export class Pocket {
   }
 
   /** Release the secret for a request whose payment has arrived (Received). */
+  /** The creator's pledge public key C (hex). Fans encrypt their hold secrets to it (ADR-5). */
+  async pledgePublicKey(): Promise<string> {
+    const root = await this.call((w) => w.rootSecretHex());
+    const key = this.wasm.CreatorPledgeKey.fromRoot(root);
+    try { return key.publicKey(); } finally { key.free(); }
+  }
+
+  /**
+   * Settle a filled order's holds: open each fan's pledge with the creator's key and the oracle's
+   * signature, release the secret, and settle. A pledge that does not open to its hash yields a
+   * blame proof instead, and that hold is cancelled so the fan's money goes back.
+   */
+  async settleHolds(holds: readonly HeldPledge[], attestation: unknown): Promise<SettleOutcome[]> {
+    const root = await this.call((w) => w.rootSecretHex());
+    const key = this.wasm.CreatorPledgeKey.fromRoot(root);
+    const out: SettleOutcome[] = [];
+    try {
+      for (const h of holds) {
+        try {
+          const opened = JSON.parse(key.open(JSON.stringify(h.pledge), JSON.stringify(attestation))) as { outcome: string; preimage?: string; proof?: unknown };
+          if (opened.outcome === "preimage" && opened.preimage) {
+            this.preimages.set(h.paymentHash, opened.preimage.startsWith("0x") ? opened.preimage : `0x${opened.preimage}`);
+            await this.collect(h.paymentHash);
+            this.held.delete(h.paymentHash);
+            out.push({ paymentHash: h.paymentHash, outcome: "settled" });
+          } else {
+            await this.cancelHold(h.paymentHash);
+            out.push({ paymentHash: h.paymentHash, outcome: "blame", proof: opened.proof });
+          }
+        } catch (e) {
+          out.push({ paymentHash: h.paymentHash, outcome: "failed", error: e instanceof Error ? e.message : String(e) });
+        }
+      }
+    } finally {
+      key.free();
+    }
+    // Sign until the settled holds have left the channel, so both balances are final.
+    const settled = new Set(out.filter((o) => o.outcome === "settled").map((o) => o.paymentHash));
+    await this.settle(async () => !(await this.channel())?.pending_tlcs?.some((t) => settled.has(t.payment_hash)), 120_000);
+    return out;
+  }
+
+  /** Give a held payment back to its fan (deadline missed, order closed, or a bad pledge). */
+  async cancelHold(paymentHash: string): Promise<void> {
+    const channelId = this.requireChannel();
+    await this.call((w) => w.authorizeCancellation(channelId, paymentHash)).catch(() => undefined);
+    await this.api.tenant("cancel_invoice", [{ payment_hash: paymentHash }], this.token());
+    this.held.delete(paymentHash);
+    await this.settle(async () => !(await this.channel())?.pending_tlcs?.some((t) => t.payment_hash === paymentHash), 60_000);
+  }
+
   async collect(paymentHash: string): Promise<void> {
     const channelId = this.requireChannel();
     const preimage = this.preimages.get(paymentHash);
@@ -414,20 +523,22 @@ export class Pocket {
    * yet (for example, the creator is offline and the hub holds it). It then either completes or
    * comes back by itself; `follow()` keeps signing until it does.
    */
-  async pay(invoice: string, paymentHash: string, listedPrice: bigint): Promise<PayOutcome> {
+  async pay(invoice: string, paymentHash: string, listedPrice: bigint, hold?: { deadlineMs: number; hashAlgorithm: "sha256" | "ckb_hash"; finalExpiryDeltaMs?: number }, waitMs = PAY_WAIT_MS): Promise<PayOutcome> {
     const channelId = this.requireChannel();
     const { fee, payeeAmount, maxFeeRatePerThousand } = platformFee(listedPrice, this.config.platformFeeBasisPoints);
     const now = Date.now();
-    const lt = lockTimes({ kind: "instant", nowMs: now });
+    const lt = hold
+      ? lockTimes({ kind: "hold", nowMs: now, deadlineMs: hold.deadlineMs, ...(hold.finalExpiryDeltaMs ? { finalExpiryDeltaMs: hold.finalExpiryDeltaMs } : {}) })
+      : lockTimes({ kind: "instant", nowMs: now });
     await this.call((w) => w.authorizePayment(channelId, JSON.stringify({
-      payment_hash: paymentHash, hash_algorithm: "ckb_hash", inbound: false, amount: Number(payeeAmount + fee),
-      expires_at_ms: now + 3_600_000, min_tlc_expiry_delta_ms: 3_600_000, max_tlc_expiry_ms: now + 14 * 86_400_000,
+      payment_hash: paymentHash, hash_algorithm: hold?.hashAlgorithm ?? "ckb_hash", inbound: false, amount: Number(payeeAmount + fee),
+      expires_at_ms: now + 3_600_000, min_tlc_expiry_delta_ms: 3_600_000, max_tlc_expiry_ms: now + 15 * 86_400_000,
     })));
     await this.api.tenant("send_payment", [{
       invoice, max_fee_amount: hex(fee), max_fee_rate: hex(maxFeeRatePerThousand > 5n ? maxFeeRatePerThousand : 5n),
       trampoline_hops: [this.config.lspNodeId], tlc_expiry_limit: hex(BigInt(lt.payerTlcExpiryLimitMs)),
     }], this.token());
-    return this.follow(paymentHash, PAY_WAIT_MS);
+    return this.follow(paymentHash, waitMs);
   }
 
   /** Keep signing for an outgoing payment until it is final or `waitMs` passes. */

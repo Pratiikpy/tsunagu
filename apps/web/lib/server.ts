@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { connect } from "@tsunagu/db";
 import { SESSION_TTL_MS, userForSession, type RelyingParty } from "@tsunagu/auth";
 import { createGateway } from "@tsunagu/gateway";
+import { createOracle } from "@tsunagu/oracle";
 import { createPayments, tokenCipher } from "@tsunagu/payments";
 
 function required(name: string): string {
@@ -70,3 +71,6 @@ export const log = {
 
 /** Payment bookkeeping shared with the worker (packages/payments). */
 export const payments = createPayments({ db, gateway, tokens, log: (event, detail) => log.error(event, detail) });
+
+/** Tsunagu's oracle (ADR-5): signs that a group order filled. Its key stays in the native binary. */
+export const oracle = createOracle({ bin: required("ORACLE_BIN"), state: required("ORACLE_STATE"), secret: required("TSUNAGU_ORACLE_SECRET") });

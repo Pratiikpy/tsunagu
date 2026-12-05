@@ -5,6 +5,7 @@ import { and, eq, sum } from "drizzle-orm";
 import { formatCkb, themeOf } from "@tsunagu/core";
 import { paymentRequests, users } from "@tsunagu/db";
 import { listBlocks } from "@/lib/blocks";
+import { campaignView, liveCampaignIds } from "@/lib/campaigns";
 import { activePocket } from "@/lib/payments";
 import { currentUser, db } from "@/lib/server";
 import { ICONS as HOME } from "../_boards/C_EmptyHome";
@@ -29,10 +30,11 @@ export default async function HomePage() {
     db.select({ total: sum(paymentRequests.assetAmount) }).from(paymentRequests).where(and(eq(paymentRequests.payeeUserId, user.id), eq(paymentRequests.status, "paid"))),
     db.select({ theme: users.theme }).from(users).where(eq(users.id, user.id)),
   ]);
+  const orders = (await Promise.all((await liveCampaignIds(user.id)).map((id) => campaignView(id)))).filter((o) => o !== null);
   const name = user.displayName || user.handle;
   const total = BigInt(earned?.total ?? "0");
   const steps = [
-    { done: blocks.length > 0, title: "Add your first block", detail: "A tip jar takes a minute", href: "/home/add", icon: HOME[2] },
+    { done: blocks.length > 0 || orders.length > 0, title: "Add your first block", detail: "A tip jar takes a minute", href: "/home/add", icon: HOME[2] },
     { done: Boolean(pocket), title: "Set up your pocket", detail: "Where your money arrives, straight to you", href: "/pocket", icon: HOME[6] },
   ];
   return (
@@ -45,7 +47,7 @@ export default async function HomePage() {
       </header>
       <main className="pocket-body" style={{ borderTop: 0 }}>
         <div>
-          <h1 className="display" style={{ margin: 0, fontSize: 24, lineHeight: 1.25 }}>{blocks.length ? "My page" : `Welcome, ${name}!`}</h1>
+          <h1 className="display" style={{ margin: 0, fontSize: 24, lineHeight: 1.25 }}>{blocks.length || orders.length ? "My page" : `Welcome, ${name}!`}</h1>
           <p className="sub" style={{ margin: 0, fontSize: 13.5 }}>
             Your page is live at <Link href={`/${user.handle}`} data-testid="my-link">tsunagu/{user.handle}</Link> · {LOOK_NAME[themeOf(profile?.theme)]} look
           </p>
@@ -67,6 +69,17 @@ export default async function HomePage() {
               </li>
             ))}
           </ol>
+        )}
+        {orders.length > 0 && (
+          <section className="block-list" aria-labelledby="orders-title">
+            <h2 id="orders-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Group orders</h2>
+            <ol>{orders.map((o) => (
+              <li key={o.id}><Link href={`/home/orders/${o.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="home-order">
+                <span className="grow"><strong>{o.title}</strong><span className="sub">{o.joined} of {o.target} joined · {formatCkb(BigInt(o.unitPrice))} CKB each</span></span>
+                <span className="stamp">{o.status === "filled" ? "Full" : o.status === "open" ? "Open" : o.status === "closing" ? "Refund" : "Charging"}</span>
+              </Link></li>
+            ))}</ol>
+          </section>
         )}
         {blocks.length > 0 && <BlockList blocks={blocks.map((b) => ({ id: b.id, title: b.title, status: b.status, from: b.config.amounts[0]?.toString() ?? null }))} />}
         <CopyLink handle={user.handle} icon={HOME[4]} />

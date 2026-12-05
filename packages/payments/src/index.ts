@@ -6,8 +6,8 @@
 import { randomBytes } from "node:crypto";
 import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import { isFinal, nextPaymentRequestState, type HubObservation, type PaymentRequestState } from "@tsunagu/core";
-import { auditLog, paymentRequests, pockets, receipts, users, type schema } from "@tsunagu/db";
+import { isFinal, nextCampaignState, nextPaymentRequestState, type CampaignState, type HubObservation, type PaymentRequestState } from "@tsunagu/core";
+import { auditLog, campaignParticipants, campaigns, paymentRequests, pockets, receipts, users, type schema } from "@tsunagu/db";
 import type { Gateway } from "@tsunagu/gateway";
 import type { TokenCipher } from "./tokens.js";
 
@@ -111,8 +111,9 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
           .where(and(eq(pockets.id, p.id), or(isNull(pockets.lastSeenAt), lt(pockets.lastSeenAt, cutoff))));
         evicted++;
       } catch (e) {
-        // The hub refuses while the runtime still has work in flight; that is normal, try next run.
-        if (/runtime is busy/.test(String(e))) { busy++; continue; }
+        // The hub refuses while the runtime still has work in flight (a busy runtime, or a payment
+        // it is still delivering); that is normal, so try again next run.
+        if (/runtime is busy|unfinished hosted payment deliver/.test(String(e))) { busy++; continue; }
         failed++;
         log("evict_failed", { tenant: p.tenantId, error: String(e) });
       }
@@ -125,7 +126,57 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     await db.update(pockets).set({ tenantEvictedAt: new Date() }).where(eq(pockets.id, pocketId));
   }
 
-  return { activePocket, touchPocket, reconcile, reconcileOpen, sweepIdleTenants, markEvicted };
+  /**
+   * Group order (LLD §5.2): reconcile every participant's payment from the hub, mirror each into
+   * the participant row, then move the campaign by the facts. Returns the new state.
+   */
+  async function reconcileCampaign(campaignId: string, now = Date.now()): Promise<CampaignState | null> {
+    const [c] = await db.select().from(campaigns).where(eq(campaigns.id, campaignId));
+    if (!c) return null;
+    const rows = await db.select({ pid: campaignParticipants.id, pstatus: campaignParticipants.status, rid: paymentRequests.id, rstatus: paymentRequests.status })
+      .from(campaignParticipants).innerJoin(paymentRequests, eq(campaignParticipants.paymentRequestId, paymentRequests.id))
+      .where(eq(campaignParticipants.campaignId, campaignId));
+    const states: PaymentRequestState[] = [];
+    for (const r of rows) {
+      const next = isFinal(r.rstatus) ? r.rstatus : ((await reconcile(r.rid).catch(() => r.rstatus)) ?? r.rstatus);
+      states.push(next);
+      const p = next === "held" ? "held" : next === "paid" ? "paid" : next === "refunded" || next === "expired" ? "refunded" : next === "failed" ? "failed" : "joining";
+      if (p !== r.pstatus) await db.update(campaignParticipants).set({ status: p }).where(eq(campaignParticipants.id, r.pid));
+    }
+    const count = (s: PaymentRequestState) => states.filter((x) => x === s).length;
+    const settling = c.status === "settling" || c.status === "partial";
+    const facts = {
+      heldCount: settling ? count("held") + count("paid") : count("held"),
+      targetCount: c.targetCount ?? Number.MAX_SAFE_INTEGER,
+      deadlinePassed: now >= c.deadlineAt.getTime(),
+      creatorConfirmed: c.confirmedAt !== null,
+      closedEarly: c.closedReason === "closed_early",
+      holdsPaid: count("paid"),
+      holdsSettling: count("held"),
+      holdsFailedToSettle: rows.filter((_, i) => states[i] === "refunded" || states[i] === "failed").length,
+      holdsOpen: count("held") + count("waiting") + count("open"),
+    };
+    const next = nextCampaignState(c.status, facts);
+    if (next !== c.status) {
+      await db.update(campaigns).set({ status: next }).where(and(eq(campaigns.id, c.id), eq(campaigns.status, c.status)));
+      await db.insert(auditLog).values({ actor: "reconciler", action: "campaign_status", subject: `campaign:${c.id}`, before: { status: c.status }, after: { status: next }, hubEvidence: { states } });
+    }
+    return next;
+  }
+
+  /** Worker job: every campaign that is not finished. */
+  async function reconcileCampaigns(): Promise<{ checked: number; moved: number }> {
+    const live = await db.select({ id: campaigns.id, status: campaigns.status }).from(campaigns)
+      .where(inArray(campaigns.status, ["open", "filled", "settling", "partial", "closing"]));
+    let moved = 0;
+    for (const c of live) {
+      const next = await reconcileCampaign(c.id).catch((e: unknown) => { log("campaign_reconcile_failed", { id: c.id, error: String(e) }); return c.status; });
+      if (next !== c.status) moved++;
+    }
+    return { checked: live.length, moved };
+  }
+
+  return { activePocket, touchPocket, reconcile, reconcileOpen, sweepIdleTenants, markEvicted, reconcileCampaign, reconcileCampaigns };
 }
 
 export type Payments = ReturnType<typeof createPayments>;

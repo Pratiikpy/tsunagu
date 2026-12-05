@@ -16,6 +16,7 @@
     "@tsunagu/core": "workspace:*",
     "@tsunagu/db": "workspace:*",
     "@tsunagu/gateway": "workspace:*",
+    "@tsunagu/oracle": "workspace:*",
     "@tsunagu/payments": "workspace:*",
     "@tsunagu/pocket": "workspace:*",
     "drizzle-orm": "0.45.4",

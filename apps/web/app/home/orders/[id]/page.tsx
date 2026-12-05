@@ -1,0 +1,18 @@
+import type { Metadata } from "next";
+import { notFound, redirect } from "next/navigation";
+import { campaignView, joiners } from "@/lib/campaigns";
+import { currentUser, payments, pocketSettings, rp } from "@/lib/server";
+import { OrderDetail } from "./OrderDetail";
+
+export const metadata: Metadata = { title: "Group order" };
+
+/** The creator's view of one group order (C_OrderDetail, C_Filled, C_CloseEarly, C_FilledDone). */
+export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
+  const user = await currentUser();
+  if (!user) redirect("/signin");
+  const { id } = await params;
+  await payments.reconcileCampaign(id).catch(() => null);
+  const view = await campaignView(id);
+  if (!view || view.creatorId !== user.id) notFound();
+  return <OrderDetail view={view} joiners={await joiners(id)} settings={pocketSettings} rpId={rp.id} />;
+}

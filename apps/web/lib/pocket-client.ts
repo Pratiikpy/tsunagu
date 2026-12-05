@@ -1,6 +1,6 @@
 "use client";
 
-import { installHost, KIT_PRF_SALT, kitKeyFromPrf, openSignerStore, Pocket, type PayOutcome, type PocketApi, type WasmModule } from "@tsunagu/pocket";
+import { installHost, KIT_PRF_SALT, kitKeyFromPrf, openSignerStore, Pocket, type PayOutcome, type PocketApi, type RequestTerms, type WasmModule } from "@tsunagu/pocket";
 
 export interface PocketSettings { lspNodeId: string; platformFeeBasisPoints: number; devChain: boolean }
 
@@ -28,7 +28,7 @@ const api: PocketApi = {
   },
   async requestTerms(paymentHash) {
     const r = await fetch(`/api/pocket/requests/${paymentHash}`);
-    return r.ok ? ((await r.json()) as { amount: string }) : null;
+    return r.ok ? ((await r.json()) as RequestTerms) : null;
   },
   async contracts() {
     const get = async (n: string) => new Uint8Array(await (await fetch(`/api/pocket/contracts/${n}`)).arrayBuffer());
@@ -55,7 +55,7 @@ export async function unlockKitKey(rpId: string): Promise<CryptoKey> {
 }
 
 let wasmModule: Promise<WasmModule> | null = null;
-async function loadWasm(): Promise<WasmModule> {
+export async function loadWasm(): Promise<WasmModule> {
   wasmModule ??= (async () => {
     const url = "/pocket/tsunagu_pocket_wasm.js";
     const mod = (await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ url)) as WasmModule & { default: () => Promise<unknown> };
@@ -92,13 +92,36 @@ export async function devSignFunding(unsignedFundingTx: unknown): Promise<unknow
  */
 export async function openFunded(pocket: Pocket, settings: PocketSettings, amount: bigint, onStep: (step: string) => void): Promise<void> {
   if (!settings.devChain) throw new Error("Adding money needs your CKB wallet, which is coming next.");
-  onStep("Setting up your pocket on the network…");
-  const { fundingLockScript, walletLockScript } = await devFundingInfo();
-  await pocket.openChannel({ fundingShannons: amount, shutdownScript: walletLockScript, fundingLockScript, sign: devSignFunding });
-  onStep("Waiting for the network to confirm…");
-  const ready = await pocket.settle(async () => (await pocket.channel())?.state?.state_name === "ChannelReady", 180_000);
-  if (!ready) throw new Error("The network has not confirmed your pocket yet. Your money is safe; check again in a few minutes.");
-  await pocket.fillHashPool(10);
+  // The hub can abort a funding after it was signed (observed on the dev hub: "peer-added input has
+  // the local funding source lock args"). Nothing is spent then, so one fresh attempt is safe.
+  for (let attempt = 1; attempt <= FUNDING_ATTEMPTS; attempt++) {
+    onStep(attempt === 1 ? "Setting up your pocket on the network…" : "The network didn't take that one. Trying once more…");
+    const { fundingLockScript, walletLockScript } = await devFundingInfo();
+    await pocket.openChannel({ fundingShannons: amount, shutdownScript: walletLockScript, fundingLockScript, sign: devSignFunding });
+    onStep("Waiting for the network to confirm…");
+    const outcome = await waitForChannel(pocket);
+    if (outcome === "ready") {
+      await pocket.fillHashPool(10);
+      return;
+    }
+    if (outcome === "slow") throw new Error("The network has not confirmed your pocket yet. Your money is safe; check again in a few minutes.");
+  }
+  throw new Error("The network didn't accept the setup. Nothing was taken; please try again.");
+}
+
+const FUNDING_ATTEMPTS = 2;
+const READY_LIMIT_MS = 180_000;
+
+async function waitForChannel(pocket: Pocket): Promise<"ready" | "aborted" | "slow"> {
+  const start = Date.now();
+  let outcome: "ready" | "aborted" | "slow" = "slow";
+  await pocket.settle(async () => {
+    const ch = await pocket.channel();
+    if (ch?.state?.state_name === "ChannelReady") { outcome = "ready"; return true; }
+    if (await pocket.openingFailure().catch(() => null)) { outcome = "aborted"; return true; }
+    return Date.now() - start > READY_LIMIT_MS;
+  }, READY_LIMIT_MS + 5_000);
+  return outcome;
 }
 
 /** Start a tip and pay it from this device's pocket. Returns the request id. */

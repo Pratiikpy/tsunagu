@@ -44,6 +44,9 @@ importers:
       '@tsunagu/gateway':
         specifier: workspace:*
         version: link:../../packages/gateway
+      '@tsunagu/oracle':
+        specifier: workspace:*
+        version: link:../../packages/oracle
       '@tsunagu/payments':
         specifier: workspace:*
         version: link:../../packages/payments

@@ -44,8 +44,8 @@ test("a new user opens a pocket on the dev chain and sees the balance the hub ho
   let done = false;
   const miner = (async () => {
     while (!done) {
-      await rpc(env.CKB_RPC_URL!, "generate_epochs", ["0x1"]).catch(() => {});
-      await new Promise((r) => setTimeout(r, 2000));
+      await rpc(env.CKB_RPC_URL!, "generate_block", []).catch(() => {});
+      await new Promise((r) => setTimeout(r, 1000));
     }
   })();
   const card = page.getByTestId("balance");

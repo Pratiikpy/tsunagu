@@ -41,8 +41,8 @@ export function validateGroupOrder(o: GroupOrderInput): Check {
     return fail("target", "Between 2 and 500 people");
   }
   const ahead = o.deadlineMs - o.nowMs;
-  if (ahead < HOUR || ahead > 13 * DAY) {
-    return fail("deadline", "Between 1 hour and 13 days from now");
+  if (ahead < HOUR || ahead > MAX_HOLD_DEADLINE_MS) {
+    return fail("deadline", "Between 1 hour and 12 days from now");
   }
   if (o.unitPrice <= o.dustLimit) {
     return fail("unitPrice", "The price is too small to send on this asset");
@@ -71,7 +71,27 @@ export function validateMessage(message: string): Check {
   return [...message].length <= 280 ? ok : fail("message", "At most 280 characters");
 }
 
-export type LockTimeInput = { readonly kind: "instant"; readonly nowMs: number } | { readonly kind: "hold"; readonly nowMs: number; readonly deadlineMs: number };
+export type LockTimeInput =
+  | { readonly kind: "instant"; readonly nowMs: number }
+  | { readonly kind: "hold"; readonly nowMs: number; readonly deadlineMs: number; readonly finalExpiryDeltaMs?: number };
+
+/** A hold lasts until the order's deadline plus this grace, in which the creator settles or cancels. */
+export const HOLD_GRACE_MS = DAY;
+/**
+ * What the trampoline route adds on top of the payee's lock: 3 hops of 4 h (Fiber's
+ * TRAMPOLINE_FORWARDING_ROUTE_DELTA_COUNT × DEFAULT_TLC_EXPIRY_DELTA) plus a random reserve of up
+ * to 4 h (T-7), rounded up.
+ */
+export const TRAMPOLINE_MARGIN_MS = 18 * HOUR;
+/** Fiber refuses any payment whose lock exceeds 14 days (MAX_PAYMENT_TLC_EXPIRY_LIMIT). */
+export const MAX_TLC_EXPIRY_LIMIT_MS = 14 * DAY;
+/** So the longest order still fits: 12 days + 1 day grace + 18 h margin is under 14 days. */
+export const MAX_HOLD_DEADLINE_MS = 12 * DAY;
+
+/** The `final_expiry_delta` of a group order's hold invoice, created `nowMs`. */
+export function holdFinalExpiryDelta(deadlineMs: number, nowMs: number): number {
+  return deadlineMs - nowMs + HOLD_GRACE_MS;
+}
 
 export interface LockTimes {
   /** `tlc_expiry_limit` the payer's pocket sends with, in milliseconds. */
@@ -88,5 +108,11 @@ export function lockTimes(input: LockTimeInput): LockTimes {
   if (input.kind === "instant") {
     return { payerTlcExpiryLimitMs: 3 * DAY, payeeMaxTlcExpiryMs: input.nowMs + 7 * DAY };
   }
-  return { payerTlcExpiryLimitMs: input.deadlineMs - input.nowMs + DAY, payeeMaxTlcExpiryMs: input.deadlineMs + 2 * DAY };
+  // The payer's limit must cover the invoice's own final delta plus the trampoline's additions;
+  // use the invoice's exact delta when known, since it was fixed when the invoice was made.
+  const finalDelta = input.finalExpiryDeltaMs ?? holdFinalExpiryDelta(input.deadlineMs, input.nowMs);
+  return {
+    payerTlcExpiryLimitMs: Math.min(finalDelta + TRAMPOLINE_MARGIN_MS, MAX_TLC_EXPIRY_LIMIT_MS),
+    payeeMaxTlcExpiryMs: input.deadlineMs + HOLD_GRACE_MS + TRAMPOLINE_MARGIN_MS + DAY,
+  };
 }

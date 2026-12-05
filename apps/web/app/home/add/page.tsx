@@ -10,8 +10,8 @@ import { AddTipJar } from "./AddTipJar";
 export const metadata: Metadata = { title: "Add a block" };
 
 /**
- * Add a block (design board V3AddBlock). Only blocks that work end to end are offered; the group
- * order, unlock, reply-or-refund, membership and split blocks appear here as each one ships.
+ * Add a block (design board V3AddBlock). Only blocks that work end to end are offered; the unlock,
+ * reply-or-refund, membership and split blocks appear here as each one ships.
  */
 export default async function AddBlockPage() {
   const user = await currentUser();
@@ -28,6 +28,11 @@ export default async function AddBlockPage() {
         </div>
       </header>
       <main className="pocket-body" style={{ borderTop: 0 }}>
+        <Link href="/home/orders/new" className="kind-row press" style={{ background: "var(--sakura-light)" }}>
+          <span className="tile" style={{ background: "var(--white)" }}><Svg svg={ADD[1]} /></span>
+          <span className="grow"><strong>Group order <span className="pill" style={{ background: "var(--yuzu-light)", fontFamily: "var(--font-body)", fontWeight: 900 }}>Popular</span></strong><span className="sub">Only happens if enough people join. Refunds itself.</span></span>
+          <Svg svg={ADD[2]} />
+        </Link>
         <AddTipJar heart={ADD[3]} plus={ADD[4]} />
       </main>
       <CreatorNav current="add" handle={user.handle} />

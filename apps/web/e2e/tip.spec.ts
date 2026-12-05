@@ -1,13 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { addTipJar, env, hubChannel, person, rpc } from "./helpers";
+import { addTipJar, env, hubChannel, person, rpc, startMining } from "./helpers";
 
 /** Phase 2 exit, on the dev chain: a stranger tips a creator; both sides see Paid; a public receipt exists. */
 test("a stranger tips a creator; both see Paid; the receipt is public; the hub agrees", async ({ browser }, info) => {
   test.skip(info.project.name !== "phone", "one run per suite");
   test.setTimeout(900_000);
   const errors: string[] = [];
-  let mining = true;
-  const miner = (async () => { while (mining) { await rpc(env.CKB_RPC_URL!, "generate_epochs", ["0x1"]).catch(() => {}); await new Promise((r) => setTimeout(r, 2000)); } })();
+  const stopMining = startMining();
   const creatorCtx = await browser.newContext(info.project.use);
   const fanCtx = await browser.newContext(info.project.use);
   const creator = await person(creatorCtx, "c", errors);
@@ -96,7 +95,6 @@ test("a stranger tips a creator; both see Paid; the receipt is public; the hub a
   await expect(fan.page.getByTestId("pocket-closed")).toBeVisible({ timeout: 60_000 });
   await expect(fan.page.getByRole("button", { name: "Set up a new pocket" })).toBeVisible();
 
-  mining = false;
-  await miner;
+  await stopMining();
   expect(errors).toEqual([]);
 });

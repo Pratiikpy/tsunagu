@@ -18,6 +18,8 @@ export function buildJobs(deps: { db: NodePgDatabase<typeof schema>; gateway: Ga
     { name: "request.reconcile", everyMs: 30 * SECOND, run: () => payments.reconcileOpen({ all: false }) },
     { name: "request.reconcile-all", everyMs: 60 * MINUTE, run: () => payments.reconcileOpen({ all: true }) },
     { name: "tenant.sweep", everyMs: MINUTE, run: () => payments.sweepIdleTenants(deps.idleEvictMs) },
+    // Group orders: fill, deadline and settlement are all recomputed from hub reads (LLD §5.2).
+    { name: "campaign.reconcile", everyMs: MINUTE, run: () => payments.reconcileCampaigns() },
     { name: "auth.sweep", everyMs: 60 * MINUTE, run: async () => { await sweepExpired(db); return undefined; } },
     {
       name: "hub.health", everyMs: MINUTE,

@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatCkb, type Theme } from "@tsunagu/core";
 import { listBlocks } from "@/lib/blocks";
+import { campaignView, liveCampaignIds } from "@/lib/campaigns";
+import { Thread } from "../_ui/Thread";
 import { ICONS as PAGE } from "../_boards/V3Page";
 import { plainArt, Svg } from "../_ui/Svg";
 import { findCreator, wallTeaser } from "./data";
@@ -26,8 +28,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function CreatorPage({ params }: Props) {
   const c = await findCreator((await params).handle);
   if (!c) notFound();
-  const [blocks, wall] = await Promise.all([listBlocks(c.id, { liveOnly: true }), wallTeaser(c.id)]);
-  const empty = blocks.length === 0;
+  const [blocks, wall, orderIds] = await Promise.all([listBlocks(c.id, { liveOnly: true }), wallTeaser(c.id), liveCampaignIds(c.id)]);
+  const orders = (await Promise.all(orderIds.map((id) => campaignView(id)))).filter((o) => o !== null);
+  const empty = blocks.length === 0 && orders.length === 0;
   return (
     <div className={`phone theme-${c.theme}`} data-theme={c.theme}>
       <header className="page-scene">
@@ -51,7 +54,27 @@ export default async function CreatorPage({ params }: Props) {
             <p className="sub" style={{ margin: 0, textAlign: "center" }}>{c.name} hasn&apos;t added anything to buy or support. New pages usually fill up within a few days.</p>
           </div>
         ) : (
-          blocks.map((b) => {
+          <>
+          {orders.map((o) => {
+            const left = Math.max(0, Math.ceil((Date.parse(o.deadline) - Date.now()) / 86_400_000));
+            return (
+              <Link key={o.id} href={`/${c.handle}/order/${o.id}`} className="order-card press" data-testid="order-card">
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                  <span className="pill" style={{ background: "var(--yuzu-light)" }}>Group order <span lang="ja">みんなで</span></span>
+                  <span className="sub">{o.status === "filled" ? "Full!" : `${left} day${left === 1 ? "" : "s"} left`}</span>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                  <h2>{o.title}</h2>
+                  <span className="display" style={{ fontSize: 17, whiteSpace: "nowrap" }}>{formatCkb(BigInt(o.unitPrice))} CKB</span>
+                </div>
+                <Thread joined={o.joined} target={o.target} />
+                <div className="kv" style={{ fontSize: 13.5 }}><strong>{o.joined} of {o.target} linked</strong><span className="sub">{o.status === "filled" ? "It's happening" : `${Math.max(0, o.target - o.joined)} more and it happens`}</span></div>
+                <span className="cta">Join for {formatCkb(BigInt(o.unitPrice))} CKB</span>
+                <span className="sub" style={{ textAlign: "center" }}>Held, not sent. Not enough people? It comes back by itself.</span>
+              </Link>
+            );
+          })}
+          {blocks.map((b) => {
             const from = b.config.amounts[0];
             return (
               <Link key={b.id} href={`/${c.handle}/treat?b=${b.id}`} className="block-row press">
@@ -60,7 +83,8 @@ export default async function CreatorPage({ params }: Props) {
                 <span className="display" style={{ fontSize: 14 }}>{from !== undefined ? `from ${formatCkb(from)} CKB` : "any amount"}</span>
               </Link>
             );
-          })
+          })}
+          </>
         )}
         <div className="wall-teaser">
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>

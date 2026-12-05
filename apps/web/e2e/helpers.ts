@@ -37,10 +37,14 @@ export async function person(context: BrowserContext, label: string, errors: str
 }
 
 
-/** Mine an epoch every two seconds until stopped, so channels open and close without waiting. */
+/**
+ * Mine one block every second until stopped, so channels open and close without waiting. Single
+ * blocks only: openings and closings need confirmations, not epochs, and mining whole epochs for
+ * hours overflowed the dev chain (block_assembler "Overflow" at block 1,910,813 on 5 Dec).
+ */
 export function startMining(): () => Promise<void> {
   let mining = true;
-  const loop = (async () => { while (mining) { await rpc(env.CKB_RPC_URL!, "generate_epochs", ["0x1"]).catch(() => undefined); await new Promise((r) => setTimeout(r, 2000)); } })();
+  const loop = (async () => { while (mining) { await rpc(env.CKB_RPC_URL!, "generate_block", []).catch(() => undefined); await new Promise((r) => setTimeout(r, 1000)); } })();
   return async () => { mining = false; await loop; };
 }
 

@@ -1,0 +1,94 @@
+"use client";
+
+import { formatCkb, parseCkb, platformFee, validateGroupOrderDraft } from "@tsunagu/core";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { startGroupOrder } from "@/lib/group-order-client";
+import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { ICONS as NEW } from "../../../_boards/V3NewOrder";
+import { Svg } from "../../../_ui/Svg";
+
+const DAYS = [3, 5, 7, 12];
+const DAY_MS = 86_400_000;
+
+function ckb(text: string): bigint | null {
+  try { return parseCkb(text); } catch { return null; }
+}
+
+/** Start a group order (design board V3NewOrder). */
+export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpId: string }) {
+  const router = useRouter();
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [price, setPrice] = useState("");
+  const [target, setTarget] = useState("10");
+  const [days, setDays] = useState(5);
+  const [step, setStep] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const unitPrice = ckb(price) ?? 0n;
+  const people = Number.parseInt(target, 10);
+  const deadlineMs = Date.now() + days * DAY_MS;
+  const check = validateGroupOrderDraft({ title, description, unitPrice, target: Number.isFinite(people) ? people : 0, deadlineMs }, Date.now());
+  const total = Number.isFinite(people) && unitPrice > 0n ? unitPrice * BigInt(people) : 0n;
+  const youGet = total > 0n ? platformFee(total, settings.platformFeeBasisPoints).payeeAmount : 0n;
+  const closes = new Date(deadlineMs).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+
+  async function handlePublish() {
+    if (!check.ok) { setError(check.reason); return; }
+    setError(null);
+    try {
+      setStep("Unlocking your pocket…");
+      const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
+      if (!pocket?.channelId || (await pocket.isClosed())) throw new Error("Set up your pocket first: that is where the order's money is held.");
+      setStep("Publishing…");
+      const { id } = await startGroupOrder(pocket, { title: title.trim(), description: description.trim(), unitPrice, target: people, deadlineMs });
+      router.push(`/home/orders/${id}`);
+    } catch (e) {
+      setStep(null);
+      setError(e instanceof Error ? e.message : "That didn't work. Try again.");
+    }
+  }
+
+  return (
+    <div className="phone">
+      <header className="edit-scene" style={{ height: 172, background: "var(--yuzu-light)" }}>
+        <img src="/art/boardv3neworder-1.svg" alt="" />
+        <Link href="/home/add" aria-label="Back" className="round-btn press top-left"><Svg svg={NEW[0]} /></Link>
+        <div className="edit-title" style={{ top: 96 }}><h1 className="display">New group order</h1><span lang="ja">みんなで買う</span></div>
+      </header>
+      <main className="pocket-body" style={{ borderTop: 0, gap: 14 }}>
+        <label className="form-field"><span>What are you ordering?</span>
+          <input value={title} maxLength={60} placeholder="Sticker sheet set, batch 3" onChange={(e) => setTitle(e.target.value)} /></label>
+        <label className="form-field"><span>A few words for joiners (optional)</span>
+          <textarea rows={2} maxLength={280} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+          <label className="form-field"><span>Price per person (CKB)</span>
+            <input inputMode="decimal" value={price} placeholder="35" onChange={(e) => setPrice(e.target.value)} /></label>
+          <label className="form-field"><span>People needed</span>
+            <input inputMode="numeric" value={target} onChange={(e) => setTarget(e.target.value.replace(/\D/g, ""))} /></label>
+        </div>
+        <fieldset className="form-field">
+          <legend>Closes in</legend>
+          <div className="amount-grid" role="group" aria-label="Closes in">
+            {DAYS.map((d) => <button key={d} type="button" className="amount press" aria-pressed={days === d} onClick={() => setDays(d)}>{d} days</button>)}
+          </div>
+          <span className="sub" style={{ paddingLeft: 4 }}>12 days at most: that&apos;s how long money can stay safely held.</span>
+        </fieldset>
+        <div className="card" style={{ gap: 6 }}>
+          <span className="sub">If it fills, you get</span>
+          <strong className="display" style={{ fontSize: 20 }} data-testid="order-total">{total > 0n ? `${people} × ${formatCkb(unitPrice)} = ${formatCkb(total)} CKB` : "—"}</strong>
+          {youGet > 0n && <span className="sub">{formatCkb(youGet)} CKB after the {settings.platformFeeBasisPoints / 100}% fee · closes {closes}</span>}
+        </div>
+        <div className="note-row" style={{ background: "var(--fuji-light)", alignItems: "flex-start" }}>
+          <Svg svg={NEW[2]} />
+          <p>Joiners&apos; money is held, not sent. When it fills, you confirm with one tap and everyone is charged together. If it doesn&apos;t, everyone gets it back by itself.</p>
+        </div>
+        {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
+        {error && <div className="alert" role="alert">{error}</div>}
+        <button type="button" className="btn" disabled={Boolean(step)} onClick={handlePublish}>Publish group order<Svg svg={NEW[3]} /></button>
+      </main>
+    </div>
+  );
+}

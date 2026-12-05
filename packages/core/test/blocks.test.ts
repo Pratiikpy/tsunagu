@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { defaultTipConfig, themeOf, tipAmountAllowed, tipConfigFromJson, tipConfigToJson, validateBlockTitle, validateTipConfig, type TipConfig } from "../src/blocks.js";
+import { defaultTipConfig, themeOf, tipAmountAllowed, tipConfigFromJson, tipConfigToJson, validateBlockTitle, validateGroupOrderDraft, validateTipConfig, type TipConfig } from "../src/blocks.js";
 
 const CKB = 100_000_000n;
 const cfg = (o: Partial<TipConfig>): TipConfig => ({ ...defaultTipConfig(), ...o });
@@ -55,5 +55,22 @@ describe("looks", () => {
     expect(themeOf("notebook")).toBe("notebook");
     expect(themeOf("washi")).toBe("sticker");
     expect(themeOf(null)).toBe("sticker");
+  });
+});
+
+describe("group order drafts", () => {
+  const now = 1_800_000_000_000;
+  const d = { title: "Sticker sheets, batch 3", description: "Osaka shop run", unitPrice: 35n * CKB, target: 30, deadlineMs: now + 4 * 86_400_000 };
+  test("a sensible order passes", () => {
+    expect(validateGroupOrderDraft(d, now)).toEqual({ ok: true });
+  });
+  test("refuses a bad price, target or deadline, with the field named", () => {
+    expect(validateGroupOrderDraft({ ...d, unitPrice: CKB / 2n }, now)).toMatchObject({ ok: false, field: "unitPrice" });
+    expect(validateGroupOrderDraft({ ...d, target: 1 }, now)).toMatchObject({ ok: false, field: "target" });
+    expect(validateGroupOrderDraft({ ...d, target: 2.5 }, now)).toMatchObject({ ok: false, field: "target" });
+    expect(validateGroupOrderDraft({ ...d, deadlineMs: now + 30 * 60_000 }, now)).toMatchObject({ ok: false, field: "deadline" });
+    expect(validateGroupOrderDraft({ ...d, deadlineMs: now + 14 * 86_400_000 }, now)).toMatchObject({ ok: false, field: "deadline" });
+    expect(validateGroupOrderDraft({ ...d, description: "x".repeat(281) }, now)).toMatchObject({ ok: false, field: "description" });
+    expect(validateGroupOrderDraft({ ...d, title: "" }, now)).toMatchObject({ ok: false, field: "title" });
   });
 });

@@ -33,8 +33,10 @@ export function nextPaymentRequestState(current: PaymentRequestState, hub: HubOb
     return "paid";
   }
   if (current === "held" || current === "waiting") {
-    // Money was committed: it is only "refunded" once the payer's side reads Failed.
-    if (hub.payer === "Failed") {
+    // Money was committed. It is refunded once the payer's side reads Failed, or once the payee's
+    // invoice is Cancelled: after that the payee can never take it, and the hub returns it to the
+    // payer (whose pocket signs the last step whenever it next opens).
+    if (hub.payer === "Failed" || hub.invoice === "Cancelled") {
       return "refunded";
     }
     if (current === "waiting" && hub.invoice === "Received") {

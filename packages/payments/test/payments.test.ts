@@ -100,6 +100,13 @@ describe("busy runtimes", () => {
     expect(logged).toEqual([]);
     expect(await createPayments({ db, gateway: fakeGateway().gw, tokens: tokenCipher(KEY) }).sweepIdleTenants(10 * 60_000)).toEqual({ evicted: 1, busy: 0, failed: 0 });
   });
+  test("a runtime still delivering a payment is skipped the same way", async () => {
+    await pocketSeen("delivering", new Date(Date.now() - 60 * 60_000));
+    const gw = { evictTenant: async (id: string) => { throw new Error(`lsp_evict_tenant: tenant ${id} has unfinished hosted payment deliveries`); } } as unknown as Gateway;
+    const logged: string[] = [];
+    expect(await createPayments({ db, gateway: gw, tokens: tokenCipher(KEY), log: (e) => logged.push(e) }).sweepIdleTenants(10 * 60_000)).toMatchObject({ evicted: 0, failed: 0 });
+    expect(logged).toEqual([]);
+  });
 });
 
 describe("connected window", () => {

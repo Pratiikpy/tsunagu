@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { lockTimes, validateGroupOrder, validateHandle, validateMessage, validateSplit, MAX_OPEN_HOLDS_PER_CREATOR } from "../src/rules.js";
+import { holdFinalExpiryDelta, lockTimes, MAX_TLC_EXPIRY_LIMIT_MS, TRAMPOLINE_MARGIN_MS, validateGroupOrder, validateHandle, validateMessage, validateSplit, MAX_OPEN_HOLDS_PER_CREATOR } from "../src/rules.js";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -28,10 +28,10 @@ describe("group order", () => {
     expect(validateGroupOrder({ ...base, target: 1 }).ok).toBe(false);
     expect(validateGroupOrder({ ...base, target: 501 }).ok).toBe(false);
   });
-  test("deadline 1 hour to 13 days ahead", () => {
+  test("deadline 1 hour to 12 days ahead", () => {
     expect(validateGroupOrder({ ...base, deadlineMs: NOW + HOUR - 1 }).ok).toBe(false);
-    expect(validateGroupOrder({ ...base, deadlineMs: NOW + 13 * DAY + 1 }).ok).toBe(false);
-    expect(validateGroupOrder({ ...base, deadlineMs: NOW + 13 * DAY }).ok).toBe(true);
+    expect(validateGroupOrder({ ...base, deadlineMs: NOW + 12 * DAY + 1 }).ok).toBe(false);
+    expect(validateGroupOrder({ ...base, deadlineMs: NOW + 12 * DAY }).ok).toBe(true);
   });
   test("unit price above the asset's dust limit", () => {
     expect(validateGroupOrder({ ...base, unitPrice: base.dustLimit }).ok).toBe(false);
@@ -69,13 +69,21 @@ describe("lock times (T-7)", () => {
   test("instant purchase: payer limit 3 days, payee accepts up to 7 days", () => {
     expect(lockTimes({ kind: "instant", nowMs: NOW })).toEqual({ payerTlcExpiryLimitMs: 3 * DAY, payeeMaxTlcExpiryMs: NOW + 7 * DAY });
   });
-  test("hold: payer limit runs to the deadline plus a day; payee accepts deadline plus 2 days", () => {
+  test("hold: the payer's limit is the invoice's final delta plus the trampoline margin", () => {
     const deadlineMs = NOW + 5 * DAY;
-    expect(lockTimes({ kind: "hold", nowMs: NOW, deadlineMs })).toEqual({ payerTlcExpiryLimitMs: 6 * DAY, payeeMaxTlcExpiryMs: deadlineMs + 2 * DAY });
+    const t = lockTimes({ kind: "hold", nowMs: NOW, deadlineMs });
+    expect(t.payerTlcExpiryLimitMs).toBe(holdFinalExpiryDelta(deadlineMs, NOW) + TRAMPOLINE_MARGIN_MS);
+    // Observed bug: the payer computed its limit 56 ms after the invoice and came out below the
+    // invoice's final delta. With the invoice's exact delta that cannot happen.
+    const invoiceDelta = holdFinalExpiryDelta(deadlineMs, NOW);
+    const later = lockTimes({ kind: "hold", nowMs: NOW + 56, deadlineMs, finalExpiryDeltaMs: invoiceDelta });
+    expect(later.payerTlcExpiryLimitMs).toBeGreaterThan(invoiceDelta);
   });
-  test("the payer's limit always fits inside what the payee accepts", () => {
-    for (const d of [HOUR, DAY, 13 * DAY]) {
+  test("the longest order fits under Fiber's 14-day cap, and the payee accepts what the payer sends", () => {
+    for (const d of [HOUR, DAY, 12 * DAY]) {
       const t = lockTimes({ kind: "hold", nowMs: NOW, deadlineMs: NOW + d });
+      expect(t.payerTlcExpiryLimitMs).toBeLessThanOrEqual(MAX_TLC_EXPIRY_LIMIT_MS);
+      expect(t.payerTlcExpiryLimitMs).toBeGreaterThanOrEqual(holdFinalExpiryDelta(NOW + d, NOW) + TRAMPOLINE_MARGIN_MS);
       expect(NOW + t.payerTlcExpiryLimitMs).toBeLessThan(t.payeeMaxTlcExpiryMs);
     }
     const i = lockTimes({ kind: "instant", nowMs: NOW });

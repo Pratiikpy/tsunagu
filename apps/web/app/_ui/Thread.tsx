@@ -1,0 +1,38 @@
+/**
+ * The red thread (design boards V3Page, V3Held, V3Filled): one bead per place in a group order,
+ * coloured once someone's money is held, tied in rows of ten. Drawn from numbers only.
+ */
+const COLORS = ["#F4B6C2", "#F6D98A", "#BCDDB7", "#CBC3EC"];
+const PER_ROW = 10;
+const STEP = 30;
+const ROW = 26;
+/** Very large orders would make a tall wall of beads; past this the thread shows a summary row. */
+const MAX_BEADS = 60;
+
+export function Thread({ joined, target, you }: { joined: number; target: number; you?: number }) {
+  const shown = Math.min(target, MAX_BEADS);
+  const filled = Math.min(joined, shown);
+  const rows = Math.ceil(shown / PER_ROW);
+  const width = PER_ROW * STEP;
+  return (
+    <svg role="img" aria-label={`${joined} of ${target} places linked${you ? `, and you are number ${you}` : ""}`} width={width} height={rows * ROW}
+      viewBox={`0 0 ${width} ${rows * ROW}`} className="thread" style={{ maxWidth: "100%", height: "auto", overflow: "visible", alignSelf: "center" }}>
+      {Array.from({ length: rows }, (_, r) => {
+        const inRow = Math.min(PER_ROW, Math.max(0, filled - r * PER_ROW));
+        return inRow > 1 ? <path key={`t${r}`} d={`M15 ${r * ROW + 13}h${(inRow - 1) * STEP}`} stroke="#D9434E" strokeWidth={2.6} strokeLinecap="round" fill="none" /> : null;
+      })}
+      {Array.from({ length: shown }, (_, i) => {
+        const cx = (i % PER_ROW) * STEP + 15;
+        const cy = Math.floor(i / PER_ROW) * ROW + 13;
+        if (i >= filled) return <circle key={i} cx={cx} cy={cy} r={10} fill="#FBF6EE" stroke="#2E2430" strokeWidth={1.6} strokeDasharray="3 4" opacity={0.4} />;
+        return (
+          <g key={i}>
+            <circle cx={cx} cy={cy} r={10.5} fill={COLORS[i % COLORS.length]} stroke="#2E2430" strokeWidth={1.8} />
+            <circle cx={cx - 3.5} cy={cy} r={1.5} fill="#2E2430" /><circle cx={cx + 3.5} cy={cy} r={1.5} fill="#2E2430" />
+            {you === i + 1 && <circle cx={cx} cy={cy} r={14} fill="none" stroke="#D9434E" strokeWidth={2.4} />}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}

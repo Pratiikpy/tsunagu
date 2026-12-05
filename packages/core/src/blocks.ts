@@ -3,7 +3,7 @@
  * with their features. Every rule here is enforced again by the server before money moves.
  */
 import { SHANNONS_PER_CKB } from "./money.js";
-import type { Check } from "./rules.js";
+import { MAX_HOLD_DEADLINE_MS, type Check } from "./rules.js";
 
 export const THEMES = ["sticker", "mochi", "notebook"] as const;
 export type Theme = (typeof THEMES)[number];
@@ -79,4 +79,33 @@ export function tipConfigFromJson(raw: unknown): TipConfig | null {
     amounts.push(BigInt(a));
   }
   return { amounts, anyAmount: r.anyAmount, messages: r.messages, thankYou: r.thankYou };
+}
+
+/** A group order as the creator sets it up (design board V3NewOrder). */
+export interface GroupOrderDraft {
+  readonly title: string;
+  readonly description: string;
+  /** What each person pays, in shannons. */
+  readonly unitPrice: bigint;
+  /** How many people must join for the order to happen. */
+  readonly target: number;
+  /** When joining closes; unfilled orders return everyone's money then. */
+  readonly deadlineMs: number;
+}
+
+export const GROUP_ORDER_DESCRIPTION_MAX = 280;
+const HOUR_MS = 3_600_000;
+
+/** Checks that need no hub data. Receiving room and open holds are checked by validateGroupOrder. */
+export function validateGroupOrderDraft(d: GroupOrderDraft, nowMs: number): Check {
+  const title = validateBlockTitle(d.title);
+  if (!title.ok) return title;
+  if (d.description.length > GROUP_ORDER_DESCRIPTION_MAX) return fail("description", `Keep the description under ${GROUP_ORDER_DESCRIPTION_MAX + 1} characters`);
+  if (d.unitPrice < TIP_MIN) return fail("unitPrice", "Each person pays at least 1 CKB");
+  if (d.unitPrice > TIP_MAX) return fail("unitPrice", "Each person pays at most 100,000 CKB");
+  if (!Number.isInteger(d.target) || d.target < 2 || d.target > 500) return fail("target", "Between 2 and 500 people");
+  const ahead = d.deadlineMs - nowMs;
+  if (ahead < HOUR_MS) return fail("deadline", "The deadline must be at least an hour away");
+  if (ahead > MAX_HOLD_DEADLINE_MS) return fail("deadline", "The deadline can be at most 12 days away");
+  return { ok: true };
 }

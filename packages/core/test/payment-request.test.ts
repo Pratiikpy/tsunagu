@@ -30,10 +30,6 @@ describe("payment request state machine (LLD §5.1), driven only by hub reads", 
     expect(nextPaymentRequestState("open", obs({ payer: "Failed" }))).toBe("failed");
   });
 
-  test("a cancelled hold whose payer has not yet read Failed stays held (no premature refund claim)", () => {
-    expect(nextPaymentRequestState("held", obs({ invoice: "Cancelled", payer: "Inflight" }))).toBe("held");
-  });
-
   test("open -> expired when the invoice expires unpaid", () => {
     expect(nextPaymentRequestState("open", obs({ invoice: "Expired" }))).toBe("expired");
   });
@@ -66,5 +62,15 @@ describe("while the creator is away (invoice not read, T-16)", () => {
     expect(nextPaymentRequestState("waiting", obs({ invoice: null, payer: "Failed" }))).toBe("refunded");
     expect(nextPaymentRequestState("open", obs({ invoice: null, payer: null }))).toBe("open");
     expect(nextPaymentRequestState("open", obs({ invoice: null, payer: "Created" }))).toBe("open");
+  });
+});
+
+describe("a cancelled hold (group order closed, T-4/T-5 path)", () => {
+  test("held and cancelled by the payee is refunded, even before the payer's pocket signs", () => {
+    expect(nextPaymentRequestState("held", obs({ invoice: "Cancelled", payer: "Inflight" }))).toBe("refunded");
+    expect(nextPaymentRequestState("waiting", obs({ invoice: "Cancelled", payer: "Inflight" }))).toBe("refunded");
+  });
+  test("an open request that was cancelled before money moved fails when the payer reads Failed", () => {
+    expect(nextPaymentRequestState("open", obs({ invoice: "Cancelled", payer: "Failed" }))).toBe("failed");
   });
 });

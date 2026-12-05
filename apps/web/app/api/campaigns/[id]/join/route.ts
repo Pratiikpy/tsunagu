@@ -1,0 +1,76 @@
+import { and, eq, inArray } from "drizzle-orm";
+import { holdFinalExpiryDelta, platformFee } from "@tsunagu/core";
+import { campaignParticipants, paymentRequests } from "@tsunagu/db";
+import { HubError } from "@tsunagu/gateway";
+import { campaignView } from "@/lib/campaigns";
+import { activePocket, isConnected } from "@/lib/payments";
+import { db, decryptToken, gateway, jsonError, log, payments, pocketSettings, requireUser } from "@/lib/server";
+
+const hex64 = /^[0-9a-f]{64}$/;
+
+/**
+ * Join a group order. The fan's pocket made a secret, kept it, and sent only its hash and a pledge
+ * that seals it so that only the creator's key plus the oracle's "filled" signature can open it.
+ * The pledge must be bound to exactly this order; then the creator's hold invoice is created on
+ * the fan's hash, and the fan pays it as a hold.
+ */
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { user, error } = await requireUser();
+  if (!user) return error;
+  const idem = request.headers.get("idempotency-key");
+  if (!idem || idem.length > 100) return jsonError(400, "Missing Idempotency-Key");
+  const [already] = await db.select().from(paymentRequests).where(and(eq(paymentRequests.payerUserId, user.id), eq(paymentRequests.idempotencyKey, idem)));
+  if (already) return Response.json({ id: already.id, invoice: already.invoiceAddress, paymentHash: already.paymentHash, price: (already.assetAmount + already.platformFee).toString() });
+
+  const c = await campaignView((await params).id);
+  if (!c) return jsonError(404, "No such order");
+  if (c.creatorId === user.id) return jsonError(400, "You can't join your own order");
+  if ((c.status !== "open" && c.status !== "filled") || Date.parse(c.deadline) <= Date.now()) return jsonError(409, "This order has closed");
+  const mine = await db.select({ id: campaignParticipants.id }).from(campaignParticipants)
+    .where(and(eq(campaignParticipants.campaignId, c.id), eq(campaignParticipants.payerUserId, user.id), inArray(campaignParticipants.status, ["joining", "held", "paid"])));
+  if (mine.length) return jsonError(409, "You're already in this order");
+
+  const body = (await request.json().catch(() => null)) as { pledge?: unknown; paymentHash?: unknown } | null;
+  const pledge = body?.pledge as { context?: Record<string, unknown> } | undefined;
+  const ctx = pledge?.context;
+  const hash = typeof body?.paymentHash === "string" ? body.paymentHash.replace(/^0x/, "") : "";
+  const st = ctx?.statement as Record<string, unknown> | undefined;
+  const bound = ctx && st && hex64.test(hash) && ctx.payment_hash === hash
+    && st.campaign_id === c.terms.statement.campaign_id && st.target === c.terms.statement.target && st.deadline_ms === c.terms.statement.deadline_ms
+    && ctx.oracle_pubkey === c.terms.oracle_pubkey && ctx.oracle_nonce === c.terms.oracle_nonce && ctx.creator_pubkey === c.terms.creator_pubkey;
+  if (!bound) return jsonError(400, "That pledge is not for this order");
+
+  const creatorPocket = await activePocket(c.creatorId);
+  if (!creatorPocket?.tokenCiphertext) return jsonError(409, `${c.creatorName} hasn't set up their pocket yet`);
+  const price = BigInt(c.unitPrice);
+  const { fee, payeeAmount } = platformFee(price, pocketSettings.platformFeeBasisPoints);
+  const deadline = Date.parse(c.deadline);
+  const now = Date.now();
+  const finalExpiryDeltaMs = holdFinalExpiryDelta(deadline, now);
+  try {
+    const invoice = (await gateway.tenant("new_invoice", [{
+      amount: `0x${payeeAmount.toString(16)}`, currency: "Fibd", description: `${c.title} (group order)`,
+      expiry: `0x${Math.max(60, Math.floor((deadline - now) / 1000)).toString(16)}`, allow_trampoline_routing: true,
+      final_expiry_delta: `0x${finalExpiryDeltaMs.toString(16)}`, payment_hash: `0x${hash}`, hash_algorithm: "sha256",
+    }], decryptToken(creatorPocket.tokenCiphertext))) as { invoice_address: string };
+    const created = await db.transaction(async (tx) => {
+      const [req] = await tx.insert(paymentRequests).values({
+        payeeUserId: c.creatorId, payerUserId: user.id, blockId: c.blockId, purpose: "group_order", paymentHash: `0x${hash}`, hashAlgorithm: "sha256",
+        invoiceAddress: invoice.invoice_address, assetId: "ckb", assetAmount: payeeAmount, kind: "hold", holdDeadlineAt: new Date(deadline),
+        expiresAt: new Date(deadline), platformFee: fee, idempotencyKey: idem,
+      }).returning();
+      if (!req) throw new Error("payment request insert returned nothing");
+      await tx.insert(campaignParticipants).values({ campaignId: c.id, payerUserId: user.id, paymentRequestId: req.id, status: "joining", pledge: pledge as object });
+      return req;
+    });
+    // T-16: while the creator is away, keep her runtime asleep so the payment waits, bounded.
+    if (!isConnected(creatorPocket)) {
+      await gateway.evictTenant(creatorPocket.tenantId).then(() => payments.markEvicted(creatorPocket.id)).catch((e: unknown) => log.error("evict_failed", { error: String(e) }));
+    }
+    return Response.json({ id: created.id, invoice: created.invoiceAddress, paymentHash: created.paymentHash, price: price.toString(), deadlineMs: deadline, finalExpiryDeltaMs });
+  } catch (e) {
+    if (e instanceof HubError) { log.error("join_hub_error", { error: e.message }); return jsonError(502, "The hub could not start this payment. Nothing was taken; try again."); }
+    if (String((e as { code?: string }).code) === "23505") return jsonError(409, "That payment is already in progress");
+    throw e;
+  }
+}

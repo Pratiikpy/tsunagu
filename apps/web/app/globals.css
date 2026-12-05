@@ -297,3 +297,14 @@ a.row-title { text-underline-offset: 3px; }
 .toggles label > span { display: flex; flex-direction: column; }
 .toggles input { width: 22px; height: 22px; accent-color: var(--seal); }
 .preview { display: flex; flex-direction: column; gap: 6px; }
+
+/* ---- Group orders (V3Join, V3Held, C_OrderDetail) ---- */
+.sheet-backdrop-static { position: relative; height: 220px; overflow: hidden; flex-shrink: 0; background: var(--sakura-light); }
+.sheet-backdrop-static > img { position: absolute; left: 50%; top: 0; width: 390px; height: 300px; transform: translateX(-50%); }
+.sheet-backdrop-static .top-left { top: 14px; }
+.how-money > span { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 700; }
+.order-card { background: var(--white); border: var(--outline); border-radius: 26px; box-shadow: var(--s2); padding: 14px 16px; display: flex; flex-direction: column; gap: 11px; text-decoration: none; color: var(--ink); }
+.order-card h2 { margin: 0; flex-grow: 1; font-family: var(--font-display); font-weight: 400; font-size: 16.5px; line-height: 1.25; overflow-wrap: anywhere; }
+.order-card .cta { height: 56px; border-radius: 22px; background: var(--sakura); border: var(--outline); box-shadow: var(--s2); display: flex; align-items: center; justify-content: center; font-family: var(--font-display); font-size: 18px; }
+.theme-mochi .order-card, .theme-mochi .order-card .cta { border-color: transparent; border-radius: 32px; }
+.theme-notebook .order-card { border-radius: 6px; background: #FFFBEA; transform: rotate(-0.6deg); }

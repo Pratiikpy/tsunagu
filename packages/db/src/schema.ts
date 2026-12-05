@@ -330,6 +330,21 @@ export const asks = pgTable("asks", {
   index("asks_block_slot_idx").on(t.blockId, t.slotAt),
 ]);
 
+// ---- Page visits (Stats) ----
+
+/**
+ * Visits to a creator's public pages, counted per day and per referring site. No visitor data:
+ * no address, no cookie, no device; only the count and the referrer's host name.
+ */
+export const pageVisits = pgTable("page_visits", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  day: text("day").notNull(),
+  source: text("source").notNull(),
+  visits: integer("visits").notNull().default(0),
+  ...stamps,
+}, (t) => [uniqueIndex("page_visits_day_source_key").on(t.userId, t.day, t.source), check("page_visits_day_format", sql`${t.day} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'`)]);
+
 // ---- Notifications (Web Push) ----
 
 /** A browser's push subscription for a person (one per browser or device). */

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { formatCkb, type Theme } from "@tsunagu/core";
 import { listAskBlocks, listBlocks } from "@/lib/blocks";
@@ -8,6 +9,8 @@ import { listShopBlocks } from "@/lib/shop";
 import { listMembershipBlocks } from "@/lib/memberships";
 import { listMeteredBlocks } from "@/lib/metered";
 import { campaignView, liveCampaignIds } from "@/lib/campaigns";
+import { currentUser } from "@/lib/server";
+import { countVisit } from "@/lib/visits";
 import { AmountBar } from "../_ui/AmountBar";
 import { Thread } from "../_ui/Thread";
 import { ICONS as PAGE } from "../_boards/V3Page";
@@ -33,6 +36,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function CreatorPage({ params }: Props) {
   const c = await findCreator((await params).handle);
   if (!c) notFound();
+  // Counted for the creator's stats: the day and the referring site only.
+  void countVisit(c.id, (await currentUser())?.id ?? null, await headers());
   const [blocks, askBlocks, unlocks, shop, clubs, wall, orderIds] = await Promise.all([listBlocks(c.id, { liveOnly: true }), listAskBlocks(c.id, { liveOnly: true }), listUnlockBlocks(c.id, { liveOnly: true }), listShopBlocks(c.id, { liveOnly: true }), listMembershipBlocks(c.id, { liveOnly: true }), wallTeaser(c.id), liveCampaignIds(c.id)]);
   const stories = await listMeteredBlocks(c.id, { liveOnly: true });
   // Each question is its own one-person hold; those are private, not cards on the page.

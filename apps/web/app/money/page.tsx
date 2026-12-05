@@ -56,6 +56,7 @@ export default async function MoneyPage() {
         <nav aria-label="Selling tools" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
           <Link href="/home/invoices" className="btn second plain" data-testid="money-invoices">Invoices</Link>
           <Link href="/home/shop-orders" className="btn second plain">Orders to send</Link>
+          <Link href="/home/stats" className="btn second plain" data-testid="money-stats" style={{ gridColumn: "1 / -1" }}>Stats</Link>
         </nav>
         {/* A file download, not a page: a plain link (prefetching a CSV would waste a query). */}
         <a href="/api/money/export" className="see-all" download data-testid="money-export" style={{ alignSelf: "flex-start" }}>Download all payments (CSV, for your records)</a>

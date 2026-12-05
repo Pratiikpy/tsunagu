@@ -449,3 +449,13 @@ html:has(.overlay-root), body:has(.overlay-root) { background: transparent !impo
 .proof-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; line-height: 1.4; }
 .proof-list li { display: flex; gap: 8px; align-items: flex-start; }
 .proof-list li .pill { flex-shrink: 0; }
+/* Stats (C_Stats): bar rows and a weekly column chart, drawn in CSS. */
+.stat-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.stat-bars li { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; font-size: 14px; }
+.stat-bars .bar { grid-column: 1 / -1; height: 10px; border: 2px solid var(--ink); border-radius: 999px; background: var(--white); overflow: hidden; }
+.stat-bars .bar > span { display: block; height: 100%; background: var(--sakura); }
+.week-chart { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; height: 140px; align-items: end; padding-top: 6px; }
+.week-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; min-width: 0; }
+.week-bar { width: 100%; max-width: 28px; background: var(--matcha); border: 2px solid var(--ink); border-radius: 8px 8px 2px 2px; }
+.week-col:last-child .week-bar { background: var(--sakura); }
+.week-label { font-size: 10px; font-weight: 700; color: var(--sub); white-space: nowrap; }

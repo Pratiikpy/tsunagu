@@ -86,7 +86,7 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
         )}
         {s === "refunded" && <div className="card" data-testid="order-refunded"><strong>Closed. Everyone got their money back.</strong><span className="sub">Nobody was charged and you paid no fee.</span></div>}
         <section className="activity" aria-labelledby="joiners-title">
-          <h2 id="joiners-title">Joiners · {s === "complete" ? "paid" : "money held, not sent"}</h2>
+          <h2 id="joiners-title">Joiners{s === "open" || s === "filled" ? " · money held, not sent" : ""}</h2>
           {joiners.length === 0 ? <p className="sub">No one yet. Share your page to fill it.</p> : (
             <ul>{joiners.map((j, i) => (
               <li key={`${j.at}${i}`}><span className="grow"><span className="row-title">{j.name}</span><span className="sub">joined {new Date(j.at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}{j.blamed ? " · pledge didn't open, refunded" : ""}</span></span>
@@ -97,7 +97,7 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
         {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
         {error && <div className="alert" role="alert">{error}</div>}
         {s === "filled" && <button type="button" className="btn" disabled={Boolean(step)} onClick={handleConfirm}>Confirm and charge everyone</button>}
-        {(s === "settling" || s === "partial") && <button type="button" className="btn" disabled={Boolean(step)} onClick={handleConfirm}>Finish charging</button>}
+        {s === "settling" && <button type="button" className="btn" disabled={Boolean(step)} onClick={handleConfirm}>Finish charging</button>}
         {s === "closing" && <button type="button" className="btn" disabled={Boolean(step)} onClick={handleClose}>Give everyone&apos;s money back now</button>}
         {(s === "open" || s === "filled") && !confirmClose && <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={() => setConfirmClose(true)}>Close early and refund everyone</button>}
         {confirmClose && (s === "open" || s === "filled") && (

@@ -72,3 +72,25 @@ export async function myPlace(campaignId: string, userId: string): Promise<{ sta
   const row = rows[i];
   return row ? { status: row.status, position: i + 1 } : null;
 }
+
+/** A fan's money waiting in group orders (F_HeldList): what each waits for and when it returns. */
+export async function heldForFan(userId: string) {
+  const rows = await db.select({
+    campaignId: campaigns.id, title: blocks.title, handle: users.handle, target: campaigns.targetCount, deadline: campaigns.deadlineAt,
+    amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee, status: paymentRequests.status,
+  }).from(campaignParticipants)
+    .innerJoin(campaigns, eq(campaignParticipants.campaignId, campaigns.id))
+    .innerJoin(blocks, eq(campaigns.blockId, blocks.id))
+    .innerJoin(users, eq(blocks.userId, users.id))
+    .innerJoin(paymentRequests, eq(campaignParticipants.paymentRequestId, paymentRequests.id))
+    .where(and(eq(campaignParticipants.payerUserId, userId), inArray(paymentRequests.status, ["open", "waiting", "held"])))
+    .orderBy(asc(campaigns.deadlineAt));
+  const out = [];
+  for (const r of rows) {
+    const [n] = await db.select({ n: count() }).from(campaignParticipants)
+      .where(and(eq(campaignParticipants.campaignId, r.campaignId), inArray(campaignParticipants.status, ["held", "paid"])));
+    out.push({ campaignId: r.campaignId, title: r.title, handle: r.handle ?? "", target: r.target ?? 0, joined: n?.n ?? 0,
+      deadline: r.deadline.toISOString(), paid: (r.amount + r.fee).toString(), status: r.status });
+  }
+  return out;
+}

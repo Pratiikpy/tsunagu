@@ -31,7 +31,13 @@ export function JoinOrder({ view, place, signedIn, isCreator, settings, rpId }: 
     return () => clearInterval(t);
   }, [mine, router]);
 
-  async function handleJoin() {
+  // Dev chain only: lets the end-to-end test join with a pledge that will not open (blame path).
+  useEffect(() => {
+    if (!settings.devChain) return;
+    (window as unknown as { __tsunaguJoinDishonestly?: () => Promise<void> }).__tsunaguJoinDishonestly = () => handleJoin(false);
+  });
+
+  async function handleJoin(honest = true) {
     setError(null);
     try {
       setStep("Unlocking your pocket…");
@@ -40,7 +46,7 @@ export function JoinOrder({ view, place, signedIn, isCreator, settings, rpId }: 
       const have = (await pocket.balance())?.spendable ?? 0n;
       if (have < price) throw new Error(`Your pocket has ${formatCkb(have)} CKB; this needs ${formatCkb(price)} CKB. Add money first.`);
       setStep("Holding your money…");
-      await joinGroupOrder(pocket, view.id);
+      await joinGroupOrder(pocket, view.id, honest);
       setStep(null);
       router.refresh();
     } catch (e) {
@@ -108,7 +114,7 @@ export function JoinOrder({ view, place, signedIn, isCreator, settings, rpId }: 
         {isCreator ? <p className="hint">This is your order. Manage it from your home.</p>
           : !open ? <div className="alert">This order has closed.</div>
           : !signedIn ? <Link href={`/start`} className="btn">Get a Tsunagu pocket to join</Link>
-          : <button type="button" className="btn" disabled={Boolean(step)} onClick={handleJoin}><Svg svg={JOIN[9]} />Hold {formatCkb(price)} CKB and join</button>}
+          : <button type="button" className="btn" disabled={Boolean(step)} onClick={() => handleJoin()}><Svg svg={JOIN[9]} />Hold {formatCkb(price)} CKB and join</button>}
         <p className="hint">{view.creatorName} is paid only if {view.target} people join.</p>
       </main>
     </>

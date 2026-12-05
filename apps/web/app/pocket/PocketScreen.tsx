@@ -14,6 +14,7 @@ type Phase = "locked" | "working" | "ready" | "closed" | "error";
 
 const DEV_FUNDING = 50_000_000_000n;
 const REFRESH_MS = 3000;
+const DUTIES_MS = 30_000;
 const STAMP: Record<ActivityRow["status"], string> = { paid: "Paid", held: "Held", waiting: "Waiting", refunded: "Returned", failed: "Failed" };
 const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
 
@@ -22,10 +23,10 @@ function signed(amount: string): string {
   return n >= 0n ? `+${formatCkb(n)} CKB` : `${formatCkb(-n)} CKB`;
 }
 
-type Props = { settings: PocketSettings; rpId: string; activity: ActivityRow[] };
+type Props = { settings: PocketSettings; rpId: string; activity: ActivityRow[]; held: { count: number; total: string } };
 
 /** The pocket (design board F_Pocket): balance, take out, and recent activity. */
-export function PocketScreen({ settings, rpId, activity }: Props) {
+export function PocketScreen({ settings, rpId, activity, held }: Props) {
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>("locked");
   const [step, setStep] = useState("");
@@ -44,7 +45,20 @@ export function PocketScreen({ settings, rpId, activity }: Props) {
     const pocket = pocketRef.current;
     void pocket.serve(() => stopped.current);
     const t = setInterval(() => { void refresh(pocket); }, REFRESH_MS);
-    return () => clearInterval(t);
+    // Duties only this pocket can do: give back held payments of orders that closed.
+    const runDuties = async () => {
+      const r = await fetch("/api/pocket/duties").catch(() => null);
+      const j = (await r?.json().catch(() => null)) as { cancel?: Array<{ campaignId: string; paymentHash: string }> } | null;
+      for (const d of j?.cancel ?? []) {
+        if (stopped.current) return;
+        await pocket.cancelHold(d.paymentHash).catch(() => undefined);
+        await fetch(`/api/campaigns/${d.campaignId}`).catch(() => undefined);
+      }
+      if (j?.cancel?.length) router.refresh();
+    };
+    void runDuties();
+    const d = setInterval(() => { void runDuties(); }, DUTIES_MS);
+    return () => { clearInterval(t); clearInterval(d); };
   }, [phase]);
 
   async function refresh(pocket: Pocket) {
@@ -105,6 +119,13 @@ export function PocketScreen({ settings, rpId, activity }: Props) {
                   {balance.onTheWay > 0n && <span className="sub">On its way: {formatCkb(balance.onTheWay)} CKB</span>}
                 </span>
               </div>
+            )}
+            {held.count > 0 && (
+              <Link href="/pocket/held" className="held-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="held-link">
+                <span className="dot"><Svg svg={POCKET[1]} /></span>
+                <span className="grow"><strong>Held {formatCkb(BigInt(held.total))} CKB in {held.count} {held.count === 1 ? "thing" : "things"}</strong><span className="sub">Not sent yet. Each comes back by itself if its condition isn&apos;t met.</span></span>
+                <Svg svg={POCKET[2]} />
+              </Link>
             )}
             <span className="pill ok" style={{ alignSelf: "flex-start" }}>Open to receive</span>
             <div className="pocket-actions">

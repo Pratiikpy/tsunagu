@@ -133,7 +133,7 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
   async function reconcileCampaign(campaignId: string, now = Date.now()): Promise<CampaignState | null> {
     const [c] = await db.select().from(campaigns).where(eq(campaigns.id, campaignId));
     if (!c) return null;
-    const rows = await db.select({ pid: campaignParticipants.id, pstatus: campaignParticipants.status, rid: paymentRequests.id, rstatus: paymentRequests.status })
+    const rows = await db.select({ pid: campaignParticipants.id, pstatus: campaignParticipants.status, rid: paymentRequests.id, rstatus: paymentRequests.status, blamed: campaignParticipants.blame })
       .from(campaignParticipants).innerJoin(paymentRequests, eq(campaignParticipants.paymentRequestId, paymentRequests.id))
       .where(eq(campaignParticipants.campaignId, campaignId));
     const states: PaymentRequestState[] = [];
@@ -145,15 +145,19 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     }
     const count = (s: PaymentRequestState) => states.filter((x) => x === s).length;
     const settling = c.status === "settling" || c.status === "partial";
+    // Holds that could not be taken at settlement: once an order is settling, any hold that ends
+    // refunded or failed (for example a pledge that did not open, whose proof may land a moment
+    // later) was not taken. They count toward what was held, so the order reads partial.
+    const failedToSettle = rows.filter((r, i) => r.blamed !== null || states[i] === "failed" || (settling && states[i] === "refunded")).length;
     const facts = {
-      heldCount: settling ? count("held") + count("paid") : count("held"),
+      heldCount: settling ? count("held") + count("paid") + failedToSettle : count("held"),
       targetCount: c.targetCount ?? Number.MAX_SAFE_INTEGER,
       deadlinePassed: now >= c.deadlineAt.getTime(),
       creatorConfirmed: c.confirmedAt !== null,
       closedEarly: c.closedReason === "closed_early",
       holdsPaid: count("paid"),
       holdsSettling: count("held"),
-      holdsFailedToSettle: rows.filter((_, i) => states[i] === "refunded" || states[i] === "failed").length,
+      holdsFailedToSettle: failedToSettle,
       holdsOpen: count("held") + count("waiting") + count("open"),
     };
     const next = nextCampaignState(c.status, facts);

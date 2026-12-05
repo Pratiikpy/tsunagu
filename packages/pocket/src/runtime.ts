@@ -211,7 +211,19 @@ export class Pocket {
   }
 
   /** One round of the signing loop. Returns true when a signature was sent. */
+  /**
+   * One signing round. Single-flight: the serve loop and any foreground action (a payment, a
+   * settlement, a cancellation) may call this at the same time, and must share one round rather
+   * than read the same signing status and answer it twice.
+   */
   async pump(): Promise<boolean> {
+    this.pumping ??= this.pumpOnce().finally(() => { this.pumping = null; });
+    return this.pumping;
+  }
+
+  private pumping: Promise<boolean> | null = null;
+
+  private async pumpOnce(): Promise<boolean> {
     const channelId = this.requireChannel();
     const res = (await this.api.tenant("get_channel_signing_status", [{ channel_id: channelId }], this.token())) as { status: unknown };
     let outcome: { outcome: string; method?: string; params?: unknown };

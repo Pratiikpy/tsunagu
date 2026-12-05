@@ -29,11 +29,14 @@ export async function startGroupOrder(pocket: Pocket, order: NewOrder): Promise<
  * Join: make a secret on this device, seal it into a pledge bound to this order, send the hash and
  * pledge (never the secret), then pay the creator's hold invoice as a hold until the deadline.
  */
-export async function joinGroupOrder(pocket: Pocket, campaignId: string): Promise<{ id: string; status: string }> {
+export async function joinGroupOrder(pocket: Pocket, campaignId: string, honest = true): Promise<{ id: string; status: string }> {
   const view = (await (await fetch(`/api/campaigns/${campaignId}`)).json()) as { terms?: unknown; error?: string };
   if (!view.terms) throw new Error(view.error ?? "This order can't be joined right now");
   const wasm = await loadWasm();
-  const made = JSON.parse(wasm.fanCreatePledge(JSON.stringify(view.terms))) as { payment_hash: string; pledge: unknown };
+  // `honest = false` exists only for the dev-chain test of the blame path: it seals a decoy, so the
+  // creator's pocket cannot open it and must refund it with a proof (the adversary simulation).
+  const make = honest ? wasm.fanCreatePledge : (wasm as unknown as { fanCreateBadPledge: (t: string) => string }).fanCreateBadPledge;
+  const made = JSON.parse(make(JSON.stringify(view.terms))) as { payment_hash: string; pledge: unknown };
   const join = await post<{ id: string; invoice: string; paymentHash: string; price: string; deadlineMs: number; finalExpiryDeltaMs: number }>(
     `/api/campaigns/${campaignId}/join`, { pledge: made.pledge, paymentHash: `0x${made.payment_hash}` }, { "idempotency-key": crypto.randomUUID() });
   await pocket.pay(join.invoice, join.paymentHash, BigInt(join.price), { deadlineMs: join.deadlineMs, hashAlgorithm: "sha256", finalExpiryDeltaMs: join.finalExpiryDeltaMs }, FOLLOW_MS);

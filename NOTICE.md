@@ -20,3 +20,11 @@ Changes made for Tsunagu, each marked `Tsunagu` in the source:
 - `ChannelSigner::state_stats`: a read-only size breakdown, for measurement.
 - A `snapshot` feature exposing `MemoryStore::snapshot`/`from_snapshot` for the recovery kit.
 - Tests: hash-only hold authorization, and `signer_state_stays_bounded`.
+
+## Fonts (SIL Open Font License 1.1)
+
+`apps/web/app/fonts` holds subsets of Mochiy Pop One (Copyright 2020 The Mochiypop Project Authors),
+Zen Maru Gothic (Copyright 2021 The Zen Maru Gothic Project Authors) and Klee One (Copyright 2020 The
+Klee Project Authors), from [google/fonts](https://github.com/google/fonts). Each is
+reduced to Latin, currency signs and the Japanese characters the app shows by
+`scripts/jp-font-subset.py`. The licences are beside them (`OFL-*.txt`).

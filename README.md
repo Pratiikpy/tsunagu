@@ -68,7 +68,8 @@ from `apps/web`. Enable the pre-commit secret scan once with `git config core.ho
 | Provable holds | Need a ~20-line change to `fiber-lsp-sdk` (hash-only hold authorization), carried in this repo and not yet accepted upstream |
 
 How it is built, where Fiber does the work, the security model and the evidence (tests and testnet
-transactions) are in [docs/TECHNICAL.md](docs/TECHNICAL.md).
+transactions) are in [docs/TECHNICAL.md](docs/TECHNICAL.md); what comes next is in
+[docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Licence and credits
 

@@ -58,6 +58,17 @@ test("a pocket is filled from the person's own wallet, after one approval", asyn
   const prev = (await rpc(env.CKB_RPC_URL!, "get_transaction", [firstInput.tx_hash])) as { transaction: { outputs: Array<{ lock: { args: string } }> } };
   const fixture = (await rpc(env.DEV_FIXTURE_RPC_URL!, "node_info", [])) as { default_funding_lock_script: { args: string } };
   expect(prev.transaction.outputs[Number(firstInput.index)]!.lock.args).toBe(fixture.default_funding_lock_script.args);
+  // The funding pays the raised fee rate (enough for a large JoyID signature): fee / size >= 3000 shannons/KB.
+  const full = (await rpc(env.CKB_RPC_URL!, "get_transaction", [fundingTx, "0x0"])) as { transaction: string };
+  const size = (full.transaction.length - 2) / 2 + 4;
+  const withOutputs = (await rpc(env.CKB_RPC_URL!, "get_transaction", [fundingTx])) as { transaction: { inputs: Array<{ previous_output: { tx_hash: string; index: string } }>; outputs: Array<{ capacity: string }> } };
+  let inCap = 0n;
+  for (const i of withOutputs.transaction.inputs) {
+    const p = (await rpc(env.CKB_RPC_URL!, "get_transaction", [i.previous_output.tx_hash])) as { transaction: { outputs: Array<{ capacity: string }> } };
+    inCap += BigInt(p.transaction.outputs[Number(i.previous_output.index)]!.capacity);
+  }
+  const outCap = withOutputs.transaction.outputs.reduce((s, o) => s + BigInt(o.capacity), 0n);
+  expect(Number(inCap - outCap) * 1000 / size).toBeGreaterThanOrEqual(3000);
 
   await stop();
   expect(errors).toEqual([]);

@@ -490,7 +490,7 @@ export class Pocket {
   }
 
   /** Open the pocket's channel with the hub, funded by `sign` (the user's wallet). */
-  async openChannel(opts: { fundingShannons: bigint; shutdownScript: unknown; fundingLockScript: unknown; fundingLockScriptCellDeps?: unknown[]; sign: FundingSigner }): Promise<void> {
+  async openChannel(opts: { fundingShannons: bigint; shutdownScript: unknown; fundingLockScript: unknown; fundingLockScriptCellDeps?: unknown[]; fundingFeeRate?: bigint; sign: FundingSigner }): Promise<void> {
     const material = JSON.parse(await this.call((w) => w.allocatePendingChannel()));
     const network = await this.openingNetwork();
     const opened = JSON.parse(await this.call((w) => w.openTenantChannel(JSON.stringify({
@@ -498,6 +498,7 @@ export class Pocket {
       commitment_delay_epoch: "0x10000000001", shutdown_script: opts.shutdownScript, funding_lock_script: opts.fundingLockScript,
       // A wallet lock the hub doesn't know (JoyID, for one) needs its cell deps in the funding tx.
       ...(opts.fundingLockScriptCellDeps ? { funding_lock_script_cell_deps: opts.fundingLockScriptCellDeps } : {}),
+      ...(opts.fundingFeeRate ? { funding_fee_rate: hex(opts.fundingFeeRate) } : {}),
       external_channel_signer: material,
     }), network))) as { channel_id: string; unsigned_funding_tx: unknown };
     this.channelId = opened.channel_id;

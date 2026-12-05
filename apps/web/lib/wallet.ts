@@ -17,8 +17,19 @@ import { JoyId } from "@ckb-ccc/joy-id";
 export type WalletNetwork = "dev" | "testnet" | "mainnet";
 export type WalletKind = "joyid" | "test-key";
 
+/**
+ * Funding fee rate for wallets whose signature is larger than the standard one. Fiber balances the
+ * funding fee assuming a secp256k1 witness (~85 bytes) and defaults to 1,000 shannons/KB, which is
+ * CKB's minimum relay rate; a JoyID witness (CCC reserves 1,000 bytes for it) makes the transaction
+ * about 2.5 times larger, so the paid rate would fall below the minimum and the node would reject
+ * it. 4,000 shannons/KB covers witnesses up to four times the estimate (well under 0.0001 CKB).
+ */
+export const LARGE_WITNESS_FUNDING_FEE_RATE = 4000n;
+
 export interface FundingSource {
   readonly fundingLockScript: unknown;
+  /** shannons/KB for the funding transaction; omitted means Fiber's default. */
+  readonly fundingFeeRate?: bigint;
   readonly fundingLockScriptCellDeps?: unknown[];
   /** Where the pocket's money goes when it closes: back to the same wallet. */
   readonly shutdownScript: unknown;
@@ -52,6 +63,14 @@ export async function connectWallet(kind: WalletKind, network: WalletNetwork): P
     signer = new ccc.SignerCkbPrivateKey(client, ((await r.json()) as { key: string }).key);
   }
   if (!(await signer.isConnected())) await signer.connect();
+  if (kind === "joyid") {
+    // Sub-key JoyID accounts unlock through COTA data the frozen funding transaction cannot carry.
+    const identity = JSON.parse(await signer.getIdentity()) as { keyType?: string };
+    if (identity.keyType === "sub_key") {
+      await signer.disconnect().catch(() => undefined);
+      throw new Error("This JoyID account signs with a sub key, which can't fill a pocket yet. Sign in to JoyID with its main passkey.");
+    }
+  }
   const [address, balance] = await Promise.all([signer.getRecommendedAddress(), signer.getBalance()]);
   return { kind, signer, address, balance };
 }
@@ -102,6 +121,9 @@ export async function walletFunding(wallet: ConnectedWallet, approve: () => Prom
   return {
     fundingLockScript: script,
     ...(cellDeps ? { fundingLockScriptCellDeps: cellDeps } : {}),
+    // Every wallet pays this rate, so a JoyID signature (larger than Fiber's estimate) still clears
+    // the minimum; for a standard key it costs a few thousand shannons more.
+    fundingFeeRate: LARGE_WITNESS_FUNDING_FEE_RATE,
     shutdownScript: script,
     sign: async (tx) => { await approve(); return signFunding(wallet, tx); },
   };

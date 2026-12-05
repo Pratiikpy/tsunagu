@@ -293,6 +293,17 @@ impl fiber_lsp_sdk::ChainVerifier for HostChain {
 
 // ---- Provable-condition holds (T-14) ----
 
+/// Anyone can check a filled order's proof: the oracle's signature (R, s) on the statement
+/// "campaign X reached its target by its deadline", under the oracle key O. The same check the
+/// pocket runs before opening pledges (tsunagu_holds::verify_attestation).
+#[wasm_bindgen(js_name = verifyAttestation)]
+pub fn verify_attestation(oracle_pubkey_hex: &str, statement_json: &str, attestation_json: &str) -> Result<bool, JsValue> {
+    let oracle = hex::decode(oracle_pubkey_hex.trim_start_matches("0x")).map_err(js_err)?;
+    let statement: tsunagu_holds::Statement = serde_json::from_str(statement_json).map_err(js_err)?;
+    let attestation: tsunagu_holds::Attestation = serde_json::from_str(attestation_json).map_err(js_err)?;
+    Ok(tsunagu_holds::verify_attestation(&oracle, &statement, &attestation).is_ok())
+}
+
 #[wasm_bindgen(js_name = fanCreatePledge)]
 pub fn fan_create_pledge(terms_json: &str) -> Result<String, JsValue> {
     let terms: tsunagu_holds::CampaignTerms = serde_json::from_str(terms_json).map_err(js_err)?;

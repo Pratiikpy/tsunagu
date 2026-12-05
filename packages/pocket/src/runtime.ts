@@ -48,6 +48,8 @@ export interface WasmModule {
   CreatorPledgeKey: { fromRoot(rootHex: string): WasmPledgeKey };
   /** Fan side: a fresh secret, its sha256 hash, and the pledge that seals it (ADR-5). */
   fanCreatePledge(termsJson: string): string;
+  /** Check the oracle's signature that an order filled (tsunagu_holds::verify_attestation). */
+  verifyAttestation(oraclePubkeyHex: string, statementJson: string, attestationJson: string): boolean;
   TsunaguWallet: {
     createDurable(): Promise<WasmWallet>;
     openDurable(rootHex: string, sessionStateJson: string): Promise<WasmWallet>;

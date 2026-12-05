@@ -127,7 +127,13 @@ export function JoinOrder({ view, place, signedIn, isCreator, settings, rpId }: 
         {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
         {error && <div className="alert" role="alert">{error}{/Add money/.test(error) && <> <Link href="/pocket/add">Add money</Link></>}</div>}
         {isCreator ? <p className="hint">This is your order. Manage it from your home.</p>
-          : !open ? <div className="alert">This order has closed.</div>
+          : !open ? (
+            view.status === "complete" || view.status === "settling" || view.status === "partial"
+              ? <div className="note-row" data-testid="order-done-public"><p><strong>Done: it filled and everyone who joined was charged.</strong></p></div>
+              : view.status === "refunded" || view.status === "closing"
+                ? <div className="note-row" data-testid="order-returned-public"><p><strong>It didn&apos;t fill, so everyone&apos;s money went back by itself.</strong></p></div>
+                : <div className="alert">This order has closed.</div>
+          )
           : !signedIn ? <Link href={`/start`} className="btn">Get a Tsunagu pocket to join</Link>
           : <button type="button" className="btn" disabled={Boolean(step)} onClick={() => handleJoin()}><Svg svg={JOIN[9]} />Hold {formatCkb(price)} CKB and join</button>}
         <p className="hint">{view.creatorName} is paid only if {isGoal ? "the goal is reached" : `${view.target} people join`}.</p>

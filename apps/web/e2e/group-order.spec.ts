@@ -75,6 +75,25 @@ test("a group order fills with three pockets and settles: the oracle signs, the 
   await fans[0]!.page.goto(`/${creator.handle}/order/${id}`);
   await expect(fans[0]!.page.getByTestId("order-paid")).toBeVisible({ timeout: 60_000 });
   await fans[0]!.page.screenshot({ path: `e2e-shots/${info.project.name}-36-fan-paid.png`, fullPage: true });
+
+  // Anyone can check the fill proof in their own browser (ADR-5).
+  const stranger = await (await browser.newContext(info.project.use)).newPage();
+  await stranger.goto(`/${creator.handle}/order/${id}`);
+  await stranger.getByRole("button", { name: "Check the proof" }).click();
+  await expect(stranger.getByTestId("proof-result")).toHaveAttribute("data-ok", "true", { timeout: 60_000 });
+  await expect(stranger.getByTestId("proof-result")).toContainText("3 payments held of 3 needed");
+  await stranger.screenshot({ path: `e2e-shots/${info.project.name}-37-proof.png`, fullPage: true });
+  // A forged signature fails the same check.
+  await stranger.route(`**/api/campaigns/${id}/proof`, async (route) => {
+    const res = await route.fetch();
+    const body = (await res.json()) as { attestation: { s: string } };
+    const last = body.attestation.s.slice(-1);
+    body.attestation.s = body.attestation.s.slice(0, -1) + (last === "0" ? "1" : "0");
+    await route.fulfill({ response: res, json: body });
+  });
+  await stranger.reload();
+  await stranger.getByRole("button", { name: "Check the proof" }).click();
+  await expect(stranger.getByTestId("proof-result")).toHaveAttribute("data-ok", "false", { timeout: 60_000 });
   await stop();
   expect(errors).toEqual([]);
 });

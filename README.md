@@ -59,14 +59,16 @@ from `apps/web`. Enable the pre-commit secret scan once with `git config core.ho
 |---|---|
 | Pockets, channels, payments, holds, settlement | Real Fiber v0.11.0-rc2 on a local CKB dev chain; every e2e test checks balances on the hub |
 | Passkeys and the encrypted recovery kit | Real WebAuthn (PRF); tested with Chrome's virtual authenticator, real devices not yet |
+| Wallet funding | Fiber external funding signed by the person's CKB wallet through CCC; JoyID's own window not yet run |
+| Notifications | Real Web Push (VAPID, encrypted); verified against a stand-in push service, a real phone not yet |
 | Unlock and chapter encryption | Real AES-256-GCM on the device; files stored encrypted |
 | Local-currency prices | Real CoinGecko rates, cached on the server; creators price in CKB |
-| Public CKB testnet | **Not yet run end to end**; the dev chain stands in for it |
+| Public CKB testnet | Wallet funding, treats, take-out and group orders run end to end on Tsunagu's own testnet hub (transactions in docs/TECHNICAL.md); the other features run on the dev chain |
 | Stablecoin (RUSD) payments | **Not built**; all amounts are CKB |
 | Provable holds | Need a ~20-line change to `fiber-lsp-sdk` (hash-only hold authorization), carried in this repo and not yet accepted upstream |
 
-The security model and its limits are in the project's `docs/SECURITY.md`; design decisions are in
-`docs/DECISIONS.md`.
+How it is built, where Fiber does the work, the security model and the evidence (tests and testnet
+transactions) are in [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
 ## Licence and credits
 

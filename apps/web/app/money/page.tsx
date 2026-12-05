@@ -38,7 +38,7 @@ export default async function MoneyPage() {
   const earned = [...byKind.values()].reduce((s, v) => s + v, 0n);
   const incoming = activity.filter((a) => BigInt(a.amount) > 0n || a.status === "refunded").slice(0, 8);
   return (
-    <div className="phone">
+    <div className="phone wide">
       <header className="money-scene">
         <img src="/art/boardv3money-1.svg" alt="" />
         <div className="money-title"><h1 className="display">Money</h1><span lang="ja">おかね</span></div>

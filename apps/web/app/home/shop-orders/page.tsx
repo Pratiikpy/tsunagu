@@ -25,7 +25,7 @@ export default async function ShopOrdersPage() {
     </Link></li>
   );
   return (
-    <div className="phone">
+    <div className="phone wide">
       <main className="pocket-body" style={{ gap: 14 }}>
         <Link href="/home" className="see-all">← My page</Link>
         <h1 className="display" style={{ margin: 0, fontSize: 24 }}>Orders to send <span lang="ja" className="sub" style={{ fontSize: 14 }}>おくる</span></h1>

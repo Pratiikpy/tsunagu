@@ -51,7 +51,7 @@ export default async function HomePage() {
     { done: Boolean(pocket), title: "Set up your pocket", detail: "Where your money arrives, straight to you", href: "/pocket", icon: HOME[6] },
   ];
   return (
-    <div className="phone">
+    <div className="phone wide">
       <header className="home-scene">
         <img src="/art/boardcemptyhome-1.svg" alt="" />
         <Link href={`/${user.handle}`} aria-label="Tsunagu home" className="home-pill press top-left"><span lang="ja">つなぐ</span></Link>

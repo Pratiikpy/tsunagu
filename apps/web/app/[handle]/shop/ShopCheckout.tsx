@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { LocalPrice } from "../../_ui/LocalPrice";
 
 type Option = { id: string; kind: "meetup" | "courier"; label: string; fee: string };
 type Props = {
@@ -80,7 +81,7 @@ export function ShopCheckout({ handle, name, blockId, title, description, price,
           <div className="card" style={{ gap: 6 }}>
             <div className="kv"><span>{quantity} × {formatCkb(unit)} CKB</span><span>{formatCkb(unit * BigInt(quantity))} CKB</span></div>
             {option && option.kind === "courier" && <div className="kv"><span>Delivery</span><span>{formatCkb(BigInt(option.fee))} CKB</span></div>}
-            <div className="kv"><strong>You pay</strong><strong data-testid="shop-total">{formatCkb(total)} CKB</strong></div>
+            <div className="kv"><strong>You pay</strong><span><strong data-testid="shop-total">{formatCkb(total)} CKB</strong><LocalPrice shannons={total} /></span></div>
           </div>
           {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
           {error && <div className="alert" role="alert">{error}</div>}

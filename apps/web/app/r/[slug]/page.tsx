@@ -3,9 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { formatCkb } from "@tsunagu/core";
-import { messages, receipts } from "@tsunagu/db";
+import { messages, paymentRequests, receipts } from "@tsunagu/db";
 import { db } from "@/lib/server";
 import { payoutsFor } from "@/lib/splits";
+import { LocalPrice, type Rates } from "../../_ui/LocalPrice";
 import { ShareButton } from "../../[handle]/ShareButton";
 import { ICONS as RECEIPT } from "../../_boards/V3Receipt";
 import { fillPattern, Svg } from "../../_ui/Svg";
@@ -28,6 +29,9 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
   const [note] = await db.select({ body: messages.body, public: messages.public }).from(messages).where(eq(messages.paymentRequestId, r.paymentRequestId));
   const s = r.summary as { amount: string; fee: string; paidAt: string; purpose?: string };
   const payouts = await payoutsFor(r.paymentRequestId);
+  // What CKB was worth when this payment was asked for: shown in the reader's own money.
+  const [q] = await db.select({ quote: paymentRequests.quote }).from(paymentRequests).where(eq(paymentRequests.id, r.paymentRequestId));
+  const quote = (q?.quote ?? null) as Rates | null;
   const total = BigInt(s.amount) + BigInt(s.fee);
   const rows: Array<[string, string]> = [
     ["Item", ITEM[s.purpose ?? "tip"] ?? "Payment"],
@@ -52,6 +56,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}><Svg svg={RECEIPT[3]} /><span className="ticket-kicker">Tsunagu receipt <span lang="ja">領収書</span></span></div>
           <p className="ticket-sub">{r.payeeHandle} received</p>
           <h1 className="display ticket-amount" data-testid="receipt-amount">{formatCkb(BigInt(s.amount))} CKB</h1>
+          {quote && <p className="ticket-sub" data-testid="receipt-local"><LocalPrice shannons={BigInt(s.amount)} rates={quote} prefix="Worth " /> when paid, at {quote.source}&apos;s rate</p>}
           <hr />
           {rows.map(([k, v]) => <div key={k} className="ticket-row"><span>{k}</span><strong>{v}</strong></div>)}
           {payouts.length > 0 && (

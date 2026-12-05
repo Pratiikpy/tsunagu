@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { joinGroupOrder } from "@/lib/group-order-client";
 import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { LocalPrice } from "../../_ui/LocalPrice";
 
 type Props = {
   handle: string; name: string; blockId: string; title: string; price: string; days: number;
@@ -48,7 +49,7 @@ export function AskForm({ handle, name, blockId, title, price, days, signedIn, i
     <main className="pocket-body" style={{ gap: 14 }}>
       <Link href={`/${handle}`} className="see-all">← {name}&apos;s page</Link>
       <h1 className="display" style={{ margin: 0, fontSize: 22 }}>{title}</h1>
-      <p className="sub" style={{ margin: 0 }}>{name} replies in writing. {cost} CKB a question.</p>
+      <p className="sub" style={{ margin: 0 }}>{name} replies in writing. {cost} CKB a question.<LocalPrice shannons={price} /></p>
       <label className="form-field">
         <span>Your question</span>
         <textarea rows={4} maxLength={QUESTION_MAX} value={question} onChange={(e) => setQuestion(e.target.value)} />

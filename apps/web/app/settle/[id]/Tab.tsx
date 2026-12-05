@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import type { LedgerView } from "@/lib/ledgers";
 import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { ShareTools } from "../../_ui/ShareTools";
+import { LocalPrice } from "../../_ui/LocalPrice";
 
 const POLL_MS = 4000;
 
@@ -77,7 +78,7 @@ export function Tab({ view, me, inviteUrl, settings, rpId }: { view: LedgerView;
         const gross = grossForNet(owed, settings.platformFeeBasisPoints);
         return (
           <div key={p.to} className="card" style={{ gap: 8 }} data-testid="my-debt">
-            <div className="kv"><strong>You owe {name(p.to)}</strong><strong>{formatCkb(owed)} CKB</strong></div>
+            <div className="kv"><strong>You owe {name(p.to)}</strong><strong>{formatCkb(owed)} CKB<LocalPrice shannons={owed} /></strong></div>
             <span className="sub">{name(p.to)} gets the full {formatCkb(owed)} CKB; you pay about {formatCkb(((gross + 999_999n) / 1_000_000n) * 1_000_000n)} CKB with the 1% network fee. This really sends the money.</span>
             <button type="button" className="btn" disabled={Boolean(step) || paying} onClick={() => pay(p.to, owed)}>Pay {name(p.to)} {formatCkb(owed)} CKB</button>
           </div>

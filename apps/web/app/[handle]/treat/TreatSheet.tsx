@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Pocket } from "@tsunagu/pocket";
 import { getPocket, requestStatus, tip, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { Svg } from "../../_ui/Svg";
+import { LocalPrice } from "../../_ui/LocalPrice";
 
 type State =
   | { kind: "idle" }
@@ -192,7 +193,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
         <div><span>{name} gets</span><strong>{formatCkb(payeeAmount)} CKB</strong></div>
         <div><span>Tsunagu fee ({settings.platformFeeBasisPoints / 100}%)</span><strong>{formatCkb(fee)} CKB</strong></div>
         <hr />
-        <div><strong>You pay</strong><span className="display" style={{ fontSize: 15 }}>{formatCkb(amount)} CKB</span></div>
+        <div><strong>You pay</strong><span className="display" style={{ fontSize: 15 }}>{formatCkb(amount)} CKB<LocalPrice shannons={amount} /></span></div>
       </div>
       {state.kind === "working" && <p className="hint" role="status" aria-live="polite">{state.step}</p>}
       {state.kind === "error" && (

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { buyChapter, openChapter } from "@/lib/metered-client";
 import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { LocalPrice } from "../../_ui/LocalPrice";
 
 type Chapter = { title: string; durationMs: number; owned: boolean };
 type Props = {
@@ -173,7 +174,7 @@ export function Player({ handle, name, blockId, title, kind, price, firstFree, c
         ? <video ref={media} controls playsInline onTimeUpdate={() => void handleTime()} onEnded={() => void handleEnded()} style={{ width: "100%", borderRadius: 14 }} />
         : <audio ref={media} controls onTimeUpdate={() => void handleTime()} onEnded={() => void handleEnded()} style={{ width: "100%" }} />}
       <div className="card" style={{ gap: 6 }}>
-        <div className="kv"><strong>{formatCkb(unit)} CKB per chapter</strong><strong data-testid="player-spent">{formatCkb(spent)} CKB so far</strong></div>
+        <div className="kv"><strong>{formatCkb(unit)} CKB per chapter<LocalPrice shannons={unit} /></strong><strong data-testid="player-spent">{formatCkb(spent)} CKB so far</strong></div>
         <label className="kv"><span>Stop paying at</span><span style={{ display: "flex", alignItems: "center", gap: 6 }}><input aria-label="Spend cap (CKB)" inputMode="decimal" value={cap} onChange={(e) => setCap(e.target.value)} style={{ width: 90, height: 40, borderRadius: 12, border: "var(--outline)", padding: "0 10px", font: "inherit", fontWeight: 700 }} /> CKB</span></label>
         <span className="sub">Then it pauses itself. Stopping costs at most one chapter.</span>
       </div>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { buyUnlock, openUnlock } from "@/lib/unlock-client";
+import { LocalPrice } from "../../_ui/LocalPrice";
 
 type Props = {
   handle: string; name: string; blockId: string; title: string; description: string; price: string; kind: UnlockKind; fileName: string; bytes: number;
@@ -67,6 +68,7 @@ export function UnlockView({ handle, name, blockId, title, description, price, k
         <span className={`pill ${paid ? "ok" : ""}`}>{paid ? "Unlocked 開封" : "Unlock 限定"}</span>
         <h1 className="display" style={{ margin: 0, fontSize: 22 }}>{title}</h1>
         <span className="sub">{KIND_LABEL[kind]} · {sizeLabel(bytes)} · from tsunagu/{handle}</span>
+        <span><strong>{cost} CKB</strong><LocalPrice shannons={price} /></span>
       </div>
       {opened ? (
         <div className="card unlock-media" data-testid="unlock-opened" style={{ gap: 10 }}>

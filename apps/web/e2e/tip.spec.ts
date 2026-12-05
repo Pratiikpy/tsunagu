@@ -40,6 +40,8 @@ test("a stranger tips a creator; both see Paid; the receipt is public; the hub a
   // The receipt is public: open it without signing in.
   await fan.page.getByRole("link", { name: "See the receipt" }).click();
   await expect(fan.page.getByTestId("receipt-amount")).toHaveText("4.95 CKB");
+  // What it was worth when paid, in the reader's own money, from the rate stored with the payment.
+  await expect(fan.page.getByTestId("receipt-local")).toContainText(/Worth .*\d/);
   const receiptUrl = fan.page.url();
   const stranger = await browser.newContext(info.project.use);
   const anon = await stranger.newPage();

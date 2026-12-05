@@ -3,6 +3,7 @@ import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { platformFee } from "@tsunagu/core";
 import { hashPool, paymentRequests, type pockets } from "@tsunagu/db";
 import { isConnected } from "@tsunagu/payments";
+import { quoteFor } from "./rates";
 import { decryptToken, gateway, payments, pocketSettings, type db as Db } from "./server";
 
 type PocketRow = typeof pockets.$inferSelect;
@@ -51,6 +52,7 @@ export async function createInstantCharge(tx: Tx, c: ChargeInput) {
     .where(and(...filters)).orderBy(hashPool.createdAt).limit(1).for("update", { skipLocked: true });
   if (!slot) return null;
   const { fee, payeeAmount } = platformFee(c.price, pocketSettings.platformFeeBasisPoints);
+  const quote = await quoteFor();
   const invoice = (await gateway.tenant("new_invoice", [{
     amount: `0x${payeeAmount.toString(16)}`, currency: "Fibd", description: c.description.slice(0, 120), expiry: "0xe10",
     allow_trampoline_routing: true, final_expiry_delta: "0x5265c00", payment_hash: slot.hash, hash_algorithm: "ckb_hash",
@@ -58,7 +60,7 @@ export async function createInstantCharge(tx: Tx, c: ChargeInput) {
   const [req] = await tx.insert(paymentRequests).values({
     payeeUserId: c.payeeUserId, payeePocketId: isHelper ? c.payeePocket.id : null, payerUserId: c.payerUserId, blockId: c.blockId, purpose: c.purpose, paymentHash: slot.hash,
     invoiceAddress: invoice.invoice_address, assetId: "ckb", assetAmount: payeeAmount, kind: "instant",
-    expiresAt: new Date(Date.now() + 3_600_000), platformFee: fee, idempotencyKey: c.idempotencyKey,
+    expiresAt: new Date(Date.now() + 3_600_000), platformFee: fee, idempotencyKey: c.idempotencyKey, quote,
   }).returning();
   if (!req) throw new Error("payment request insert returned nothing");
   await tx.update(hashPool).set({ usedByRequestId: req.id }).where(eq(hashPool.id, slot.id));

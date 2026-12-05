@@ -12,6 +12,7 @@ import { Svg } from "../../../_ui/Svg";
 import { AmountBar } from "../../../_ui/AmountBar";
 import { LocalTime } from "../../../_ui/LocalTime";
 import { Thread } from "../../../_ui/Thread";
+import { LocalPrice } from "../../../_ui/LocalPrice";
 
 type Props = { view: CampaignView; place: { status: string; position: number } | null; signedIn: boolean; isCreator: boolean; settings: PocketSettings; rpId: string };
 const POLL_MS = 3000;
@@ -107,7 +108,7 @@ export function JoinOrder({ view, place, signedIn, isCreator, settings, rpId }: 
           <span className="sub">Closes {closes}</span>
         </div>
         <div className="card" style={{ gap: 10 }}>
-          <div className="kv"><strong style={{ fontSize: 16, textAlign: "left" }}>{view.title}</strong><span className="display">{formatCkb(price)} CKB</span></div>
+          <div className="kv"><strong style={{ fontSize: 16, textAlign: "left" }}>{view.title}</strong><span className="display">{formatCkb(price)} CKB<LocalPrice shannons={price} /></span></div>
           {view.description && <p className="sub" style={{ margin: 0 }}>{view.description}</p>}
           {progress ?? <><Thread joined={view.joined} target={view.target} />
           <div className="kv"><span>{view.joined} of {view.target} linked</span><span className="sub">{Math.max(0, view.target - view.joined)} more and it happens</span></div></>}

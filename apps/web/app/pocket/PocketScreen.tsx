@@ -10,6 +10,7 @@ import { sealUnlockKeys } from "@/lib/unlock-client";
 import { ICONS as POCKET } from "../_boards/F_Pocket";
 import { Svg } from "../_ui/Svg";
 import type { ActivityRow } from "./activity";
+import { CurrencyPicker, LocalPrice } from "../_ui/LocalPrice";
 
 type Phase = "locked" | "working" | "ready" | "closed" | "error";
 
@@ -122,7 +123,7 @@ export function PocketScreen({ settings, rpId, activity, held }: Props) {
         {ready ? (
           <>
             <div className="pocket-total" data-testid="balance" data-channel-id={channelId ?? undefined}>
-              <h1><span className="kicker">Your Tsunagu pocket</span><span className="display">{formatCkb(balance.spendable)} CKB</span></h1>
+              <h1><span className="kicker">Your Tsunagu pocket</span><span className="display">{formatCkb(balance.spendable)} CKB</span><LocalPrice shannons={balance.spendable} /></h1>
               <span className="sub">ready to spend</span>
             </div>
             {(balance.held > 0n || balance.onTheWay > 0n) && (
@@ -150,6 +151,7 @@ export function PocketScreen({ settings, rpId, activity, held }: Props) {
               <Link href="/clubs" className="see-all" data-testid="my-clubs-link">My clubs and renewals</Link>
               <Link href="/settle" className="see-all" data-testid="settle-link">Settle up with friends</Link>
             </div>
+            <CurrencyPicker />
           </>
         ) : phase === "closed" ? (
           <div className="card" data-testid="pocket-closed">

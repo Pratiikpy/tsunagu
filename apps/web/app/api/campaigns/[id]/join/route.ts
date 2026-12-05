@@ -4,6 +4,7 @@ import { asks, campaignParticipants, paymentRequests } from "@tsunagu/db";
 import { HubError } from "@tsunagu/gateway";
 import { campaignView } from "@/lib/campaigns";
 import { activePocket, isConnected } from "@/lib/payments";
+import { quoteFor } from "@/lib/rates";
 import { db, decryptToken, gateway, jsonError, log, payments, pocketSettings, requireUser } from "@/lib/server";
 
 const hex64 = /^[0-9a-f]{64}$/;
@@ -58,6 +59,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const deadline = Date.parse(c.deadline);
   const now = Date.now();
   const finalExpiryDeltaMs = holdFinalExpiryDelta(deadline, now);
+  const quote = await quoteFor();
   try {
     const invoice = (await gateway.tenant("new_invoice", [{
       amount: `0x${payeeAmount.toString(16)}`, currency: "Fibd", description: `${c.title} (${c.kind === "ask" ? "question" : c.kind === "goal" ? "goal" : "group order"})`,
@@ -68,7 +70,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       const [req] = await tx.insert(paymentRequests).values({
         payeeUserId: c.creatorId, payerUserId: user.id, blockId: c.blockId, purpose: c.kind, paymentHash: `0x${hash}`, hashAlgorithm: "sha256",
         invoiceAddress: invoice.invoice_address, assetId: "ckb", assetAmount: payeeAmount, kind: "hold", holdDeadlineAt: new Date(deadline),
-        expiresAt: new Date(deadline), platformFee: fee, idempotencyKey: idem,
+        expiresAt: new Date(deadline), platformFee: fee, idempotencyKey: idem, quote,
       }).returning();
       if (!req) throw new Error("payment request insert returned nothing");
       await tx.insert(campaignParticipants).values({ campaignId: c.id, payerUserId: user.id, paymentRequestId: req.id, status: "joining", pledge: pledge as object });

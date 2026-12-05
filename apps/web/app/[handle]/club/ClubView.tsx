@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import type { MemberView } from "@/lib/memberships";
 import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { LocalTime } from "../../_ui/LocalTime";
+import { LocalPrice } from "../../_ui/LocalPrice";
 
 type Props = {
   handle: string; name: string; blockId: string; title: string; price: string; perks: string[]; description: string; members: number;
@@ -69,7 +70,7 @@ export function ClubView({ handle, name, blockId, title, price, perks, descripti
       <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 8 }}>
         <span className={`pill ${member?.perks ? "ok" : due ? "wait" : ""}`}>{member?.perks ? (due ? "Renew 更新" : "Member 会員") : "Club 会員"}</span>
         <h1 className="display" style={{ margin: 0, fontSize: 22 }}>{heading}</h1>
-        <span className="sub">{cost} CKB a month · {members} member{members === 1 ? "" : "s"}</span>
+        <span className="sub">{cost} CKB a month<LocalPrice shannons={price} /> · {members} member{members === 1 ? "" : "s"}</span>
       </div>
       {description && <p style={{ margin: 0 }}>{description}</p>}
       <div className="card" style={{ gap: 6 }}>

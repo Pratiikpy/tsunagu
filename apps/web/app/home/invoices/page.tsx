@@ -22,7 +22,7 @@ export default async function InvoicesPage() {
   const paidThisMonth = all.filter((i) => i.state === "paid" && i.paidAt && Date.parse(i.paidAt) >= monthStart.getTime());
   const sum = (xs: typeof all) => xs.reduce((s, i) => s + BigInt(i.total), 0n);
   return (
-    <div className="phone">
+    <div className="phone wide">
       <main className="pocket-body" style={{ gap: 14 }}>
         <Link href="/home" className="see-all">← My page</Link>
         <h1 className="display" style={{ margin: 0, fontSize: 24 }}>Invoices <span lang="ja" className="sub" style={{ fontSize: 14 }}>せいきゅうしょ</span></h1>

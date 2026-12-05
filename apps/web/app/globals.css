@@ -286,7 +286,7 @@ a.row-title { text-underline-offset: 3px; }
 .kind-row strong { font-family: var(--font-display); font-weight: 400; font-size: 16px; }
 .form-field { display: flex; flex-direction: column; gap: 6px; border: 0; margin: 0; padding: 0; min-width: 0; }
 .form-field > span, .form-field legend { font-size: 13px; font-weight: 900; padding-left: 4px; margin-bottom: 6px; }
-.form-field input, .form-field textarea, .amount-inputs input { height: 48px; border-radius: 16px; background: var(--white); border: var(--outline); padding: 0 14px; font: inherit; font-weight: 700; font-size: 15px; color: var(--ink); box-sizing: border-box; width: 100%; min-width: 0; }
+.form-field input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), .form-field textarea, .form-field select, .amount-inputs input { height: 48px; border-radius: 16px; background: var(--white); border: var(--outline); padding: 0 14px; font: inherit; font-weight: 700; font-size: 15px; color: var(--ink); box-sizing: border-box; width: 100%; min-width: 0; }
 .form-field textarea { height: auto; padding: 10px 14px; resize: none; line-height: 1.4; }
 .form-field input:focus-visible, .form-field textarea:focus-visible, .amount-inputs input:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 .amount-inputs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
@@ -332,3 +332,7 @@ a.row-title { text-underline-offset: 3px; }
 .embed-card .btn { margin-top: 8px; height: 48px; font-size: 16px; }
 .share-link { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
 .share-link > span { overflow-wrap: anywhere; word-break: break-all; max-width: 100%; }
+.form-field select { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--ink) 50%), linear-gradient(135deg, var(--ink) 50%, transparent 50%); background-position: calc(100% - 20px) 21px, calc(100% - 14px) 21px; background-size: 6px 6px; background-repeat: no-repeat; padding-right: 36px; }
+.form-field input[type="file"] { font: inherit; font-size: 14px; }
+.check-row { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; min-height: 36px; }
+.check-row input[type="checkbox"], .choice input[type="checkbox"] { width: 22px; height: 22px; flex: none; accent-color: var(--seal); margin: 0; }

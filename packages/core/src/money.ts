@@ -64,3 +64,16 @@ export function platformFee(price: bigint, rateBasisPoints: number): PlatformFee
   const maxFeeRatePerThousand = fee === 0n ? 0n : (fee * 1000n + payeeAmount - 1n) / payeeAmount;
   return { fee, payeeAmount, maxFeeRatePerThousand };
 }
+
+/**
+ * The smallest listed price whose payee amount is at least `net`, so a payer can cover the network
+ * fee and the receiver gets the full amount (settle-up). The payee amount may exceed `net` by at
+ * most a shannon or two from rounding; callers record the payee amount actually sent.
+ */
+export function grossForNet(net: bigint, rateBasisPoints: number): bigint {
+  if (net <= 0n) throw new RangeError("Amount must be positive");
+  let gross = (net * BASIS_POINTS + (BASIS_POINTS - BigInt(rateBasisPoints)) - 1n) / (BASIS_POINTS - BigInt(rateBasisPoints));
+  while (platformFee(gross, rateBasisPoints).payeeAmount < net) gross++;
+  while (gross > 1n && platformFee(gross - 1n, rateBasisPoints).payeeAmount >= net) gross--;
+  return gross;
+}

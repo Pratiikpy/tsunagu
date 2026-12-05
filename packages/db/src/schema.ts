@@ -379,3 +379,46 @@ export const auditLog = pgTable("audit_log", {
   hubEvidence: jsonb("hub_evidence"),
   ...stamps,
 }, (t) => [index("audit_log_subject_idx").on(t.subject)]);
+
+// ---- Settle-up (LLD §3, F_SettleUp) ----
+
+/** A shared tab among friends: a trip, a flat, a dinner club. Joined by its invite link. */
+export const ledgers = pgTable("ledgers", {
+  id: id(),
+  ownerUserId: uuid("owner_user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+  title: text("title").notNull(),
+  /** The unguessable part of the invite link. */
+  inviteSlug: text("invite_slug").notNull(),
+  ...stamps,
+}, (t) => [uniqueIndex("ledgers_invite_key").on(t.inviteSlug)]);
+
+export const ledgerMembers = pgTable("ledger_members", {
+  id: id(),
+  ledgerId: uuid("ledger_id").notNull().references(() => ledgers.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+  ...stamps,
+}, (t) => [uniqueIndex("ledger_members_key").on(t.ledgerId, t.userId)]);
+
+export const ledgerEntries = pgTable("ledger_entries", {
+  id: id(),
+  ledgerId: uuid("ledger_id").notNull().references(() => ledgers.id, { onDelete: "cascade" }),
+  paidByUserId: uuid("paid_by_user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+  createdByUserId: uuid("created_by_user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+  description: text("description").notNull(),
+  amount: amount("amount").notNull(),
+  /** Member user ids sharing it equally. */
+  sharedBy: jsonb("shared_by").$type<string[]>().notNull(),
+  ...stamps,
+}, (t) => [index("ledger_entries_ledger_idx").on(t.ledgerId), check("ledger_entries_amount_positive", sql`${t.amount} > 0`)]);
+
+/** A real payment from one member to another that clears part of the tab. */
+export const ledgerSettlements = pgTable("ledger_settlements", {
+  id: id(),
+  ledgerId: uuid("ledger_id").notNull().references(() => ledgers.id, { onDelete: "cascade" }),
+  fromUserId: uuid("from_user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+  toUserId: uuid("to_user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+  /** What clears the tab: the amount the receiver gets plus the network fee the payer covers. */
+  amount: amount("amount").notNull(),
+  paymentRequestId: uuid("payment_request_id").notNull().references(() => paymentRequests.id, { onDelete: "restrict" }),
+  ...stamps,
+}, (t) => [uniqueIndex("ledger_settlements_request_key").on(t.paymentRequestId), index("ledger_settlements_ledger_idx").on(t.ledgerId)]);

@@ -85,6 +85,13 @@
       "when": 1796440367158,
       "tag": "0011_splits",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796440941473,
+      "tag": "0012_settle_up",
+      "breakpoints": true
     }
   ]
 }

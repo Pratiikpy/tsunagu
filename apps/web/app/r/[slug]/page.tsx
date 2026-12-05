@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PURPOSE_LABEL } from "@/lib/purposes";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
@@ -13,10 +14,7 @@ import { fillPattern, Svg } from "../../_ui/Svg";
 
 export const metadata: Metadata = { title: "Receipt" };
 
-const ITEM: Record<string, string> = {
-  tip: "Treat", shop_item: "Shop order", unlock: "Unlock", invoice: "Invoice", membership: "Membership, one month", group_order: "Group order",
-  goal: "Goal share", ask: "Answered question", split_payout: "Split share",
-};
+const ITEM = PURPOSE_LABEL;
 
 const TIME = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "UTC", timeZoneName: "short" });
 

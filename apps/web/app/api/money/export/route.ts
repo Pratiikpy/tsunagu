@@ -1,0 +1,63 @@
+import { aliasedTable, and, desc, eq, inArray, or } from "drizzle-orm";
+import { formatCkb, toCsv } from "@tsunagu/core";
+import { paymentRequests, receipts, users } from "@tsunagu/db";
+import { purposeLabel } from "@/lib/purposes";
+import { RATE_CURRENCIES, type RateCurrency, type Rates } from "@/lib/rates";
+import { db, jsonError, requireUser } from "@/lib/server";
+
+const EXPORT_LIMIT = 50_000;
+
+/** CKB as a plain decimal a spreadsheet reads as a number (no thousands separators). */
+const plain = (shannons: bigint): string => formatCkb(shannons).replace(/,/g, "");
+
+/**
+ * Every payment the signed-in person received or sent, as a CSV for their records or taxes: when,
+ * which way, what for, with whom, the amounts, what it was worth at the time (from the rate stored
+ * with the payment), the status and the public receipt. Only their own payments.
+ */
+export async function GET(request: Request) {
+  const { user, error } = await requireUser();
+  if (!user) return error;
+  const wanted = (new URL(request.url).searchParams.get("currency") ?? "usd").toLowerCase();
+  if (!(RATE_CURRENCIES as readonly string[]).includes(wanted)) return jsonError(400, `currency must be one of ${RATE_CURRENCIES.join(", ")}`);
+  const currency = wanted as RateCurrency;
+  const payer = aliasedTable(users, "payer");
+  const payee = aliasedTable(users, "payee");
+  const rows = await db.select({
+    at: paymentRequests.updatedAt, purpose: paymentRequests.purpose, status: paymentRequests.status,
+    amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee, quote: paymentRequests.quote,
+    hash: paymentRequests.paymentHash, payeeUserId: paymentRequests.payeeUserId,
+    payerHandle: payer.handle, payeeHandle: payee.handle, payerLabel: receipts.payerLabel, slug: receipts.publicSlug,
+  }).from(paymentRequests)
+    .leftJoin(receipts, eq(receipts.paymentRequestId, paymentRequests.id))
+    .leftJoin(payer, eq(payer.id, paymentRequests.payerUserId))
+    .leftJoin(payee, eq(payee.id, paymentRequests.payeeUserId))
+    .where(and(or(eq(paymentRequests.payeeUserId, user.id), eq(paymentRequests.payerUserId, user.id)), inArray(paymentRequests.status, ["paid", "refunded", "held"])))
+    .orderBy(desc(paymentRequests.updatedAt)).limit(EXPORT_LIMIT);
+
+  const origin = new URL(request.url).origin;
+  const code = currency.toUpperCase();
+  const csv = toCsv(
+    ["Date (UTC)", "Direction", "What", "With", "Amount (CKB)", "Tsunagu fee (CKB)", "Net (CKB)", `Worth when paid (${code})`, "Status", "Receipt", "Payment hash"],
+    rows.map((r) => {
+      const received = r.payeeUserId === user.id;
+      const gross = r.amount + r.fee;
+      const rate = (r.quote as Rates | null)?.perCkb?.[currency];
+      const worth = rate === undefined ? "" : ((Number(gross) / 1e8) * rate).toFixed(2);
+      return [
+        r.at.toISOString().replace("T", " ").slice(0, 19), received ? "Received" : "Sent", purposeLabel(r.purpose),
+        received ? (r.payerLabel ?? r.payerHandle ?? "Someone") : (r.payeeHandle ?? "Someone"),
+        plain(gross), plain(r.fee), plain(received ? r.amount : gross), worth,
+        r.status === "paid" ? "Paid" : r.status === "held" ? "Held" : "Refunded", r.slug ? `${origin}/r/${r.slug}` : "", r.hash,
+      ];
+    }),
+  );
+  const day = new Date().toISOString().slice(0, 10);
+  return new Response(csv, {
+    headers: {
+      "content-type": "text/csv; charset=utf-8",
+      "content-disposition": `attachment; filename="tsunagu-${user.handle ?? "payments"}-${day}.csv"`,
+      "cache-control": "no-store",
+    },
+  });
+}

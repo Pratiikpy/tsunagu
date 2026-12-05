@@ -55,6 +55,17 @@ test("a stranger tips a creator; both see Paid; the receipt is public; the hub a
   await anon.getByRole("link", { name: "See all 1" }).click();
   await expect(anon.getByRole("list", { name: "Supporter notes" })).toContainText("Thank you for the comic! 🌸");
   await expect(anon.getByRole("list", { name: "Supporter notes" })).toContainText("5 CKB");
+  // The creator's records: one CSV row for the treat, worth something in USD at the time.
+  const csv = await (await creator.page.request.get("/api/money/export")).text();
+  const lines = csv.trim().split("\r\n");
+  expect(lines[0]).toContain('"Date (UTC)","Direction","What","With","Amount (CKB)"');
+  expect(lines).toHaveLength(2);
+  expect(lines[1]).toMatch(/"Received","Treat","[^"]+","5","0\.05","4\.95","\d+\.\d{2}","Paid","http[^"]+\/r\/[^"]+","0x[0-9a-f]{64}"/);
+  expect((await creator.page.request.get("/api/money/export?currency=xyz")).status()).toBe(400);
+  const money = await creatorCtx.newPage();
+  await money.goto("/money");
+  await expect(money.getByTestId("money-export")).toBeVisible();
+  await money.close();
   // Supporter levels come from public totals: one 5 CKB note makes a Friend, top of the list.
   await expect(anon.getByTestId("top-supporters")).toContainText("Friend");
   await expect(anon.getByTestId("top-supporters")).toContainText("1 note · 5 CKB");

@@ -5,7 +5,9 @@ import { TakeOut } from "./TakeOut";
 
 export const metadata: Metadata = { title: "Take money out" };
 
-export default async function TakeOutPage() {
+/** Take money out of the phone's pocket, or with ?from=helper out of the always-on helper. */
+export default async function TakeOutPage({ searchParams }: { searchParams: Promise<{ from?: string }> }) {
   if (!(await currentUser())) redirect("/signin");
-  return <TakeOut settings={pocketSettings} rpId={rp.id} />;
+  const role = (await searchParams).from === "helper" ? "helper" : "main";
+  return <TakeOut settings={pocketSettings} rpId={rp.id} role={role} />;
 }

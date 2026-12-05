@@ -1,0 +1,58 @@
+import { and, eq, isNull } from "drizzle-orm";
+import { ccc } from "@ckb-ccc/core";
+import { formatCkb } from "@tsunagu/core";
+import { paymentRequests, users } from "@tsunagu/db";
+import { isConnected } from "@tsunagu/payments";
+import { apiPayload, listApiBlocks } from "@/lib/api-access";
+import { createInstantCharge, receivingPocket } from "@/lib/charge";
+import { db, jsonError, log } from "@/lib/server";
+
+/**
+ * Pay-per-request access for apps and AI agents (C_EditApi), in the shape of HTTP 402:
+ *
+ * 1. Call without payment: the answer is 402 with a Fiber invoice for one request.
+ * 2. Pay that invoice from your own Fiber node.
+ * 3. Call again with `Authorization: Payment <preimage>`. Only the payer can know the preimage once
+ *    the creator's pocket settled, so it proves payment. Each payment buys exactly one call.
+ */
+export async function GET(request: Request, { params }: { params: Promise<{ handle: string }> }) {
+  const handle = (await params).handle.toLowerCase();
+  const [creator] = /^[a-z0-9_]{3,30}$/.test(handle) ? await db.select({ id: users.id, name: users.displayName }).from(users).where(eq(users.handle, handle)) : [];
+  const block = creator ? (await listApiBlocks(creator.id, { liveOnly: true }))[0] : undefined;
+  if (!creator || !block) return jsonError(404, "This creator has no access for apps");
+
+  const auth = request.headers.get("authorization") ?? "";
+  const m = /^Payment (0x)?([0-9a-f]{64})$/i.exec(auth.trim());
+  if (m) {
+    const hash = ccc.hashCkb(`0x${(m[2] as string).toLowerCase()}`);
+    const [req] = await db.select({ id: paymentRequests.id }).from(paymentRequests)
+      .where(and(eq(paymentRequests.paymentHash, hash), eq(paymentRequests.blockId, block.id), eq(paymentRequests.purpose, "api_call")));
+    if (!req) return jsonError(401, "That payment is not for this API");
+    // Single use: the first call with this proof wins; any repeat is refused.
+    const [claimed] = await db.update(paymentRequests).set({ consumedAt: new Date(), status: "paid" })
+      .where(and(eq(paymentRequests.id, req.id), isNull(paymentRequests.consumedAt))).returning({ id: paymentRequests.id });
+    if (!claimed) return jsonError(409, "That payment was already used for a call; pay again for another");
+    return Response.json(await apiPayload(creator.id, handle, block.config), { headers: { "cache-control": "no-store" } });
+  }
+
+  // No proof yet: quote one call. A creator who is fully offline can't settle, so say so instead.
+  const pocket = await receivingPocket(creator.id);
+  if (!pocket?.tokenCiphertext || !isConnected(pocket)) {
+    return Response.json({ error: `${creator.name || handle} is offline right now and has no helper on. Try again later.` }, { status: 503, headers: { "retry-after": "300" } });
+  }
+  try {
+    const req = await db.transaction((tx) => createInstantCharge(tx, {
+      payeeUserId: creator.id, payeePocket: pocket, payerUserId: null, blockId: block.id, purpose: "api_call", price: block.config.pricePerRequest,
+      description: `${block.title}: one request`, idempotencyKey: `api:${crypto.randomUUID()}`,
+    }));
+    if (!req) return Response.json({ error: "No payment slot is free right now. Try again in a minute." }, { status: 503, headers: { "retry-after": "60" } });
+    const price = formatCkb(block.config.pricePerRequest);
+    return Response.json({
+      error: "Payment required", priceCkb: price, invoice: req.invoiceAddress, paymentHash: req.paymentHash, expiresAt: req.expiresAt.toISOString(),
+      how: "Pay the invoice from your Fiber node, then repeat this request with the header Authorization: Payment <payment preimage>. Each payment buys one request.",
+    }, { status: 402, headers: { "www-authenticate": `Payment realm="tsunagu", invoice="${req.invoiceAddress}", hash="${req.paymentHash}"`, "cache-control": "no-store" } });
+  } catch (e) {
+    log.error("api_quote_failed", { error: String(e) });
+    return jsonError(502, "The network couldn't create an invoice. Try again.");
+  }
+}

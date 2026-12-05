@@ -1,17 +1,19 @@
 import { and, eq, lt } from "drizzle-orm";
 import { pocketKits, pockets } from "@tsunagu/db";
+import { pocketRole } from "@/lib/payments";
 import { db, jsonError, requireUser } from "@/lib/server";
 
-async function myPocket(userId: string) {
-  const [p] = await db.select({ id: pockets.id }).from(pockets).where(and(eq(pockets.userId, userId), eq(pockets.status, "active"), eq(pockets.role, "main")));
+/** The calling pocket: each pocket, main or helper, keeps its own recovery kit. */
+async function myPocket(userId: string, role: "main" | "helper") {
+  const [p] = await db.select({ id: pockets.id }).from(pockets).where(and(eq(pockets.userId, userId), eq(pockets.status, "active"), eq(pockets.role, role)));
   return p ?? null;
 }
 
 /** The newest recovery kit (ciphertext only, ADR-14). */
-export async function GET() {
+export async function GET(request: Request) {
   const { user, error } = await requireUser();
   if (!user) return error;
-  const pocket = await myPocket(user.id);
+  const pocket = await myPocket(user.id, pocketRole(request));
   if (!pocket) return jsonError(404, "No pocket yet");
   const [kit] = await db.select().from(pocketKits).where(eq(pocketKits.pocketId, pocket.id));
   return kit ? Response.json({ version: kit.version, iv: kit.iv, ciphertext: kit.ciphertext }) : jsonError(404, "No backup yet");
@@ -21,7 +23,7 @@ export async function GET() {
 export async function PUT(request: Request) {
   const { user, error } = await requireUser();
   if (!user) return error;
-  const pocket = await myPocket(user.id);
+  const pocket = await myPocket(user.id, pocketRole(request));
   if (!pocket) return jsonError(404, "No pocket yet");
   const body = (await request.json().catch(() => null)) as { version?: unknown; iv?: unknown; ciphertext?: unknown } | null;
   if (!body || !Number.isSafeInteger(body.version) || typeof body.iv !== "string" || typeof body.ciphertext !== "string" || body.ciphertext.length > 4_000_000) {

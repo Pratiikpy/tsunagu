@@ -88,7 +88,11 @@ export const pockets = pgTable("pockets", {
   /** When the worker put this idle pocket's hub runtime to sleep; cleared when it talks again. */
   tenantEvictedAt: timestamp("tenant_evicted_at", { withTimezone: true }),
   ...stamps,
-}, (t) => [uniqueIndex("pockets_root_key").on(t.rootSignerPubkey), uniqueIndex("pockets_tenant_key").on(t.tenantId)]);
+}, (t) => [
+  uniqueIndex("pockets_root_key").on(t.rootSignerPubkey), uniqueIndex("pockets_tenant_key").on(t.tenantId),
+  // One working pocket per role: the phone's main pocket, and at most one always-on helper.
+  uniqueIndex("pockets_user_role_active_key").on(t.userId, t.role).where(sql`${t.status} = 'active'`),
+]);
 
 /** ADR-14: the newest encrypted recovery kit per pocket. Ciphertext only. */
 export const pocketKits = pgTable("pocket_kits", {
@@ -173,9 +177,13 @@ export const paymentStatus = pgEnum("payment_status", ["open", "waiting", "held"
 export const paymentRequests = pgTable("payment_requests", {
   id: id(),
   payeeUserId: uuid("payee_user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+  /** The payee's pocket that receives it (null: their main pocket). A helper receives while they're away. */
+  payeePocketId: uuid("payee_pocket_id").references(() => pockets.id, { onDelete: "set null" }),
   payerUserId: uuid("payer_user_id").references(() => users.id, { onDelete: "set null" }),
   blockId: uuid("block_id").references(() => blocks.id, { onDelete: "set null" }),
   purpose: text("purpose").notNull(),
+  /** For a pay-per-request API call: when the paid call was served. Each payment buys one call. */
+  consumedAt: timestamp("consumed_at", { withTimezone: true }),
   paymentHash: text("payment_hash").notNull(),
   /** `ckb_hash` for pool secrets; `sha256` for group-order holds, whose secret the fan made. */
   hashAlgorithm: text("hash_algorithm").notNull().default("ckb_hash"),
@@ -204,6 +212,8 @@ export const hashPool = pgTable("hash_pool", {
   id: id(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   paymentHash: text("payment_hash").notNull(),
+  /** The pocket that holds this hash's secret (null: the user's main pocket, as before helpers). */
+  pocketId: uuid("pocket_id").references(() => pockets.id, { onDelete: "cascade" }),
   wrappedKeys: jsonb("wrapped_keys"),
   usedByRequestId: uuid("used_by_request_id").references(() => paymentRequests.id, { onDelete: "set null" }),
   ...stamps,

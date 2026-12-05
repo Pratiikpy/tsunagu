@@ -1,0 +1,99 @@
+import { expect, test } from "@playwright/test";
+import pg from "pg";
+import { env, hubChannel, person, rpc, startMining } from "./helpers";
+
+/** A Fiber node outside Tsunagu, standing in for an app or AI agent (dev node 3, with a channel to the hub). */
+const AGENT = "http://127.0.0.1:21716";
+
+async function agentPay(invoice: string, paymentHash: string): Promise<string> {
+  await rpc(AGENT, "send_payment", [{ invoice }]);
+  for (let i = 0; i < 60; i++) {
+    const p = (await rpc(AGENT, "get_payment", [{ payment_hash: paymentHash }]).catch(() => null)) as { status?: string; payment_preimage?: string } | null;
+    if (p?.status === "Success" && p.payment_preimage) return p.payment_preimage;
+    if (p?.status === "Failed") throw new Error("agent payment failed");
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  throw new Error("agent payment did not finish");
+}
+
+/**
+ * The helper and access for apps: with the creator's phone away, her always-on helper receives; an
+ * app pays one request from its own Fiber node and gets the data with the payment's secret; the
+ * secret buys exactly one call; with no helper on, apps are told to try later.
+ */
+test("an app pays per request over HTTP 402 and the creator's helper receives it", async ({ browser }, info) => {
+  test.skip(info.project.name !== "phone", "one run per suite");
+  test.setTimeout(600_000);
+  const errors: string[] = [];
+  const stop = startMining();
+  const creator = await person(await browser.newContext(info.project.use), "u", errors);
+  const page = creator.page;
+
+  // Something to sell, and access for apps at 0.1 CKB a request (catalogue and stock).
+  await page.goto("/home/add");
+  await page.getByRole("button", { name: /^Shop item/ }).click();
+  await page.getByLabel("Item name").fill("Winter sticker pack");
+  await page.getByRole("button", { name: "Save and put it on my page" }).click();
+  await expect(page.getByTestId("home-shop-block")).toBeVisible({ timeout: 60_000 });
+  await page.goto("/home/add");
+  await page.getByRole("button", { name: /^Access for apps/ }).click();
+  await expect(page).toHaveURL(/\/home\/blocks\/[0-9a-f-]{36}$/);
+  const address = new URL((await page.getByTestId("api-address").textContent())!).pathname;
+  await page.getByRole("button", { name: "Save and turn it on" }).click();
+  await expect(page.getByTestId("home-api-block")).toContainText("On");
+
+  // Phone away and no helper: apps are told to try later instead of paying into the void.
+  await page.waitForTimeout(27_000);
+  const offline = await page.request.get(address);
+  expect(offline.status()).toBe(503);
+
+  // The helper comes on (an always-on computer; here, this browser after the phone's pocket closed).
+  await page.goto("/helper");
+  await page.getByRole("button", { name: /Set up .*helper here/ }).click();
+  await expect(page.getByTestId("helper-on").or(page.locator(".alert"))).toBeVisible({ timeout: 240_000 });
+  await expect(page.locator(".alert")).toHaveCount(0);
+  await expect(page.getByTestId("helper-balance")).not.toHaveText("…", { timeout: 60_000 });
+  const helperChannel = (await page.getByTestId("helper-balance").getAttribute("data-channel-id"))!;
+  const helperBefore = BigInt((await hubChannel(helperChannel))!.remote_balance);
+
+  // The app's first call: 402 with an invoice for one request.
+  const quote = await page.request.get(address);
+  expect(quote.status()).toBe(402);
+  expect(quote.headers()["www-authenticate"]).toContain("Payment");
+  const q = (await quote.json()) as { invoice: string; paymentHash: string; priceCkb: string };
+  expect(q.priceCkb).toBe("0.1");
+  // The request is routed to the helper pocket, not the away phone.
+  const db = new pg.Client({ connectionString: env.DATABASE_URL });
+  await db.connect();
+  const routed = (await db.query("select p.role from payment_requests r join pockets p on p.id = r.payee_pocket_id where r.payment_hash = $1", [q.paymentHash])).rows as Array<{ role: string }>;
+  await db.end();
+  expect(routed[0]?.role).toBe("helper");
+
+  const preimage = await agentPay(q.invoice, q.paymentHash);
+  const paid = await page.request.get(address, { headers: { authorization: `Payment ${preimage}` } });
+  expect(paid.status()).toBe(200);
+  const data = (await paid.json()) as { creator: string; items: Array<{ title: string; left: number | null; priceCkb: string }> };
+  expect(data.creator).toBe(`tsunagu/${creator.handle}`);
+  expect(data.items[0]).toMatchObject({ title: "Winter sticker pack", left: 10, priceCkb: "10" });
+  // The same secret buys exactly one call; a made-up one buys none.
+  expect((await page.request.get(address, { headers: { authorization: `Payment ${preimage}` } })).status()).toBe(409);
+  expect((await page.request.get(address, { headers: { authorization: `Payment 0x${"11".repeat(32)}` } })).status()).toBe(401);
+  // The helper's pocket received the request's 0.1 CKB less the 1% fee, exactly.
+  await expect.poll(async () => BigInt((await hubChannel(helperChannel))!.remote_balance) - helperBefore, { timeout: 60_000 }).toBe(9_900_000n);
+  await expect(page.getByTestId("helper-received")).toHaveText("0.099 CKB", { timeout: 30_000 });
+  await page.screenshot({ path: `e2e-shots/${info.project.name}-55-helper-on.png`, fullPage: true });
+
+  // The helper's money goes out to the creator's own wallet, on chain.
+  await page.goto("/pocket/out?from=helper");
+  await page.getByRole("button", { name: "Check my pocket" }).click();
+  await expect(page.getByTestId("takeout-amount")).toContainText("CKB", { timeout: 60_000 });
+  const { walletLockScript } = (await (await page.request.get("/api/dev/funding")).json()) as { walletLockScript: unknown };
+  const atWallet = async () => BigInt(((await rpc(env.CKB_RPC_URL!, "get_cells_capacity", [{ script: walletLockScript, script_type: "lock" }])) as { capacity: string }).capacity);
+  const walletBefore = await atWallet();
+  await page.getByRole("button", { name: /^Take out .* and close my pocket$/ }).click();
+  await expect(page.getByTestId("takeout-done")).toBeVisible({ timeout: 320_000 });
+  // At least the 0.099 CKB the helper received arrives, with the rest of its funds.
+  await expect.poll(async () => (await atWallet()) - walletBefore, { timeout: 120_000 }).toBeGreaterThan(9_900_000n);
+  await stop();
+  expect(errors).toEqual([]);
+});

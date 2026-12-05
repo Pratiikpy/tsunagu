@@ -1,9 +1,8 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
-import { platformFee } from "@tsunagu/core";
-import { hashPool, paymentRequests, users } from "@tsunagu/db";
+import { and, eq } from "drizzle-orm";
+import { paymentRequests, users } from "@tsunagu/db";
 import { HubError } from "@tsunagu/gateway";
-import { activePocket, isConnected } from "@/lib/payments";
-import { db, decryptToken, gateway, jsonError, log, payments, pocketSettings, requireUser } from "@/lib/server";
+import { createInstantCharge, receivingPocket, sleepIfAway } from "@/lib/charge";
+import { db, jsonError, log, requireUser } from "@/lib/server";
 import { unlockBlock } from "@/lib/unlocks";
 
 /**
@@ -22,33 +21,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
   if (!block || block.status !== "live" || !block.config.assetId) return jsonError(404, "This isn't for sale right now");
   if (block.userId === user.id) return jsonError(400, "You can't buy your own unlock");
   const [creator] = await db.select({ handle: users.handle, name: users.displayName }).from(users).where(eq(users.id, block.userId));
-  const creatorPocket = await activePocket(block.userId);
+  const creatorPocket = await receivingPocket(block.userId);
   if (!creatorPocket?.tokenCiphertext) return jsonError(409, `${creator?.name || creator?.handle} hasn't set up their pocket yet`);
   const price = block.config.price;
   const assetId = block.config.assetId;
-  const { fee, payeeAmount } = platformFee(price, pocketSettings.platformFeeBasisPoints);
   try {
-    const created = await db.transaction(async (tx) => {
-      const [slot] = await tx.select({ id: hashPool.id, hash: hashPool.paymentHash }).from(hashPool)
-        .where(and(eq(hashPool.userId, block.userId), isNull(hashPool.usedByRequestId), sql`${hashPool.wrappedKeys} ? ${assetId}`))
-        .orderBy(hashPool.createdAt).limit(1).for("update", { skipLocked: true });
-      if (!slot) return null;
-      const invoice = (await gateway.tenant("new_invoice", [{
-        amount: `0x${payeeAmount.toString(16)}`, currency: "Fibd", description: `${block.title} (unlock)`, expiry: "0xe10",
-        allow_trampoline_routing: true, final_expiry_delta: "0x5265c00", payment_hash: slot.hash, hash_algorithm: "ckb_hash",
-      }], decryptToken(creatorPocket.tokenCiphertext as string))) as { invoice_address: string };
-      const [req] = await tx.insert(paymentRequests).values({
-        payeeUserId: block.userId, payerUserId: user.id, blockId: block.id, purpose: "unlock", paymentHash: slot.hash, invoiceAddress: invoice.invoice_address,
-        assetId: "ckb", assetAmount: payeeAmount, kind: "instant", expiresAt: new Date(Date.now() + 3_600_000), platformFee: fee, idempotencyKey: idem,
-      }).returning();
-      if (!req) throw new Error("payment request insert returned nothing");
-      await tx.update(hashPool).set({ usedByRequestId: req.id }).where(eq(hashPool.id, slot.id));
-      return req;
-    });
+    const created = await db.transaction((tx) => createInstantCharge(tx, {
+      payeeUserId: block.userId, payeePocket: creatorPocket, payerUserId: user.id, blockId: block.id, purpose: "unlock", price,
+      description: `${block.title} (unlock)`, idempotencyKey: idem, requireWrapFor: assetId,
+    }));
     if (!created) return jsonError(409, `${creator?.name || creator?.handle} needs to open Tsunagu before this can be unlocked`);
-    if (!isConnected(creatorPocket)) {
-      await gateway.evictTenant(creatorPocket.tenantId).then(() => payments.markEvicted(creatorPocket.id)).catch((e: unknown) => log.error("evict_failed", { error: String(e) }));
-    }
+    await sleepIfAway(creatorPocket);
     return Response.json({ id: created.id, invoice: created.invoiceAddress, paymentHash: created.paymentHash, price: price.toString() });
   } catch (e) {
     if (e instanceof HubError) { log.error("unlock_hub_error", { error: e.message }); return jsonError(502, "The network couldn't create this payment. Nothing was charged. Please try again."); }

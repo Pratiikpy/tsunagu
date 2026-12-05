@@ -11,6 +11,7 @@ import { AddUnlock } from "./AddUnlock";
 import { AddShop } from "./AddShop";
 import { AddClub } from "./AddClub";
 import { AddMetered } from "./AddMetered";
+import { AddApi } from "./AddApi";
 
 export const metadata: Metadata = { title: "Add a block" };
 
@@ -43,6 +44,7 @@ export default async function AddBlockPage() {
           <Svg svg={ADD[10]} />
         </Link>
         <AddTipJar heart={ADD[3]} plus={ADD[4]} />
+        <AddApi icon={ADD[9] ?? ADD[3]} plus={ADD[4]} />
         <AddMetered icon={ADD[8] ?? ADD[3]} plus={ADD[4]} />
         <AddClub icon={ADD[7] ?? ADD[3]} plus={ADD[4]} />
         <AddShop icon={ADD[6] ?? ADD[3]} plus={ADD[4]} />

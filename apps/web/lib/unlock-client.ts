@@ -36,8 +36,9 @@ export async function uploadUnlockFile(blockId: string, file: File, kitKey: Cryp
  * Seal every unlock's key to every unused pooled hash that lacks it, so fans can buy while the
  * creator is away. Runs whenever her pocket is open; returns how many keys it sealed.
  */
-export async function sealUnlockKeys(pocket: Pocket, kitKey: CryptoKey): Promise<number> {
-  const need = await json<{ assets: Array<{ id: string; creatorWrap: string | null }>; pool: Array<{ hash: string; missing: string[] }> }>(await fetch("/api/unlocks/wraps"));
+export async function sealUnlockKeys(pocket: Pocket, kitKey: CryptoKey, role: "main" | "helper" = "main"): Promise<number> {
+  const tag = { "x-pocket-role": role };
+  const need = await json<{ assets: Array<{ id: string; creatorWrap: string | null }>; pool: Array<{ hash: string; missing: string[] }> }>(await fetch("/api/unlocks/wraps", { headers: tag }));
   if (need.pool.length === 0) return 0;
   const keys = new Map<string, Uint8Array>();
   for (const a of need.assets) if (a.creatorWrap) keys.set(a.id, await unwrapForCreator(kitKey, a.creatorWrap));
@@ -51,7 +52,7 @@ export async function sealUnlockKeys(pocket: Pocket, kitKey: CryptoKey): Promise
     }
   }
   if (wraps.length === 0) return 0;
-  return (await json<{ stored: number }>(await fetch("/api/unlocks/wraps", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ wraps }) }))).stored;
+  return (await json<{ stored: number }>(await fetch("/api/unlocks/wraps", { method: "POST", headers: { "content-type": "application/json", ...tag }, body: JSON.stringify({ wraps }) }))).stored;
 }
 
 /** Buy an unlock from this device's pocket. Returns the payment's outcome. */

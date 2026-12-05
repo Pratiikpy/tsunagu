@@ -1,9 +1,9 @@
-import { and, eq, isNull } from "drizzle-orm";
-import { DELIVERY_NOTE_MAX, platformFee, shopTotal } from "@tsunagu/core";
-import { blocks, hashPool, paymentRequests, shopOrders, users } from "@tsunagu/db";
+import { and, eq } from "drizzle-orm";
+import { DELIVERY_NOTE_MAX, shopTotal } from "@tsunagu/core";
+import { blocks, paymentRequests, shopOrders, users } from "@tsunagu/db";
 import { HubError } from "@tsunagu/gateway";
-import { activePocket, isConnected } from "@/lib/payments";
-import { db, decryptToken, gateway, jsonError, log, payments, pocketSettings, requireUser } from "@/lib/server";
+import { createInstantCharge, receivingPocket, sleepIfAway } from "@/lib/charge";
+import { db, jsonError, log, requireUser } from "@/lib/server";
 import { shopBlock, unitsLeft, unitsTaken } from "@/lib/shop";
 
 /**
@@ -33,28 +33,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
   if (note.length > DELIVERY_NOTE_MAX) return jsonError(400, `Keep the note under ${DELIVERY_NOTE_MAX + 1} characters`);
   if (delivery.kind === "courier" && note.length === 0) return jsonError(400, "Where should it be sent? Add the address in the note.");
   const [creator] = await db.select({ handle: users.handle, name: users.displayName }).from(users).where(eq(users.id, block.userId));
-  const creatorPocket = await activePocket(block.userId);
+  const creatorPocket = await receivingPocket(block.userId);
   if (!creatorPocket?.tokenCiphertext) return jsonError(409, `${creator?.name || creator?.handle} hasn't set up their pocket yet`);
-  const { fee, payeeAmount } = platformFee(total, pocketSettings.platformFeeBasisPoints);
   try {
     const created = await db.transaction(async (tx) => {
       await tx.select({ id: blocks.id }).from(blocks).where(eq(blocks.id, block.id)).for("update");
       const left = unitsLeft(block.config, await unitsTaken(block.id, tx));
       if (left !== null && left < quantity) return { soldOut: left } as const;
-      const [slot] = await tx.select({ id: hashPool.id, hash: hashPool.paymentHash }).from(hashPool)
-        .where(and(eq(hashPool.userId, block.userId), isNull(hashPool.usedByRequestId)))
-        .orderBy(hashPool.createdAt).limit(1).for("update", { skipLocked: true });
-      if (!slot) return null;
-      const invoice = (await gateway.tenant("new_invoice", [{
-        amount: `0x${payeeAmount.toString(16)}`, currency: "Fibd", description: `${block.title} × ${quantity}`, expiry: "0xe10",
-        allow_trampoline_routing: true, final_expiry_delta: "0x5265c00", payment_hash: slot.hash, hash_algorithm: "ckb_hash",
-      }], decryptToken(creatorPocket.tokenCiphertext as string))) as { invoice_address: string };
-      const [req] = await tx.insert(paymentRequests).values({
-        payeeUserId: block.userId, payerUserId: user.id, blockId: block.id, purpose: "shop_item", paymentHash: slot.hash, invoiceAddress: invoice.invoice_address,
-        assetId: "ckb", assetAmount: payeeAmount, kind: "instant", expiresAt: new Date(Date.now() + 3_600_000), platformFee: fee, idempotencyKey: idem,
-      }).returning();
-      if (!req) throw new Error("payment request insert returned nothing");
-      await tx.update(hashPool).set({ usedByRequestId: req.id }).where(eq(hashPool.id, slot.id));
+      const req = await createInstantCharge(tx, {
+        payeeUserId: block.userId, payeePocket: creatorPocket, payerUserId: user.id, blockId: block.id, purpose: "shop_item", price: total,
+        description: `${block.title} × ${quantity}`, idempotencyKey: idem,
+      });
+      if (!req) return null;
       const [order] = await tx.insert(shopOrders).values({
         blockId: block.id, buyerUserId: user.id, paymentRequestId: req.id, quantity,
         delivery: { id: delivery.id, kind: delivery.kind, label: delivery.label, fee: delivery.fee.toString() }, deliveryNote: note || null,
@@ -63,9 +53,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
     });
     if (created === null) return jsonError(409, `${creator?.name || creator?.handle} needs to open Tsunagu before this can be bought`);
     if ("soldOut" in created) return jsonError(409, created.soldOut === 0 ? "Sold out" : `Only ${created.soldOut} left`);
-    if (!isConnected(creatorPocket)) {
-      await gateway.evictTenant(creatorPocket.tenantId).then(() => payments.markEvicted(creatorPocket.id)).catch((e: unknown) => log.error("evict_failed", { error: String(e) }));
-    }
+    await sleepIfAway(creatorPocket);
     return Response.json({ id: created.req.id, orderId: created.orderId, invoice: created.req.invoiceAddress, paymentHash: created.req.paymentHash, price: total.toString() });
   } catch (e) {
     if (e instanceof HubError) { log.error("shop_hub_error", { error: e.message }); return jsonError(502, "The network couldn't create this payment. Nothing was charged. Please try again."); }

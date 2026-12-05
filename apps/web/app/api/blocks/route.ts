@@ -1,5 +1,5 @@
 import { desc, eq } from "drizzle-orm";
-import { defaultMeteredConfig, meteredConfigToJson, defaultMembershipConfig, membershipConfigToJson, askConfigToJson, defaultAskConfig, defaultShopConfig, defaultTipConfig, defaultUnlockConfig, shopConfigToJson, tipConfigToJson, unlockConfigToJson } from "@tsunagu/core";
+import { apiAccessConfigToJson, defaultApiAccessConfig, defaultMeteredConfig, meteredConfigToJson, defaultMembershipConfig, membershipConfigToJson, askConfigToJson, defaultAskConfig, defaultShopConfig, defaultTipConfig, defaultUnlockConfig, shopConfigToJson, tipConfigToJson, unlockConfigToJson } from "@tsunagu/core";
 import { blocks } from "@tsunagu/db";
 import { listBlocks } from "@/lib/blocks";
 import { db, jsonError, requireUser } from "@/lib/server";
@@ -19,7 +19,7 @@ export async function POST(request: Request) {
   const { user, error } = await requireUser();
   if (!user) return error;
   const body = (await request.json().catch(() => null)) as { type?: unknown; creatorPledgeKey?: unknown } | null;
-  if (body?.type !== "tip" && body?.type !== "ask" && body?.type !== "unlock" && body?.type !== "shop_item" && body?.type !== "membership" && body?.type !== "metered") return jsonError(400, "This kind of block is not available yet");
+  if (body?.type !== "tip" && body?.type !== "ask" && body?.type !== "unlock" && body?.type !== "shop_item" && body?.type !== "membership" && body?.type !== "metered" && body?.type !== "api_access") return jsonError(400, "This kind of block is not available yet");
   // Reply-or-refund holds each question's money with the creator's pledge key (ADR-5).
   if (body.type === "ask" && (typeof body.creatorPledgeKey !== "string" || !/^0[23][0-9a-f]{64}$/.test(body.creatorPledgeKey))) {
     return jsonError(400, "Open your pocket on this device to set this up");
@@ -33,6 +33,7 @@ export async function POST(request: Request) {
     ? { title: `Ask ${name} anything`, config: askConfigToJson(defaultAskConfig(body.creatorPledgeKey as string)) }
     : type === "unlock" ? { title: "Something special", config: unlockConfigToJson(defaultUnlockConfig()) }
     : type === "shop_item" ? { title: "New item", config: shopConfigToJson(defaultShopConfig()) }
+    : type === "api_access" ? { title: "Access for apps", config: apiAccessConfigToJson(defaultApiAccessConfig()) }
     : type === "metered" ? { title: "A story in chapters", config: meteredConfigToJson(defaultMeteredConfig()) }
     : type === "membership" ? { title: `${name}'s club`, config: membershipConfigToJson(defaultMembershipConfig()) }
     : { title: `Send ${name} a treat`, config: tipConfigToJson(defaultTipConfig()) };

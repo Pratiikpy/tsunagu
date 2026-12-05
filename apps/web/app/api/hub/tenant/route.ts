@@ -1,5 +1,5 @@
 import { HubError } from "@tsunagu/gateway";
-import { touchPocket } from "@/lib/payments";
+import { pocketRole, touchPocket } from "@/lib/payments";
 import { gateway, jsonError, requireUser } from "@/lib/server";
 
 /** Allowlisted tenant RPC with the pocket's own tenant token (never the operator's). */
@@ -10,7 +10,7 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as { method?: unknown; params?: unknown } | null;
   if (!body || typeof body.method !== "string" || !Array.isArray(body.params)) return jsonError(400, "Malformed hub request");
   try {
-    await touchPocket(user.id);
+    await touchPocket(user.id, pocketRole(request));
     return Response.json({ result: await gateway.tenant(body.method, body.params, token) });
   } catch (e) {
     if (e instanceof HubError) return jsonError(e.code === "not_allowed" ? 403 : 502, e.message);

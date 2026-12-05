@@ -12,6 +12,7 @@ import { listUnlockBlocks } from "@/lib/unlocks";
 import { listShopBlocks, ordersToSend } from "@/lib/shop";
 import { listMembershipBlocks, memberCount } from "@/lib/memberships";
 import { listMeteredBlocks } from "@/lib/metered";
+import { listApiBlocks } from "@/lib/api-access";
 import { campaignView, liveCampaignIds } from "@/lib/campaigns";
 import { activePocket } from "@/lib/payments";
 import { currentUser, db } from "@/lib/server";
@@ -41,6 +42,7 @@ export default async function HomePage() {
   const [askBlocks, unlocks, shop, shopOrders, questions] = await Promise.all([listAskBlocks(user.id, { liveOnly: false }), listUnlockBlocks(user.id, { liveOnly: false }), listShopBlocks(user.id, { liveOnly: false }), ordersToSend(user.id), openAsksFor(user.id)]);
   const toSend = shopOrders.filter((o) => o.status === "new").length;
   const stories = await listMeteredBlocks(user.id, { liveOnly: false });
+  const apis = await listApiBlocks(user.id, { liveOnly: false });
   const clubs = await Promise.all((await listMembershipBlocks(user.id, { liveOnly: false })).map(async (b) => ({ ...b, members: await memberCount(b.id) })));
   const name = user.displayName || user.handle;
   const total = BigInt(earned?.total ?? "0");
@@ -105,6 +107,17 @@ export default async function HomePage() {
           </section>
         )}
         {blocks.length > 0 && <BlockList blocks={blocks.map((b) => ({ id: b.id, title: b.title, status: b.status, from: b.config.amounts[0]?.toString() ?? null }))} />}
+        {apis.length > 0 && (
+          <section className="block-list" aria-labelledby="apis-title">
+            <h2 id="apis-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Access for apps</h2>
+            <ol>{apis.map((b) => (
+              <li key={b.id}><Link href={`/home/blocks/${b.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="home-api-block">
+                <span className="grow"><strong>{b.title}</strong><span className="sub">{formatCkb(b.config.pricePerRequest)} CKB a request</span></span>
+                <span className="stamp">{b.status === "live" ? "On" : "Off"}</span>
+              </Link></li>
+            ))}</ol>
+          </section>
+        )}
         {stories.length > 0 && (
           <section className="block-list" aria-labelledby="stories-title">
             <h2 id="stories-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Pay as you go</h2>
@@ -161,7 +174,10 @@ export default async function HomePage() {
             ))}</ol>
           </section>
         )}
-        <Link href="/home/split" className="btn second plain" data-testid="split-link">Split earnings with friends</Link>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+          <Link href="/home/split" className="btn second plain" data-testid="split-link">Split earnings</Link>
+          <Link href="/helper" className="btn second plain" data-testid="helper-link">Helper</Link>
+        </div>
         <CopyLink handle={user.handle} icon={HOME[4]} />
         <div className="note-row" style={{ background: "var(--fuji-light)", alignItems: "flex-start" }}>
           <Svg svg={HOME[8]} />

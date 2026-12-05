@@ -1,20 +1,38 @@
 import "server-only";
 import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { platformFee } from "@tsunagu/core";
-import { hashPool, paymentRequests } from "@tsunagu/db";
-import { decryptToken, gateway, pocketSettings, type db as Db } from "./server";
+import { hashPool, paymentRequests, type pockets } from "@tsunagu/db";
+import { isConnected } from "@tsunagu/payments";
+import { decryptToken, gateway, payments, pocketSettings, type db as Db } from "./server";
+
+type PocketRow = typeof pockets.$inferSelect;
+
+/**
+ * Which of the payee's pockets should receive a sale right now: the main pocket on their phone,
+ * or, while the phone is away and their always-on helper is connected, the helper. The helper is
+ * what lets fans buy at any hour without the payment waiting for the creator.
+ */
+export async function receivingPocket(userId: string): Promise<PocketRow | null> {
+  const main = await payments.activePocket(userId, "main");
+  if (main && isConnected(main)) return main;
+  const helper = await payments.activePocket(userId, "helper");
+  if (helper?.tokenCiphertext && isConnected(helper)) return helper;
+  return main;
+}
 
 type Tx = Parameters<Parameters<typeof Db.transaction>[0]>[0];
 
 export interface ChargeInput {
   payeeUserId: string;
-  payerUserId: string;
+  /** The payee's pocket that receives it, from receivingPocket(). */
+  payeePocket: PocketRow;
+  /** Null for a payer outside Tsunagu, such as an app paying from its own Fiber node. */
+  payerUserId: string | null;
   blockId: string | null;
   purpose: string;
   /** What the payer is shown and pays; the payee receives it less the network fee. */
   price: bigint;
   description: string;
-  payeeToken: string;
   idempotencyKey: string;
   /** Only use a pooled hash that carries this sealed key (unlocks and chapters). */
   requireWrapFor?: string;
@@ -26,7 +44,8 @@ export interface ChargeInput {
  * the request. Returns null when the payee has no free hash, which means they must open Tsunagu.
  */
 export async function createInstantCharge(tx: Tx, c: ChargeInput) {
-  const filters: SQL[] = [eq(hashPool.userId, c.payeeUserId), isNull(hashPool.usedByRequestId)];
+  const isHelper = c.payeePocket.role === "helper";
+  const filters: SQL[] = [eq(hashPool.userId, c.payeeUserId), isNull(hashPool.usedByRequestId), isHelper ? eq(hashPool.pocketId, c.payeePocket.id) : isNull(hashPool.pocketId)];
   if (c.requireWrapFor) filters.push(sql`${hashPool.wrappedKeys} ? ${c.requireWrapFor}`);
   const [slot] = await tx.select({ id: hashPool.id, hash: hashPool.paymentHash }).from(hashPool)
     .where(and(...filters)).orderBy(hashPool.createdAt).limit(1).for("update", { skipLocked: true });
@@ -35,13 +54,19 @@ export async function createInstantCharge(tx: Tx, c: ChargeInput) {
   const invoice = (await gateway.tenant("new_invoice", [{
     amount: `0x${payeeAmount.toString(16)}`, currency: "Fibd", description: c.description.slice(0, 120), expiry: "0xe10",
     allow_trampoline_routing: true, final_expiry_delta: "0x5265c00", payment_hash: slot.hash, hash_algorithm: "ckb_hash",
-  }], decryptToken(c.payeeToken))) as { invoice_address: string };
+  }], decryptToken(c.payeePocket.tokenCiphertext as string))) as { invoice_address: string };
   const [req] = await tx.insert(paymentRequests).values({
-    payeeUserId: c.payeeUserId, payerUserId: c.payerUserId, blockId: c.blockId, purpose: c.purpose, paymentHash: slot.hash,
+    payeeUserId: c.payeeUserId, payeePocketId: isHelper ? c.payeePocket.id : null, payerUserId: c.payerUserId, blockId: c.blockId, purpose: c.purpose, paymentHash: slot.hash,
     invoiceAddress: invoice.invoice_address, assetId: "ckb", assetAmount: payeeAmount, kind: "instant",
     expiresAt: new Date(Date.now() + 3_600_000), platformFee: fee, idempotencyKey: c.idempotencyKey,
   }).returning();
   if (!req) throw new Error("payment request insert returned nothing");
   await tx.update(hashPool).set({ usedByRequestId: req.id }).where(eq(hashPool.id, slot.id));
   return req;
+}
+
+/** After creating a charge to an absent receiver, put its runtime to sleep so the payment waits (T-16). */
+export async function sleepIfAway(p: PocketRow): Promise<void> {
+  if (isConnected(p)) return;
+  await gateway.evictTenant(p.tenantId).then(() => payments.markEvicted(p.id)).catch(() => undefined);
 }

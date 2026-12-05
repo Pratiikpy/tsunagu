@@ -1,5 +1,5 @@
 import { and, eq, ne } from "drizzle-orm";
-import { meteredConfigFromJson, meteredConfigToJson, validateMeteredConfig, membershipConfigFromJson, membershipConfigToJson, validateMembershipConfig, shopConfigFromJson, shopConfigToJson, validateShopConfig, askConfigFromJson, askConfigToJson, tipConfigFromJson, tipConfigToJson, unlockConfigFromJson, unlockConfigToJson, validateAskConfig, validateBlockTitle, validateTipConfig, validateUnlockConfig } from "@tsunagu/core";
+import { apiAccessConfigFromJson, apiAccessConfigToJson, validateApiAccessConfig, meteredConfigFromJson, meteredConfigToJson, validateMeteredConfig, membershipConfigFromJson, membershipConfigToJson, validateMembershipConfig, shopConfigFromJson, shopConfigToJson, validateShopConfig, askConfigFromJson, askConfigToJson, tipConfigFromJson, tipConfigToJson, unlockConfigFromJson, unlockConfigToJson, validateAskConfig, validateBlockTitle, validateTipConfig, validateUnlockConfig } from "@tsunagu/core";
 import { blocks } from "@tsunagu/db";
 import { db, jsonError, requireUser } from "@/lib/server";
 
@@ -27,7 +27,13 @@ export async function PATCH(request: Request, { params }: Params) {
     patch.title = body.title.trim();
   }
   if (body.config !== undefined) {
-    if (block.type === "metered") {
+    if (block.type === "api_access") {
+      const config = apiAccessConfigFromJson(body.config);
+      if (!config) return jsonError(400, "Those settings could not be read");
+      const check = validateApiAccessConfig(config);
+      if (!check.ok) return jsonError(400, check.reason);
+      patch.config = apiAccessConfigToJson(config);
+    } else if (block.type === "metered") {
       // Chapters are added by uploading them; the editor changes the price, the free first chapter
       // (only before any chapter exists) and the description.
       const current = meteredConfigFromJson(block.config);

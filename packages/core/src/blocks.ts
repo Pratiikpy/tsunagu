@@ -505,3 +505,32 @@ export function shouldBuyNext(f: { nextIndex: number; chapters: number; nextIsPa
   if (f.secondsLeftInCurrent > (f.leadSeconds ?? 8)) return false;
   return f.spent + f.price <= f.cap;
 }
+
+/** Access for apps and AI agents (design board C_EditApi): a tiny price per request. */
+export type ApiScope = "catalogue" | "stock" | "group_orders";
+export interface ApiAccessConfig { readonly pricePerRequest: bigint; readonly scopes: readonly ApiScope[]; readonly description: string }
+
+export const API_MIN_PRICE = SHANNONS_PER_CKB / 100n;
+export const API_SCOPES: readonly ApiScope[] = ["catalogue", "stock", "group_orders"];
+
+export function defaultApiAccessConfig(): ApiAccessConfig {
+  return { pricePerRequest: SHANNONS_PER_CKB / 10n, scopes: ["catalogue", "stock"], description: "" };
+}
+
+export function validateApiAccessConfig(c: ApiAccessConfig): Check {
+  if (c.pricePerRequest < API_MIN_PRICE || c.pricePerRequest > 100n * SHANNONS_PER_CKB) return fail("pricePerRequest", "A request costs between 0.01 and 100 CKB");
+  if (c.scopes.length === 0 || c.scopes.some((s) => !API_SCOPES.includes(s)) || new Set(c.scopes).size !== c.scopes.length) return fail("scopes", "Choose what apps can read");
+  if (c.description.length > GROUP_ORDER_DESCRIPTION_MAX) return fail("description", `Keep the description under ${GROUP_ORDER_DESCRIPTION_MAX + 1} characters`);
+  return { ok: true };
+}
+
+export function apiAccessConfigToJson(c: ApiAccessConfig): Record<string, unknown> {
+  return { pricePerRequest: c.pricePerRequest.toString(), scopes: [...c.scopes], description: c.description };
+}
+
+export function apiAccessConfigFromJson(raw: unknown): ApiAccessConfig | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.pricePerRequest !== "string" || !/^[0-9]{1,30}$/.test(r.pricePerRequest) || !Array.isArray(r.scopes) || typeof r.description !== "string") return null;
+  return { pricePerRequest: BigInt(r.pricePerRequest), scopes: r.scopes as ApiScope[], description: r.description };
+}

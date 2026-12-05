@@ -6,11 +6,13 @@ import { listUnlockBlocks } from "@/lib/unlocks";
 import { listShopBlocks, unitsLeft, unitsTaken } from "@/lib/shop";
 import { listMembershipBlocks, memberCount } from "@/lib/memberships";
 import { listMeteredBlocks } from "@/lib/metered";
+import { apiMonth, listApiBlocks } from "@/lib/api-access";
 import { AskEditor } from "./AskEditor";
 import { UnlockEditor } from "./UnlockEditor";
 import { ShopEditor } from "./ShopEditor";
 import { ClubEditor } from "./ClubEditor";
 import { MeteredEditor } from "./MeteredEditor";
+import { ApiEditor } from "./ApiEditor";
 import { TipEditor } from "./TipEditor";
 
 export const metadata: Metadata = { title: "Edit block" };
@@ -19,6 +21,12 @@ export default async function EditBlockPage({ params }: { params: Promise<{ id: 
   const user = await currentUser();
   if (!user) redirect("/signin");
   const { id } = await params;
+  const api = (await listApiBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
+  if (api) {
+    const month = await apiMonth(api.id);
+    return <ApiEditor id={api.id} status={api.status} title={api.title} price={api.config.pricePerRequest.toString()} scopes={[...api.config.scopes]} description={api.config.description}
+      address={`${rp.origin}/api/x/${user.handle}`} month={{ calls: month.calls, earned: month.earned.toString() }} />;
+  }
   const story = (await listMeteredBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
   if (story) {
     return <MeteredEditor id={story.id} status={story.status} title={story.title} config={{ ...story.config, pricePerChapter: story.config.pricePerChapter.toString() }} settings={pocketSettings} rpId={rp.id} />;

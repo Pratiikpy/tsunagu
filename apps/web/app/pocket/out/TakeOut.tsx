@@ -22,14 +22,14 @@ function shortScript(s: { args: string } | null): string {
 }
 
 /** Take everything out (design board F_PocketOutReady / F_PocketOut). */
-export function TakeOut({ settings, rpId }: { settings: PocketSettings; rpId: string }) {
+export function TakeOut({ settings, rpId, role = "main" }: { settings: PocketSettings; rpId: string; role?: "main" | "helper" }) {
   const [view, setView] = useState<View>({ kind: "locked" });
   const [pocket, setPocket] = useState<Pocket | null>(null);
 
   async function handleCheck() {
     try {
       setView({ kind: "working", step: "Unlocking your pocket…" });
-      const p = await getPocket(settings, await unlockKitKey(rpId), false);
+      const p = await getPocket(settings, await unlockKitKey(rpId), false, role);
       if (!p?.channelId || (await p.isClosed())) {
         setView({ kind: "error", message: "There is no open pocket to take money out of." });
         return;

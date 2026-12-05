@@ -1,9 +1,8 @@
-import { and, eq, isNull } from "drizzle-orm";
-import { platformFee } from "@tsunagu/core";
-import { hashPool, paymentRequests, splitPayouts, users } from "@tsunagu/db";
+import { eq } from "drizzle-orm";
+import { paymentRequests, splitPayouts, users } from "@tsunagu/db";
 import { HubError } from "@tsunagu/gateway";
-import { activePocket, isConnected } from "@/lib/payments";
-import { db, decryptToken, gateway, jsonError, log, payments, pocketSettings, requireUser } from "@/lib/server";
+import { createInstantCharge, receivingPocket, sleepIfAway } from "@/lib/charge";
+import { db, jsonError, log, requireUser } from "@/lib/server";
 
 /**
  * Start sending one share (LLD §6.6): a payment request issued for the collaborator, paid from the
@@ -20,7 +19,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     .innerJoin(paymentRequests, eq(splitPayouts.sourceRequestId, paymentRequests.id)).where(eq(splitPayouts.id, id));
   if (!row || row.owner !== user.id) return jsonError(404, "No such share");
   if (row.p.status !== "pending") return jsonError(409, "This share is already sent");
-  const recipientPocket = await activePocket(row.p.recipientUserId);
+  const recipientPocket = await receivingPocket(row.p.recipientUserId);
   const [recipient] = await db.select({ handle: users.handle }).from(users).where(eq(users.id, row.p.recipientUserId));
   if (!recipientPocket?.tokenCiphertext) return jsonError(409, `${recipient?.handle ?? "They"} hasn't set up a pocket yet; the share waits for them`);
   try {
@@ -31,27 +30,16 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
         const [prev] = await tx.select().from(paymentRequests).where(eq(paymentRequests.id, locked.paymentRequestId));
         if (prev && ["open", "waiting", "held"].includes(prev.status) && prev.expiresAt > new Date()) return { req: prev };
       }
-      const [slot] = await tx.select({ id: hashPool.id, hash: hashPool.paymentHash }).from(hashPool)
-        .where(and(eq(hashPool.userId, row.p.recipientUserId), isNull(hashPool.usedByRequestId))).orderBy(hashPool.createdAt).limit(1).for("update", { skipLocked: true });
-      if (!slot) return { refuse: `${recipient?.handle ?? "They"} needs to open Tsunagu before their share can be sent` } as const;
-      const { fee, payeeAmount } = platformFee(locked.assetAmount, pocketSettings.platformFeeBasisPoints);
-      const invoice = (await gateway.tenant("new_invoice", [{
-        amount: `0x${payeeAmount.toString(16)}`, currency: "Fibd", description: "Split share", expiry: "0xe10",
-        allow_trampoline_routing: true, final_expiry_delta: "0x5265c00", payment_hash: slot.hash, hash_algorithm: "ckb_hash",
-      }], decryptToken(recipientPocket.tokenCiphertext as string))) as { invoice_address: string };
-      const [req] = await tx.insert(paymentRequests).values({
-        payeeUserId: row.p.recipientUserId, payerUserId: user.id, purpose: "split_payout", paymentHash: slot.hash, invoiceAddress: invoice.invoice_address,
-        assetId: "ckb", assetAmount: payeeAmount, kind: "instant", expiresAt: new Date(Date.now() + 3_600_000), platformFee: fee, idempotencyKey: `split:${id}:${slot.id}`,
-      }).returning();
-      if (!req) throw new Error("payment request insert returned nothing");
-      await tx.update(hashPool).set({ usedByRequestId: req.id }).where(eq(hashPool.id, slot.id));
-      await tx.update(splitPayouts).set({ paymentRequestId: req.id, paymentHash: slot.hash, attempts: locked.attempts + 1 }).where(eq(splitPayouts.id, id));
+      const req = await createInstantCharge(tx, {
+        payeeUserId: row.p.recipientUserId, payeePocket: recipientPocket, payerUserId: user.id, blockId: null, purpose: "split_payout", price: locked.assetAmount,
+        description: "Split share", idempotencyKey: `split:${id}:${crypto.randomUUID()}`,
+      });
+      if (!req) return { refuse: `${recipient?.handle ?? "They"} needs to open Tsunagu before their share can be sent` } as const;
+      await tx.update(splitPayouts).set({ paymentRequestId: req.id, paymentHash: req.paymentHash, attempts: locked.attempts + 1 }).where(eq(splitPayouts.id, id));
       return { req };
     });
     if ("refuse" in out) return jsonError(409, out.refuse ?? "This share can't be sent now");
-    if (!isConnected(recipientPocket)) {
-      await gateway.evictTenant(recipientPocket.tenantId).then(() => payments.markEvicted(recipientPocket.id)).catch((e: unknown) => log.error("evict_failed", { error: String(e) }));
-    }
+    await sleepIfAway(recipientPocket);
     return Response.json({ id: out.req.id, invoice: out.req.invoiceAddress, paymentHash: out.req.paymentHash, price: (out.req.assetAmount + out.req.platformFee).toString() });
   } catch (e) {
     if (e instanceof HubError) { log.error("split_hub_error", { error: e.message }); return jsonError(502, "The network couldn't create this payment. Try again."); }

@@ -1,10 +1,10 @@
-import { and, eq, isNull } from "drizzle-orm";
-import { formatCkb, platformFee, tipAmountAllowed, validateMessage } from "@tsunagu/core";
-import { hashPool, messages, paymentRequests, users } from "@tsunagu/db";
+import { and, eq } from "drizzle-orm";
+import { formatCkb, tipAmountAllowed, validateMessage } from "@tsunagu/core";
+import { messages, paymentRequests, users } from "@tsunagu/db";
 import { HubError } from "@tsunagu/gateway";
 import { liveTipBlock } from "@/lib/blocks";
-import { activePocket, isConnected } from "@/lib/payments";
-import { db, decryptToken, gateway, jsonError, log, payments, pocketSettings, requireUser } from "@/lib/server";
+import { createInstantCharge, receivingPocket, sleepIfAway } from "@/lib/charge";
+import { db, jsonError, log, requireUser } from "@/lib/server";
 
 /** Start a tip: claim one of the creator's pool hashes and create her payment request. */
 export async function POST(request: Request) {
@@ -34,36 +34,21 @@ export async function POST(request: Request) {
     return jsonError(400, block.config.anyAmount ? "Treats are between 1 and 100,000 CKB" : `This tip jar takes ${offered}`);
   }
   if (message && !block.config.messages) return jsonError(400, "This tip jar doesn't take notes");
-  const payeePocket = await activePocket(payee.id);
+  const payeePocket = await receivingPocket(payee.id);
   if (!payeePocket?.tokenCiphertext) return jsonError(409, `${payee.displayName || payee.handle} hasn't set up their pocket yet`);
 
-  const { fee, payeeAmount } = platformFee(price, pocketSettings.platformFeeBasisPoints);
   try {
     const created = await db.transaction(async (tx) => {
-      const [slot] = await tx.select({ id: hashPool.id, hash: hashPool.paymentHash }).from(hashPool)
-        .where(and(eq(hashPool.userId, payee.id), isNull(hashPool.usedByRequestId)))
-        .orderBy(hashPool.createdAt).limit(1).for("update", { skipLocked: true });
-      if (!slot) return null;
-      const invoice = (await gateway.tenant("new_invoice", [{
-        amount: `0x${payeeAmount.toString(16)}`, currency: "Fibd", description: `Tip for ${payee.handle}`, expiry: "0xe10",
-        allow_trampoline_routing: true, final_expiry_delta: "0x5265c00", payment_hash: slot.hash, hash_algorithm: "ckb_hash",
-      }], decryptToken(payeePocket.tokenCiphertext as string))) as { invoice_address: string };
-      const [req] = await tx.insert(paymentRequests).values({
-        payeeUserId: payee.id, payerUserId: user.id, blockId: block.id, purpose: "tip", paymentHash: slot.hash, invoiceAddress: invoice.invoice_address,
-        assetId: "ckb", assetAmount: payeeAmount, kind: "instant", expiresAt: new Date(Date.now() + 3_600_000), platformFee: fee, idempotencyKey: idem,
-      }).returning();
-      if (!req) throw new Error("payment request insert returned nothing");
-      await tx.update(hashPool).set({ usedByRequestId: req.id }).where(eq(hashPool.id, slot.id));
-      if (message) await tx.insert(messages).values({ paymentRequestId: req.id, body: message, public: true });
+      const req = await createInstantCharge(tx, {
+        payeeUserId: payee.id, payeePocket, payerUserId: user.id, blockId: block.id, purpose: "tip", price,
+        description: `Tip for ${payee.handle}`, idempotencyKey: idem,
+      });
+      if (req && message) await tx.insert(messages).values({ paymentRequestId: req.id, body: message, public: true });
       return req;
     });
     if (!created) return jsonError(409, `${payee.displayName || payee.handle} needs to open Tsunagu before this can be bought`);
     // T-16: while the creator is away, keep her tenant asleep so the payment waits (bounded) instead of hanging.
-    if (!isConnected(payeePocket)) {
-      await gateway.evictTenant(payeePocket.tenantId)
-        .then(() => payments.markEvicted(payeePocket.id))
-        .catch((e: unknown) => log.error("evict_failed", { error: String(e) }));
-    }
+    await sleepIfAway(payeePocket);
     return Response.json({ id: created.id, invoice: created.invoiceAddress, paymentHash: created.paymentHash, price: price.toString() });
   } catch (e) {
     if (e instanceof HubError) {

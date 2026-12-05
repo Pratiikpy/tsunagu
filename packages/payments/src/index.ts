@@ -34,19 +34,27 @@ export function isConnected(p: { lastSeenAt: Date | null }, now = Date.now()): b
   return p.lastSeenAt !== null && now - p.lastSeenAt.getTime() < CONNECTED_MS;
 }
 
+export type PocketRole = "main" | "helper";
+
 export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCipher; log?: (event: string, detail: Record<string, unknown>) => void }) {
   const { db, gateway, tokens } = deps;
   const log = deps.log ?? (() => undefined);
 
-  async function activePocket(userId: string) {
-    const [p] = await db.select().from(pockets).where(and(eq(pockets.userId, userId), eq(pockets.status, "active"), eq(pockets.role, "main")));
+  /** A user's working pocket of one role: "main" (their phone) or "helper" (an always-on computer). */
+  async function activePocket(userId: string, role: PocketRole = "main") {
+    const [p] = await db.select().from(pockets).where(and(eq(pockets.userId, userId), eq(pockets.status, "active"), eq(pockets.role, role)));
     return p ?? null;
   }
 
-  /** Record that the user's pocket talked to the hub through us (at most every 10 s). */
-  async function touchPocket(userId: string): Promise<void> {
+  async function pocketById(id: string) {
+    const [p] = await db.select().from(pockets).where(eq(pockets.id, id));
+    return p ?? null;
+  }
+
+  /** Record that one of the user's pockets talked to the hub through us (at most every 10 s). */
+  async function touchPocket(userId: string, role: PocketRole = "main"): Promise<void> {
     await db.update(pockets).set({ lastSeenAt: new Date(), tenantEvictedAt: null })
-      .where(and(eq(pockets.userId, userId), eq(pockets.status, "active"),
+      .where(and(eq(pockets.userId, userId), eq(pockets.status, "active"), eq(pockets.role, role),
         sql`(${pockets.lastSeenAt} IS NULL OR ${pockets.lastSeenAt} < now() - interval '10 seconds' OR ${pockets.tenantEvictedAt} IS NOT NULL)`));
   }
 
@@ -55,7 +63,8 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     const [req] = await db.select().from(paymentRequests).where(eq(paymentRequests.id, requestId));
     if (!req) return null;
     if (isFinal(req.status)) return req.status;
-    const payee = await activePocket(req.payeeUserId);
+    // The pocket that receives it: a helper when the sale was routed to one, else the main pocket.
+    const payee = req.payeePocketId ? await pocketById(req.payeePocketId) : await activePocket(req.payeeUserId);
     const payer = req.payerUserId ? await activePocket(req.payerUserId) : null;
     if (!payee?.tokenCiphertext) return req.status;
     // Read the payee's invoice only while she is connected: a tenant call wakes her sleeping hub
@@ -218,7 +227,7 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     return { checked: live.length, moved };
   }
 
-  return { activePocket, touchPocket, reconcile, reconcileOpen, sweepIdleTenants, markEvicted, reconcileCampaign, reconcileCampaigns };
+  return { activePocket, pocketById, touchPocket, reconcile, reconcileOpen, sweepIdleTenants, markEvicted, reconcileCampaign, reconcileCampaigns };
 }
 
 export type Payments = ReturnType<typeof createPayments>;

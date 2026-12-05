@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { defaultMeteredConfig, meteredConfigFromJson, meteredConfigToJson, shouldBuyNext, validateMeteredConfig, splitAmounts, validateSplit, addMonth, defaultMembershipConfig, hasPerks, membershipConfigFromJson, membershipConfigToJson, membershipState, nextPeriodEnd, validateMembershipConfig, invoiceNumber, invoiceState, invoiceTotal, validateInvoiceDraft, defaultShopConfig, nextFulfilment, shopConfigFromJson, shopConfigToJson, shopTotal, validateShopConfig, defaultUnlockConfig, UNLOCK_MAX_BYTES, unlockConfigFromJson, unlockConfigToJson, unlockKindOf, validateUnlockConfig, askConfigFromJson, askConfigToJson, defaultAskConfig, validateAnswer, validateAskConfig, validateQuestion, defaultTipConfig, themeOf, tipAmountAllowed, tipConfigFromJson, tipConfigToJson, validateBlockTitle, validateGroupOrderDraft, validateTipConfig, type TipConfig } from "../src/blocks.js";
+import { apiAccessConfigFromJson, apiAccessConfigToJson, defaultApiAccessConfig, validateApiAccessConfig, defaultMeteredConfig, meteredConfigFromJson, meteredConfigToJson, shouldBuyNext, validateMeteredConfig, splitAmounts, validateSplit, addMonth, defaultMembershipConfig, hasPerks, membershipConfigFromJson, membershipConfigToJson, membershipState, nextPeriodEnd, validateMembershipConfig, invoiceNumber, invoiceState, invoiceTotal, validateInvoiceDraft, defaultShopConfig, nextFulfilment, shopConfigFromJson, shopConfigToJson, shopTotal, validateShopConfig, defaultUnlockConfig, UNLOCK_MAX_BYTES, unlockConfigFromJson, unlockConfigToJson, unlockKindOf, validateUnlockConfig, askConfigFromJson, askConfigToJson, defaultAskConfig, validateAnswer, validateAskConfig, validateQuestion, defaultTipConfig, themeOf, tipAmountAllowed, tipConfigFromJson, tipConfigToJson, validateBlockTitle, validateGroupOrderDraft, validateTipConfig, type TipConfig } from "../src/blocks.js";
 
 const CKB = 100_000_000n;
 const cfg = (o: Partial<TipConfig>): TipConfig => ({ ...defaultTipConfig(), ...o });
@@ -252,5 +252,17 @@ describe("pay per chapter", () => {
     expect(shouldBuyNext({ ...base, nextIndex: 8 })).toBe(false);
     expect(shouldBuyNext({ ...base, spent: 9n })).toBe(false);
     expect(shouldBuyNext({ ...base, spent: 8n })).toBe(true);
+  });
+});
+
+describe("access for apps", () => {
+  test("validates price and scopes and round-trips", () => {
+    const c = defaultApiAccessConfig();
+    expect(validateApiAccessConfig(c)).toEqual({ ok: true });
+    expect(validateApiAccessConfig({ ...c, pricePerRequest: 1n }).ok).toBe(false);
+    expect(validateApiAccessConfig({ ...c, scopes: [] }).ok).toBe(false);
+    expect(validateApiAccessConfig({ ...c, scopes: ["catalogue", "catalogue"] }).ok).toBe(false);
+    expect(validateApiAccessConfig({ ...c, scopes: ["secrets" as never] }).ok).toBe(false);
+    expect(apiAccessConfigFromJson(JSON.parse(JSON.stringify(apiAccessConfigToJson(c))))).toEqual(c);
   });
 });

@@ -5,7 +5,7 @@ import type { DisplayedBalance, Pocket } from "@tsunagu/pocket";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { getPocket, openFunded, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { friendlyError, getPocket, openFunded, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { useWalletFunding, WalletPanel } from "../_ui/WalletFunding";
 import { sealUnlockKeys } from "@/lib/unlock-client";
 import { ICONS as POCKET } from "../_boards/F_Pocket";
@@ -33,10 +33,14 @@ function signed(amount: string): string {
   return n >= 0n ? `+${formatCkb(n)} CKB` : `${formatCkb(-n)} CKB`;
 }
 
-type Props = { settings: PocketSettings; rpId: string; activity: ActivityRow[]; held: { count: number; total: string } };
+type Props = {
+  settings: PocketSettings; rpId: string; activity: ActivityRow[]; held: { count: number; total: string };
+  /** From the hub: a live channel exists (no wallet needed to open it), none, or unknown (null). */
+  hasChannel: boolean | null;
+};
 
 /** The pocket (design board F_Pocket): balance, take out, and recent activity. */
-export function PocketScreen({ settings, rpId, activity, held }: Props) {
+export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Props) {
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>("locked");
   const [step, setStep] = useState("");
@@ -51,6 +55,8 @@ export function PocketScreen({ settings, rpId, activity, held }: Props) {
   // On testnet a pocket is always filled from the person's wallet; on the dev chain from the dev
   // funder unless they choose their (test) wallet.
   const [fromWallet, setFromWallet] = useState(!settings.devChain);
+  // A wallet fills a new pocket; an existing one just opens. A closed one needs filling again.
+  const needsFilling = phase === "closed" || hasChannel !== true;
   const [amount, setAmount] = useState(WALLET_CHOICES[1] as bigint);
 
   // While this screen is open the pocket keeps receiving: it signs, collects arriving payments
@@ -122,7 +128,7 @@ export function PocketScreen({ settings, rpId, activity, held }: Props) {
       await refresh(pocket);
       setPhase("ready");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong");
+      setError(friendlyError(e));
       setPhase("error");
     }
   }
@@ -181,7 +187,7 @@ export function PocketScreen({ settings, rpId, activity, held }: Props) {
             <p className="lead">Only your key can move it. Unlock with the same face, fingerprint or screen lock you signed in with.</p>
           </div>
         )}
-        {!ready && fromWallet && (phase !== "working" || funding.approval) && (
+        {!ready && fromWallet && needsFilling && (phase !== "working" || funding.approval) && (
           <>
             {phase !== "working" && (
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -201,7 +207,7 @@ export function PocketScreen({ settings, rpId, activity, held }: Props) {
             <WalletPanel funding={funding} settings={settings} amount={amount} />
           </>
         )}
-        {!ready && settings.devChain && phase !== "working" && (
+        {!ready && settings.devChain && needsFilling && phase !== "working" && (
           <button type="button" className="see-all" style={{ alignSelf: "flex-start", background: "none", border: 0, padding: 0 }} onClick={() => setFromWallet((w) => !w)}>
             {fromWallet ? "Use the development funder instead" : "Fill it from a CKB wallet instead"}
           </button>
@@ -209,7 +215,7 @@ export function PocketScreen({ settings, rpId, activity, held }: Props) {
         {phase === "working" && <p className="lead" role="status" aria-live="polite">{step}</p>}
         {error && <div className="alert" role="alert">{error}</div>}
         {!ready && (
-          <button type="button" className="btn" onClick={() => handleOpen(phase === "closed")} disabled={phase === "working" || (fromWallet && !funding.wallet)}>
+          <button type="button" className="btn" onClick={() => handleOpen(phase === "closed")} disabled={phase === "working" || (fromWallet && needsFilling && hasChannel === false && !funding.wallet)}>
             {phase === "working" ? "Working…" : phase === "closed" ? "Set up a new pocket" : "Open my pocket"}
           </button>
         )}

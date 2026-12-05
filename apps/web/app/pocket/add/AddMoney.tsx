@@ -4,7 +4,7 @@ import { formatCkb, SHANNONS_PER_CKB } from "@tsunagu/core";
 import { TakeOutBlocked, type Pocket } from "@tsunagu/pocket";
 import Link from "next/link";
 import { useState } from "react";
-import { getPocket, openFunded, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { friendlyError, getPocket, openFunded, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { useWalletFunding, WalletPanel } from "../../_ui/WalletFunding";
 import { ICONS as POCKET } from "../../_boards/F_Pocket";
 import { Svg } from "../../_ui/Svg";
@@ -47,7 +47,7 @@ export function AddMoney({ settings, rpId }: { settings: PocketSettings; rpId: s
       const reserve = (await p.reserve()) ?? FALLBACK_RESERVE;
       setView({ kind: "ready", current, reserve });
     } catch (e) {
-      setView({ kind: "error", message: e instanceof Error ? e.message : "Something went wrong" });
+      setView({ kind: "error", message: friendlyError(e) });
     }
   }
 
@@ -66,7 +66,7 @@ export function AddMoney({ settings, rpId }: { settings: PocketSettings; rpId: s
       setView({ kind: "done", total: (await pocket.balance())?.spendable ?? total });
     } catch (e) {
       if (e instanceof TakeOutBlocked) { await handleCheck(); return; }
-      setView({ kind: "error", message: e instanceof Error ? e.message : "Something went wrong" });
+      setView({ kind: "error", message: friendlyError(e) });
     }
   }
 

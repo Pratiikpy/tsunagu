@@ -4,7 +4,7 @@ import { formatCkb } from "@tsunagu/core";
 import type { DisplayedBalance, Pocket } from "@tsunagu/pocket";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { getPocket, openFunded, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { friendlyError, getPocket, openFunded, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { useWalletFunding, WalletPanel } from "../_ui/WalletFunding";
 import { sealUnlockKeys } from "@/lib/unlock-client";
 
@@ -72,7 +72,7 @@ export function HelperScreen({ hasMain, hasHelper, name, settings, rpId }: Props
       setSince(Date.now());
       setPhase("on");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The helper didn't start");
+      setError(friendlyError(e, "The helper didn't start. Please try again."));
       setPhase("error");
     }
   }

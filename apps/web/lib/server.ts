@@ -51,6 +51,9 @@ export const pocketSettings = {
   devChain: process.env.DEV_CHAIN === "true",
   /** The CKB network wallets fund pockets on. */
   network: (process.env.DEV_CHAIN === "true" ? "dev" : process.env.CKB_NETWORK === "mainnet" ? "mainnet" : "testnet") as "dev" | "testnet" | "mainnet",
+  /** Fiber invoice currency for the chain: Fibd (dev), Fibt (testnet), Fibb (mainnet). */
+  invoiceCurrency: process.env.DEV_CHAIN === "true" ? "Fibd" : process.env.CKB_NETWORK === "mainnet" ? "Fibb" : "Fibt",
+  testWallet: process.env.DEV_CHAIN === "true" || (process.env.CKB_NETWORK !== "mainnet" && Boolean(process.env.QA_WALLET_KEYS)),
 };
 
 /** Tenant tokens are encrypted at rest (AES-256-GCM, key from TOKEN_KEY, 32 bytes hex). */

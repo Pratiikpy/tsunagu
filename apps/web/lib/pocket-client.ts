@@ -3,7 +3,11 @@
 import type { FundingSource, WalletNetwork } from "./wallet";
 import { installHost, KIT_PRF_SALT, kitKeyFromPrf, openSignerStore, Pocket, type PayOutcome, type PocketApi, type RequestTerms, type WasmModule } from "@tsunagu/pocket";
 
-export interface PocketSettings { lspNodeId: string; platformFeeBasisPoints: number; devChain: boolean; network: WalletNetwork }
+export interface PocketSettings {
+  lspNodeId: string; platformFeeBasisPoints: number; devChain: boolean; network: WalletNetwork;
+  /** A test wallet the browser may sign with: the dev chain's, or QA keys on testnet (QA_WALLET_KEYS). */
+  testWallet: boolean;
+}
 
 export type PocketRole = "main" | "helper";
 
@@ -88,7 +92,7 @@ export async function getPocket(settings: PocketSettings, kitKey: CryptoKey, cre
   const api = makeApi(role);
   installHost(api, signer);
   const wasm = await loadWasm();
-  const config = { lspNodeId: settings.lspNodeId, platformFeeBasisPoints: settings.platformFeeBasisPoints, kitKey };
+  const config = { lspNodeId: settings.lspNodeId, platformFeeBasisPoints: settings.platformFeeBasisPoints, kitKey, chain: settings.network === "dev" ? "dev" as const : "testnet" as const };
   const existing = await Pocket.open(wasm, api, meta, config);
   if (existing || !create) return existing;
   return Pocket.create(wasm, api, meta, config);
@@ -114,12 +118,14 @@ export async function openFunded(pocket: Pocket, settings: PocketSettings, amoun
   // the local funding source lock args"). Nothing is spent then, so one fresh attempt is safe.
   for (let attempt = 1; attempt <= FUNDING_ATTEMPTS; attempt++) {
     onStep(attempt === 1 ? "Setting up your pocket on the network…" : "The network didn't take that one. Trying once more…");
-    if (wallet) {
-      await pocket.openChannel({ fundingShannons: amount, ...wallet });
-    } else {
-      const { fundingLockScript, walletLockScript } = await devFundingInfo();
-      await pocket.openChannel({ fundingShannons: amount, shutdownScript: walletLockScript, fundingLockScript, sign: devSignFunding });
-    }
+    await withChainRetries(async () => {
+      if (wallet) {
+        await pocket.openChannel({ fundingShannons: amount, ...wallet });
+      } else {
+        const { fundingLockScript, walletLockScript } = await devFundingInfo();
+        await pocket.openChannel({ fundingShannons: amount, shutdownScript: walletLockScript, fundingLockScript, sign: devSignFunding });
+      }
+    }, onStep);
     onStep("Waiting for the network to confirm…");
     const outcome = await waitForChannel(pocket);
     if (outcome === "ready") {
@@ -132,6 +138,28 @@ export async function openFunded(pocket: Pocket, settings: PocketSettings, amoun
 }
 
 const FUNDING_ATTEMPTS = 2;
+const CHAIN_RETRIES = 3;
+const CHAIN_RETRY_MS = 5_000;
+/**
+ * The hub failed to read the chain while building the funding transaction (seen on the public
+ * testnet RPC: "error decoding response body"). Nothing has been signed yet, and repeating the
+ * same opening intent reuses the same channel key (SDK), so trying again is safe.
+ */
+const CHAIN_HICCUP = /Failed to build unsigned funding tx|Failed to call CKB RPC|error decoding response body|timed out/i;
+
+async function withChainRetries(open: () => Promise<void>, onStep: (step: string) => void): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await open();
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      if (!CHAIN_HICCUP.test(message)) throw e;
+      if (attempt >= CHAIN_RETRIES) throw new Error("The CKB network didn't answer while setting up your pocket. Nothing was taken; please try again in a minute.", { cause: e });
+      onStep("The CKB network was slow to answer. Trying again…");
+      await new Promise((r) => setTimeout(r, CHAIN_RETRY_MS * attempt));
+    }
+  }
+}
 const READY_LIMIT_MS = 180_000;
 
 async function openingFailed(channelId: string): Promise<boolean> {
@@ -170,4 +198,17 @@ export async function requestStatus(id: string): Promise<RequestStatus> {
   const r = await fetch(`/api/payment-requests/${id}`);
   if (!r.ok) throw new Error("Could not check the payment");
   return r.json() as Promise<RequestStatus>;
+}
+
+/**
+ * A message fit to show a person. Errors written for people pass through; internal ones (a WASM
+ * value, an RPC method name, a stack) become a plain sentence, and the detail goes to the console.
+ */
+export function friendlyError(e: unknown, fallback = "Something went wrong. Nothing was taken; please try again."): string {
+  const message = e instanceof Error ? e.message : typeof e === "string" ? e : "";
+  const technical = !message || /JsValue\(|RPC|rpc|_[a-z]+_[a-z]+|\bat\s+\S+\s*\(|https?:\/\/|0x[0-9a-f]{16}/.test(message);
+  if (!technical) return message;
+  // eslint-disable-next-line no-console -- keep the detail for support; the person sees the fallback
+  console.warn("pocket error", message);
+  return fallback;
 }

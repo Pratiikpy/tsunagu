@@ -78,7 +78,7 @@ export async function createInstantCharge(tx: Tx, c: ChargeInput) {
   const { fee, payeeAmount } = platformFee(c.price, pocketSettings.platformFeeBasisPoints);
   const quote = await quoteFor();
   const invoice = (await gateway.tenant("new_invoice", [{
-    amount: `0x${payeeAmount.toString(16)}`, currency: "Fibd", description: c.description.slice(0, 120), expiry: "0xe10",
+    amount: `0x${payeeAmount.toString(16)}`, currency: pocketSettings.invoiceCurrency, description: c.description.slice(0, 120), expiry: "0xe10",
     allow_trampoline_routing: true, final_expiry_delta: "0x5265c00", payment_hash: slot.hash, hash_algorithm: "ckb_hash",
   }], decryptToken(c.payeePocket.tokenCiphertext as string))) as { invoice_address: string };
   const [req] = await tx.insert(paymentRequests).values({

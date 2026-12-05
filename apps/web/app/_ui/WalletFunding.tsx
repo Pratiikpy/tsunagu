@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import type { PocketSettings } from "@/lib/pocket-client";
 import { connectWallet, walletFunding, type ConnectedWallet, type FundingSource, type WalletKind } from "@/lib/wallet";
 
-const WALLET_NAME: Record<WalletKind, string> = { joyid: "JoyID", "dev-key": "the test wallet" };
+const WALLET_NAME: Record<WalletKind, string> = { joyid: "JoyID", "test-key": "the test wallet" };
 
 function shortAddress(a: string): string {
   return a.length > 20 ? `${a.slice(0, 10)}…${a.slice(-6)}` : a;
@@ -81,10 +81,13 @@ export function WalletPanel({ funding, settings, amount }: { funding: Funding; s
     <div className="card" data-testid="wallet-connect">
       <span className="label">Fill your pocket from your CKB wallet</span>
       <p className="sub">Your wallet pays for the pocket once. When you close it, everything goes back to the same wallet.</p>
-      {settings.network === "dev" ? (
-        <button type="button" className="btn second" disabled={connecting} onClick={() => funding.connect("dev-key")}>Use the test wallet (development chain)</button>
-      ) : (
+      {settings.network !== "dev" && (
         <button type="button" className="btn second" disabled={connecting} onClick={() => funding.connect("joyid")}>{connecting ? "Waiting for JoyID…" : "Connect JoyID"}</button>
+      )}
+      {settings.testWallet && (
+        <button type="button" className="btn second" disabled={connecting} onClick={() => funding.connect("test-key")}>
+          {settings.network === "dev" ? "Use the test wallet (development chain)" : "Use a QA test wallet (testnet)"}
+        </button>
       )}
       {problem && <div className="alert" role="alert">{problem}</div>}
     </div>

@@ -15,7 +15,7 @@ import { JoyId } from "@ckb-ccc/joy-id";
  */
 
 export type WalletNetwork = "dev" | "testnet" | "mainnet";
-export type WalletKind = "joyid" | "dev-key";
+export type WalletKind = "joyid" | "test-key";
 
 export interface FundingSource {
   readonly fundingLockScript: unknown;
@@ -46,9 +46,9 @@ export async function connectWallet(kind: WalletKind, network: WalletNetwork): P
     if (network === "dev") throw new Error("JoyID works on the CKB testnet and mainnet, not on the development chain.");
     signer = new JoyId.CkbSigner(client, "Tsunagu", `${window.location.origin}/icon.svg`);
   } else {
-    if (network !== "dev") throw new Error("The test wallet exists only on the development chain.");
+    if (network === "mainnet") throw new Error("Test wallets don't exist on mainnet.");
     const r = await fetch("/api/dev/wallet-key");
-    if (!r.ok) throw new Error("The development test wallet is not available");
+    if (!r.ok) throw new Error("No test wallet is set up here");
     signer = new ccc.SignerCkbPrivateKey(client, ((await r.json()) as { key: string }).key);
   }
   if (!(await signer.isConnected())) await signer.connect();

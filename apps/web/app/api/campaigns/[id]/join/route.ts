@@ -62,7 +62,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const quote = await quoteFor();
   try {
     const invoice = (await gateway.tenant("new_invoice", [{
-      amount: `0x${payeeAmount.toString(16)}`, currency: "Fibd", description: `${c.title} (${c.kind === "ask" ? "question" : c.kind === "goal" ? "goal" : "group order"})`,
+      amount: `0x${payeeAmount.toString(16)}`, currency: pocketSettings.invoiceCurrency, description: `${c.title} (${c.kind === "ask" ? "question" : c.kind === "goal" ? "goal" : "group order"})`,
       expiry: `0x${Math.max(60, Math.floor((deadline - now) / 1000)).toString(16)}`, allow_trampoline_routing: true,
       final_expiry_delta: `0x${finalExpiryDeltaMs.toString(16)}`, payment_hash: `0x${hash}`, hash_algorithm: "sha256",
     }], decryptToken(creatorPocket.tokenCiphertext))) as { invoice_address: string };

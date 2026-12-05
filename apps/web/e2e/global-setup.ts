@@ -7,6 +7,8 @@ import { resolve } from "node:path";
  * suite creates never fill the hub's active-tenant limit.
  */
 export default function globalSetup() {
+  // Against an external server (TSUNAGU_BASE_URL), that server runs its own worker.
+  if (process.env.TSUNAGU_BASE_URL) return () => undefined;
   const worker = spawn(process.execPath, [resolve(process.cwd(), "../worker/dist/main.js")], {
     env: { ...process.env, TENANT_IDLE_MS: "60000" },
     stdio: ["ignore", "ignore", "pipe"],

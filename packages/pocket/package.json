@@ -20,6 +20,7 @@
     "fake-indexeddb": "6.2.9"
   },
   "dependencies": {
+    "@ckb-ccc/core": "1.24.0",
     "@tsunagu/core": "workspace:*"
   }
 }

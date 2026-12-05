@@ -9,6 +9,7 @@
  */
 import { takeOpeningContext } from "./host.js";
 import { lockTimes, platformFee } from "@tsunagu/core";
+import { ccc } from "@ckb-ccc/core";
 import { sealKit, type SealedKit } from "./kit.js";
 import { channelReserve, displayedBalance, onSignerRefusal, type ChannelView, type DisplayedBalance } from "./rules.js";
 import type { SignerStore } from "./idb-store.js";
@@ -95,6 +96,8 @@ export type FundingSigner = (unsignedFundingTx: unknown) => Promise<unknown>;
 export interface PocketConfig {
   readonly lspNodeId: string;
   readonly platformFeeBasisPoints: number;
+  /** Which chain the hub runs on; decides the channel scripts and epoch length the pocket trusts. */
+  readonly chain?: "dev" | "testnet";
   /** Key from the passkey PRF (kit.ts). Without it no signature is ever sent. */
   readonly kitKey: CryptoKey;
 }
@@ -108,6 +111,20 @@ const SETTLE_PER_HOLD_MS = 20_000;
  * POOL_TARGET payments at once finds a hash for every payer. The server takes at most 50 per upload.
  */
 export const POOL_TARGET = 40;
+
+/**
+ * Fiber's channel scripts on the CKB testnet (fiber-scripts deployment 2025-02-28, as listed in
+ * Fiber v0.11.0-rc2 config/testnet/config.yml) and the testnet's epoch length (~4 hours).
+ */
+export const FIBER_TESTNET = {
+  fundingLock: { codeHash: "0x6c67887fe201ee0c7853f1682c0b77c0e6214044c156c7558269390a8afa6d7c", hashType: "type", args: "0x" },
+  commitmentLock: { codeHash: "0x740dee83f87c6f309824d8fd3fbdd3c8380ee6fc9acc90b1a748438afcdf81d8", hashType: "type", args: "0x" },
+  epochDurationMs: 4 * 3600 * 1000,
+} as const;
+/** The dev chain mines an epoch in about two seconds. */
+const DEV_EPOCH_MS = 2000;
+/** Protocol reserve added to the settlement capacity on close, in shannons (1 CKB). */
+const MINIMUM_SHUTDOWN_FEE = 100_000_000;
 const POOL_UPLOAD_MAX = 50;
 const POOL_CHECK_EVERY = 2;
 /** How long `pay` waits for the payee before reporting the payment as still on its way. */
@@ -451,11 +468,29 @@ export class Pocket {
     return { closeFee: BigInt(fee.local_fee_share) };
   }
 
+  /**
+   * The channel scripts and epoch length this pocket verifies the hub's opening against. On testnet
+   * they are pinned here, from Fiber's own testnet deployment, never taken from Tsunagu's server. On
+   * the dev chain they come from the locally deployed contract binaries (Data2 hashes).
+   */
+  private async openingNetwork(): Promise<string> {
+    if (this.config.chain === "testnet") {
+      return JSON.stringify({
+        funding_lock: ccc.hexFrom(ccc.Script.from(FIBER_TESTNET.fundingLock).toBytes()),
+        commitment_lock: ccc.hexFrom(ccc.Script.from(FIBER_TESTNET.commitmentLock).toBytes()),
+        commitment_cell_deps: 2,
+        epoch_duration_ms: FIBER_TESTNET.epochDurationMs,
+        minimum_shutdown_fee: MINIMUM_SHUTDOWN_FEE,
+      });
+    }
+    const { fundingLock, commitmentLock } = await this.api.contracts();
+    return this.wasm.TsunaguWallet.openingNetworkJson(fundingLock, commitmentLock, false, DEV_EPOCH_MS, MINIMUM_SHUTDOWN_FEE);
+  }
+
   /** Open the pocket's channel with the hub, funded by `sign` (the user's wallet). */
   async openChannel(opts: { fundingShannons: bigint; shutdownScript: unknown; fundingLockScript: unknown; fundingLockScriptCellDeps?: unknown[]; sign: FundingSigner }): Promise<void> {
     const material = JSON.parse(await this.call((w) => w.allocatePendingChannel()));
-    const { fundingLock, commitmentLock } = await this.api.contracts();
-    const network = this.wasm.TsunaguWallet.openingNetworkJson(fundingLock, commitmentLock, false, 2000, 100_000_000);
+    const network = await this.openingNetwork();
     const opened = JSON.parse(await this.call((w) => w.openTenantChannel(JSON.stringify({
       pubkey: this.config.lspNodeId, public: false, funding_amount: hex(opts.fundingShannons), commitment_fee_rate: "0x3e8",
       commitment_delay_epoch: "0x10000000001", shutdown_script: opts.shutdownScript, funding_lock_script: opts.fundingLockScript,
@@ -487,7 +522,7 @@ export class Pocket {
     const now = Date.now();
     const lt = lockTimes({ kind: "instant", nowMs: now });
     const inv = (await this.api.tenant("new_invoice", [{
-      amount: hex(amount), currency: "Fibd", description, expiry: "0xe10", allow_trampoline_routing: true,
+      amount: hex(amount), currency: this.config.chain === "testnet" ? "Fibt" : "Fibd", description, expiry: "0xe10", allow_trampoline_routing: true,
       final_expiry_delta: "0x5265c00", payment_hash: paymentHash, hash_algorithm: "ckb_hash",
     }], this.token())) as { invoice_address: string };
     await this.call((w) => w.authorizeInvoice(channelId, JSON.stringify({

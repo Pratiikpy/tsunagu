@@ -1,0 +1,83 @@
+import { expect, test, type Page } from "@playwright/test";
+import { signUp } from "./helpers";
+
+/**
+ * The public CKB testnet, as real users: two people fill pockets from their own wallets through
+ * Tsunagu's testnet hub (Fiber v0.11.0-rc2 LSP), one treats the other, and money is taken back out
+ * to the wallet on chain. Run against the testnet app (testnet/run-testnet-app.sh):
+ *   TSUNAGU_TESTNET=1 TSUNAGU_BASE_URL=http://localhost:3100 npx playwright test e2e/testnet.spec.ts --project=phone
+ * Truth is read from the hub (HUB_RPC_URL) and the public testnet RPC (CKB_RPC_URL).
+ */
+const HUB = process.env.HUB_RPC_URL ?? "";
+const CKB = process.env.CKB_RPC_URL ?? "";
+const TOKEN = process.env.LSP_OPERATOR_TOKEN ?? "";
+
+async function rpc(url: string, method: string, params: unknown[], token?: string): Promise<unknown> {
+  const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+  const j = (await r.json()) as { result?: unknown; error?: { message: string } };
+  if (j.error) throw new Error(`${method}: ${j.error.message}`);
+  return j.result;
+}
+type Channel = { channel_id: string; state: { state_name: string }; remote_balance: string; channel_outpoint?: string };
+const channel = async (id: string) => ((await rpc(HUB, "list_channels", [{ include_closed: true }], TOKEN)) as { channels: Channel[] }).channels.find((c) => c.channel_id === id);
+
+async function fillPocket(page: Page, shot: string) {
+  await page.goto("/pocket");
+  await page.getByRole("button", { name: "200 CKB", exact: true }).click();
+  await page.getByRole("button", { name: "Use a QA test wallet (testnet)" }).click();
+  await expect(page.getByTestId("wallet-connected")).toBeVisible({ timeout: 120_000 });
+  await page.getByRole("button", { name: "Open my pocket" }).click();
+  const approve = page.getByRole("button", { name: "Approve in the test wallet" });
+  await expect(approve).toBeVisible({ timeout: 300_000 });
+  await approve.click();
+  const balance = page.getByTestId("balance");
+  // Testnet confirmations: blocks come about every 8 seconds.
+  await expect(balance).toBeVisible({ timeout: 900_000 });
+  await page.screenshot({ path: `e2e-shots/testnet-${shot}.png`, fullPage: true });
+  return (await balance.getAttribute("data-channel-id"))!;
+}
+
+test("on the public testnet: two wallets fill pockets, one treats the other, and money goes back out", async ({ browser }, info) => {
+  test.skip(process.env.TSUNAGU_TESTNET !== "1" || info.project.name !== "phone", "testnet run: TSUNAGU_TESTNET=1");
+  test.setTimeout(3_600_000);
+  const errors: string[] = [];
+
+  // The creator: fill, add a tip jar, keep the pocket open to receive.
+  const creator = await signUp(await browser.newContext(info.project.use), "tc", errors);
+  const creatorChannel = await fillPocket(creator.page, "1-creator-pocket");
+  expect((await channel(creatorChannel))?.state.state_name).toBe("ChannelReady");
+  expect(BigInt((await channel(creatorChannel))!.remote_balance)).toBe(100n * 100_000_000n);
+  await creator.page.goto("/home/add");
+  await creator.page.getByRole("button", { name: /Tip jar/ }).click();
+  await creator.page.getByRole("button", { name: /Save and put it on my page|Save tip jar/ }).click();
+  await expect(creator.page).toHaveURL(/\/home$/);
+  await creator.page.goto("/pocket");
+  await creator.page.getByRole("button", { name: "Open my pocket" }).click();
+  await expect(creator.page.getByTestId("balance")).toBeVisible({ timeout: 180_000 });
+
+  // The fan: fill from a second wallet, then send a 5 CKB treat with a note.
+  const fan = await signUp(await browser.newContext(info.project.use), "tf", errors);
+  const fanChannel = await fillPocket(fan.page, "2-fan-pocket");
+  await fan.page.goto(`/${creator.handle}/treat`);
+  await fan.page.getByRole("button", { name: "5 CKB", exact: true }).click();
+  await fan.page.getByLabel(/Say something nice/).fill("First treat on the testnet");
+  await fan.page.getByRole("button", { name: "Send 5 CKB treat" }).click();
+  await expect(fan.page.getByTestId("tip-paid")).toBeVisible({ timeout: 600_000 });
+  await fan.page.screenshot({ path: "e2e-shots/testnet-3-fan-paid.png", fullPage: true });
+
+  // Truth: the creator's side grew by exactly 5 CKB less the 1% fee; the fan's fell by 5 CKB.
+  await expect.poll(async () => BigInt((await channel(creatorChannel))!.remote_balance), { timeout: 300_000 }).toBe(100n * 100_000_000n + 495_000_000n);
+  expect(BigInt((await channel(fanChannel))!.remote_balance)).toBe(100n * 100_000_000n - 500_000_000n);
+
+  // The fan takes everything out: the channel closes on chain and the money reaches their wallet.
+  await fan.page.goto("/pocket/out");
+  await fan.page.getByRole("button", { name: "Check my pocket" }).click();
+  await expect(fan.page.getByTestId("takeout-amount")).toHaveText("95 CKB", { timeout: 120_000 });
+  await fan.page.getByRole("button", { name: "Take out 95 CKB and close my pocket" }).click();
+  await expect(fan.page.getByTestId("takeout-done")).toBeVisible({ timeout: 1_200_000 });
+  await fan.page.screenshot({ path: "e2e-shots/testnet-4-fan-out.png", fullPage: true });
+  await expect.poll(async () => (await channel(fanChannel))?.state.state_name, { timeout: 600_000 }).toBe("Closed");
+  const tip = (await rpc(CKB, "get_tip_block_number", [])) as string;
+  test.info().annotations.push({ type: "testnet", description: `creator ${creatorChannel} fan ${fanChannel} tip block ${BigInt(tip)}` });
+  expect(errors).toEqual([]);
+});

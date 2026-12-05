@@ -44,7 +44,7 @@ export function UnlockEditor({ id, status, title: initialTitle, config, settings
         setStep(`Encrypting ${file.name} on this device…`);
         await uploadUnlockFile(id, file, kitKey);
         setStep("Getting it ready to sell…");
-        await pocket.fillHashPool(10);
+        await pocket.fillHashPool();
         await sealUnlockKeys(pocket, kitKey);
       }
       setStep("Saving…");

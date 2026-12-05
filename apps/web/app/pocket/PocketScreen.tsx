@@ -100,7 +100,7 @@ export function PocketScreen({ settings, rpId, activity, held }: Props) {
         return;
       }
       if (!pocket.channelId || closed) await openFunded(pocket, settings, DEV_FUNDING, setStep);
-      await pocket.fillHashPool(10);
+      await pocket.fillHashPool();
       pocketRef.current = pocket;
       await refresh(pocket);
       setPhase("ready");

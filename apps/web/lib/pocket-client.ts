@@ -31,6 +31,11 @@ function makeApi(role: PocketRole): PocketApi {
     async uploadHashes(hashes) {
       await call("/api/pocket/hash-pool", { hashes }, undefined, role);
     },
+    async unusedHashes() {
+      const r = await fetch("/api/pocket/hash-pool", { headers });
+      if (!r.ok) throw new Error("Could not read the payment pool");
+      return ((await r.json()) as { unused: number }).unused;
+    },
     async requestTerms(paymentHash) {
       const r = await fetch(`/api/pocket/requests/${paymentHash}`, { headers });
       return r.ok ? ((await r.json()) as RequestTerms) : null;
@@ -113,7 +118,7 @@ export async function openFunded(pocket: Pocket, settings: PocketSettings, amoun
     onStep("Waiting for the network to confirm…");
     const outcome = await waitForChannel(pocket);
     if (outcome === "ready") {
-      await pocket.fillHashPool(10);
+      await pocket.fillHashPool();
       return;
     }
     if (outcome === "slow") throw new Error("The network has not confirmed your pocket yet. Your money is safe; check again in a few minutes.");

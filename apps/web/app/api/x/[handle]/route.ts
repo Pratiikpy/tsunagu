@@ -4,7 +4,7 @@ import { formatCkb } from "@tsunagu/core";
 import { paymentRequests, users } from "@tsunagu/db";
 import { isConnected } from "@tsunagu/payments";
 import { apiPayload, listApiBlocks } from "@/lib/api-access";
-import { createInstantCharge, receivingPocket } from "@/lib/charge";
+import { PayeeBusyError, createInstantCharge, receivingPocket } from "@/lib/charge";
 import { db, jsonError, log } from "@/lib/server";
 
 /**
@@ -52,6 +52,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ hand
       how: "Pay the invoice from your Fiber node, then repeat this request with the header Authorization: Payment <payment preimage>. Each payment buys one request.",
     }, { status: 402, headers: { "www-authenticate": `Payment realm="tsunagu", invoice="${req.invoiceAddress}", hash="${req.paymentHash}"`, "cache-control": "no-store" } });
   } catch (e) {
+    if (e instanceof PayeeBusyError) return Response.json({ error: e.message }, { status: 503, headers: { "retry-after": "5" } });
     log.error("api_quote_failed", { error: String(e) });
     return jsonError(502, "The network couldn't create an invoice. Try again.");
   }

@@ -48,6 +48,14 @@ export class ChargeLimitError extends Error {
 }
 
 /**
+ * Refused because the payee's pocket is open but every one of its payment hashes is in use: a burst
+ * of payments arrived faster than the pocket tops its pool up (every few seconds). Retrying shortly works.
+ */
+export class PayeeBusyError extends Error {
+  constructor() { super("Lots of payments are arriving right now. Try again in a few seconds."); }
+}
+
+/**
  * Create an instant payment request on one of the payee's pooled hashes, inside the caller's
  * transaction: claim the hash (skipping ones another buyer holds), create the hub invoice, record
  * the request. Returns null when the payee has no free hash, which means they must open Tsunagu.
@@ -65,7 +73,8 @@ export async function createInstantCharge(tx: Tx, c: ChargeInput) {
   if (c.requireWrapFor) filters.push(sql`${hashPool.wrappedKeys} ? ${c.requireWrapFor}`);
   const [slot] = await tx.select({ id: hashPool.id, hash: hashPool.paymentHash }).from(hashPool)
     .where(and(...filters)).orderBy(hashPool.createdAt).limit(1).for("update", { skipLocked: true });
-  if (!slot) return null;
+  // No hash: an away payee can't make more (the caller says so); an open pocket is only busy.
+  if (!slot) { if (isConnected(c.payeePocket)) throw new PayeeBusyError(); return null; }
   const { fee, payeeAmount } = platformFee(c.price, pocketSettings.platformFeeBasisPoints);
   const quote = await quoteFor();
   const invoice = (await gateway.tenant("new_invoice", [{

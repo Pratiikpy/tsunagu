@@ -65,6 +65,8 @@ export interface PocketApi {
   contracts(): Promise<{ fundingLock: Uint8Array; commitmentLock: Uint8Array }>;
   /** Upload fresh pool hashes (never the secrets). */
   uploadHashes(hashes: string[]): Promise<void>;
+  /** How many published hashes no request has used yet, as the server counts them. */
+  unusedHashes(): Promise<number>;
   /**
    * The server's record of a request made for this pocket: on one of its pool hashes (an instant
    * sale), or on a fan's hash for a group-order hold, with the time the hold may last until.
@@ -100,6 +102,14 @@ export interface PocketConfig {
 export type PayOutcome = "Success" | "Failed" | "Pending";
 const SETTLE_BASE_MS = 120_000;
 const SETTLE_PER_HOLD_MS = 20_000;
+/**
+ * Unused payment hashes kept on the server per pocket. Each payment to this pocket uses one; the
+ * serving loop tops the pool up every POOL_CHECK_EVERY rounds (about 3 s), so a burst of up to
+ * POOL_TARGET payments at once finds a hash for every payer. The server takes at most 50 per upload.
+ */
+export const POOL_TARGET = 40;
+const POOL_UPLOAD_MAX = 50;
+const POOL_CHECK_EVERY = 2;
 /** How long `pay` waits for the payee before reporting the payment as still on its way. */
 export const PAY_WAIT_MS = 45_000;
 
@@ -202,10 +212,15 @@ export class Pocket {
     return p?.status === "Success" && p.payment_preimage ? p.payment_preimage : null;
   }
 
-  /** Keep at least `target` unused hashes on the server so fans can pay while we are away. */
-  async fillHashPool(target = 10): Promise<number> {
+  /**
+   * Keep at least `target` unused hashes on the server, so fans can pay while we are away and a
+   * burst of payments doesn't run the pool dry. Counted by the server: a hash a request has used
+   * stays in our secrets until its payment is collected, so a local count would overstate the pool.
+   */
+  async fillHashPool(target = POOL_TARGET): Promise<number> {
+    const unused = await this.api.unusedHashes();
     const fresh: string[] = [];
-    while (this.preimages.size + fresh.length < target) {
+    while (unused + fresh.length < target && fresh.length < POOL_UPLOAD_MAX) {
       const secret = randomSecret();
       const hash = this.wasm.TsunaguWallet.paymentHash(secret);
       this.preimages.set(hash, secret);
@@ -359,9 +374,10 @@ export class Pocket {
 
   /** The creator's background loop: sign, collect, keep the pool full. Stops when `stop()` is true. */
   async serve(stop: () => boolean): Promise<void> {
+    let rounds = 0;
     while (!stop()) {
       await this.settle(async () => true, 1_000).catch(() => undefined);
-      if (this.preimages.size < 5) await this.fillHashPool(10).catch(() => undefined);
+      if (++rounds % POOL_CHECK_EVERY === 0) await this.fillHashPool().catch(() => undefined);
       await sleep(1500);
     }
   }

@@ -52,7 +52,7 @@ export function MeteredEditor({ id, status, title: initialTitle, config, setting
       await uploadChapter(id, file, chapterTitle.trim(), k, firstFree && chapters.length === 0);
       setStep("Getting it ready to sell…");
       const pocket = await getPocket(settings, k, false);
-      if (pocket?.channelId) { await pocket.fillHashPool(10); await sealUnlockKeys(pocket, k); }
+      if (pocket?.channelId) { await pocket.fillHashPool(); await sealUnlockKeys(pocket, k); }
       setStep(null); setFile(null); setChapterTitle("");
       router.refresh();
     } catch (e) {

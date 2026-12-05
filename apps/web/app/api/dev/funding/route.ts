@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { openingSigned, takeOpeningSlot } from "@/lib/dev-funding-queue";
 import { gateway, jsonError, log, requireUser } from "@/lib/server";
 
 /**
@@ -20,6 +21,8 @@ export async function GET() {
   const { user, error } = await requireUser();
   if (!user) return error;
   if (!gateway.dev) return jsonError(404, "Not available");
+  // The first step of opening a pocket: wait for the previous opening to land (lib/dev-funding-queue).
+  await takeOpeningSlot();
   const info = (await gateway.dev.nodeInfo()) as { default_funding_lock_script: { code_hash: string; hash_type: string } };
   return Response.json({ fundingLockScript: info.default_funding_lock_script, walletLockScript: devWalletLock(user.id, info.default_funding_lock_script) });
 }
@@ -31,7 +34,9 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as { unsigned_funding_tx?: unknown } | null;
   if (!body?.unsigned_funding_tx) return jsonError(400, "Missing funding transaction");
   try {
-    return Response.json(await gateway.dev.signFunding(body.unsigned_funding_tx));
+    const signed = await gateway.dev.signFunding(body.unsigned_funding_tx);
+    openingSigned(body.unsigned_funding_tx);
+    return Response.json(signed);
   } catch (e) {
     // Development chain only: show what the fixture refused, to debug the integration.
     log.error("dev_funding_refused", { error: String(e), tx: JSON.stringify(body.unsigned_funding_tx).slice(0, 600) });

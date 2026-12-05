@@ -3,7 +3,7 @@ import { RENEW_OPENS_MS } from "@tsunagu/core";
 import { memberships, paymentRequests, users } from "@tsunagu/db";
 import { HubError } from "@tsunagu/gateway";
 import { membershipBlock, memberView } from "@/lib/memberships";
-import { ChargeLimitError, createInstantCharge, receivingPocket, sleepIfAway } from "@/lib/charge";
+import { PayeeBusyError, ChargeLimitError, createInstantCharge, receivingPocket, sleepIfAway } from "@/lib/charge";
 import { db, jsonError, log, requireUser } from "@/lib/server";
 
 /**
@@ -49,6 +49,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ bl
     return Response.json({ id: out.req.id, invoice: out.req.invoiceAddress, paymentHash: out.req.paymentHash, price: price.toString() });
   } catch (e) {
     if (e instanceof ChargeLimitError) return jsonError(429, e.message);
+    if (e instanceof PayeeBusyError) return jsonError(503, e.message);
     if (e instanceof HubError) { log.error("membership_hub_error", { error: e.message }); return jsonError(502, "The network couldn't create this payment. Nothing was charged. Please try again."); }
     throw e;
   }

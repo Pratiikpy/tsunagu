@@ -3,7 +3,7 @@ import { formatCkb, tipAmountAllowed, validateMessage } from "@tsunagu/core";
 import { messages, paymentRequests, users } from "@tsunagu/db";
 import { HubError } from "@tsunagu/gateway";
 import { liveTipBlock } from "@/lib/blocks";
-import { ChargeLimitError, createInstantCharge, receivingPocket, sleepIfAway } from "@/lib/charge";
+import { PayeeBusyError, ChargeLimitError, createInstantCharge, receivingPocket, sleepIfAway } from "@/lib/charge";
 import { db, jsonError, log, requireUser } from "@/lib/server";
 
 /** Start a tip: claim one of the creator's pool hashes and create her payment request. */
@@ -52,6 +52,7 @@ export async function POST(request: Request) {
     return Response.json({ id: created.id, invoice: created.invoiceAddress, paymentHash: created.paymentHash, price: price.toString() });
   } catch (e) {
     if (e instanceof ChargeLimitError) return jsonError(429, e.message);
+    if (e instanceof PayeeBusyError) return jsonError(503, e.message);
     if (e instanceof HubError) {
       log.error("payment_request_hub_error", { error: e.message });
       return jsonError(502, "The network couldn't create this payment. Nothing was charged. Please try again.");

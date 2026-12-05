@@ -57,7 +57,7 @@ export function HelperScreen({ hasMain, hasHelper, name, settings, rpId }: Props
       const p = await getPocket(settings, kit.current, true, "helper");
       if (!p) throw new Error("The helper couldn't open");
       if (!p.channelId || (await p.isClosed())) await openFunded(p, settings, DEV_FUNDING, setStep);
-      await p.fillHashPool(20);
+      await p.fillHashPool();
       pocket.current = p;
       setSince(Date.now());
       setPhase("on");

@@ -142,7 +142,7 @@ phone profile; axe-core finds no serious or critical WCAG 2.2 AA issue on 18 scr
 | RUSD stablecoin payments | Being built (server side in place; the pocket's token channels in progress), proven on the dev chain's own xUDT because the testnet RUSD faucet is broken; all live amounts are CKB until it lands |
 | Cash-out to local money | Not built: no partner route to build against |
 | JoyID's own window on testnet | Built and tested with a CCC key signer on the same path; JoyID itself not yet run |
-| Lost money held in an order, after a lost phone | Built; the dev-chain long run (the hold expires 8 Dec) is still out |
+| Money held in an order when the phone is lost | Built; the dev-chain long run (the hold expires 8 Dec) is still out |
 | Cross-device passkey recovery | Tested with one browser's passkey; real synced passkeys on two devices not yet |
 | Push on a real phone | Built and tested against a stand-in push service; needs a hosted HTTPS origin |
 | Hosting | A tested Docker deployment (deploy/); no public server yet |

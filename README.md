@@ -17,10 +17,12 @@ records; it cannot move anyone's money.
   order fills, the goal is reached, the answer is stored). If it isn't, the lock times out and the
   money goes back by itself. No escrow account, no refunds to chase.
 - **Pockets, not accounts.** Each person has a Fiber channel to a hosted LSP hub. Opening one takes a
-  passkey; there is no seed phrase to write down. A recovery kit, encrypted under the passkey, can
-  settle the channel on chain from a new device.
-- **Built for people who don't hold crypto.** Prices show in the viewer's own currency, receipts say
-  what a payment was worth when it was made, and every money state shown comes from the hub.
+  passkey; there is no seed phrase to write down. A recovery kit, encrypted under the passkey and
+  saved before every signature, brings the money back to the person's own wallet from a new phone if
+  the old one is lost. It can only settle, never sign a payment.
+- **Built for people who don't hold crypto.** Creators can price in their own currency and each
+  payment converts at that moment's rate; prices show in the viewer's money, receipts say what a
+  payment was worth when it was made, and every money state shown comes from the hub.
 
 ## Repository
 
@@ -37,6 +39,9 @@ records; it cannot move anyone's money.
 | `scripts/` | Font subsetting, secret scan |
 
 ## Running it
+
+To deploy on a server (testnet): `cd deploy && ./setup.sh https://your-domain`, then
+`docker compose up -d`; see [deploy/README.md](deploy/README.md). For development:
 
 Requirements: Node 22.12+, pnpm 10, Docker (PostgreSQL), and a Fiber v0.11.0-rc2 hub with the LSP
 enabled on a CKB dev chain or testnet.
@@ -57,13 +62,14 @@ from `apps/web`. Enable the pre-commit secret scan once with `git config core.ho
 
 | Part | Status |
 |---|---|
-| Pockets, channels, payments, holds, settlement | Real Fiber v0.11.0-rc2 on a local CKB dev chain; every e2e test checks balances on the hub |
-| Passkeys and the encrypted recovery kit | Real WebAuthn (PRF); tested with Chrome's virtual authenticator, real devices not yet |
+| Pockets, channels, payments, holds, settlement | Real Fiber v0.11.0-rc2, on a local CKB dev chain and on the public testnet; every e2e test checks balances on the hub or the chain |
+| Passkeys and lost-phone recovery | Real WebAuthn (PRF) and a real recovery flow (kit restored recovery-only, hub force-close, settlement to the owner's wallet, checked on chain); tested with Chrome's virtual authenticator in one browser, real synced passkeys across devices not yet |
 | Wallet funding | Fiber external funding signed by the person's CKB wallet through CCC; JoyID's own window not yet run |
 | Notifications | Real Web Push (VAPID, encrypted); verified against a stand-in push service, a real phone not yet |
 | Unlock and chapter encryption | Real AES-256-GCM on the device; files stored encrypted |
-| Local-currency prices | Real CoinGecko rates, cached on the server; creators price in CKB |
-| Public CKB testnet | Wallet funding, treats, take-out, group orders, unlocks and commissions run end to end on Tsunagu's own testnet hub (transactions in docs/TECHNICAL.md); the other features run on the dev chain |
+| Local-currency prices | Real CoinGecko rates, cached on the server; creators may price in 12 currencies (group orders and goals stay in CKB); no rate means no charge |
+| Public CKB testnet | Every feature runs end to end on Tsunagu's own testnet hub, including the apps API paid by an outside Fiber node (transactions in docs/TECHNICAL.md); push delivery is checked on the dev chain only |
+| Receive limit | A new pocket can receive in one payment what the hub put on its side (1,000 CKB in the deploy; 200 on today's testnet hub until it switches); larger payments are refused before anything is charged |
 | Stablecoin (RUSD) payments | **Not built**; all amounts are CKB |
 | Provable holds | Need a ~20-line change to `fiber-lsp-sdk` (hash-only hold authorization), carried in this repo and not yet accepted upstream |
 

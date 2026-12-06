@@ -33,16 +33,43 @@ export async function kitKeyFromPrf(prfOutput: Uint8Array): Promise<CryptoKey> {
     { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
 
+/**
+ * The kit is gzip-compressed before it is encrypted (it is saved before every signature, and the
+ * signer store inside it is hex, so it shrinks several-fold). Compressed kits start with this
+ * marker; older kits are plain UTF-8 JSON and still open. Compressing first is safe here: nothing
+ * an attacker chooses is mixed into the kit, so its length reveals nothing useful.
+ */
+const GZIP_MARKER = new TextEncoder().encode("TSK");
+
+async function pipe(bytes: Uint8Array, stream: CompressionStream | DecompressionStream): Promise<Uint8Array> {
+  const out = new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(stream));
+  return new Uint8Array(await out.arrayBuffer());
+}
+
+export async function compressKit(kitJson: string): Promise<Uint8Array> {
+  const gz = await pipe(new TextEncoder().encode(kitJson), new CompressionStream("gzip"));
+  const out = new Uint8Array(GZIP_MARKER.length + gz.length);
+  out.set(GZIP_MARKER);
+  out.set(gz, GZIP_MARKER.length);
+  return out;
+}
+
+export async function decompressKit(bytes: Uint8Array): Promise<string> {
+  const marked = bytes.length >= GZIP_MARKER.length && GZIP_MARKER.every((b, i) => bytes[i] === b);
+  if (!marked) return new TextDecoder().decode(bytes);
+  return new TextDecoder().decode(await pipe(bytes.subarray(GZIP_MARKER.length), new DecompressionStream("gzip")));
+}
+
 export async function sealKit(kitJson: string, key: CryptoKey, version: number): Promise<SealedKit> {
   if (!Number.isSafeInteger(version) || version < 0) {
     throw new RangeError("Kit version must be a non-negative integer");
   }
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aad(version) }, key, new TextEncoder().encode(kitJson));
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aad(version) }, key, (await compressKit(kitJson)) as BufferSource);
   return { version, iv: toB64(iv), ciphertext: toB64(new Uint8Array(ct)) };
 }
 
 export async function openKit(sealed: SealedKit, key: CryptoKey): Promise<string> {
   const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(sealed.iv), additionalData: aad(sealed.version) }, key, fromB64(sealed.ciphertext));
-  return new TextDecoder().decode(plain);
+  return decompressKit(new Uint8Array(plain));
 }

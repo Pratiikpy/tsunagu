@@ -79,16 +79,26 @@ pocket authorize an inbound payment by hash without its preimage. It is carried 
   which their pocket learns only when the payment succeeds.
 - **Outbound requests.** The worker sends push notifications only to the browsers' own push
   services (no request forgery), and chain reads go through a read-only allowlist.
+- **Pocket code integrity.** The browser checks the pocket's JavaScript and WebAssembly against
+  SHA-256 hashes pinned in the app bundle before running them; a changed byte is refused. CI checks
+  the pins match the committed files.
+- **Hub access.** Each deployment makes its own RPC signing key pair; the operator token carries
+  only the rights Tsunagu calls (no dev, profiling, backup or cross-chain rights). The hub's RPC is
+  never published; only its peer-to-peer port is.
+- **Lost phone.** The recovery kit opens only with the person's passkey, restores in a mode that
+  refuses every channel signature, and can only pay the pocket's balance to the address it was
+  filled from. The server accepts a recovery only from the pocket's own root key.
 - **Known limits.** The page code is served by Tsunagu, so a compromised server could serve a
-  malicious page; reproducible builds and an audited client are the mitigation, not yet in place.
-  Subresource integrity for the WASM module is not implemented.
+  malicious page (and new pins with it); reproducible builds and an audited client are the
+  mitigation, not yet in place.
 
 ## 5. Evidence
 
-**Automated tests.** 167 unit tests across the packages (core rules 103, pocket runtime 24,
-gateway 10, payments 9, auth 7, db 6, notify 4, oracle 2, worker 2), the Rust crates' own tests
-(holds 12, plus the SDK's), and 31 end-to-end specs that drive real pockets in Chromium with a
-virtual passkey authenticator against a Fiber dev chain, checking every amount against the hub.
+**Automated tests.** 190 unit tests across the packages (core rules 110, pocket runtime 31,
+gateway 15, payments 9, auth 7, db 6, notify 6, worker 4, oracle 2), the Rust crates' own tests
+(holds 12, plus the SDK's), and 39 end-to-end specs that drive real pockets in Chromium with a
+virtual passkey authenticator, on a Fiber dev chain and on the public testnet, checking every amount
+against the hub or the chain.
 
 **Public CKB testnet** (Tsunagu's own hub, a release build of Fiber v0.11.0-rc2 with the LSP,
 funded from the Nervos faucet):
@@ -101,6 +111,18 @@ funded from the Nervos faucet):
   +3 × 19.8 CKB and each fan −20 CKB on the hub.
 - An encrypted unlock sold for 3 CKB (opened byte for byte) and a 10 CKB commission held,
   delivered with an encrypted file, paid on delivery and opened by the fan.
+- Every other feature passes on testnet too: questions, goals, bookings, the shop, invoices,
+  memberships, splits, settle-up, chapters, stats, the stream overlay, adding money, a price set in
+  US dollars, the receive limit, and the apps API paid over HTTP 402 by an outside Fiber node with
+  its own channel to the hub.
+
+**Lost phone.** On the dev chain, a pocket holding 404.95 CKB is "lost" (the browser's pocket
+storage wiped, only the passkey kept): the new device restores the kit recovery-only, the hub
+force-closes, and the destination address gains the pocket's balance less a sub-0.01 CKB fee, read
+from the chain.
+
+**Speed.** A treat takes 3–6 s from tap to paid on the dev chain; 21 treats in a row from one pocket
+stay as fast as the first.
 
 **Release builds.** Lock times are checked against a release build of Fiber, where the minimum
 forwarding delta is 160 minutes rather than the debug build's ~1 second; hold margins derive from
@@ -118,9 +140,9 @@ phone profile; axe-core finds no serious or critical WCAG 2.2 AA issue on 18 scr
 |---|---|
 | RUSD stablecoin payments | Not built: the testnet RUSD faucet is broken; all amounts are CKB |
 | Cash-out to local money | Not built: no partner route to build against |
-| Creators pricing in local currency | Not built: prices show in local currency, but are set in CKB |
 | JoyID's own window on testnet | Built and tested with a CCC key signer on the same path; JoyID itself not yet run |
-| Other features on testnet | Treats, take-out, group orders, unlocks and commissions run on testnet; the rest run on the dev chain |
+| Lost-phone recovery on testnet | Built and passing on the dev chain; the testnet run waits out the real ~4 h safety window |
+| Cross-device passkey recovery | Tested with one browser's passkey; real synced passkeys on two devices not yet |
 | Push on a real phone | Built and tested against a stand-in push service; needs a hosted HTTPS origin |
-| Hosting | Runs locally against the testnet hub; no public deployment yet |
+| Hosting | A tested Docker deployment (deploy/); no public server yet |
 | Upstream SDK change | Carried in this repository; not proposed to Fiber |

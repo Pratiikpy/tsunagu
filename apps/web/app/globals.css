@@ -536,3 +536,35 @@ html:has(.overlay-root), body:has(.overlay-root) { background: transparent !impo
 .check-list.ok li::before, .check-list.no li::before { flex-shrink: 0; width: 18px; font-weight: 900; font-size: 15px; line-height: 1.25; }
 .check-list.ok li::before { content: "✓"; }
 .check-list.no li::before { content: "✕"; }
+
+/* Public page on desktop (board S_DeskPage): how paying works | the page | the thank-you wall. */
+.page-aside, .wall-desk { display: none; }
+.page-wall { padding: 0 20px 28px; }
+.page-blocks { padding-bottom: 12px; }
+.wall-teaser-title { margin: 0; font-size: 13.5px; font-weight: 900; }
+@media (min-width: 1100px) {
+  .phone.public-page {
+    max-width: 1360px; display: grid; align-items: start; column-gap: 28px;
+    grid-template-columns: minmax(240px, 300px) minmax(0, 600px) minmax(260px, 320px); justify-content: center;
+    grid-template-rows: auto auto 1fr auto;
+  }
+  .public-page > .page-scene { grid-column: 1 / -1; grid-row: 1; height: 196px; }
+  .public-page > .page-scene > img:first-child { height: 196px; }
+  .public-page > .page-aside { display: flex; flex-direction: column; gap: 16px; grid-column: 1; grid-row: 2 / span 2; padding: 28px 0 28px 28px; }
+  .page-aside-art { position: relative; aspect-ratio: 320 / 380; border: var(--outline); border-radius: 24px; overflow: hidden; background: var(--yuzu-light); box-shadow: var(--s1); }
+  .page-aside-art > img { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .page-aside-card { border: 2px dashed var(--ink); border-radius: 20px; padding: 14px 16px; background: var(--white); }
+  .page-aside-card h2 { margin: 0 0 8px; font-family: var(--font-display); font-weight: 400; font-size: 18px; }
+  .page-aside-card ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; font-weight: 700; line-height: 1.4; }
+  .public-page > .page-head { grid-column: 2; grid-row: 2; margin-top: -54px; }
+  .public-page > .page-blocks { grid-column: 2; grid-row: 3; padding: 16px 0 32px; }
+  .public-page > .page-wall { grid-column: 3; grid-row: 2 / span 2; padding: 28px 28px 28px 0; }
+  .public-page .wall-teaser { border-style: solid; border-radius: 24px; padding: 16px 18px; gap: 10px; box-shadow: var(--s1); }
+  .public-page .wall-teaser-title { font-family: var(--font-display); font-weight: 400; font-size: 20px; }
+  .public-page .wall-one { display: none; }
+  .public-page .wall-desk { display: flex; flex-direction: column; list-style: none; margin: 0; padding: 0; }
+  .wall-desk li { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-top: 1.5px solid color-mix(in srgb, var(--ink) 15%, transparent); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+  .wall-desk li:first-child { border-top: 0; padding-top: 0; }
+  .wall-desk time { font-size: 11.5px; color: var(--sub); font-weight: 700; }
+  .public-page > .page-foot { grid-column: 1 / -1; grid-row: 4; }
+}

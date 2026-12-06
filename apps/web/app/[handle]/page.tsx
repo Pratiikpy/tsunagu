@@ -15,10 +15,22 @@ import { AmountBar } from "../_ui/AmountBar";
 import { Thread } from "../_ui/Thread";
 import { ICONS as PAGE } from "../_boards/V3Page";
 import { plainArt, Svg } from "../_ui/Svg";
-import { findCreator, wallTeaser } from "./data";
+import { findCreator, wallPage, wallTeaser } from "./data";
 import { ShareButton } from "./ShareButton";
 
 type Props = { params: Promise<{ handle: string }> };
+
+/** Notes shown in the desktop wall column (board S_DeskPage); the phone shows the latest one. */
+const DESK_WALL_NOTES = 5;
+
+function ago(at: Date): string {
+  const min = Math.max(1, Math.round((Date.now() - at.getTime()) / 60_000));
+  if (min < 60) return `${min} min ago`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `${h} h ago`;
+  const d = Math.round(h / 24);
+  return d === 1 ? "yesterday" : `${d} days ago`;
+}
 
 /** Header art per look (design boards V3Page, S_ThemeMochi, S_ThemeNotebook). */
 const SCENE: Record<Theme, string[]> = {
@@ -39,17 +51,43 @@ export default async function CreatorPage({ params }: Props) {
   // Counted for the creator's stats: the day and the referring site only.
   void countVisit(c.id, (await currentUser())?.id ?? null, await headers());
   const [blocks, askBlocks, unlocks, shop, clubs, wall, orderIds] = await Promise.all([listBlocks(c.id, { liveOnly: true }), listAskBlocks(c.id, { liveOnly: true }), listUnlockBlocks(c.id, { liveOnly: true }), listShopBlocks(c.id, { liveOnly: true }), listMembershipBlocks(c.id, { liveOnly: true }), wallTeaser(c.id), liveCampaignIds(c.id)]);
-  const stories = await listMeteredBlocks(c.id, { liveOnly: true });
+  const [stories, recentNotes] = await Promise.all([listMeteredBlocks(c.id, { liveOnly: true }), wallPage(c.id, null)]);
+  const deskNotes = recentNotes.slice(0, DESK_WALL_NOTES);
   // Each question is its own one-person hold; those are private, not cards on the page.
   const orders = (await Promise.all(orderIds.map((id) => campaignView(id)))).filter((o): o is NonNullable<typeof o> => o !== null && o.kind !== "ask");
   const empty = blocks.length === 0 && orders.length === 0 && askBlocks.length === 0 && unlocks.length === 0 && shop.length === 0 && clubs.length === 0 && stories.length === 0;
   return (
-    <div className={`phone theme-${c.theme}`} data-theme={c.theme}>
+    <div className={`phone public-page theme-${c.theme}`} data-theme={c.theme}>
       <header className="page-scene">
         {(empty ? ["/art/boardfempty-1.svg", "/art/boardfempty-2.svg"] : SCENE[c.theme]).map((src) => <img key={src} src={src} alt="" />)}
         <Link href="/" aria-label="つなぐ, Tsunagu home" className="home-pill press top-left"><span lang="ja">つなぐ</span></Link>
         <ShareButton name={c.name} icon={PAGE[0]} />
       </header>
+      <aside className="page-aside" aria-label="How paying here works" data-testid="desk-aside">
+        <div className="page-aside-art">
+          <img src="/art/s_deskpage-3.svg" alt="" width={320} height={380} />
+          <img src="/art/s_deskpage-4.svg" alt="" width={320} height={380} />
+        </div>
+        {orders.length > 0 ? (
+          <div className="page-aside-card">
+            <h2>Money that waits</h2>
+            <ul>
+              <li>Joining holds your money; it isn&apos;t sent to {c.name} yet.</li>
+              <li>Enough people join: everyone is charged together.</li>
+              <li>Not enough by the deadline: it comes back by itself.</li>
+            </ul>
+          </div>
+        ) : (
+          <div className="page-aside-card">
+            <h2>How paying works</h2>
+            <ul>
+              <li>Pay from your own pocket in seconds, over the Fiber Network.</li>
+              <li>{c.name} gets it straight away; Tsunagu takes 1%.</li>
+              <li>Leave a note and it hangs on the thank-you wall.</li>
+            </ul>
+          </div>
+        )}
+      </aside>
       <section className="page-head">
         <div className="avatar"><Svg svg={plainArt(PAGE[1])} label={`${c.name}'s avatar`} /></div>
         <div className="page-name-row">
@@ -152,18 +190,31 @@ export default async function CreatorPage({ params }: Props) {
           })}
           </>
         )}
+      </main>
+      <aside className="page-wall" aria-label="Thank-you wall">
         <div className="wall-teaser">
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-            <span style={{ fontWeight: 900, fontSize: 13.5 }}>Thank-you wall</span>
+            <h2 className="wall-teaser-title">Thank-you wall</h2>
             {wall.total > 0 && <Link href={`/${c.handle}/wall`} className="see-all">See all {wall.total}</Link>}
           </div>
           {wall.latest ? (
-            <p data-testid="wall-latest"><strong>{wall.latest.from}</strong>: &ldquo;{wall.latest.body}&rdquo;</p>
+            <p className="wall-one" data-testid="wall-latest"><strong>{wall.latest.from}</strong>: &ldquo;{wall.latest.body}&rdquo;</p>
           ) : (
             <p style={{ color: "var(--sub)" }}>No notes yet. Supporters&apos; notes will hang here on the red thread.</p>
           )}
+          {deskNotes.length > 0 && (
+            <ul className="wall-desk" data-testid="wall-desk">
+              {deskNotes.map((n) => (
+                <li key={n.id}>
+                  <strong>{n.from}</strong>
+                  <span>&ldquo;{n.body}&rdquo;</span>
+                  <time dateTime={n.at.toISOString()}>{ago(n.at)}</time>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
-      </main>
+      </aside>
       <footer className="page-foot">
         <Link href="/start">Get your own Tsunagu link</Link>
       </footer>

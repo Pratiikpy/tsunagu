@@ -19,7 +19,7 @@ type Props = {
 
 /** Edit a shop item (design board C_EditShop). Once it is live, its link, QR code and embed appear. */
 export function ShopEditor({ id, status, title: initialTitle, config, payUrl, embedUrl, left, local }: Props) {
-  const pu = usePriceUnit(local);
+  const pu = usePriceUnit(local, { noun: "Prices and fees", ckbExample: "12 or 2.5" });
   const ckb = (t: string): bigint | null => pu.parse(t);
   const router = useRouter();
   const [title, setTitle] = useState(initialTitle);

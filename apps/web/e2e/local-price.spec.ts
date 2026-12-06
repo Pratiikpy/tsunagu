@@ -18,9 +18,6 @@ test("a tip jar priced in dollars charges today's CKB for it", async ({ browser 
     for (const n of [2, 3, 4]) await page.getByLabel(`Amount ${n}`).fill("");
     await expect(page.getByText("Amounts to offer (USD)")).toBeVisible();
   });
-  const rates = (await (await creator.page.request.get("/api/rates")).json()) as { perCkb: { usd: number } };
-  const expected = localToShannons(20n, "usd", rates.perCkb.usd);
-  const label = `${formatCkb(expected)} CKB`;
 
   // The editor reopens in dollars.
   await creator.page.goto("/home");
@@ -37,7 +34,16 @@ test("a tip jar priced in dollars charges today's CKB for it", async ({ browser 
   // The fan sees today's CKB for $0.20 and pays exactly that.
   const fan = await person(await browser.newContext(info.project.use), "lq", errors);
   await fan.page.goto(`/${creator.handle}/treat`);
-  await fan.page.getByRole("button", { name: label, exact: true }).click();
+  // The jar's one amount button shows today's CKB for $0.20. Rates refresh every ten minutes, so it
+  // is read from the page and checked against the rate in force right after.
+  const button = fan.page.locator("button.amount").first();
+  const label = ((await button.textContent()) ?? "").trim();
+  const shown = BigInt(Math.round(Number(label.replace(/[^0-9.]/g, "")) * 1e8));
+  const rates = (await (await fan.page.request.get("/api/rates")).json()) as { perCkb: { usd: number } };
+  const expected = localToShannons(20n, "usd", rates.perCkb.usd);
+  expect(label).toBe(`${formatCkb(shown)} CKB`);
+  expect(shown).toBe(expected);
+  await button.click();
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-local-price-treat.png`, fullPage: true });
   await fan.page.getByRole("button", { name: `Send ${label} treat` }).click();
   await expect(fan.page.getByTestId("tip-paid")).toBeVisible({ timeout: 300_000 });

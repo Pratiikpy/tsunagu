@@ -2,7 +2,7 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["**/dist/**", "**/node_modules/**", "**/pkg/**", "**/.next/**", "apps/web/public/pocket/**", "**/rust/**"] },
+  { ignores: ["**/dist/**", "**/node_modules/**", "**/pkg/**", "**/.next/**", "**/.next-*/**", "apps/web/public/pocket/**", "**/rust/**"] },
   js.configs.recommended,
   ...tseslint.configs.strict,
   {
@@ -15,5 +15,16 @@ export default tseslint.config(
       "no-console": "error",
       "@typescript-eslint/no-explicit-any": "error",
     },
+  },
+  {
+    // Operator scripts run in Node and report on the terminal.
+    files: ["**/scripts/**/*.mjs", "deploy/**/*.mjs"],
+    languageOptions: { globals: { process: "readonly", console: "readonly", URL: "readonly", Buffer: "readonly" } },
+    rules: { "no-console": "off" },
+  },
+  {
+    // The service worker runs in the browser's worker scope.
+    files: ["apps/web/public/sw.js"],
+    languageOptions: { globals: { self: "readonly", URL: "readonly", clients: "readonly" } },
   },
 );

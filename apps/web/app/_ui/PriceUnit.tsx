@@ -14,7 +14,10 @@ const NAMES: Record<string, string> = {
  * currency each price is kept as entered, and every payment converts it at that moment's rate; the
  * CKB figure the editor shows is only today's equivalent.
  */
-export function usePriceUnit(initial: LocalPricing | null | undefined) {
+export function usePriceUnit(initial: LocalPricing | null | undefined, wording: { noun?: string; ckbExample?: string } = {}) {
+  // "The price is a number of CKB, like 5" for one price; "Amounts are numbers of …" for several.
+  const noun = wording.noun ?? "The price";
+  const verb = /^The /.test(noun) ? "is a number" : "are numbers";
   const [unit, setUnit] = useState<string>(initial?.currency ?? "ckb");
   const [rates, setRates] = useState<Rates | null>(null);
   useEffect(() => { void loadRates().then(setRates); }, []);
@@ -51,7 +54,9 @@ export function usePriceUnit(initial: LocalPricing | null | undefined) {
     return formatCkb(BigInt(shannons)).replace(/,/g, "");
   }
   /** What a parse failure means, in words. */
-  const problem = unit !== "ckb" && !perCkb ? `Today's ${code} rate isn't available yet; try again in a moment, or price in CKB` : `Prices are numbers of ${unit === "ckb" ? "CKB, like 10" : `${code}, like ${LOCAL_CURRENCIES[unit] === 0 ? "500" : "4.50"}`}`;
+  const problem = unit !== "ckb" && !perCkb
+    ? `Today's ${code} rate isn't available yet; try again in a moment, or price in CKB`
+    : `${noun} ${verb} of ${unit === "ckb" ? `CKB, like ${wording.ckbExample ?? "10"}` : `${code}, like ${LOCAL_CURRENCIES[unit] === 0 ? "500" : "4.50"}`}`;
   const label = code;
   /** "≈ 120 CKB today", for a price typed in a local currency. */
   function today(text: string): string | null {

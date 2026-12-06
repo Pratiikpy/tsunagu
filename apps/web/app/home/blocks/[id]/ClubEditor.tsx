@@ -15,7 +15,7 @@ type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live"
 export function ClubEditor({ id, local, status, title: initialTitle, price: initialPrice, perks: initialPerks, description: initialDescription, members }: Props) {
   const router = useRouter();
   const [title, setTitle] = useState(initialTitle);
-  const pu = usePriceUnit(local);
+  const pu = usePriceUnit(local, { ckbExample: "10" });
   const [price, setPrice] = useState(() => pu.initialText(initialPrice, "price"));
   const [perks, setPerks] = useState(initialPerks.length ? initialPerks : [""]);
   const [description, setDescription] = useState(initialDescription);

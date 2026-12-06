@@ -22,7 +22,7 @@ const sizeLabel = (n: number) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} 
 export function UnlockEditor({ id, local, status, title: initialTitle, config, settings, rpId }: Props) {
   const router = useRouter();
   const [title, setTitle] = useState(initialTitle);
-  const pu = usePriceUnit(local);
+  const pu = usePriceUnit(local, { ckbExample: "5" });
   const [price, setPrice] = useState(() => pu.initialText(config.price, "price"));
   const [description, setDescription] = useState(config.description);
   const [file, setFile] = useState<File | null>(null);

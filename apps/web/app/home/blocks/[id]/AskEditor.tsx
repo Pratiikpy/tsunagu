@@ -29,7 +29,7 @@ const KIND: Record<RequestKind, { label: string; unit: string; deliver: string; 
 export function AskEditor({ id, local, status, name, initial }: Props) {
   const router = useRouter();
   const [title, setTitle] = useState(initial.title);
-  const pu = usePriceUnit(local);
+  const pu = usePriceUnit(local, { ckbExample: "10" });
   const [price, setPrice] = useState(() => pu.initialText(initial.price, "price"));
   const [days, setDays] = useState(initial.daysToAnswer);
   const [maxOpen, setMaxOpen] = useState(String(initial.maxOpen));

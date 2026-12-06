@@ -21,7 +21,7 @@ type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live"
 export function ApiEditor({ id, local, status, title: initialTitle, price: initialPrice, scopes: initialScopes, description, address, month }: Props) {
   const router = useRouter();
   const [title, setTitle] = useState(initialTitle);
-  const pu = usePriceUnit(local);
+  const pu = usePriceUnit(local, { ckbExample: "0.1" });
   const [price, setPrice] = useState(() => pu.initialText(initialPrice, "pricePerRequest"));
   const [scopes, setScopes] = useState<Set<ApiScope>>(new Set(initialScopes));
   const [busy, setBusy] = useState(false);

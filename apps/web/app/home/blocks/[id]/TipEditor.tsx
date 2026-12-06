@@ -16,7 +16,7 @@ const SLOTS = 4;
 /** Edit a tip jar (design board C_EditTip), with a live preview of what fans see. */
 export function TipEditor({ id, status, name, initial, local }: Props) {
   const router = useRouter();
-  const pu = usePriceUnit(local);
+  const pu = usePriceUnit(local, { noun: "Amounts", ckbExample: "5 or 2.5" });
   const [title, setTitle] = useState(initial.title);
   const [slots, setSlots] = useState<string[]>(() => Array.from({ length: SLOTS }, (_, i) => (initial.amounts[i] ? pu.initialText(initial.amounts[i] as string, "amounts", i) : "")));
   const [anyAmount, setAnyAmount] = useState(initial.anyAmount);

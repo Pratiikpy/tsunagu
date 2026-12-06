@@ -20,7 +20,7 @@ const mins = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.round((ms 
 export function MeteredEditor({ id, local, status, title: initialTitle, config, settings, rpId }: Props) {
   const router = useRouter();
   const [title, setTitle] = useState(initialTitle);
-  const pu = usePriceUnit(local);
+  const pu = usePriceUnit(local, { ckbExample: "2" });
   const [price, setPrice] = useState(() => pu.initialText(config.pricePerChapter, "pricePerChapter"));
   const [firstFree, setFirstFree] = useState(config.firstFree);
   const [description, setDescription] = useState(config.description);

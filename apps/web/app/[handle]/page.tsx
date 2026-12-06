@@ -12,9 +12,10 @@ import { campaignView, liveCampaignIds } from "@/lib/campaigns";
 import { currentUser } from "@/lib/server";
 import { countVisit } from "@/lib/visits";
 import { AmountBar } from "../_ui/AmountBar";
+import { CreatorAvatar } from "../_ui/CreatorAvatar";
 import { Thread } from "../_ui/Thread";
 import { ICONS as PAGE } from "../_boards/V3Page";
-import { plainArt, Svg } from "../_ui/Svg";
+import { Svg } from "../_ui/Svg";
 import { findCreator, wallPage, wallTeaser } from "./data";
 import { ShareButton } from "./ShareButton";
 
@@ -89,7 +90,7 @@ export default async function CreatorPage({ params }: Props) {
         )}
       </aside>
       <section className="page-head">
-        <div className="avatar"><Svg svg={plainArt(PAGE[1])} label={`${c.name}'s avatar`} /></div>
+        <CreatorAvatar avatar={c.avatar} label={`${c.name}'s picture`} />
         <div className="page-name-row">
           <h1 className="page-name">tsunagu/{c.handle}</h1>
           {empty && <span className="pill ok">New page</span>}

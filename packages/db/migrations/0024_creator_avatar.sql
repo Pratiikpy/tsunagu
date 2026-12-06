@@ -1,0 +1,2 @@
+ALTER TABLE "users" ADD COLUMN "avatar" text DEFAULT 'bunny' NOT NULL;--> statement-breakpoint
+ALTER TABLE "users" ADD CONSTRAINT "users_avatar" CHECK ("users"."avatar" IN ('bunny', 'mochi', 'cat', 'sprout', 'drop'));

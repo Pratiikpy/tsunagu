@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatCkb, supporterLevel } from "@tsunagu/core";
 import { ICONS as WALL } from "../../_boards/V3Wall";
+import { CreatorAvatar } from "../../_ui/CreatorAvatar";
 import { plainArt, Svg } from "../../_ui/Svg";
 import { findCreator, publicSupporters, WALL_PAGE, wallPage, wallTeaser } from "../data";
 import { currentUser } from "@/lib/server";
@@ -53,7 +54,7 @@ export default async function WallPage({ params, searchParams }: Props) {
         <Svg svg={WALL[0]} />
         <Link href={`/${c.handle}`} aria-label={`Back to ${c.name}'s page`} className="round-btn press top-left"><Svg svg={WALL[1]} /></Link>
         <div className="wall-title">
-          <div className="avatar small"><Svg svg={plainArt(WALL[2])} label={`${c.name}'s avatar`} /></div>
+          <CreatorAvatar avatar={c.avatar} label={`${c.name}'s picture`} size="small" />
           <div><h1 className="display">Thank-you wall</h1><span>tsunagu/{c.handle} · {total} {total === 1 ? "note" : "notes"}</span></div>
         </div>
         <span lang="ja" aria-hidden="true" className="tate-tag display">感謝</span>

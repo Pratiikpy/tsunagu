@@ -21,6 +21,8 @@ test("a creator edits their name and line, chooses notifications, and checks the
 
   // Name and line: saved, shown back here and on the public page; too long is refused.
   await page.getByRole("link", { name: "Edit" }).click();
+  await page.getByRole("radio", { name: "Cat" }).check();
+  await page.screenshot({ path: `e2e-shots/${info.project.name}-64-profile.png`, fullPage: true });
   await page.getByLabel("Name on your page").fill("Hana's Stickers");
   await page.getByLabel("One line about you").fill("Stickers and washi tape from Quezon City");
   await page.getByRole("button", { name: "Save" }).click();
@@ -28,6 +30,9 @@ test("a creator edits their name and line, chooses notifications, and checks the
   await expect(page.getByTestId("settings-profile")).toContainText("Hana's Stickers");
   await page.goto(`/${handle}`);
   await expect(page.getByText("Stickers and washi tape from Quezon City")).toBeVisible();
+  await expect(page.locator(".page-head .avatar")).toHaveClass(/avatar-cat/);
+  await page.screenshot({ path: `e2e-shots/${info.project.name}-65-page-cat.png` });
+  expect((await page.request.patch("/api/me", { data: { avatar: "dragon" } })).status()).toBe(400);
   expect((await page.request.patch("/api/me", { data: { bio: "x".repeat(161) } })).status()).toBe(400);
 
   // Notifications: turn one kind off and quiet hours off; it sticks after a reload and in the database.

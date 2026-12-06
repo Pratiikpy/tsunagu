@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import { CreatorAvatar } from "../../_ui/CreatorAvatar";
 import { notFound } from "next/navigation";
 import { pocketSettings, rp } from "@/lib/server";
 import { ICONS as TREAT } from "../../_boards/V3Treat";
-import { fillPattern, plainArt, Svg } from "../../_ui/Svg";
+import { fillPattern, Svg } from "../../_ui/Svg";
 import { findCreator } from "../data";
 import { listBlocks } from "@/lib/blocks";
 import { TreatSheet, type TipJar } from "./TreatSheet";
@@ -31,7 +32,7 @@ export default async function TreatPage({ params, searchParams }: Props) {
     <div className={`phone sheet-page theme-${c.theme}`} style={{ background: "var(--sakura-light)" }}>
       <div className="sheet-backdrop"><Svg svg={fillPattern(TREAT[0])} /><img src="/art/boardv3treat-1.svg" alt="" /></div>
       <section className="sheet">
-        <div className="sheet-avatar"><div className="avatar"><Svg svg={plainArt(TREAT[1])} label={`${c.name}'s avatar`} /></div></div>
+        <div className="sheet-avatar"><CreatorAvatar avatar={c.avatar} label={`${c.name}'s picture`} /></div>
         <TreatSheet handle={c.handle} name={c.name} jar={jar} settings={pocketSettings} rpId={rp.id} closeIcon={TREAT[2]} heartIcon={TREAT[3]} />
       </section>
     </div>

@@ -169,6 +169,13 @@
       "when": 1796557832920,
       "tag": "0023_one_live_participant",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796559026240,
+      "tag": "0024_creator_avatar",
+      "breakpoints": true
     }
   ]
 }

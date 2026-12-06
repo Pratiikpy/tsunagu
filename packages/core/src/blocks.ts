@@ -9,6 +9,15 @@ export const THEMES = ["sticker", "mochi", "notebook"] as const;
 export type Theme = (typeof THEMES)[number];
 
 /** Older accounts stored "washi" before the looks were named; it is the Sticker look. */
+/** The characters a creator can pick as their picture (Settings → Profile). */
+export const AVATARS = ["bunny", "mochi", "cat", "sprout", "drop"] as const;
+export type Avatar = (typeof AVATARS)[number];
+
+/** A stored avatar choice, or the bunny when it is missing or unknown. */
+export function avatarOf(stored: string | null | undefined): Avatar {
+  return (AVATARS as readonly string[]).includes(stored ?? "") ? (stored as Avatar) : "bunny";
+}
+
 export function themeOf(stored: string | null | undefined): Theme {
   return (THEMES as readonly string[]).includes(stored ?? "") ? (stored as Theme) : "sticker";
 }

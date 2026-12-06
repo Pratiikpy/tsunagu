@@ -568,3 +568,13 @@ html:has(.overlay-root), body:has(.overlay-root) { background: transparent !impo
   .wall-desk time { font-size: 11.5px; color: var(--sub); font-weight: 700; }
   .public-page > .page-foot { grid-column: 1 / -1; grid-row: 4; }
 }
+/* The wall mascots carry their own round frame: they fill the avatar circle edge to edge. */
+.avatar:not(.avatar-bunny) { background: var(--white); overflow: hidden; padding: 0; }
+.avatar:not(.avatar-bunny) > span, .avatar:not(.avatar-bunny) svg { width: 100%; height: 100%; }
+.avatar-pick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; border: 0; margin: 0; padding: 0; }
+.avatar-pick legend { font-weight: 900; font-size: 14px; margin-bottom: 8px; padding: 0; }
+.avatar-pick label { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border: var(--outline); border-radius: 16px; background: var(--white); font-size: 12px; font-weight: 700; cursor: pointer; }
+.avatar-pick label:has(input:checked) { background: var(--sakura-light); box-shadow: var(--s1); }
+.avatar-pick label:has(input:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; }
+.avatar-pick input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.avatar-pick svg { width: 44px; height: 44px; }

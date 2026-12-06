@@ -31,6 +31,8 @@ export const users = pgTable("users", {
   displayName: text("display_name").notNull().default(""),
   bio: text("bio").notNull().default(""),
   avatarUrl: text("avatar_url"),
+  /** The character the creator picked as their picture (AVATARS in @tsunagu/core). */
+  avatar: text("avatar").notNull().default("bunny"),
   theme: text("theme").notNull().default("washi"),
   displayCurrency: text("display_currency").notNull().default("USD"),
   locale: text("locale").notNull().default("en"),
@@ -40,6 +42,7 @@ export const users = pgTable("users", {
 }, (t) => [
   uniqueIndex("users_handle_key").on(t.handle),
   check("users_handle_format", sql`${t.handle} IS NULL OR ${t.handle} ~ '^[a-z0-9_]{3,30}$'`),
+  check("users_avatar", sql`${t.avatar} IN ('bunny', 'mochi', 'cat', 'sprout', 'drop')`),
 ]);
 
 export const passkeys = pgTable("passkeys", {

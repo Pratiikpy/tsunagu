@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
-import { notifyPrefsFromJson } from "@tsunagu/core";
+import { avatarOf, notifyPrefsFromJson } from "@tsunagu/core";
 import { users } from "@tsunagu/db";
 import { activePocket } from "@/lib/payments";
 import { currentUser, db } from "@/lib/server";
 import { ICONS as SET } from "../../_boards/C_Settings";
+import { CreatorAvatar } from "../../_ui/CreatorAvatar";
 import { CreatorNav } from "../../_ui/CreatorNav";
 import { Svg } from "../../_ui/Svg";
 
@@ -20,7 +21,7 @@ export default async function SettingsPage() {
   const user = await currentUser();
   if (!user) redirect("/signin");
   if (!user.handle) redirect("/start");
-  const [me] = await db.select({ name: users.displayName, bio: users.bio, theme: users.theme, prefs: users.notifyPrefs }).from(users).where(eq(users.id, user.id));
+  const [me] = await db.select({ name: users.displayName, bio: users.bio, theme: users.theme, prefs: users.notifyPrefs, avatar: users.avatar }).from(users).where(eq(users.id, user.id));
   const helper = await activePocket(user.id, "helper");
   const prefs = notifyPrefsFromJson(me?.prefs);
   const name = me?.name || user.handle;
@@ -42,7 +43,7 @@ export default async function SettingsPage() {
       </header>
       <main className="pocket-body" style={{ borderTop: 0, gap: 12 }}>
         <div className="profile-card" data-testid="settings-profile">
-          <Svg svg={SET[0] as string} />
+          <CreatorAvatar avatar={avatarOf(me?.avatar)} label="Your picture" size="small" />
           <span className="who"><strong>{name}</strong><span>{me?.bio || "Add a line about what you make"}</span></span>
           <Link href="/home/settings/profile" className="chip-link press"><Svg svg={SET[1] as string} />Edit</Link>
         </div>

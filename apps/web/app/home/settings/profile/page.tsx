@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
+import { avatarOf } from "@tsunagu/core";
 import { users } from "@tsunagu/db";
 import { currentUser, db } from "@/lib/server";
 import { SettingsHeader } from "../SettingsHeader";
@@ -14,12 +15,12 @@ export default async function ProfilePage() {
   const user = await currentUser();
   if (!user) redirect("/signin");
   if (!user.handle) redirect("/start");
-  const [me] = await db.select({ name: users.displayName, bio: users.bio }).from(users).where(eq(users.id, user.id));
+  const [me] = await db.select({ name: users.displayName, bio: users.bio, avatar: users.avatar }).from(users).where(eq(users.id, user.id));
   return (
     <div className="phone">
       <SettingsHeader title="Your name" jp="なまえ" back="/home/settings" />
       <main className="pocket-body" style={{ borderTop: 0, gap: 12 }}>
-        <ProfileForm handle={user.handle} name={me?.name ?? ""} bio={me?.bio ?? ""} />
+        <ProfileForm handle={user.handle} name={me?.name ?? ""} bio={me?.bio ?? ""} avatar={avatarOf(me?.avatar)} />
       </main>
     </div>
   );

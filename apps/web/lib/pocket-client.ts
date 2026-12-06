@@ -90,8 +90,8 @@ let wasmModule: Promise<WasmModule> | null = null;
 export async function loadWasm(): Promise<WasmModule> {
   wasmModule ??= (async () => {
     const [glue, wasm] = await Promise.all([
-      verifiedBytes("/pocket/tsunagu_pocket_wasm.js", POCKET_INTEGRITY.glue),
-      verifiedBytes("/pocket/tsunagu_pocket_wasm_bg.wasm", POCKET_INTEGRITY.wasm),
+      verifiedBytes(`/${POCKET_INTEGRITY.glueFile}`, POCKET_INTEGRITY.glue),
+      verifiedBytes(`/${POCKET_INTEGRITY.wasmFile}`, POCKET_INTEGRITY.wasm),
     ]);
     const url = URL.createObjectURL(new Blob([glue], { type: "text/javascript" }));
     try {

@@ -152,43 +152,6 @@ export class TsunaguWallet {
         return ret;
     }
     /**
-     * Approve both fee shares of a cooperative close of a channel in any asset. `udt_json` is the
-     * token's type script for a token channel, or empty for plain CKB; `cell_deps` counts the
-     * funding lock's deps plus the token's, as the hub prices it (fiber-lib `shutdown_tx_size`).
-     * @param {string} channel_id
-     * @param {string} local_script_json
-     * @param {string} remote_script_json
-     * @param {string} udt_json
-     * @param {number} cell_deps
-     * @param {number} local_fee_rate
-     * @param {number} remote_fee_rate
-     * @returns {Promise<any>}
-     */
-    authorizeCloseAsset(channel_id, local_script_json, remote_script_json, udt_json, cell_deps, local_fee_rate, remote_fee_rate) {
-        const val5 = +cell_deps;
-        const val6 = +local_fee_rate;
-        const val7 = +remote_fee_rate;
-        let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3;
-        try {
-            ptr0 = passStringToWasm0(channel_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-            len0 = WASM_VECTOR_LEN;
-            ptr1 = passStringToWasm0(local_script_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-            len1 = WASM_VECTOR_LEN;
-            ptr2 = passStringToWasm0(remote_script_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-            len2 = WASM_VECTOR_LEN;
-            ptr3 = passStringToWasm0(udt_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-            len3 = WASM_VECTOR_LEN;
-        } catch (e) {
-            if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 1, 1); }
-            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 1, 1); }
-            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
-            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
-            throw e;
-        }
-        const ret = wasm.tsunaguwallet_authorizeCloseAsset(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, val5, val6, val7);
-        return ret;
-    }
-    /**
      * T-11: approve both fee shares of a plain-CKB cooperative close. The close fee is
      * `rate * size / 1000` per party, where size is that of a two-output close
      * transaction paying `local_script` and `remote_script` (same estimate as the SDK agent).
@@ -594,29 +557,6 @@ export class TsunaguWallet {
         }
     }
     /**
-     * The lock of this pocket's plain-CKB fee reserve (JSON script). Fund it with plain CKB
-     * before opening a token channel; the recovery kit can spend it, since it holds the root.
-     * @returns {string}
-     */
-    reserveLockJson() {
-        let deferred2_0;
-        let deferred2_1;
-        try {
-            const ret = wasm.tsunaguwallet_reserveLockJson(this.__wbg_ptr);
-            var ptr1 = ret[0];
-            var len1 = ret[1];
-            if (ret[3]) {
-                ptr1 = 0; len1 = 0;
-                throw takeFromExternrefTable0(ret[2]);
-            }
-            deferred2_0 = ptr1;
-            deferred2_1 = len1;
-            return getStringFromWasm0(ptr1, len1);
-        } finally {
-            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
-        }
-    }
-    /**
      * T-17: restore a kit on a new device in recovery-only mode. Channel signing
      * (commitments, revocations, closes, openings) is refused; only on-chain settlement
      * through `signWatchtower` and tenant re-registration are possible.
@@ -693,14 +633,10 @@ export class TsunaguWallet {
         }
     }
     /**
-     * T-17: sign a watchtower settlement after a force-close, paying this pocket's share to
-     * `destination` (the user's own CKB address) with a fee of at most `max_fee` shannons.
-     * Works for plain-CKB and token channels. The fee comes out of the payout when it can;
-     * otherwise (a timed-out outgoing payment, or a token payout short of its own cell) the
-     * pocket's fee reserve pays, signed here with the reserve key derived from the root.
-     * Resolves to `{"outcome":"idle"}`, `{"outcome":"needs_fee_input","reason":..}` (the reserve
-     * is missing or too small; nothing was signed), or `{"outcome":"submit","fee":..,
-     * "reserve_used":..,"params":...}` for `submit_watchtower_signature`.
+     * T-17: sign a watchtower settlement after a force-close, paying this pocket's share
+     * to `destination` (the user's own CKB address) with a fee of at most `max_fee`.
+     * Resolves to `{"outcome":"idle"}` or `{"outcome":"submit","params":...}` for
+     * `submit_watchtower_signature`.
      * @param {string} channel_id
      * @param {string} status_result_json
      * @param {string} destination_json
@@ -735,32 +671,6 @@ export class TsunaguWallet {
         const ptr0 = passStringToWasm0(channel_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.tsunaguwallet_stateStats(this.__wbg_ptr, ptr0, len0);
-        return ret;
-    }
-    /**
-     * Move the whole fee reserve to `destination` (the user's own address), paying `fee_rate`
-     * shannons per 1,000 bytes. `sighash_dep_json` is the secp256k1 dep group of the chain the
-     * pocket runs on. Resolves to `{"outcome":"empty"}` or `{"outcome":"signed","transaction":
-     * ..,"amount":..,"fee":..}`; the caller sends the transaction.
-     * @param {string} destination_json
-     * @param {string} sighash_dep_json
-     * @param {number} fee_rate
-     * @returns {Promise<any>}
-     */
-    sweepReserve(destination_json, sighash_dep_json, fee_rate) {
-        const val3 = +fee_rate;
-        let ptr0, len0, ptr1, len1;
-        try {
-            ptr0 = passStringToWasm0(destination_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-            len0 = WASM_VECTOR_LEN;
-            ptr1 = passStringToWasm0(sighash_dep_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-            len1 = WASM_VECTOR_LEN;
-        } catch (e) {
-            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
-            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
-            throw e;
-        }
-        const ret = wasm.tsunaguwallet_sweepReserve(this.__wbg_ptr, ptr0, len0, ptr1, len1, val3);
         return ret;
     }
     /**
@@ -803,19 +713,6 @@ export class TsunaguWallet {
 if (Symbol.dispose) TsunaguWallet.prototype[Symbol.dispose] = TsunaguWallet.prototype.free;
 
 /**
- * Trust these tokens (replacing any earlier list). A token whose code cell is not live or not
- * the expected code is refused, so the pocket never builds on an unverified token contract.
- * @param {string} assets_json
- * @returns {Promise<any>}
- */
-export function configureAssets(assets_json) {
-    const ptr0 = passStringToWasm0(assets_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.configureAssets(ptr0, len0);
-    return ret;
-}
-
-/**
  * Verify the genesis contracts against the wallet's own copies and record trusted deps.
  * @param {Uint8Array | number[]} auth
  * @param {Uint8Array | number[]} funding_lock
@@ -845,7 +742,6 @@ export function configureChain(auth, funding_lock, commitment_lock) {
  * Testnet and mainnet (ADR-14 recovery): the channel contracts live in deployed cells, not in
  * genesis. Each listed cell is fetched through the wallet's own chain source and must be live and
  * match its expected hash before it is trusted; the lists are funding deps and settlement deps.
- * The settlement list may carry, third, the sighash dep group the fee reserve's lock needs.
  * @param {string} funding_json
  * @param {string} settlement_json
  * @returns {Promise<any>}
@@ -1235,7 +1131,7 @@ function __wbg_get_imports() {
             return ret;
         },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 594, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 576, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen__convert__closures_____invoke__hdc50e757842fd59d);
             return ret;
         },

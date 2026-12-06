@@ -49,9 +49,9 @@ const fixture = (method: string, params: unknown[]) => rpc(env.DEV_FIXTURE_RPC_U
 
 const contract = (name: string) => new Uint8Array(readFileSync(resolve(ROOT, "apps/web", env.CONTRACTS_DIR ?? ".dev-contracts", name)));
 
-/** The WASM build under test: TSUNAGU_WASM_DIR, else the web app's tracked copy. */
+/** The WASM build under test: TSUNAGU_WASM_DIR, else the latest build (packages/pocket/pkg). */
 export async function loadWasm(): Promise<WasmModule & RecoveryWasm> {
-  const dir = process.env.TSUNAGU_WASM_DIR ?? resolve(ROOT, "apps/web/public/pocket");
+  const dir = process.env.TSUNAGU_WASM_DIR ?? resolve(ROOT, "packages/pocket/pkg");
   const mod = (await import(pathToFileURL(resolve(dir, "tsunagu_pocket_wasm.js")).href)) as WasmModule & RecoveryWasm & { default: (init: { module_or_path: BufferSource }) => Promise<unknown> };
   await mod.default({ module_or_path: readFileSync(resolve(dir, "tsunagu_pocket_wasm_bg.wasm")) });
   return mod;

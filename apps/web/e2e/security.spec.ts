@@ -40,7 +40,7 @@ test("a pocket whose code was altered on the way is refused, not run", async ({ 
   const errors: string[] = [];
   const { page } = await signUp(await browser.newContext(info.project.use), "sri", errors);
   // A CDN or proxy swaps one byte of the pocket's WASM.
-  await page.route("**/pocket/tsunagu_pocket_wasm_bg.wasm", async (route) => {
+  await page.route("**/pocket/tsunagu_pocket_wasm_bg.*.wasm", async (route) => {
     const res = await route.fetch();
     const body = Buffer.from(await res.body());
     body[body.length - 1] = (body[body.length - 1]! ^ 0xff) & 0xff;

@@ -16,6 +16,7 @@ hold = []
 [dependencies]
 fiber-lsp-sdk = { package = "fiber-lsp-sdk-tsunagu", path = "../sdk", features = ["snapshot"] }
 tsunagu-holds = { path = "../holds", features = ["adversary-sim"] }
+tsunagu-pocket-chain = { path = "../chain" }
 fiber-types = { workspace = true }
 fiber-json-types = { workspace = true, features = ["conversion"] }
 ckb-types = "1"

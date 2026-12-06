@@ -2037,6 +2037,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "tsunagu-pocket-chain"
+version = "0.1.0"
+dependencies = [
+ "ckb-hash",
+ "ckb-types",
+ "fiber-types",
+ "hkdf",
+ "secp256k1",
+ "sha2",
+]
+
+[[package]]
 name = "tsunagu-pocket-wasm"
 version = "0.1.0"
 dependencies = [
@@ -2055,6 +2067,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tsunagu-holds",
+ "tsunagu-pocket-chain",
  "wasm-bindgen",
  "wasm-bindgen-futures",
 ]

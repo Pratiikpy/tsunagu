@@ -61,6 +61,10 @@ extern "C" {
 thread_local! {
     static TRUSTED_DEPS: std::cell::RefCell<Option<(Vec<ckb_types::packed::CellDep>, Vec<ckb_types::packed::CellDep>)>> =
         const { std::cell::RefCell::new(None) };
+    /// Token assets this pocket trusts, each with the cell deps its type script needs (verified
+    /// live on the wallet's own chain source by `configureAssets`).
+    static TRUSTED_ASSETS: std::cell::RefCell<Vec<(ckb_types::packed::Script, Vec<ckb_types::packed::CellDep>)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 fn funding_deps() -> Option<Vec<ckb_types::packed::CellDep>> {
@@ -69,6 +73,27 @@ fn funding_deps() -> Option<Vec<ckb_types::packed::CellDep>> {
 
 fn settlement_deps() -> Option<Vec<ckb_types::packed::CellDep>> {
     TRUSTED_DEPS.with(|d| d.borrow().as_ref().map(|(_, s)| s.clone()))
+}
+
+/// The trusted deps of a token's type script; an unknown token has none and is refused.
+fn asset_deps(asset: &ckb_types::packed::Script) -> Result<Vec<ckb_types::packed::CellDep>, String> {
+    TRUSTED_ASSETS.with(|a| {
+        a.borrow()
+            .iter()
+            .find(|(script, _)| script == asset)
+            .map(|(_, deps)| deps.clone())
+            .ok_or_else(|| "this token is not one the pocket trusts (call configureAssets)".to_string())
+    })
+}
+
+/// The deps a commitment transaction spending the funding cell carries: the funding lock's, then
+/// the token's for a token channel (fiber-lib `get_cell_deps(vec![FundingLock], udt)`).
+fn commitment_deps(asset: Option<&ckb_types::packed::Script>) -> Result<Option<Vec<ckb_types::packed::CellDep>>, String> {
+    let Some(mut deps) = funding_deps() else { return Ok(None) };
+    if let Some(asset) = asset {
+        deps.extend(asset_deps(asset)?);
+    }
+    Ok(Some(deps))
 }
 
 async fn committed_tx(hash: &ckb_types::packed::Byte32)
@@ -103,44 +128,43 @@ fn matches_commitment(source: Hash256, tx: &ckb_types::packed::Transaction,
         && deps.is_some_and(|d| tx.raw().cell_deps().into_iter().collect::<Vec<_>>() == d)
 }
 
-async fn chain_lineage(source: Hash256, outpoint: &ckb_types::packed::OutPoint) -> Result<(), String> {
+/// Output zero of a committed transaction, with its data.
+fn output_zero(tx: &ckb_types::packed::Transaction) -> Result<(ckb_types::packed::CellOutput, Vec<u8>), String> {
+    let raw = tx.raw();
+    let output = raw.outputs().get(0).ok_or("missing commitment output")?;
+    let data = raw.outputs_data().get(0).ok_or("missing commitment data")?.raw_data().to_vec();
+    Ok((output, data))
+}
+
+/// Walk from the cell at `outpoint` back to the commitment `source` the pocket signed: every link
+/// must be a valid successor of its parent (same contract and channel, same asset, never more
+/// tokens), and the signed commitment must hold exactly the channel's `asset` (None = plain CKB).
+async fn chain_lineage(
+    source: Hash256,
+    outpoint: &ckb_types::packed::OutPoint,
+    asset: Option<&ckb_types::packed::Script>,
+) -> Result<(), String> {
+    use tsunagu_pocket_chain::lineage::{check_descendant, check_source};
     if outpoint.index() != 0u32.pack() {
         return Err("commitment must be output zero".into());
     }
+    let deps = commitment_deps(asset)?;
     let mut current = outpoint.clone();
     for _ in 0..128 {
         let (tx, _) = committed_tx(&current.tx_hash()).await?;
         let packed: ckb_types::packed::Transaction = tx.inner.clone().into();
-        if packed.raw().outputs().get(0).and_then(|o| o.type_().to_opt()).is_some() {
-            return Err("UDT commitments are not supported by this pocket yet (fail closed)".into());
+        let (output, data) = output_zero(&packed)?;
+        if matches_commitment(source, &packed, deps.as_deref()) {
+            return check_source(&output, &data, asset);
         }
-        if matches_commitment(source, &packed, funding_deps().as_deref()) {
-            return Ok(());
-        }
-        let output = tx.inner.outputs.first().ok_or("missing descendant")?;
-        let parent: ckb_types::packed::OutPoint =
-            tx.inner.inputs.first().ok_or("missing ancestor")?.previous_output.clone().into();
+        let parent = packed.raw().inputs().get(0).ok_or("missing ancestor")?.previous_output();
         if parent.index() != 0u32.pack() {
             return Err("ancestor must be output zero".into());
         }
         let (previous, _) = committed_tx(&parent.tx_hash()).await?;
-        let previous = previous.inner.outputs.first().ok_or("missing ancestor output")?;
-        let args = output.lock.args.as_bytes();
-        let prev = previous.lock.args.as_bytes();
-        if args.len() != fiber_types::ChannelFeatures::LOCK_ARGS_LEN {
-            return Err("invalid V2 commitment args".into());
-        }
-        fiber_types::ChannelFeatures::from_bits(args[57]).map_err(|e| e.to_string())?;
-        if !(output.lock.code_hash == previous.lock.code_hash
-            && output.lock.hash_type == previous.lock.hash_type
-            && output.type_ == previous.type_
-            && args.len() == prev.len()
-            && args[57..] == prev[57..]
-            && args[..36] == prev[..36]
-            && args[56] == 1)
-        {
-            return Err("not a commitment descendant".into());
-        }
+        let previous: ckb_types::packed::Transaction = previous.inner.into();
+        let (previous_output, previous_data) = output_zero(&previous)?;
+        check_descendant(&output, &data, &previous_output, &previous_data)?;
         current = parent;
     }
     Err("commitment ancestry exceeds limit".into())
@@ -234,52 +258,85 @@ struct DeployedDep {
     data_hash: Option<ckb_types::H256>,
 }
 
+/// Fetch each listed contract cell through the wallet's own chain source; it must be live and
+/// match its expected type hash or data hash before it is trusted as a dep.
+async fn verify_deps(specs: Vec<DeployedDep>) -> Result<Vec<ckb_types::packed::CellDep>, JsValue> {
+    let mut deps = Vec::new();
+    for d in specs {
+        let cell: serde_json::Value = ckb_call("get_live_cell", json!([{ "tx_hash": d.tx_hash, "index": format!("{:#x}", d.index) }, true]))
+            .await
+            .map_err(|e| JsValue::from_str(&format!("{e:?}")))?;
+        if cell["status"] != "live" {
+            return Err(JsValue::from_str("a contract cell is not live"));
+        }
+        if let Some(expected) = d.type_hash {
+            let script: ckb_jsonrpc_types::Script = serde_json::from_value(cell["cell"]["output"]["type"].clone())
+                .map_err(|_| JsValue::from_str("contract cell has no type script"))?;
+            let packed: ckb_types::packed::Script = script.into();
+            let actual: ckb_types::H256 = packed.calc_script_hash().unpack();
+            if actual != expected {
+                return Err(JsValue::from_str("contract cell's type hash differs from the expected contract"));
+            }
+        }
+        if let Some(expected) = d.data_hash {
+            let content = cell["cell"]["data"]["content"].as_str().ok_or_else(|| JsValue::from_str("contract cell has no data"))?;
+            let bytes = hex::decode(content.trim_start_matches("0x")).map_err(|_| JsValue::from_str("bad contract data"))?;
+            let actual: ckb_types::H256 = ckb_types::packed::CellOutput::calc_data_hash(&bytes).unpack();
+            if actual != expected {
+                return Err(JsValue::from_str("contract cell's code differs from the expected contract"));
+            }
+        }
+        deps.push(
+            ckb_types::packed::CellDep::new_builder()
+                .out_point(ckb_types::packed::OutPoint::new_builder().tx_hash(d.tx_hash.pack()).index(d.index).build())
+                .dep_type(d.dep_type)
+                .build(),
+        );
+    }
+    Ok(deps)
+}
+
 /// Testnet and mainnet (ADR-14 recovery): the channel contracts live in deployed cells, not in
 /// genesis. Each listed cell is fetched through the wallet's own chain source and must be live and
 /// match its expected hash before it is trusted; the lists are funding deps and settlement deps.
+/// The settlement list may carry, third, the sighash dep group the fee reserve's lock needs.
 #[wasm_bindgen(js_name = configureDeployed)]
 pub fn configure_deployed(funding_json: String, settlement_json: String) -> js_sys::Promise {
     future_to_promise(async move {
-        let mut lists: Vec<Vec<ckb_types::packed::CellDep>> = Vec::new();
-        for raw in [funding_json, settlement_json] {
-            let specs: Vec<DeployedDep> = serde_json::from_str(&raw).map_err(|e| JsValue::from_str(&format!("bad dep list: {e}")))?;
-            let mut deps = Vec::new();
-            for d in specs {
-                let cell: serde_json::Value = ckb_call("get_live_cell", json!([{ "tx_hash": d.tx_hash, "index": format!("{:#x}", d.index) }, true]))
-                    .await
-                    .map_err(|e| JsValue::from_str(&format!("{e:?}")))?;
-                if cell["status"] != "live" {
-                    return Err(JsValue::from_str("a contract cell is not live"));
-                }
-                if let Some(expected) = d.type_hash {
-                    let script: ckb_jsonrpc_types::Script = serde_json::from_value(cell["cell"]["output"]["type"].clone())
-                        .map_err(|_| JsValue::from_str("contract cell has no type script"))?;
-                    let packed: ckb_types::packed::Script = script.into();
-                    let actual: ckb_types::H256 = packed.calc_script_hash().unpack();
-                    if actual != expected {
-                        return Err(JsValue::from_str("contract cell's type hash differs from the expected contract"));
-                    }
-                }
-                if let Some(expected) = d.data_hash {
-                    let content = cell["cell"]["data"]["content"].as_str().ok_or_else(|| JsValue::from_str("contract cell has no data"))?;
-                    let bytes = hex::decode(content.trim_start_matches("0x")).map_err(|_| JsValue::from_str("bad contract data"))?;
-                    let actual: ckb_types::H256 = ckb_types::packed::CellOutput::calc_data_hash(&bytes).unpack();
-                    if actual != expected {
-                        return Err(JsValue::from_str("contract cell's code differs from the expected contract"));
-                    }
-                }
-                deps.push(
-                    ckb_types::packed::CellDep::new_builder()
-                        .out_point(ckb_types::packed::OutPoint::new_builder().tx_hash(d.tx_hash.pack()).index(d.index).build())
-                        .dep_type(d.dep_type)
-                        .build(),
-                );
-            }
-            lists.push(deps);
-        }
-        let settlement = lists.pop().unwrap_or_default();
-        let funding = lists.pop().unwrap_or_default();
+        let parse = |raw: &str| -> Result<Vec<DeployedDep>, JsValue> {
+            serde_json::from_str(raw).map_err(|e| JsValue::from_str(&format!("bad dep list: {e}")))
+        };
+        let funding = verify_deps(parse(&funding_json)?).await?;
+        let settlement = verify_deps(parse(&settlement_json)?).await?;
         TRUSTED_DEPS.with(|d| *d.borrow_mut() = Some((funding, settlement)));
+        Ok(JsValue::TRUE)
+    })
+}
+
+/// One token the pocket may hold a channel in: its exact type script and the contract cells its
+/// type script needs, each verified like `configureDeployed`'s.
+#[derive(serde::Deserialize)]
+struct TrustedAsset {
+    script: ckb_jsonrpc_types::Script,
+    cell_deps: Vec<DeployedDep>,
+}
+
+/// Trust these tokens (replacing any earlier list). A token whose code cell is not live or not
+/// the expected code is refused, so the pocket never builds on an unverified token contract.
+#[wasm_bindgen(js_name = configureAssets)]
+pub fn configure_assets(assets_json: String) -> js_sys::Promise {
+    future_to_promise(async move {
+        let assets: Vec<TrustedAsset> =
+            serde_json::from_str(&assets_json).map_err(|e| JsValue::from_str(&format!("bad asset list: {e}")))?;
+        let mut trusted = Vec::new();
+        for asset in assets {
+            if asset.cell_deps.is_empty() {
+                return Err(JsValue::from_str("a token needs at least one verified cell dep"));
+            }
+            let deps = verify_deps(asset.cell_deps).await?;
+            trusted.push((asset.script.into(), deps));
+        }
+        TRUSTED_ASSETS.with(|a| *a.borrow_mut() = trusted);
         Ok(JsValue::TRUE)
     })
 }
@@ -301,10 +358,13 @@ async fn ckb_call<T: serde::de::DeserializeOwned>(
     serde_json::from_str(&text).map_err(chain_err)
 }
 
-/// Reads live cells and median time from the wallet's chosen CKB RPC (or light client).
-/// Lineage and maturity checks are only used by on-chain spend signing, which this spike
-/// does not perform; they refuse (fail closed) instead of approving.
-struct HostChain;
+/// Reads live cells and median time from the wallet's chosen CKB RPC (or light client), and
+/// walks commitment lineage for on-chain settlement. `asset` is the channel's approved asset
+/// (None for plain CKB): lineage fails unless the signed commitment holds exactly that asset.
+#[derive(Default)]
+struct HostChain {
+    asset: Option<ckb_types::packed::Script>,
+}
 
 #[async_trait::async_trait(?Send)]
 impl fiber_lsp_sdk::ChainVerifier for HostChain {
@@ -335,7 +395,7 @@ impl fiber_lsp_sdk::ChainVerifier for HostChain {
         source: Hash256,
         outpoint: &ckb_types::packed::OutPoint,
     ) -> Result<(), fiber_lsp_sdk::SignerError> {
-        chain_lineage(source, outpoint).await.map_err(chain_err)
+        chain_lineage(source, outpoint, self.asset.as_ref()).await.map_err(chain_err)
     }
 
     async fn verify_maturity(
@@ -697,6 +757,50 @@ impl PocketStore {
 
 async fn futures_snapshot(store: &PocketStore) -> Result<Vec<u8>, JsValue> {
     store.snapshot().await.map_err(js_err)
+}
+
+// ---- Fee reserve ----
+
+/** What one watchtower request came to. */
+enum Signed {
+    Idle,
+    /** The request spends a cell that is no longer live; the watchtower will offer a fresh one. */
+    Stale,
+    /** The settlement needs the fee reserve, which is missing or too small (the reason says which). */
+    NeedsFeeInput(String),
+    Submit(fiber_json_types::SubmitWatchtowerSignatureParams, u64, bool),
+}
+
+fn reserve_key(root_hex: &str) -> Result<tsunagu_pocket_chain::reserve::ReserveKey, JsValue> {
+    let root = hex::decode(root_hex).map_err(js_err)?;
+    tsunagu_pocket_chain::reserve::ReserveKey::derive(&root).map_err(js_err)
+}
+
+/// Live plain-CKB cells under the reserve lock, found with the wallet's own indexer and each
+/// confirmed live, unencumbered and correctly locked through the independent chain source.
+async fn reserve_cells(
+    lock: &ckb_types::packed::Script,
+    chain: &HostChain,
+) -> Result<Vec<(ckb_types::packed::OutPoint, u64)>, SessionError> {
+    let script: ckb_jsonrpc_types::Script = lock.clone().into();
+    let found: serde_json::Value = ckb_call("get_cells", json!([{
+        "script": script, "script_type": "lock",
+        "filter": { "script_len_range": ["0x0", "0x1"], "output_data_len_range": ["0x0", "0x1"] },
+    }, "asc", "0x3c"]))
+    .await
+    .map_err(|e| SessionError::Invalid(format!("{e:?}")))?;
+    let objects = found["objects"].as_array().cloned().unwrap_or_default();
+    let mut cells = Vec::new();
+    for object in objects {
+        let point: ckb_jsonrpc_types::OutPoint = serde_json::from_value(object["out_point"].clone()).map_err(session_err)?;
+        let point: ckb_types::packed::OutPoint = point.into();
+        let live = fiber_lsp_sdk::ChainVerifier::live_cell(chain, &point).await?;
+        if live.output.lock() != *lock || live.output.type_().to_opt().is_some() || !live.data.is_empty() {
+            continue;
+        }
+        cells.push((point, live.output.capacity().unpack()));
+    }
+    Ok(cells)
 }
 
 // ---- Wallet object ----
@@ -1083,7 +1187,7 @@ impl TsunaguWallet {
             let result = async {
                 let signer = inner.session.channel_signer(channel_id).await?;
                 let reference = signer
-                    .authorize_preimage_release(hash, preimage, now_ms as u64, &HostChain)
+                    .authorize_preimage_release(hash, preimage, now_ms as u64, &HostChain::default())
                     .await?;
                 Ok::<_, SessionError>(reference)
             }
@@ -1142,25 +1246,30 @@ impl TsunaguWallet {
     #[wasm_bindgen(js_name = authorizeClose)]
     pub fn authorize_close(&self, channel_id: String, local_script_json: String, remote_script_json: String,
                            local_fee_rate: u32, remote_fee_rate: u32) -> js_sys::Promise {
+        self.authorize_close_asset(channel_id, local_script_json, remote_script_json, String::new(), 2, local_fee_rate, remote_fee_rate)
+    }
+
+    /// Approve both fee shares of a cooperative close of a channel in any asset. `udt_json` is the
+    /// token's type script for a token channel, or empty for plain CKB; `cell_deps` counts the
+    /// funding lock's deps plus the token's, as the hub prices it (fiber-lib `shutdown_tx_size`).
+    #[wasm_bindgen(js_name = authorizeCloseAsset)]
+    #[allow(clippy::too_many_arguments)]
+    pub fn authorize_close_asset(&self, channel_id: String, local_script_json: String, remote_script_json: String,
+                                 udt_json: String, cell_deps: u32, local_fee_rate: u32, remote_fee_rate: u32) -> js_sys::Promise {
         let cell = self.cell.clone();
         future_to_promise(async move {
+            use tsunagu_pocket_chain::close::{close_tx_size, fee_share};
             let channel_id = parse_hash(&channel_id)?;
             let local: ckb_jsonrpc_types::Script = serde_json::from_str(&local_script_json).map_err(js_err)?;
             let remote: ckb_jsonrpc_types::Script = serde_json::from_str(&remote_script_json).map_err(js_err)?;
-            let tx = ckb_types::core::TransactionBuilder::default()
-                .cell_deps(vec![ckb_types::packed::CellDep::default(); 2])
-                .input(ckb_types::packed::CellInput::default())
-                .outputs([local, remote].into_iter().map(|script| {
-                    ckb_types::packed::CellOutput::new_builder()
-                        .lock(Into::<ckb_types::packed::Script>::into(script))
-                        .build()
-                }))
-                .outputs_data(vec![ckb_types::packed::Bytes::default(); 2])
-                .witness([0u8; 112].pack())
-                .build();
-            let size = tx.data().serialized_size_in_block() as u64;
-            let local_fee_share = u64::from(local_fee_rate) * size / 1000;
-            let remote_fee_share = u64::from(remote_fee_rate) * size / 1000;
+            let udt: Option<ckb_types::packed::Script> = if udt_json.is_empty() {
+                None
+            } else {
+                Some(serde_json::from_str::<ckb_jsonrpc_types::Script>(&udt_json).map_err(js_err)?.into())
+            };
+            let size = close_tx_size(&local.into(), &remote.into(), udt.as_ref(), cell_deps as usize);
+            let local_fee_share = fee_share(size, u64::from(local_fee_rate));
+            let remote_fee_share = fee_share(size, u64::from(remote_fee_rate));
             let inner = take(&cell)?;
             let result = async {
                 inner.session.channel_signer(channel_id).await?
@@ -1181,15 +1290,21 @@ impl TsunaguWallet {
         })
     }
 
-    /// T-17: sign a watchtower settlement after a force-close, paying this pocket's share
-    /// to `destination` (the user's own CKB address) with a fee of at most `max_fee`.
-    /// Resolves to `{"outcome":"idle"}` or `{"outcome":"submit","params":...}` for
-    /// `submit_watchtower_signature`.
+    /// T-17: sign a watchtower settlement after a force-close, paying this pocket's share to
+    /// `destination` (the user's own CKB address) with a fee of at most `max_fee` shannons.
+    /// Works for plain-CKB and token channels. The fee comes out of the payout when it can;
+    /// otherwise (a timed-out outgoing payment, or a token payout short of its own cell) the
+    /// pocket's fee reserve pays, signed here with the reserve key derived from the root.
+    /// Resolves to `{"outcome":"idle"}`, `{"outcome":"needs_fee_input","reason":..}` (the reserve
+    /// is missing or too small; nothing was signed), or `{"outcome":"submit","fee":..,
+    /// "reserve_used":..,"params":...}` for `submit_watchtower_signature`.
     #[wasm_bindgen(js_name = signWatchtower)]
     pub fn sign_watchtower(&self, channel_id: String, status_result_json: String,
                            destination_json: String, max_fee: u32) -> js_sys::Promise {
         let cell = self.cell.clone();
+        let root_hex = self.backup_hex.clone();
         future_to_promise(async move {
+            use tsunagu_pocket_chain::settle::{fund, paid_fee, FundError, Funding, Reserve, Template};
             let channel_id = parse_hash(&channel_id)?;
             let result: fiber_json_types::GetWatchtowerSigningStatusResult =
                 serde_json::from_str(&status_result_json).map_err(js_err)?;
@@ -1199,76 +1314,148 @@ impl TsunaguWallet {
             let fiber_json_types::WatchtowerSigningStatus::ExternalFundingRequired { content, required_expiry_since, .. } = &status else {
                 return Ok(JsValue::from_str(r#"{"outcome":"idle"}"#));
             };
-            if required_expiry_since.is_some() {
-                return Ok(JsValue::from_str(r#"{"outcome":"needs_fee_input","reason":"timeout TLC spend needs a wallet fee input"}"#));
-            }
-            // Fund the template: the last output pays `destination`, less a fee of one shannon per byte (at least 1,000).
+            let required_expiry_since = *required_expiry_since;
             let template: ckb_types::packed::Transaction = content.transaction.clone().into();
-            let mut outputs: Vec<_> = template.raw().outputs().into_iter().collect();
-            let payout_idx = outputs.len().checked_sub(1).ok_or_else(|| JsValue::from_str("template has no payout output"))?;
-            let payout_capacity: u64 = outputs[payout_idx].capacity().unpack();
-            outputs[payout_idx] = outputs[payout_idx].clone().as_builder().lock(destination.clone()).build();
-            let with_dest = template.clone().into_view().as_advanced_builder().set_outputs(outputs.clone()).build();
-            let fee = (with_dest.data().serialized_size_in_block() as u64).max(1_000);
-            if fee > u64::from(max_fee) {
-                return Err(JsValue::from_str(&format!("required fee {fee} exceeds the approved maximum {max_fee}")));
+            let settlement = settlement_deps().ok_or_else(|| js_err("call configureChain first"))?;
+            if settlement.len() < 2 {
+                return Err(js_err("the settlement contract deps are incomplete"));
             }
-            let adjusted = payout_capacity.checked_sub(fee).ok_or_else(|| JsValue::from_str("payout smaller than the fee"))?;
-            outputs[payout_idx] = outputs[payout_idx].clone().as_builder().capacity(adjusted).build();
-            let funded: ckb_types::packed::Transaction = with_dest.as_advanced_builder().set_outputs(outputs).build().data();
-            let deps: Vec<ckb_types::packed::CellDep> = settlement_deps()
-                .ok_or_else(|| JsValue::from_str("call configureChain first"))?
-                .into_iter().take(2).collect();
-            let first = funded.raw().inputs().get(0).ok_or_else(|| JsValue::from_str("missing commitment input"))?.previous_output();
+            let first = template.raw().inputs().get(0).ok_or_else(|| js_err("missing commitment input"))?.previous_output();
+            let reserve_key = reserve_key(&root_hex)?;
             let inner = take(&cell)?;
             let outcome = async {
+                let invalid = |m: String| SessionError::Invalid(m);
+                // The watchtower may still be offering a template whose commitment cell the other
+                // side has just spent with its own settlement; it then offers one for the
+                // successor cell. Signing a spent input achieves nothing, so wait for that one.
+                let point: ckb_jsonrpc_types::OutPoint = first.clone().into();
+                let input0: serde_json::Value = ckb_call("get_live_cell", json!([point, false])).await?;
+                if input0["status"] != "live" {
+                    return Ok(Signed::Stale);
+                }
                 let signer = inner.session.channel_signer(channel_id).await?;
-                let chain = HostChain;
-                let mut source = None;
+                // The commitment this spend descends from, and the channel's asset, both taken
+                // from what this pocket signed, never from the template.
+                let mut found = None;
                 let mut errors = Vec::new();
                 for record in signer.recovery_records().await? {
+                    let asset = record.transaction.raw().outputs().get(0).and_then(|o| o.type_().to_opt());
+                    let chain = HostChain { asset };
                     match fiber_lsp_sdk::ChainVerifier::verify_commitment_lineage(&chain, record.reference.tx_hash, &first).await {
-                        Ok(()) => { source = Some(record.reference); break; }
+                        Ok(()) => { found = Some((record.reference, chain)); break; }
                         Err(e) => errors.push(format!("{e:?}")),
                     }
                 }
-                let source = source.ok_or_else(|| SessionError::Invalid(format!("no verified commitment ancestor: {}", errors.join("; "))))?;
-                let mut total = 0u64;
-                for input in funded.raw().inputs() {
-                    let c = fiber_lsp_sdk::ChainVerifier::live_cell(&chain, &input.previous_output()).await?;
-                    let cap: u64 = c.output.capacity().unpack();
-                    total = total.checked_add(cap).ok_or_else(|| SessionError::Invalid("capacity overflow".into()))?;
+                let (source, chain) = found.ok_or_else(|| invalid(format!("no verified commitment ancestor: {}", errors.join("; "))))?;
+                let commitment = fiber_lsp_sdk::ChainVerifier::live_cell(&chain, &first).await?;
+                let commitment_capacity: u64 = commitment.output.capacity().unpack();
+                let mut deps: Vec<ckb_types::packed::CellDep> = settlement[..2].to_vec();
+                if let Some(asset) = &chain.asset {
+                    deps.extend(asset_deps(asset).map_err(invalid)?);
                 }
-                for output in funded.raw().outputs() {
-                    let cap: u64 = output.capacity().unpack();
-                    total = total.checked_sub(cap).ok_or_else(|| SessionError::Invalid("negative fee".into()))?;
+                let tpl = Template { tx: &template, commitment_capacity, required_expiry_since };
+                let funding = |deps: &[ckb_types::packed::CellDep], reserve: Option<&Reserve>| {
+                    fund(&tpl, &Funding { destination: &destination, cell_deps: deps, reserve, fee_rate: 1000, max_fee: u64::from(max_fee) })
+                };
+                // A settlement the pocket cannot fund yet is not an error: the watchtower asks again,
+                // and the caller can top the reserve up meanwhile.
+                let (plan, sponsor) = match funding(&deps, None) {
+                    Ok(plan) => (plan, None),
+                    Err(FundError::NeedsReserve { .. }) => {
+                        let Some(sighash) = settlement.get(2) else {
+                            return Ok(Signed::NeedsFeeInput("the fee reserve's lock dep is not configured".into()));
+                        };
+                        deps.push(sighash.clone());
+                        let lock = reserve_key.lock();
+                        let reserve = Reserve { cells: reserve_cells(&lock, &chain).await?, lock: lock.clone() };
+                        match funding(&deps, Some(&reserve)) {
+                            Ok(plan) => (plan, Some(lock)),
+                            Err(e @ (FundError::NeedsReserve { .. } | FundError::ReserveTooSmall { .. })) => {
+                                return Ok(Signed::NeedsFeeInput(e.to_string()));
+                            }
+                            Err(e) => return Err(invalid(e.to_string())),
+                        }
+                    }
+                    Err(e) => return Err(invalid(e.to_string())),
+                };
+                let funded = if plan.reserve_indices.is_empty() {
+                    plan.tx.clone()
+                } else {
+                    reserve_key.sign_inputs(&plan.tx, &plan.reserve_indices).map_err(invalid)?
+                };
+                // Cross-check the fee against the live inputs, independently of the plan.
+                let mut capacities = vec![commitment_capacity];
+                for point in &plan.reserve_inputs {
+                    capacities.push(fiber_lsp_sdk::ChainVerifier::live_cell(&chain, point).await?.output.capacity().unpack());
+                }
+                if paid_fee(&funded, &capacities).map_err(invalid)? != plan.fee {
+                    return Err(invalid("funded settlement fee does not match its plan".into()));
                 }
                 let auth = fiber_lsp_sdk::OnchainSpendAuthorization {
-                    source, destination: destination.clone(), fee_sponsor_lock: None, fee: total,
-                    additional_inputs: vec![], cell_deps: deps,
+                    source, destination: destination.clone(), fee_sponsor_lock: sponsor, fee: plan.fee,
+                    additional_inputs: plan.reserve_inputs.clone(), cell_deps: deps,
                 };
                 let now = js_sys::Date::now() as u64;
-                let funded_json: ckb_jsonrpc_types::Transaction = funded.clone().into();
+                let funded_json: ckb_jsonrpc_types::Transaction = funded.into();
                 let out = inner.session.handle_external_funding_watchtower_status(channel_id, status.clone(), funded_json, auth, &chain, now).await?;
                 match out {
                     ProcessOutcome::NeedConfirmation(pending) => {
                         match inner.session.confirm_external_funding_onchain(pending, &chain, now).await? {
-                            SubmitParams::Watchtower(params) => Ok(Some((params, total))),
+                            SubmitParams::Watchtower(params) => Ok(Signed::Submit(params, plan.fee, !plan.reserve_inputs.is_empty())),
                             _ => Err(SessionError::Invalid("expected a watchtower signature".into())),
                         }
                     }
-                    ProcessOutcome::Idle => Ok(None),
+                    ProcessOutcome::Idle => Ok(Signed::Idle),
                     _ => Err(SessionError::Invalid("watchtower signing must require explicit confirmation".into())),
                 }
             }
             .await;
             *cell.borrow_mut() = Some(inner);
             match outcome.map_err(js_err)? {
-                None => Ok(JsValue::from_str(r#"{"outcome":"idle"}"#)),
-                Some((params, total_fee)) => Ok(JsValue::from_str(&json!({
-                    "outcome": "submit", "fee": total_fee, "params": params
+                Signed::Idle => Ok(JsValue::from_str(r#"{"outcome":"idle"}"#)),
+                Signed::Stale => Ok(JsValue::from_str(r#"{"outcome":"idle","reason":"the request's commitment cell is already spent"}"#)),
+                Signed::NeedsFeeInput(reason) => Ok(JsValue::from_str(&json!({ "outcome": "needs_fee_input", "reason": reason }).to_string())),
+                Signed::Submit(params, fee, reserve_used) => Ok(JsValue::from_str(&json!({
+                    "outcome": "submit", "fee": fee, "reserve_used": reserve_used, "params": params
                 }).to_string())),
             }
+        })
+    }
+
+    /// The lock of this pocket's plain-CKB fee reserve (JSON script). Fund it with plain CKB
+    /// before opening a token channel; the recovery kit can spend it, since it holds the root.
+    #[wasm_bindgen(js_name = reserveLockJson)]
+    pub fn reserve_lock_json(&self) -> Result<String, JsValue> {
+        let lock: ckb_jsonrpc_types::Script = reserve_key(&self.backup_hex)?.lock().into();
+        serde_json::to_string(&lock).map_err(js_err)
+    }
+
+    /// Move the whole fee reserve to `destination` (the user's own address), paying `fee_rate`
+    /// shannons per 1,000 bytes. `sighash_dep_json` is the secp256k1 dep group of the chain the
+    /// pocket runs on. Resolves to `{"outcome":"empty"}` or `{"outcome":"signed","transaction":
+    /// ..,"amount":..,"fee":..}`; the caller sends the transaction.
+    #[wasm_bindgen(js_name = sweepReserve)]
+    pub fn sweep_reserve(&self, destination_json: String, sighash_dep_json: String, fee_rate: u32) -> js_sys::Promise {
+        let root_hex = self.backup_hex.clone();
+        future_to_promise(async move {
+            let destination: ckb_jsonrpc_types::Script = serde_json::from_str(&destination_json).map_err(js_err)?;
+            let destination: ckb_types::packed::Script = destination.into();
+            let dep: ckb_jsonrpc_types::CellDep = serde_json::from_str(&sighash_dep_json).map_err(js_err)?;
+            let key = reserve_key(&root_hex)?;
+            let lock = key.lock();
+            if destination == lock {
+                return Err(js_err("the reserve cannot be swept to itself"));
+            }
+            let cells = reserve_cells(&lock, &HostChain::default()).await.map_err(js_err)?;
+            if cells.is_empty() {
+                return Ok(JsValue::from_str(r#"{"outcome":"empty"}"#));
+            }
+            let (unsigned, fee) = tsunagu_pocket_chain::reserve::sweep_tx(&cells, &destination, &dep.into(), u64::from(fee_rate)).map_err(js_err)?;
+            let indices: Vec<usize> = (0..cells.len()).collect();
+            let signed = key.sign_inputs(&unsigned, &indices).map_err(js_err)?;
+            let amount: u64 = signed.raw().outputs().get(0).map(|o| o.capacity().unpack()).unwrap_or(0);
+            let tx: ckb_jsonrpc_types::Transaction = signed.into();
+            Ok(JsValue::from_str(&json!({ "outcome": "signed", "transaction": tx, "amount": amount, "fee": fee }).to_string()))
         })
     }
 

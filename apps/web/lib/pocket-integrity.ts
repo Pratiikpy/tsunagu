@@ -5,6 +5,6 @@
  * serves this bundle too (docs/TECHNICAL.md, Security model).
  */
 export const POCKET_INTEGRITY = {
-  glue: "4314cd117e80f8592effbf1efd70409297b943d5cc8a48212a11c72db9218f95",
-  wasm: "2907150ddded9456739feff830997e778c1a44062aae3b3fad849ff6e3d4fd9d"
+  glue: "608b08017ccd540973e5b2bcb899ad6dc392e2ea2a7a1a1fc64f32db96508559",
+  wasm: "af849dd344f53f99eabb8e722cf783ee83a5f00e3ac22a22b2502913d80b8ad5"
 } as const;

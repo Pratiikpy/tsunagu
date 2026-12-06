@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["sdk", "holds", "wasm"]
+members = ["sdk", "holds", "chain", "wasm"]
 
 [workspace.dependencies]
 # Fiber v0.11.0-rc2, the release the hub runs.

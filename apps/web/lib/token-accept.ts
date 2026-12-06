@@ -83,5 +83,13 @@ export async function acceptTokenOpening(userId: string, role: "main" | "helper"
     }
     await new Promise((res) => setTimeout(res, POLL_MS));
   }
+  // Not found in time: the opening was already accepted (a resend), or it never reached the hub's
+  // pending list while we looked. Logged with what was seen, so a stalled RUSD pocket can be traced.
+  const { channels } = (await gateway.pendingChannels().catch(() => ({ channels: [] }))) as { channels: PendingChannel[] };
+  const mine = channels.filter((c) => c.pubkey.toLowerCase() === tenantPubkey.toLowerCase());
+  log.error("token_opening_not_found", {
+    tenantPubkey, amount: amount.toString(), lookedMs: LOOK_MS,
+    seen: mine.map((c) => ({ id: c.channel_id, state: c.state.state_name, acceptor: c.is_acceptor, local: c.local_balance, remote: c.remote_balance, token: Boolean(c.funding_udt_type_script) })),
+  });
   return null;
 }

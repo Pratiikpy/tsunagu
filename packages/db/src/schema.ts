@@ -109,7 +109,13 @@ export const pockets = pgTable("pockets", {
   /** When the worker put this idle pocket's hub runtime to sleep; cleared when it talks again. */
   tenantEvictedAt: timestamp("tenant_evicted_at", { withTimezone: true }),
   /** Lost-phone recovery in progress (ADR-14): the channel closed, its balance and the destination's starting capacity. */
-  recovery: jsonb("recovery").$type<{ channelId: string; balance: string; baseline: string; closedAt: number; destination?: { code_hash: string; hash_type: string; args: string }; held?: string; heldUntil?: number }>(),
+  recovery: jsonb("recovery").$type<{ channelId: string; balance: string; baseline: string; closedAt: number; destination?: { code_hash: string; hash_type: string; args: string }; held?: string; heldUntil?: number;
+    /**
+     * Every channel being recovered when the pocket also had a token channel: each one's balance and
+     * the destination's starting holding in that channel's units (plain CKB only for the CKB channel,
+     * so the token payout's cell doesn't count as CKB), and whether its money has arrived.
+     */
+    channels?: Array<{ channelId: string; destination: { code_hash: string; hash_type: string; args: string }; udtTypeScript: { code_hash: string; hash_type: string; args: string } | null; balance: string; baseline: string; done?: boolean }> }>(),
   ...stamps,
 }, (t) => [
   uniqueIndex("pockets_root_key").on(t.rootSignerPubkey), uniqueIndex("pockets_tenant_key").on(t.tenantId),

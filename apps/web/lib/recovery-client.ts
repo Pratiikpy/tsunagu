@@ -35,6 +35,7 @@ function recoveryApi(): RecoveryApi {
       return { auth, fundingLock, commitmentLock };
     },
     start: async (request) => json(await post("/api/pocket/recover", request), "The recovery couldn't start"),
+    sendTransaction: async (tx) => (await json<{ result: string }>(await post("/api/hub/send-transaction", { tx }), "The network didn't take it")).result,
     async finish(channelId) {
       const r = await post("/api/pocket/recover/done", { channelId });
       return r.ok && ((await r.json().catch(() => ({}))) as { closed?: boolean }).closed === true;

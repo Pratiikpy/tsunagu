@@ -176,6 +176,20 @@ export function createGateway(config: HubConfig) {
     listTenants: () => rpc(config.hubRpcUrl, "lsp_list_tenants", [{}], config.operatorToken) as Promise<{ tenants: Array<{ tenant_id: string; runtime_status: string }> }>,
     /** Read-only: the hub's openings still in progress or failed, with Fiber's failure detail. */
     pendingChannels: () => rpc(config.hubRpcUrl, "list_channels", [{ only_pending: true }], config.operatorToken),
+    /**
+     * Accept an inbound channel the hub did not auto-accept, putting `fundingAmount` of the
+     * channel's own asset on the hub's side: used for pocket token channels, which Fiber would
+     * otherwise auto-accept with nothing on the hub's side (fiber-lib network.rs).
+     */
+    acceptChannel: (temporaryChannelId: string, fundingAmount: bigint) =>
+      rpc(config.hubRpcUrl, "accept_channel", [{ temporary_channel_id: temporaryChannelId, funding_amount: `0x${fundingAmount.toString(16)}` }], config.operatorToken) as Promise<{ channel_id: string }>,
+    /** The tenant's status, starting it if cold; `invoice_pubkey` is the key its channels open from. */
+    tenantStatus: (tenantId: string) => rpc(config.hubRpcUrl, "lsp_ensure_tenant", [{ tenant_id: tenantId }], config.operatorToken) as Promise<{ tenant_id: string; invoice_pubkey: string }>,
+    /**
+     * Broadcast a transaction someone already signed (a pocket returning its fee reserve). It moves
+     * only what its own signatures unlock; the node checks it fully before relaying it.
+     */
+    sendTransaction: (tx: unknown) => rpc(config.ckbRpcUrl, "send_transaction", [tx, "passthrough"]) as Promise<string>,
     /** Development chain only: the fixture node's funding signer and its lock script. */
     dev: config.devChain && config.devFixtureRpcUrl
       ? {

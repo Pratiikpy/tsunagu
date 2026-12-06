@@ -61,7 +61,9 @@ ckb:
             code_hash: 0x00000000000000000000000000000000000000000000000000545950455f4944
             hash_type: type
             args: 0x97d30b723c0b2c66e9cb8d4d0df4ab5d7222cbb00d4a9a2055ce2e5d7f0d8b0f
-      auto_accept_amount: 1000000000
+      # No auto_accept_amount: a pocket's RUSD opening waits for Tsunagu's server to accept it with
+      # the hub's own RUSD (accept_channel, HUB_POCKET_TOKEN_CONTRIBUTION), or the pocket could never
+      # receive: Fiber auto-accepts a token channel with 0 tokens on the hub's side.
 services:
   - fiber
   - rpc

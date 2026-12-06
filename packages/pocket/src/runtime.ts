@@ -124,6 +124,8 @@ export interface AssetBalance {
   readonly balance: DisplayedBalance;
   /** Closed or closing: no longer usable to pay or receive. */
   readonly closed: boolean;
+  /** Open and confirmed (ChannelReady): it can pay and receive now. False while it is still opening. */
+  readonly ready: boolean;
 }
 
 export interface PocketBalances {
@@ -606,7 +608,7 @@ export class Pocket {
       const c = id ? all.find((x) => x.channel_id === id) : undefined;
       if (!c || !id) return null;
       const name = c.state?.state_name;
-      return { asset, channelId: id, balance: displayedBalance(c), closed: name === "Closed" || name === "ShuttingDown" };
+      return { asset, channelId: id, balance: displayedBalance(c), closed: name === "Closed" || name === "ShuttingDown", ready: name === "ChannelReady" };
     };
     const token = this.tokenChannel ? view(this.tokenChannel.asset, this.tokenChannel.channelId) : null;
     return {

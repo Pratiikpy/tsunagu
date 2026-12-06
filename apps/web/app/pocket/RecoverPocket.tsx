@@ -1,7 +1,7 @@
 "use client";
 
-import { formatCkb } from "@tsunagu/core";
-import type { RecoveryPocket } from "@tsunagu/pocket";
+import { formatAmount, formatCkb } from "@tsunagu/core";
+import type { RecoveryPocket, RecoveryProgress } from "@tsunagu/pocket";
 import { useEffect, useRef, useState } from "react";
 import { friendlyError, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { beginRecovery, safetyWait } from "@/lib/recovery-client";
@@ -10,8 +10,14 @@ type View =
   | { kind: "intro" }
   | { kind: "confirm" }
   | { kind: "working"; step: string }
-  | { kind: "waiting"; received: bigint; balance: bigint; closedAt: number; held: bigint; heldUntil: number }
-  | { kind: "done"; received: bigint };
+  | { kind: "waiting"; received: bigint; balance: bigint; closedAt: number; held: bigint; heldUntil: number; rusd: bigint | null }
+  | { kind: "done"; received: bigint; rusd: bigint | null };
+
+/** The RUSD part of a recovery, when the old pocket also held RUSD: what it held (to arrive whole). */
+function rusdOf(r: RecoveryProgress): bigint | null {
+  const token = r.channels.find((c) => c.asset);
+  return token ? token.balance : null;
+}
 
 const STEP_MS = 10_000;
 
@@ -35,7 +41,7 @@ export function RecoverPocket({ settings, rpId, resume, onNewPocket }: { setting
       try {
         const r = await p.step();
         if (stopped) return;
-        setView(r.done ? { kind: "done", received: r.received } : { kind: "waiting", received: r.received, balance: r.balance, closedAt: p.closedAt, held: r.held, heldUntil: r.heldUntil });
+        setView(r.done ? { kind: "done", received: r.received, rusd: rusdOf(r) } : { kind: "waiting", received: r.received, balance: r.balance, closedAt: p.closedAt, held: r.held, heldUntil: r.heldUntil, rusd: rusdOf(r) });
       } catch (e) {
         if (!stopped) setError(friendlyError(e, "The network didn't answer this time. It keeps trying while this page is open."));
       }
@@ -53,7 +59,7 @@ export function RecoverPocket({ settings, rpId, resume, onNewPocket }: { setting
       const p = await beginRecovery(settings, kitKey);
       pocketRef.current = p;
       const first = await p.step();
-      setView(first.done ? { kind: "done", received: first.received } : { kind: "waiting", received: first.received, balance: first.balance, closedAt: p.closedAt, held: first.held, heldUntil: first.heldUntil });
+      setView(first.done ? { kind: "done", received: first.received, rusd: rusdOf(first) } : { kind: "waiting", received: first.received, balance: first.balance, closedAt: p.closedAt, held: first.held, heldUntil: first.heldUntil, rusd: rusdOf(first) });
     } catch (e) {
       setError(friendlyError(e, "Recovery didn't start. Nothing changed; please try again."));
       setView({ kind: resume ? "intro" : "confirm" });
@@ -64,7 +70,7 @@ export function RecoverPocket({ settings, rpId, resume, onNewPocket }: { setting
     return (
       <div className="card" data-testid="recover-done">
         <span className="label">Your money is back</span>
-        <p className="lead">{formatCkb(view.received)} CKB from your old pocket arrived in your wallet.</p>
+        <p className="lead">{formatCkb(view.received)} CKB{view.rusd !== null ? ` and ${formatAmount(view.rusd, "rusd")}` : ""} from your old pocket arrived in your wallet.</p>
         {onNewPocket && <button type="button" className="btn" onClick={onNewPocket}>Set up a new pocket here</button>}
       </div>
     );
@@ -89,6 +95,7 @@ export function RecoverPocket({ settings, rpId, resume, onNewPocket }: { setting
             Your old pocket is closed. Its {formatCkb(view.balance)} CKB goes to the wallet you filled it from after the network&apos;s safety wait ({safetyWait(settings)}), from about {when}.
           </p>
         )}
+        {view.rusd !== null && view.rusd > 0n && <p className="lead" data-testid="recover-rusd" style={{ margin: 0 }}>Its {formatAmount(view.rusd, "rusd")} comes back to the same wallet at the same time.</p>}
         <p className="sub" style={{ margin: 0 }}>Keep this page open, or come back after then and tap Continue: your key signs the last step. Arrived so far: {formatCkb(view.received)} CKB.</p>
         {error && <div className="alert" role="alert">{error}</div>}
         {onNewPocket && <button type="button" className="btn second" onClick={onNewPocket}>Start a new pocket now</button>}

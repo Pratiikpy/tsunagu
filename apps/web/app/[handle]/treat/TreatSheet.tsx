@@ -4,7 +4,7 @@ import { ASSET_INFO, formatAmount, parseCkb, platformFee, TIP_MAX, TIP_MIN, type
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Pocket } from "@tsunagu/pocket";
-import { getPocket, requestStatus, tip, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { assetChoice, getPocket, requestStatus, tip, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { Svg } from "../../_ui/Svg";
 import { LocalPrice } from "../../_ui/LocalPrice";
 
@@ -76,10 +76,13 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
         setState({ kind: "error", message: "Set up your pocket first, then come back to send this.", needsPocket: true });
         return;
       }
-      const have = (await pocket.balance())?.spendable ?? 0n;
+      // A RUSD jar is paid from the pocket's RUSD, and its balance is what counts.
+      const asset = assetChoice(settings, jar.asset);
+      const open = asset === "ckb" || (await pocket.channel(asset))?.state?.state_name === "ChannelReady";
+      const have = open ? ((await pocket.balance(asset))?.spendable ?? 0n) : 0n;
       if (have < amount) { setState({ kind: "not-enough", have }); return; }
       setState({ kind: "working", step: `Sending to ${name}…` });
-      const { id, paymentHash, status } = await tip(pocket, handle, jar.id, amount, jar.messages ? note : "");
+      const { id, paymentHash, status } = await tip(pocket, handle, jar.id, amount, jar.messages ? note : "", asset);
       if (status === "Failed") { setState({ kind: "returned" }); return; }
       setState({ kind: "working", step: "Confirming…" });
       await followUntilFinal(pocket, id, paymentHash);
@@ -135,7 +138,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
           <h1 className="display">You need {fmt(amount - state.have)} more</h1>
           <p>Your pocket has {fmt(state.have)} ready to spend. Nothing was sent.</p>
         </div>
-        <Link href="/pocket/add" className="btn">Add money to my pocket</Link>
+        <Link href={jar.asset === "ckb" ? "/pocket/add" : "/pocket"} className="btn">{jar.asset === "ckb" ? "Add money to my pocket" : `Add ${sym} to my pocket`}</Link>
         <button type="button" className="btn second" onClick={() => setState({ kind: "idle" })}>Choose a smaller treat</button>
       </>
     );

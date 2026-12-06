@@ -63,6 +63,7 @@ The `migrate` container runs again first and applies any new schema migrations; 
 | `QA_WALLET_KEYS` | empty | Funded testnet keys handed to QA testers as a test wallet; leave empty for real users |
 | `QA_TEST_WALLETS_PUBLIC` | empty | Set to `1` only for a hosted QA round: without it the test wallet stays off on an https site, because anyone signing in would get a funded key |
 | `HUB_AUTO_ACCEPT_SHANNONS` | 100000000000 | What the hub adds to each new pocket (1,000 CKB): the most a new pocket can receive in one payment |
+| `HUB_POCKET_TOKEN_CONTRIBUTION` | 10000000000 | RUSD base units (8 decimals) the hub adds to each pocket's RUSD channel (100 RUSD): what it can receive in RUSD. The hub's wallet must hold RUSD for this; if it runs out, new RUSD pockets open send-only and the app logs `token_opening_contribution_failed`. Fiber auto-accepts token channels with nothing on the hub's side, so `hub/config.testnet.yml` turns RUSD auto-accept off and the app accepts each opening itself |
 
 ## Mainnet
 

@@ -34,6 +34,8 @@ export interface FundingSource {
   /** Where the pocket's money goes when it closes: back to the same wallet. */
   readonly shutdownScript: unknown;
   readonly sign: (unsignedFundingTx: unknown) => Promise<{ signed_funding_tx: unknown }>;
+  /** Send plain CKB from the wallet to `lock` (a pocket's fee reserve); resolves to the tx hash. */
+  readonly payTo?: (lock: { code_hash: string; hash_type: string; args: string }, shannons: bigint) => Promise<string>;
 }
 
 export interface ConnectedWallet {
@@ -126,5 +128,12 @@ export async function walletFunding(wallet: ConnectedWallet, approve: () => Prom
     fundingFeeRate: LARGE_WITNESS_FUNDING_FEE_RATE,
     shutdownScript: script,
     sign: async (tx) => { await approve(); return signFunding(wallet, tx); },
+    payTo: async (to, shannons) => {
+      await approve();
+      const tx = ccc.Transaction.from({ outputs: [{ lock: JsonRpcTransformers.scriptTo(to as Parameters<typeof JsonRpcTransformers.scriptTo>[0]), capacity: shannons }] });
+      await tx.completeInputsByCapacity(wallet.signer);
+      await tx.completeFeeBy(wallet.signer);
+      return wallet.signer.sendTransaction(tx);
+    },
   };
 }

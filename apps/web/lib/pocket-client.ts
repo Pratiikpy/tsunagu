@@ -2,12 +2,34 @@
 
 import { POCKET_INTEGRITY } from "./pocket-integrity";
 import type { FundingSource, WalletNetwork } from "./wallet";
-import { installHost, KIT_PRF_SALT, kitKeyFromPrf, openSignerStore, Pocket, type PayOutcome, type PocketApi, type RequestTerms, type WasmModule } from "@tsunagu/pocket";
+import { devTokenAsset, installHost, KIT_PRF_SALT, kitKeyFromPrf, openSignerStore, Pocket, sameScript, TESTNET_RUSD, type AssetChoice, type PayOutcome, type PocketApi, type PocketAsset, type RequestTerms, type Script, type WasmModule } from "@tsunagu/pocket";
+import type { AssetId } from "@tsunagu/core";
 
 export interface PocketSettings {
   lspNodeId: string; platformFeeBasisPoints: number; devChain: boolean; network: WalletNetwork;
   /** A test wallet the browser may sign with: the dev chain's, or QA keys on testnet (QA_WALLET_KEYS). */
   testWallet: boolean;
+  /** RUSD's type script on this network, or null where RUSD isn't available. */
+  rusd: Script | null;
+}
+
+/**
+ * The token the pocket holds RUSD in: on the dev chain the XUDT instance the server names; on
+ * testnet Fiber's whitelisted RUSD, pinned in the pocket package (never taken from the server alone).
+ */
+export function rusdAsset(settings: PocketSettings): PocketAsset | null {
+  if (!settings.rusd) return null;
+  if (settings.network === "dev") return devTokenAsset(settings.rusd);
+  if (!sameScript(settings.rusd, TESTNET_RUSD.typeScript)) throw new Error("This server names a different RUSD than the pocket trusts, so RUSD is off.");
+  return TESTNET_RUSD;
+}
+
+/** The pocket channel a payment in this asset goes through. */
+export function assetChoice(settings: PocketSettings, asset: AssetId): AssetChoice {
+  if (asset === "ckb") return "ckb";
+  const token = rusdAsset(settings);
+  if (!token) throw new Error("Payments in RUSD aren't available here.");
+  return token;
 }
 
 export type PocketRole = "main" | "helper";
@@ -50,6 +72,7 @@ function makeApi(role: PocketRole): PocketApi {
       const get = async (n: string) => new Uint8Array(await (await fetch(`/api/pocket/contracts/${n}`)).arrayBuffer());
       return { fundingLock: await get("funding-lock"), commitmentLock: await get("commitment-lock") };
     },
+    sendTransaction: async (tx) => (await call("/api/hub/send-transaction", { tx }, undefined, role)) as string,
   };
 }
 
@@ -203,8 +226,8 @@ async function waitForChannel(pocket: Pocket): Promise<"ready" | "aborted" | "sl
   return outcome;
 }
 
-/** Start a tip and pay it from this device's pocket. Returns the request id. */
-export async function tip(pocket: Pocket, handle: string, blockId: string, price: bigint, message: string): Promise<{ id: string; paymentHash: string; status: PayOutcome }> {
+/** Start a tip and pay it from this device's pocket, in the jar's asset. Returns the request id. */
+export async function tip(pocket: Pocket, handle: string, blockId: string, price: bigint, message: string, asset: AssetChoice = "ckb"): Promise<{ id: string; paymentHash: string; status: PayOutcome }> {
   const r = await fetch("/api/payment-requests", {
     method: "POST",
     headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
@@ -212,8 +235,40 @@ export async function tip(pocket: Pocket, handle: string, blockId: string, price
   });
   const j = (await r.json().catch(() => ({}))) as { id?: string; invoice?: string; paymentHash?: string; error?: string };
   if (!r.ok || !j.id || !j.invoice || !j.paymentHash) throw new Error(j.error ?? "Could not start the payment");
-  const status = await pocket.pay(j.invoice, j.paymentHash, price);
+  const status = await pocket.pay(j.invoice, j.paymentHash, price, undefined, undefined, asset);
   return { id: j.id, paymentHash: j.paymentHash, status };
+}
+
+/** Dev chain only: Fiber's fixture wallet sends plain CKB to `lock` (the pocket's fee reserve). */
+export async function devFundReserve(lock: Script, shannons: bigint): Promise<string> {
+  return (await call("/api/dev/reserve", { lock, shannons: shannons.toString() }, undefined, "main")) as string;
+}
+
+/**
+ * Open the pocket's RUSD channel with `tokenAmount` (base units), then wait until it is ready. The
+ * wallet pays the tokens, the channel's CKB reserve and, first, the pocket's CKB fee reserve. On the
+ * dev chain Fiber's fixture node is the wallet; elsewhere the person's own wallet.
+ */
+export async function openTokenFunded(pocket: Pocket, settings: PocketSettings, tokenAmount: bigint, onStep: (step: string) => void, wallet?: FundingSource): Promise<void> {
+  const asset = rusdAsset(settings);
+  if (!asset) throw new Error("RUSD isn't available on this network.");
+  if (!wallet && !settings.devChain) throw new Error("Connect your CKB wallet first. Your RUSD comes from it.");
+  onStep("Setting aside your pocket's network-fee reserve…");
+  await withChainRetries(async () => {
+    if (wallet) {
+      if (!wallet.payTo) throw new Error("This wallet can't set aside the fee reserve.");
+      await pocket.openTokenChannel({ asset, tokenAmount, shutdownScript: wallet.shutdownScript as Script, fundingLockScript: wallet.fundingLockScript,
+        ...(wallet.fundingLockScriptCellDeps ? { fundingLockScriptCellDeps: wallet.fundingLockScriptCellDeps } : {}),
+        ...(wallet.fundingFeeRate ? { fundingFeeRate: wallet.fundingFeeRate } : {}),
+        sign: wallet.sign, fundReserve: (lock, shannons) => (wallet.payTo as NonNullable<FundingSource["payTo"]>)(lock, shannons) });
+    } else {
+      const { fundingLockScript, walletLockScript } = await devFundingInfo();
+      await pocket.openTokenChannel({ asset, tokenAmount, shutdownScript: walletLockScript as Script, fundingLockScript, sign: devSignFunding, fundReserve: devFundReserve });
+    }
+  }, onStep);
+  onStep("Waiting for the network to confirm…");
+  const ready = await pocket.settle(async () => (await pocket.channel(asset))?.state?.state_name === "ChannelReady", READY_LIMIT_MS);
+  if (!ready) throw new Error("The network has not confirmed your RUSD pocket yet. Your money is safe; check again in a few minutes.");
 }
 
 export interface RequestStatus { status: string; receipt: string | null; returnsAt: string | null }

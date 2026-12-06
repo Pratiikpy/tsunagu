@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { Gateway } from "@tsunagu/gateway";
-import { buildJobs, hubFunds } from "../src/jobs.js";
+import { buildJobs, hubFunds, hubTokens, rusdScript } from "../src/jobs.js";
 
 const CKB = 100_000_000n;
 function fakeGateway(capacities: bigint[]): Gateway {
@@ -27,5 +27,45 @@ describe("hub funds", () => {
     await expect(job(Array.from({ length: 12 }, () => 1000n * CKB)).run()).rejects.toThrow(/0 usable coins/);
     await expect(job(Array.from({ length: 4 }, () => 3000n * CKB)).run()).rejects.toThrow(/4 usable coins/);
     await expect(job(Array.from({ length: 10 }, () => 1100n * CKB)).run()).resolves.toBeUndefined();
+  });
+});
+
+describe("hub token funds", () => {
+  const token = { code_hash: `0x${"50".repeat(32)}`, hash_type: "data2", args: `0x${"32".repeat(32)}` };
+  const amount = (n: bigint) => `0x${[...Array(16)].map((_, i) => ((n >> BigInt(8 * i)) & 0xffn).toString(16).padStart(2, "0")).join("")}`;
+  function tokenGateway(amounts: bigint[]): Gateway {
+    return {
+      hubNodeInfo: async () => ({ pubkey: "02", default_funding_lock_script: { code_hash: "0x1", hash_type: "type", args: "0x2" } }),
+      ckb: async (_m: string, params: unknown[]) => {
+        expect((params[0] as { filter: { script: unknown } }).filter.script).toEqual(token);
+        return { objects: amounts.map((a) => ({ output_data: amount(a) })), last_cursor: "0" };
+      },
+    } as unknown as Gateway;
+  }
+  test("adds the token amounts in the hub's cells", async () => {
+    await expect(hubTokens(tokenGateway([5n, 7n, 0n]), token)).resolves.toBe(12n);
+  });
+  test("the token funds job alerts below ten pockets' worth, and stays quiet when unset", async () => {
+    const job = (amounts: bigint[]) => buildJobs({ db: {} as never, gateway: tokenGateway(amounts), payments: {} as never, idleEvictMs: 1, push: null }).find((j) => j.name === "hub.token-funds")!;
+    const saved = { s: process.env.RUSD_TYPE_SCRIPT, c: process.env.HUB_POCKET_TOKEN_CONTRIBUTION };
+    process.env.RUSD_TYPE_SCRIPT = JSON.stringify(token);
+    process.env.HUB_POCKET_TOKEN_CONTRIBUTION = "100000000000";
+    try {
+      await expect(job([500_000_000_000n]).run()).rejects.toThrow(/low on RUSD: 5000 RUSD, enough for 5 more/);
+      await expect(job([1_000_000_000_000n]).run()).resolves.toBeUndefined();
+      process.env.HUB_POCKET_TOKEN_CONTRIBUTION = "0";
+      await expect(job([]).run()).resolves.toBeUndefined();
+    } finally {
+      process.env.RUSD_TYPE_SCRIPT = saved.s;
+      process.env.HUB_POCKET_TOKEN_CONTRIBUTION = saved.c;
+      if (saved.s === undefined) delete process.env.RUSD_TYPE_SCRIPT;
+      if (saved.c === undefined) delete process.env.HUB_POCKET_TOKEN_CONTRIBUTION;
+    }
+  });
+  test("knows RUSD per network", () => {
+    expect(rusdScript({ DEV_CHAIN: "true" } as NodeJS.ProcessEnv)).toBeNull();
+    expect(rusdScript({ CKB_NETWORK: "mainnet" } as NodeJS.ProcessEnv)).toBeNull();
+    expect(rusdScript({} as NodeJS.ProcessEnv)?.hash_type).toBe("type");
+    expect(rusdScript({ RUSD_TYPE_SCRIPT: JSON.stringify(token) } as NodeJS.ProcessEnv)).toEqual(token);
   });
 });

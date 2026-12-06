@@ -1,13 +1,14 @@
 "use client";
 
 import { formatAmount, formatCkb, formatTotals, totalsFromStrings, type AssetId } from "@tsunagu/core";
-import type { DisplayedBalance, Pocket } from "@tsunagu/pocket";
+import type { DisplayedBalance, Pocket, PocketBalances } from "@tsunagu/pocket";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { friendlyError, getPocket, openFunded, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { recoveryStatus } from "@/lib/recovery-client";
 import { RecoverPocket } from "./RecoverPocket";
+import { RusdPanel } from "./RusdPanel";
 import { BackupStatus } from "./BackupStatus";
 import { NotifyCard } from "../_ui/NotifyCard";
 import { useWalletFunding, WalletPanel } from "../_ui/WalletFunding";
@@ -54,6 +55,7 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
   const [step, setStep] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [balance, setBalance] = useState<DisplayedBalance | null>(null);
+  const [balances, setBalances] = useState<PocketBalances | null>(null);
   const [channelId, setChannelId] = useState<string | null>(null);
   const pocketRef = useRef<Pocket | null>(null);
   const kitKeyRef = useRef<CryptoKey | null>(null);
@@ -103,12 +105,15 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
   }, [phase]);
 
   async function refresh(pocket: Pocket) {
-    const b = await pocket.balance();
+    const all = await pocket.balances();
+    const b = all.ckb && !all.ckb.closed ? all.ckb.balance : null;
     setBalance(b);
+    setBalances(all);
     setChannelId(pocket.channelId);
-    // New money arrived or left: reload the activity list from the server.
-    if (b && lastSpendable.current !== null && b.spendable !== lastSpendable.current) router.refresh();
-    lastSpendable.current = b?.spendable ?? null;
+    // New money arrived or left, in either asset: reload the activity list from the server.
+    const spendable = (b?.spendable ?? 0n) * 2n ** 64n + (all.token?.balance.spendable ?? 0n);
+    if (lastSpendable.current !== null && spendable !== lastSpendable.current) router.refresh();
+    lastSpendable.current = spendable;
   }
 
   async function handleOpen(reopen: boolean) {
@@ -182,6 +187,12 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
                 <span className="grow"><strong>Held {formatTotals(totalsFromStrings(held.totals))} in {held.count} {held.count === 1 ? "thing" : "things"}</strong><span className="sub">Not sent yet. Each comes back by itself if its condition isn&apos;t met.</span></span>
                 <Svg svg={POCKET[2]} />
               </Link>
+            )}
+            {settings.rusd && pocketRef.current && (
+              <RusdPanel pocket={pocketRef.current} settings={settings} balances={balances}
+                wallet={async () => (fromWallet ? funding.source() : undefined)}
+                approval={funding.approval ? <WalletPanel funding={funding} settings={settings} /> : null}
+                onChanged={() => { if (pocketRef.current) void refresh(pocketRef.current); router.refresh(); }} />
             )}
             <span className="pill ok" style={{ alignSelf: "flex-start" }}>Open to receive</span>
             <BackupStatus refreshKey={balance.spendable.toString()} />

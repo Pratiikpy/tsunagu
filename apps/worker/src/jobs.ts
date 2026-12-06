@@ -44,6 +44,44 @@ export async function hubFunds(gateway: Gateway): Promise<{ total: bigint; coins
   return { total, coins };
 }
 
+type Script = { code_hash: string; hash_type: string; args: string };
+
+/** RUSD on the testnet (Fiber v0.11.0-rc2 config/testnet/config.yml), as the web app pins it. */
+const TESTNET_RUSD: Script = { code_hash: "0x1142755a044bf2ee358cba9f2da187ce928c91cd4dc8692ded0337efa677d21a", hash_type: "type", args: "0x878fcc6f1f08d48e87bb1c3b3d5083f23f8a39c5d5c764f253b55b998526439b" };
+
+/** The token pockets hold beside CKB here: RUSD_TYPE_SCRIPT (dev chain), testnet RUSD, or none. */
+export function rusdScript(env: NodeJS.ProcessEnv = process.env): Script | null {
+  if (env.RUSD_TYPE_SCRIPT) return JSON.parse(env.RUSD_TYPE_SCRIPT) as Script;
+  return env.DEV_CHAIN === "true" || env.CKB_NETWORK === "mainnet" ? null : TESTNET_RUSD;
+}
+
+/**
+ * The hub puts HUB_POCKET_TOKEN_CONTRIBUTION of the token into each pocket's token channel (apps/web
+ * lib/token-accept.ts). Below enough for HUB_MIN_TOKEN_POCKETS more openings, new token pockets
+ * open send-only, so the operator is alerted first.
+ */
+export const HUB_MIN_TOKEN_POCKETS = BigInt(process.env.HUB_MIN_TOKEN_POCKETS ?? "10");
+
+/** Token base units the hub's wallet holds (the first 16 data bytes of each xUDT cell). */
+export async function hubTokens(gateway: Gateway, token: Script): Promise<bigint> {
+  const { default_funding_lock_script: lock } = await gateway.hubNodeInfo();
+  let total = 0n;
+  let cursor: string | null = null;
+  for (let page = 0; page < 10; page++) {
+    const res = (await gateway.ckb("get_cells", [{ script: lock, script_type: "lock", filter: { script: token } }, "asc", "0x64", cursor])) as { objects: Array<{ output_data: string }>; last_cursor: string };
+    for (const c of res.objects) {
+      const hex = c.output_data.slice(2, 34);
+      if (hex.length < 32) continue;
+      let v = 0n;
+      for (let i = 30; i >= 0; i -= 2) v = (v << 8n) | BigInt(parseInt(hex.slice(i, i + 2), 16));
+      total += v;
+    }
+    if (res.objects.length < 100) break;
+    cursor = res.last_cursor;
+  }
+  return total;
+}
+
 /** The jobs that today's features need (LLD §7). Campaign, ask and membership jobs arrive with them. */
 export function buildJobs(deps: { db: NodePgDatabase<typeof schema>; gateway: Gateway; payments: Payments; idleEvictMs: number; push: Sender | null; onPushError?: (error: unknown) => void }): Job[] {
   const { db, gateway, payments } = deps;
@@ -72,6 +110,19 @@ export function buildJobs(deps: { db: NodePgDatabase<typeof schema>; gateway: Ga
         const { total, coins } = await hubFunds(gateway);
         if (total < HUB_MIN_FUNDS_SHANNONS || coins < HUB_MIN_COINS) {
           throw new Error(`hub is low on funds: ${total / 100_000_000n} CKB in ${coins} usable coins; top it up and split it (apps/web/scripts/hub-split-cells.mjs)`);
+        }
+        return undefined;
+      },
+    },
+    {
+      name: "hub.token-funds", everyMs: 5 * MINUTE,
+      run: async () => {
+        const token = rusdScript();
+        const contribution = BigInt(process.env.HUB_POCKET_TOKEN_CONTRIBUTION ?? "0");
+        if (!token || contribution === 0n) return undefined;
+        const held = await hubTokens(gateway, token);
+        if (held < contribution * HUB_MIN_TOKEN_POCKETS) {
+          throw new Error(`hub is low on RUSD: ${held / 100_000_000n} RUSD, enough for ${held / contribution} more RUSD pockets; new ones open send-only until it is topped up`);
         }
         return undefined;
       },

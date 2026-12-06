@@ -78,6 +78,7 @@ test("a RUSD treat, end to end: add RUSD, pay a RUSD tip jar, take RUSD out", as
 
   // The fan sends 5 RUSD with a note.
   await fan.page.getByRole("button", { name: "5 RUSD", exact: true }).click();
+  await expect(fan.page.getByLabel("Or your own amount"), "tapping a preset clears the typed amount").toHaveValue("");
   await expect(fan.page.getByText("4.95 RUSD")).toBeVisible();
   await fan.page.getByLabel("Say something nice (optional)").fill("A dollar-steady thank you 🌸");
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-rusd-4-treat.png`, fullPage: true });

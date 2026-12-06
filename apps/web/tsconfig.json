@@ -38,7 +38,9 @@
     ".next-testnet/types/**/*.ts",
     ".next-testnet/dev/types/**/*.ts",
     ".next-long/types/**/*.ts",
-    ".next-long/dev/types/**/*.ts"
+    ".next-long/dev/types/**/*.ts",
+    ".next-testnet2/types/**/*.ts",
+    ".next-testnet2/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",

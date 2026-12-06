@@ -173,7 +173,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
         <div role="group" aria-label="Treat amount" className="amount-grid" style={{ gridTemplateColumns: `repeat(${offered.length}, minmax(0, 1fr))` }}>
           {offered.map((a) => (
             <button key={a.toString()} type="button" aria-pressed={picked === a} className="amount press" disabled={busy}
-              onClick={() => setPicked(a)}>{fmt(a)}</button>
+              onClick={() => { setPicked(a); setOwn(""); }}>{fmt(a)}</button>
           ))}
         </div>
       )}

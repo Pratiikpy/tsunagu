@@ -36,9 +36,13 @@ It then starts the hub, records its node id and prints the hub's testnet address
    }
    ```
 
-## Keep `deploy/.env` safe
+   Use one proxy in front of the app, and have it pass the visitor's address in `X-Forwarded-For` (Caddy and nginx both do). The app rate-limits per visitor using the last address in that header, which is the one your proxy adds; with a second proxy or a CDN in front, rate limits would see that proxy instead.
+
+## Keep `deploy/.env` and the media volume safe
 
 It holds the hub's funding key. Back it up somewhere private: losing it loses the hub's funds, and anyone holding it can spend them. It is git-ignored; never commit it.
+
+The `media` volume holds the encrypted unlock files and the page pictures (shop photos, unlock covers). Back it up with the database: a restored database without it shows missing pictures and unlocks that can't be opened.
 
 ## Updating
 
@@ -56,6 +60,8 @@ The `migrate` container runs again first and applies any new schema migrations; 
 | `HUB_P2P_PORT` | 8228 | Public peer-to-peer port of the hub |
 | `CKB_RPC_URL` | `https://testnet.ckbapp.dev/` | CKB node the app reads the chain from |
 | `PLATFORM_FEE_BP` | 100 | Platform fee in basis points (1%) |
+| `QA_WALLET_KEYS` | empty | Funded testnet keys handed to QA testers as a test wallet; leave empty for real users |
+| `QA_TEST_WALLETS_PUBLIC` | empty | Set to `1` only for a hosted QA round: without it the test wallet stays off on an https site, because anyone signing in would get a funded key |
 | `HUB_AUTO_ACCEPT_SHANNONS` | 100000000000 | What the hub adds to each new pocket (1,000 CKB): the most a new pocket can receive in one payment |
 
 ## Mainnet

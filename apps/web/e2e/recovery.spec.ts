@@ -89,7 +89,7 @@ test("a lost phone's pocket money comes back to the owner's wallet from a new de
     await creator.page.getByRole("button", { name: "500 CKB", exact: true }).click();
     await creator.page.getByRole("button", { name: "Use a QA test wallet (testnet)" }).click();
     await expect(creator.page.getByTestId("wallet-connected")).toBeVisible({ timeout: 120_000 });
-    await creator.page.getByRole("button", { name: "Open my pocket" }).click();
+    await creator.page.getByRole("button", { name: "Set up a new pocket", exact: true }).click();
     await creator.page.getByRole("button", { name: "Approve in the test wallet" }).click({ timeout: 600_000 });
   }
   await expect(creator.page.getByTestId("balance")).toBeVisible({ timeout: onTestnet ? 900_000 : 240_000 });

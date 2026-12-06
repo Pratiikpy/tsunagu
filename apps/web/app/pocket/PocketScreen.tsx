@@ -1,6 +1,6 @@
 "use client";
 
-import { formatCkb } from "@tsunagu/core";
+import { formatAmount, formatCkb, formatTotals, totalsFromStrings, type AssetId } from "@tsunagu/core";
 import type { DisplayedBalance, Pocket } from "@tsunagu/pocket";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -32,13 +32,13 @@ const DUTIES_MS = 30_000;
 const STAMP: Record<ActivityRow["status"], string> = { paid: "Paid", held: "Held", waiting: "Waiting", refunded: "Returned", failed: "Failed" };
 const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
 
-function signed(amount: string): string {
+function signed(amount: string, asset: AssetId): string {
   const n = BigInt(amount);
-  return n >= 0n ? `+${formatCkb(n)} CKB` : `${formatCkb(-n)} CKB`;
+  return n >= 0n ? `+${formatAmount(n, asset)}` : formatAmount(-n, asset);
 }
 
 type Props = {
-  settings: PocketSettings; rpId: string; activity: ActivityRow[]; held: { count: number; total: string };
+  settings: PocketSettings; rpId: string; activity: ActivityRow[]; held: { count: number; totals: Record<string, string> };
   /** From the hub: a live channel exists (no wallet needed to open it), none, or unknown (null). */
   hasChannel: boolean | null;
 };
@@ -179,7 +179,7 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
             {held.count > 0 && (
               <Link href="/pocket/held" className="held-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="held-link">
                 <span className="dot"><Svg svg={POCKET[1]} /></span>
-                <span className="grow"><strong>Held {formatCkb(BigInt(held.total))} CKB in {held.count} {held.count === 1 ? "thing" : "things"}</strong><span className="sub">Not sent yet. Each comes back by itself if its condition isn&apos;t met.</span></span>
+                <span className="grow"><strong>Held {formatTotals(totalsFromStrings(held.totals))} in {held.count} {held.count === 1 ? "thing" : "things"}</strong><span className="sub">Not sent yet. Each comes back by itself if its condition isn&apos;t met.</span></span>
                 <Svg svg={POCKET[2]} />
               </Link>
             )}
@@ -198,7 +198,9 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
             {oldPocketReturning && <RecoverPocket settings={settings} rpId={rpId} resume />}
           </>
         ) : phase === "elsewhere" ? (
-          <RecoverPocket settings={settings} rpId={rpId} resume={recovering} onNewPocket={() => void handleOpen(true)} />
+          // A new pocket filled from a wallet needs the amount and the wallet first: show that step
+          // (the closed-pocket screen) rather than opening straight away. The dev funder needs neither.
+          <RecoverPocket settings={settings} rpId={rpId} resume={recovering} onNewPocket={() => (fromWallet ? setPhase("closed") : void handleOpen(true))} />
         ) : phase === "closed" ? (
           <div className="card" data-testid="pocket-closed">
             <span className="label">This pocket is closed</span>
@@ -257,7 +259,7 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
                     {a.receipt ? <Link href={`/r/${a.receipt}`} className="row-title">{a.title}</Link> : <span className="row-title">{a.title}</span>}
                     <span className="sub">{a.detail} · {DAY.format(new Date(a.at))}</span>
                   </span>
-                  <span className="display act-amount">{signed(a.amount)}</span>
+                  <span className="display act-amount">{signed(a.amount, a.asset)}</span>
                   <span className={`stamp ${a.status}`}>{STAMP[a.status]}</span>
                 </li>
               ))}

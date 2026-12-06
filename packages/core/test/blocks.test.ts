@@ -1,5 +1,5 @@
-import { describe, expect, test } from "vitest";
-import { apiAccessConfigFromJson, apiAccessConfigToJson, defaultApiAccessConfig, validateApiAccessConfig, defaultMeteredConfig, meteredConfigFromJson, meteredConfigToJson, shouldBuyNext, validateMeteredConfig, splitAmounts, validateSplit, addMonth, defaultMembershipConfig, hasPerks, membershipConfigFromJson, membershipConfigToJson, membershipState, nextPeriodEnd, validateMembershipConfig, invoiceNumber, invoiceState, invoiceTotal, validateInvoiceDraft, defaultShopConfig, nextFulfilment, shopConfigFromJson, shopConfigToJson, shopTotal, validateShopConfig, defaultUnlockConfig, UNLOCK_MAX_BYTES, unlockConfigFromJson, unlockConfigToJson, unlockKindOf, validateUnlockConfig, askConfigFromJson, askConfigToJson, defaultAskConfig, validateAnswer, validateAskConfig, validateQuestion, defaultTipConfig, themeOf, tipAmountAllowed, tipConfigFromJson, tipConfigToJson, validateBlockTitle, validateGroupOrderDraft, validateTipConfig, type TipConfig } from "../src/blocks.js";
+import { describe, expect, it, test } from "vitest";
+import { avatarOf, imageIdOf, apiAccessConfigFromJson, apiAccessConfigToJson, defaultApiAccessConfig, validateApiAccessConfig, defaultMeteredConfig, meteredConfigFromJson, meteredConfigToJson, shouldBuyNext, validateMeteredConfig, splitAmounts, validateSplit, addMonth, defaultMembershipConfig, hasPerks, membershipConfigFromJson, membershipConfigToJson, membershipState, nextPeriodEnd, validateMembershipConfig, invoiceNumber, invoiceState, invoiceTotal, validateInvoiceDraft, defaultShopConfig, nextFulfilment, shopConfigFromJson, shopConfigToJson, shopTotal, validateShopConfig, defaultUnlockConfig, UNLOCK_MAX_BYTES, unlockConfigFromJson, unlockConfigToJson, unlockKindOf, validateUnlockConfig, askConfigFromJson, askConfigToJson, defaultAskConfig, validateAnswer, validateAskConfig, validateQuestion, defaultTipConfig, themeOf, tipAmountAllowed, tipConfigFromJson, tipConfigToJson, validateBlockTitle, validateGroupOrderDraft, validateTipConfig, type TipConfig } from "../src/blocks.js";
 
 const CKB = 100_000_000n;
 const cfg = (o: Partial<TipConfig>): TipConfig => ({ ...defaultTipConfig(), ...o });
@@ -264,5 +264,35 @@ describe("access for apps", () => {
     expect(validateApiAccessConfig({ ...c, scopes: ["catalogue", "catalogue"] }).ok).toBe(false);
     expect(validateApiAccessConfig({ ...c, scopes: ["secrets" as never] }).ok).toBe(false);
     expect(apiAccessConfigFromJson(JSON.parse(JSON.stringify(apiAccessConfigToJson(c))))).toEqual(c);
+  });
+});
+
+describe("page pictures", () => {
+  const id = "0b7c5d8e-1f2a-4b3c-9d4e-5f6a7b8c9d0e";
+  it("keeps a shop photo through JSON and drops nothing else", () => {
+    const c = { ...defaultShopConfig(), photo: id };
+    expect(shopConfigFromJson(shopConfigToJson(c))).toEqual(c);
+  });
+  it("reads shop items saved before photos existed as having none", () => {
+    const old = shopConfigToJson(defaultShopConfig());
+    delete old.photo;
+    expect(shopConfigFromJson(old)?.photo).toBeNull();
+  });
+  it("refuses a shop photo that is not an image id", () => {
+    expect(shopConfigFromJson({ ...shopConfigToJson(defaultShopConfig()), photo: "../etc/passwd" })).toBeNull();
+  });
+  it("keeps an unlock cover and treats a malformed one as none", () => {
+    const c = { ...defaultUnlockConfig(), cover: id };
+    expect(unlockConfigFromJson(unlockConfigToJson(c))?.cover).toBe(id);
+    expect(unlockConfigFromJson({ ...unlockConfigToJson(c), cover: "nope" })?.cover).toBeNull();
+    expect(imageIdOf(id.toUpperCase())).toBeNull();
+  });
+});
+
+describe("avatars", () => {
+  it("falls back to the bunny for anything unknown", () => {
+    expect(avatarOf("cat")).toBe("cat");
+    expect(avatarOf("dragon")).toBe("bunny");
+    expect(avatarOf(null)).toBe("bunny");
   });
 });

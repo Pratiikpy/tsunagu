@@ -27,3 +27,20 @@ export async function putCiphertext(bytes: Uint8Array): Promise<string> {
 export async function getCiphertext(key: string): Promise<Uint8Array> {
   return new Uint8Array(await readFile(pathOf(key)));
 }
+
+/** Public page pictures (shop photos, unlock covers), kept apart from the ciphertext. */
+const IMAGE_ROOT = join(/*turbopackIgnore: true*/ ROOT, "images");
+
+const imagePath = (id: string): string => {
+  if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error("bad image id");
+  return join(/*turbopackIgnore: true*/ IMAGE_ROOT, id);
+};
+
+export async function putImage(id: string, bytes: Uint8Array): Promise<void> {
+  await mkdir(IMAGE_ROOT, { recursive: true });
+  await writeFile(imagePath(id), bytes, { flag: "wx" });
+}
+
+export async function getImage(id: string): Promise<Uint8Array> {
+  return new Uint8Array(await readFile(imagePath(id)));
+}

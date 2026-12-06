@@ -158,14 +158,18 @@ export default async function CreatorPage({ params }: Props) {
           ))}
           {shop.map((b) => (
             <Link key={b.id} href={`/${c.handle}/shop?b=${b.id}`} className="block-row press" data-testid="shop-block">
-              <span className="tile" style={{ background: "var(--yuzu-light)" }}><Svg svg={PAGE[6]} /></span>
+              {b.config.photo
+                ? <img className="tile photo" src={`/api/images/${b.config.photo}`} alt="" width={40} height={40} />
+                : <span className="tile" style={{ background: "var(--yuzu-light)" }}><Svg svg={PAGE[6]} /></span>}
               <span className="grow">{b.title}{b.config.description && <span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.description}</span>}</span>
               <span className="display" style={{ fontSize: 14 }}>{formatCkb(b.config.price)} CKB</span>
             </Link>
           ))}
           {unlocks.map((b) => (
             <Link key={b.id} href={`/${c.handle}/unlock?b=${b.id}`} className="block-row press" data-testid="unlock-block">
-              <span className="tile" style={{ background: "var(--sakura-light)" }}><Svg svg={PAGE[6]} /></span>
+              {b.config.cover
+                ? <img className="tile photo" src={`/api/images/${b.config.cover}`} alt="" width={40} height={40} />
+                : <span className="tile" style={{ background: "var(--sakura-light)" }}><Svg svg={PAGE[6]} /></span>}
               <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.kind === "video" ? "Video" : b.config.kind === "audio" ? "Audio" : b.config.kind === "image" ? "Photo" : "File"} · opens the moment it&apos;s paid</span></span>
               <span className="display" style={{ fontSize: 14 }}>{formatCkb(b.config.price)} CKB</span>
             </Link>

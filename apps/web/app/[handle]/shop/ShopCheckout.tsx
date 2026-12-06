@@ -9,12 +9,12 @@ import { LocalPrice } from "../../_ui/LocalPrice";
 
 type Option = { id: string; kind: "meetup" | "courier"; label: string; fee: string };
 type Props = {
-  handle: string; name: string; blockId: string; title: string; description: string; price: string; maxPerOrder: number; left: number | null;
+  handle: string; name: string; blockId: string; title: string; description: string; photo: string | null; price: string; maxPerOrder: number; left: number | null;
   delivery: Option[]; signedIn: boolean; isCreator: boolean; settings: PocketSettings; rpId: string;
 };
 
 /** Choose how many and how to get it, then pay from the pocket (F_Shop). */
-export function ShopCheckout({ handle, name, blockId, title, description, price, maxPerOrder, left, delivery, signedIn, isCreator, settings, rpId }: Props) {
+export function ShopCheckout({ handle, name, blockId, title, description, photo, price, maxPerOrder, left, delivery, signedIn, isCreator, settings, rpId }: Props) {
   const router = useRouter();
   const most = Math.max(0, Math.min(maxPerOrder, left ?? maxPerOrder));
   const [quantity, setQuantity] = useState(Math.min(1, most));
@@ -54,6 +54,7 @@ export function ShopCheckout({ handle, name, blockId, title, description, price,
   return (
     <main className="pocket-body" style={{ gap: 14 }}>
       <Link href={`/${handle}`} className="see-all">← {name}&apos;s page</Link>
+      {photo && <img src={`/api/images/${photo}`} alt={title} className="item-photo" width={390} height={290} data-testid="shop-photo-view" />}
       <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 6 }}>
         <span className="pill" style={{ background: "var(--yuzu-light)" }}>Shop 商品</span>
         <h1 className="display" style={{ margin: 0, fontSize: 22 }}>{title}</h1>

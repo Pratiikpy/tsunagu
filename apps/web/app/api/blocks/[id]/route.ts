@@ -1,9 +1,16 @@
 import { and, eq, ne } from "drizzle-orm";
-import { localPricingFromJson, apiAccessConfigFromJson, apiAccessConfigToJson, validateApiAccessConfig, meteredConfigFromJson, meteredConfigToJson, validateMeteredConfig, membershipConfigFromJson, membershipConfigToJson, validateMembershipConfig, shopConfigFromJson, shopConfigToJson, validateShopConfig, askConfigFromJson, askConfigToJson, tipConfigFromJson, tipConfigToJson, unlockConfigFromJson, unlockConfigToJson, validateAskConfig, validateBlockTitle, validateTipConfig, validateUnlockConfig } from "@tsunagu/core";
-import { blocks } from "@tsunagu/db";
+import { localPricingFromJson, apiAccessConfigFromJson, apiAccessConfigToJson, validateApiAccessConfig, meteredConfigFromJson, meteredConfigToJson, validateMeteredConfig, membershipConfigFromJson, membershipConfigToJson, validateMembershipConfig, shopConfigFromJson, shopConfigToJson, validateShopConfig, askConfigFromJson, askConfigToJson, tipConfigFromJson, tipConfigToJson, unlockConfigFromJson, unlockConfigToJson, validateAskConfig, validateBlockTitle, validateTipConfig, validateUnlockConfig, imageIdOf } from "@tsunagu/core";
+import { blocks, images } from "@tsunagu/db";
 import { db, jsonError, requireUser } from "@/lib/server";
 
 type Params = { params: Promise<{ id: string }> };
+
+/** A picture may only be put on a block by the creator who uploaded it. */
+async function ownImage(userId: string, imageId: string | null): Promise<boolean> {
+  if (imageId === null) return true;
+  const [row] = await db.select({ id: images.id }).from(images).where(and(eq(images.id, imageId), eq(images.userId, userId)));
+  return Boolean(row);
+}
 
 async function ownBlock(userId: string, id: string) {
   if (!/^[0-9a-f-]{36}$/.test(id)) return null;
@@ -55,13 +62,18 @@ export async function PATCH(request: Request, { params }: Params) {
       if (!config) return jsonError(400, "Those settings could not be read");
       const check = validateShopConfig(config);
       if (!check.ok) return jsonError(400, check.reason);
+      if (!(await ownImage(user.id, config.photo))) return jsonError(400, "Upload the photo again");
       patch.config = shopConfigToJson(config);
     } else if (block.type === "unlock") {
       // The file itself is set only by uploading it; the editor changes the price and description.
       const current = unlockConfigFromJson(block.config);
-      const sent = body.config as { price?: unknown; description?: unknown };
+      const sent = body.config as { price?: unknown; description?: unknown; cover?: unknown };
       if (!current || typeof sent.price !== "string" || !/^\d{1,30}$/.test(sent.price) || typeof sent.description !== "string") return jsonError(400, "Those settings could not be read");
-      const config = { ...current, price: BigInt(sent.price), description: sent.description.trim() };
+      // Cover: left out keeps the current one; null removes it; an id sets one this creator uploaded.
+      const cover = sent.cover === undefined ? current.cover : sent.cover === null ? null : imageIdOf(sent.cover);
+      if (sent.cover !== undefined && sent.cover !== null && cover === null) return jsonError(400, "Those settings could not be read");
+      if (!(await ownImage(user.id, cover))) return jsonError(400, "Upload the cover again");
+      const config = { ...current, price: BigInt(sent.price), description: sent.description.trim(), cover };
       const check = validateUnlockConfig(config, { requireFile: body.status === "live" || block.status === "live" });
       if (!check.ok) return jsonError(400, check.reason);
       patch.config = unlockConfigToJson(config);

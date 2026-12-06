@@ -262,6 +262,8 @@ export interface UnlockConfig {
   readonly bytes: number;
   /** A line about what the fan gets, shown before buying. */
   readonly description: string;
+  /** A preview picture shown blurred on the page (an uploaded image's id, blurred before upload), or null. */
+  readonly cover: string | null;
 }
 
 export type UnlockKind = "video" | "audio" | "image" | "file";
@@ -276,7 +278,7 @@ export function unlockKindOf(mime: string): UnlockKind {
 }
 
 export function defaultUnlockConfig(): UnlockConfig {
-  return { price: 5n * SHANNONS_PER_CKB, assetId: null, kind: "file", fileName: "", bytes: 0, description: "" };
+  return { price: 5n * SHANNONS_PER_CKB, assetId: null, kind: "file", fileName: "", bytes: 0, description: "", cover: null };
 }
 
 export function validateUnlockConfig(c: UnlockConfig, { requireFile }: { requireFile: boolean }): Check {
@@ -288,7 +290,7 @@ export function validateUnlockConfig(c: UnlockConfig, { requireFile }: { require
 }
 
 export function unlockConfigToJson(c: UnlockConfig): Record<string, unknown> {
-  return { price: c.price.toString(), assetId: c.assetId, kind: c.kind, fileName: c.fileName, bytes: c.bytes, description: c.description };
+  return { price: c.price.toString(), assetId: c.assetId, kind: c.kind, fileName: c.fileName, bytes: c.bytes, description: c.description, cover: c.cover };
 }
 
 export function unlockConfigFromJson(raw: unknown): UnlockConfig | null {
@@ -297,7 +299,7 @@ export function unlockConfigFromJson(raw: unknown): UnlockConfig | null {
   const kinds: UnlockKind[] = ["video", "audio", "image", "file"];
   if (typeof r.price !== "string" || !/^[0-9]{1,30}$/.test(r.price) || !(r.assetId === null || typeof r.assetId === "string")
     || !kinds.includes(r.kind as UnlockKind) || typeof r.fileName !== "string" || typeof r.bytes !== "number" || typeof r.description !== "string") return null;
-  return { price: BigInt(r.price), assetId: r.assetId as string | null, kind: r.kind as UnlockKind, fileName: r.fileName, bytes: r.bytes, description: r.description };
+  return { price: BigInt(r.price), assetId: r.assetId as string | null, kind: r.kind as UnlockKind, fileName: r.fileName, bytes: r.bytes, description: r.description, cover: imageIdOf(r.cover) };
 }
 
 /** How a shop item reaches the buyer (design board C_EditShop). */
@@ -319,13 +321,21 @@ export interface ShopConfig {
   readonly delivery: readonly DeliveryOption[];
   /** The most one order may buy. */
   readonly maxPerOrder: number;
+  /** A photo of the item (an uploaded image's id), or null. */
+  readonly photo: string | null;
+}
+
+const IMAGE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** An uploaded image's id as stored in a block, or null for none or anything malformed. */
+export function imageIdOf(v: unknown): string | null {
+  return typeof v === "string" && IMAGE_ID.test(v) ? v : null;
 }
 
 export const SHOP_MAX_PER_ORDER = 20;
 export const DELIVERY_NOTE_MAX = 300;
 
 export function defaultShopConfig(): ShopConfig {
-  return { price: 10n * SHANNONS_PER_CKB, stock: 10, description: "", delivery: [{ id: "meetup", kind: "meetup", label: "Meet-up", fee: 0n }], maxPerOrder: 5 };
+  return { price: 10n * SHANNONS_PER_CKB, stock: 10, description: "", delivery: [{ id: "meetup", kind: "meetup", label: "Meet-up", fee: 0n }], maxPerOrder: 5, photo: null };
 }
 
 export function validateShopConfig(c: ShopConfig): Check {
@@ -351,7 +361,7 @@ export function shopTotal(c: ShopConfig, quantity: number, deliveryId: string): 
 }
 
 export function shopConfigToJson(c: ShopConfig): Record<string, unknown> {
-  return { price: c.price.toString(), stock: c.stock, description: c.description, maxPerOrder: c.maxPerOrder, delivery: c.delivery.map((d) => ({ id: d.id, kind: d.kind, label: d.label, fee: d.fee.toString() })) };
+  return { price: c.price.toString(), stock: c.stock, description: c.description, maxPerOrder: c.maxPerOrder, photo: c.photo, delivery: c.delivery.map((d) => ({ id: d.id, kind: d.kind, label: d.label, fee: d.fee.toString() })) };
 }
 
 export function shopConfigFromJson(raw: unknown): ShopConfig | null {
@@ -366,7 +376,8 @@ export function shopConfigFromJson(raw: unknown): ShopConfig | null {
     if (fee === null || typeof d.id !== "string" || (d.kind !== "meetup" && d.kind !== "courier") || typeof d.label !== "string") return null;
     delivery.push({ id: d.id, kind: d.kind, label: d.label, fee });
   }
-  return { price, stock: r.stock as number | null, description: r.description, maxPerOrder: r.maxPerOrder, delivery };
+  if (r.photo !== undefined && r.photo !== null && imageIdOf(r.photo) === null) return null;
+  return { price, stock: r.stock as number | null, description: r.description, maxPerOrder: r.maxPerOrder, delivery, photo: imageIdOf(r.photo) };
 }
 
 /** A shop order's journey after payment (F_ShopPaid): the creator marks it sent, the buyer confirms. */

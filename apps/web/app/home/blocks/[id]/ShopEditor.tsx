@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ICONS as EDIT } from "../../../_boards/C_EditTip";
+import { ImagePicker } from "../../../_ui/ImagePicker";
 import { ShareTools } from "../../../_ui/ShareTools";
 import { Svg } from "../../../_ui/Svg";
 import { usePriceUnit } from "../../../_ui/PriceUnit";
@@ -12,7 +13,7 @@ import { usePriceUnit } from "../../../_ui/PriceUnit";
 interface DraftOption { id: string; kind: "meetup" | "courier"; label: string; fee: string }
 type Props = {
   local?: LocalPricing | null;
-  id: string; status: "draft" | "live" | "hidden"; title: string; config: { price: string; stock: number | null; description: string; maxPerOrder: number; delivery: DraftOption[] };
+  id: string; status: "draft" | "live" | "hidden"; title: string; config: { price: string; stock: number | null; description: string; maxPerOrder: number; photo: string | null; delivery: DraftOption[] };
   payUrl: string; embedUrl: string; left: number | null;
 };
 
@@ -28,6 +29,7 @@ export function ShopEditor({ id, status, title: initialTitle, config, payUrl, em
   const [stock, setStock] = useState(String(config.stock ?? 10));
   const [maxPerOrder, setMaxPerOrder] = useState(String(config.maxPerOrder));
   const [description, setDescription] = useState(config.description);
+  const [photo, setPhoto] = useState<string | null>(config.photo);
   const [options, setOptions] = useState<DraftOption[]>(config.delivery.map((d, i) => ({ ...d, fee: pu.initialText(d.fee, "delivery[].fee", i) })));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +37,7 @@ export function ShopEditor({ id, status, title: initialTitle, config, payUrl, em
   const delivery = options.map((o) => ({ ...o, label: o.label.trim(), fee: o.kind === "meetup" ? 0n : ckb(o.fee) }));
   const priceValue = ckb(price);
   const draft: ShopConfig | null = priceValue === null || delivery.some((d) => d.fee === null) ? null : {
-    price: priceValue, stock: limited ? Number(stock) : null, description: description.trim(), maxPerOrder: Number(maxPerOrder),
+    price: priceValue, stock: limited ? Number(stock) : null, description: description.trim(), maxPerOrder: Number(maxPerOrder), photo,
     delivery: delivery.map((d) => ({ id: d.id, kind: d.kind, label: d.label, fee: d.fee as bigint })),
   };
   const titleCheck = validateBlockTitle(title);
@@ -75,6 +77,7 @@ export function ShopEditor({ id, status, title: initialTitle, config, payUrl, em
       <main className="pocket-body" style={{ borderTop: 0, gap: 14 }}>
         <label className="form-field"><span>Item name</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
         <label className="form-field"><span>What buyers get (optional)</span><textarea rows={2} maxLength={280} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
+        <ImagePicker label="Photo (optional)" hint="Shown on your page and to buyers. A clear photo of the item sells best." value={photo} onChange={setPhoto} testId="shop-photo" />
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
           {pu.select}
           <label className="form-field"><span>Price ({pu.label})</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>

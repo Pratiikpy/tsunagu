@@ -45,6 +45,22 @@ export const users = pgTable("users", {
   check("users_avatar", sql`${t.avatar} IN ('bunny', 'mochi', 'cat', 'sprout', 'drop')`),
 ]);
 
+/**
+ * Public pictures a creator uploads for their page: shop photos and unlock covers. The bytes live
+ * in the media store under the row's id; only WebP and JPEG are kept, re-encoded in the browser
+ * (and covers blurred there) before upload.
+ */
+export const images = pgTable("images", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  mime: text("mime").notNull(),
+  bytes: integer("bytes").notNull(),
+  ...stamps,
+}, (t) => [
+  index("images_user_idx").on(t.userId),
+  check("images_mime", sql`${t.mime} IN ('image/webp', 'image/jpeg')`),
+]);
+
 export const passkeys = pgTable("passkeys", {
   id: id(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),

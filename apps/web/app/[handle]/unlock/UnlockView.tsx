@@ -8,7 +8,7 @@ import { buyUnlock, openUnlock } from "@/lib/unlock-client";
 import { LocalPrice } from "../../_ui/LocalPrice";
 
 type Props = {
-  handle: string; name: string; blockId: string; title: string; description: string; price: string; kind: UnlockKind; fileName: string; bytes: number;
+  handle: string; name: string; blockId: string; title: string; description: string; cover: string | null; price: string; kind: UnlockKind; fileName: string; bytes: number;
   signedIn: boolean; isCreator: boolean; paid: boolean; settings: PocketSettings; rpId: string;
 };
 
@@ -16,7 +16,7 @@ const KIND_LABEL: Record<UnlockKind, string> = { video: "Video", audio: "Audio",
 const sizeLabel = (n: number) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 /** Pay, then the file opens in this browser: the key comes from the payment's own secret. */
-export function UnlockView({ handle, name, blockId, title, description, price, kind, fileName, bytes, signedIn, isCreator, paid: wasPaid, settings, rpId }: Props) {
+export function UnlockView({ handle, name, blockId, title, description, cover, price, kind, fileName, bytes, signedIn, isCreator, paid: wasPaid, settings, rpId }: Props) {
   const [paid, setPaid] = useState(wasPaid);
   const [opened, setOpened] = useState<{ url: string; mime: string; fileName: string } | null>(null);
   const [step, setStep] = useState<string | null>(null);
@@ -80,6 +80,12 @@ export function UnlockView({ handle, name, blockId, title, description, price, k
         </div>
       ) : (
         <div className="card" style={{ gap: 8 }}>
+          {cover && (
+            <div className="unlock-cover" data-testid="unlock-cover-view">
+              <img src={`/api/images/${cover}`} alt="" width={390} height={260} />
+              <span className="pill">{paid ? "Unlocked 開封" : "Locked 限定"}</span>
+            </div>
+          )}
           {description && <p style={{ margin: 0 }}>{description}</p>}
           <span className="sub">{paid ? "You've unlocked this." : `Opens the moment you pay. Plays right here. Every unlock supports ${name} directly.`}</span>
           {!paid && <span className="sub">{fileName}</span>}

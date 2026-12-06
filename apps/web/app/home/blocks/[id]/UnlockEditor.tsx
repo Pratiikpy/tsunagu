@@ -8,6 +8,7 @@ import { useState } from "react";
 import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { sealUnlockKeys, uploadUnlockFile } from "@/lib/unlock-client";
 import { ICONS as EDIT } from "../../../_boards/C_EditTip";
+import { ImagePicker } from "../../../_ui/ImagePicker";
 import { Svg } from "../../../_ui/Svg";
 import { usePriceUnit } from "../../../_ui/PriceUnit";
 
@@ -25,6 +26,7 @@ export function UnlockEditor({ id, local, status, title: initialTitle, config, s
   const pu = usePriceUnit(local, { ckbExample: "5" });
   const [price, setPrice] = useState(() => pu.initialText(config.price, "price"));
   const [description, setDescription] = useState(config.description);
+  const [cover, setCover] = useState<string | null>(config.cover);
   const [file, setFile] = useState<File | null>(null);
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +55,7 @@ export function UnlockEditor({ id, local, status, title: initialTitle, config, s
       setStep("Saving…");
       const r = await fetch(`/api/blocks/${id}`, {
         method: "PATCH", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ title, config: { price: shannons.toString(), description, local: pu.local({ price }) }, status: nextStatus }),
+        body: JSON.stringify({ title, config: { price: shannons.toString(), description, cover, local: pu.local({ price }) }, status: nextStatus }),
       });
       const j = (await r.json().catch(() => ({}))) as { error?: string };
       if (!r.ok) throw new Error(j.error ?? "That didn't save. Try again.");
@@ -95,6 +97,8 @@ export function UnlockEditor({ id, local, status, title: initialTitle, config, s
         {pu.today(price) && <p className="hint">{pu.today(price)}</p>}
         <label className="form-field"><span>What fans get (optional)</span>
           <textarea rows={2} maxLength={280} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
+        <ImagePicker label="Cover (optional)" blur value={cover} onChange={setCover} testId="unlock-cover"
+          hint="A teaser for your page. It is blurred on this phone before upload, so nobody sees it clearly." />
         <div className="card" style={{ gap: 6 }}>
           <strong>Opens the moment it&apos;s paid.</strong>
           <span className="sub">It is encrypted on this device before it leaves. Nobody can open it without paying, Tsunagu included.</span>

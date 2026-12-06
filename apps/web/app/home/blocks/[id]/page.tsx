@@ -40,7 +40,7 @@ export default async function EditBlockPage({ params }: { params: Promise<{ id: 
     const c = shop.config;
     return <ShopEditor local={shop.local ?? null} id={shop.id} status={shop.status} title={shop.title} left={unitsLeft(c, await unitsTaken(shop.id))}
       payUrl={`${rp.origin}/${user.handle}/shop?b=${shop.id}`} embedUrl={`${rp.origin}/embed/${user.handle}/${shop.id}`}
-      config={{ price: c.price.toString(), stock: c.stock, description: c.description, maxPerOrder: c.maxPerOrder, delivery: c.delivery.map((d) => ({ ...d, fee: d.fee.toString() })) }} />;
+      config={{ price: c.price.toString(), stock: c.stock, description: c.description, maxPerOrder: c.maxPerOrder, photo: c.photo, delivery: c.delivery.map((d) => ({ ...d, fee: d.fee.toString() })) }} />;
   }
   const unlock = (await listUnlockBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
   if (unlock) {

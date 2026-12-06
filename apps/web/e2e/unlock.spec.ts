@@ -32,6 +32,15 @@ test("an unlock is encrypted on the device, sold, and opens byte for byte for th
   await creator.page.getByLabel("File fans unlock").setInputFiles({ name: "layout-notes.txt", mimeType: "text/plain", buffer: plain });
   await creator.page.getByLabel("Title").fill("Batch 3 layout notes");
   await creator.page.getByLabel("Price (CKB)").fill("3");
+  // A cover for the page, blurred on the phone before upload.
+  const coverPng = Buffer.from(await creator.page.evaluate(() => {
+    const c = document.createElement("canvas"); c.width = 600; c.height = 400;
+    const ctx = c.getContext("2d")!; ctx.fillStyle = "#B9A7DC"; ctx.fillRect(0, 0, 600, 400);
+    ctx.fillStyle = "#2E2430"; ctx.font = "bold 80px sans-serif"; ctx.fillText("Batch 3", 140, 230);
+    return c.toDataURL("image/png").split(",")[1]!;
+  }), "base64");
+  await creator.page.getByTestId("unlock-cover").locator("input[type=file]").setInputFiles({ name: "cover.png", mimeType: "image/png", buffer: coverPng });
+  await expect(creator.page.getByTestId("unlock-cover").locator("img")).toBeVisible({ timeout: 30_000 });
   await creator.page.getByRole("button", { name: "Save and put it on my page" }).click();
   await expect(creator.page.getByTestId("home-unlock-block").or(creator.page.locator(".alert"))).toBeVisible({ timeout: 180_000 });
   await expect(creator.page.locator(".alert")).toHaveCount(0);
@@ -39,7 +48,7 @@ test("an unlock is encrypted on the device, sold, and opens byte for byte for th
 
   // What the server stored is ciphertext: the plaintext marker appears in no stored file.
   const media = join(process.cwd(), ".media");
-  const stored = readdirSync(media).map((f) => readFileSync(join(media, f)));
+  const stored = readdirSync(media, { withFileTypes: true }).filter((f) => f.isFile()).map((f) => readFileSync(join(media, f.name)));
   expect(stored.length).toBeGreaterThan(0);
   expect(stored.some((b) => b.includes(MARKER))).toBe(false);
 
@@ -48,7 +57,10 @@ test("an unlock is encrypted on the device, sold, and opens byte for byte for th
 
   const fan = await person(await browser.newContext(info.project.use), "v", errors);
   await fan.page.goto(`/${creator.handle}`);
+  await expect(fan.page.getByTestId("unlock-block").locator("img.photo")).toBeVisible();
   await fan.page.getByTestId("unlock-block").click();
+  await expect(fan.page.getByTestId("unlock-cover-view")).toContainText("Locked");
+  await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-46-unlock-cover.png`, fullPage: true });
   await fan.page.getByRole("button", { name: "Unlock for 3 CKB" }).click();
   await expect(fan.page.getByTestId("unlock-opened").or(fan.page.locator(".alert"))).toBeVisible({ timeout: 300_000 });
   await expect(fan.page.locator(".alert")).toHaveCount(0);

@@ -578,3 +578,11 @@ html:has(.overlay-root), body:has(.overlay-root) { background: transparent !impo
 .avatar-pick label:has(input:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; }
 .avatar-pick input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .avatar-pick svg { width: 44px; height: 44px; }
+.image-picker-preview { width: 100%; height: auto; max-height: 260px; object-fit: cover; border: var(--outline); border-radius: 16px; background: var(--white); }
+.image-picker label.btn[aria-disabled="true"] { opacity: .6; pointer-events: none; }
+.image-picker:has(input:focus-visible) label.btn { outline: 3px solid var(--ink); outline-offset: 2px; }
+.item-photo { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border: var(--outline); border-radius: 20px; box-shadow: var(--s1); background: var(--white); }
+.unlock-cover { position: relative; border: var(--outline); border-radius: 16px; overflow: hidden; aspect-ratio: 3 / 2; background: var(--fuji-light); }
+.unlock-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.unlock-cover .pill { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--white); }
+.block-row img.tile.photo { object-fit: cover; padding: 0; }

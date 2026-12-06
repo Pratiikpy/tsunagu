@@ -1,4 +1,4 @@
-import { formatCkb, notifyDecision, notifyPrefsFromJson, RENEW_OPENS_MS } from "@tsunagu/core";
+import { assetOf, formatAmount, notifyDecision, notifyPrefsFromJson, RENEW_OPENS_MS } from "@tsunagu/core";
 import { asks, blocks, campaigns, memberships, messages, notificationLog, paymentRequests, pushSubscriptions, users, type schema } from "@tsunagu/db";
 import { aliasedTable, and, between, count, eq, gt, gte, inArray, isNotNull, isNull, lt } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
@@ -74,13 +74,13 @@ export async function dueNotifications(db: Db, now: Date): Promise<Due[]> {
   const out: Due[] = [];
 
   // A payment came while the payee was away: it waits for them, and goes back if they don't open.
-  const waiting = await db.select({ id: paymentRequests.id, payeeUserId: paymentRequests.payeeUserId, amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee, handle: payer.handle, displayName: payer.displayName })
+  const waiting = await db.select({ id: paymentRequests.id, payeeUserId: paymentRequests.payeeUserId, amount: paymentRequests.assetAmount, asset: paymentRequests.assetId, fee: paymentRequests.platformFee, handle: payer.handle, displayName: payer.displayName })
     .from(paymentRequests).leftJoin(payer, eq(payer.id, paymentRequests.payerUserId))
     .where(and(eq(paymentRequests.status, "waiting"), eq(paymentRequests.kind, "instant"), gt(paymentRequests.updatedAt, since)));
   for (const w of waiting) {
     out.push({
       userId: w.payeeUserId, kind: "payment.waiting", subject: w.id,
-      message: { title: `${nameOf(w)} sent you ${formatCkb(w.amount)} CKB`, body: "It's waiting for you. Open Tsunagu to accept it before it goes back.", url: "/pocket", tag: "waiting" },
+      message: { title: `${nameOf(w)} sent you ${formatAmount(w.amount, assetOf(w.asset))}`, body: "It's waiting for you. Open Tsunagu to accept it before it goes back.", url: "/pocket", tag: "waiting" },
     });
   }
 

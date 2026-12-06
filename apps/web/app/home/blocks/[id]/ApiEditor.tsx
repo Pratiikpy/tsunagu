@@ -1,6 +1,6 @@
 "use client";
 
-import { API_SCOPES, formatCkb, validateApiAccessConfig, validateBlockTitle, type ApiScope } from "@tsunagu/core";
+import { API_SCOPES, validateApiAccessConfig, validateBlockTitle, type ApiScope } from "@tsunagu/core";
 import type { LocalPricing } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -15,7 +15,7 @@ const SCOPE: Record<ApiScope, [string, string]> = {
   group_orders: ["Group order progress", "How many joined, time left"],
 };
 
-type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; title: string; price: string; scopes: ApiScope[]; description: string; address: string; month: { calls: number; earned: string } };
+type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; title: string; price: string; scopes: ApiScope[]; description: string; address: string; month: { calls: number; /** Earned this month, per asset, ready to show ("12 CKB · 3 RUSD"). */ earned: string } };
 
 /** Access for apps and AI agents (design board C_EditApi). */
 export function ApiEditor({ id, local, status, title: initialTitle, price: initialPrice, scopes: initialScopes, description, address, month }: Props) {
@@ -70,7 +70,7 @@ export function ApiEditor({ id, local, status, title: initialTitle, price: initi
           <button type="button" className="btn second plain small" onClick={() => { void navigator.clipboard.writeText(address).then(() => setCopied(true)).catch(() => undefined); }}>{copied ? "Copied" : "Copy"}</button>
           <span className="sub">A call without payment gets a Fiber invoice (HTTP 402). Paying it and calling again with the payment&apos;s secret returns the data. Each payment buys one request.</span>
         </div>
-        <div className="kv" data-testid="api-month"><span>This month</span><strong>{month.calls} request{month.calls === 1 ? "" : "s"} · {formatCkb(BigInt(month.earned))} CKB earned</strong></div>
+        <div className="kv" data-testid="api-month"><span>This month</span><strong>{month.calls} request{month.calls === 1 ? "" : "s"} · {month.earned} earned</strong></div>
         <p className="hint">Apps call at any hour, so turn on a <Link href="/helper">helper</Link>: a pocket on a computer you leave on. Without your phone or a helper online, apps are told to try later.</p>
         {(error ?? problem) && <div className="alert" role="alert">{error ?? problem}</div>}
         <button type="button" className="btn" disabled={busy || Boolean(problem)} onClick={() => handleSave("live")}>{status === "live" ? "Save access" : "Save and turn it on"}<Svg svg={EDIT[2]} /></button>

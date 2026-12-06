@@ -1,3 +1,4 @@
+import { formatTotals } from "@tsunagu/core";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { listAskBlocks, listBlocks } from "@/lib/blocks";
@@ -25,7 +26,7 @@ export default async function EditBlockPage({ params }: { params: Promise<{ id: 
   if (api) {
     const month = await apiMonth(api.id);
     return <ApiEditor local={api.local ?? null} id={api.id} status={api.status} title={api.title} price={api.config.pricePerRequest.toString()} scopes={[...api.config.scopes]} description={api.config.description}
-      address={`${rp.origin}/api/x/${user.handle}`} month={{ calls: month.calls, earned: month.earned.toString() }} />;
+      address={`${rp.origin}/api/x/${user.handle}`} month={{ calls: month.calls, earned: formatTotals(month.totals) }} />;
   }
   const story = (await listMeteredBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
   if (story) {

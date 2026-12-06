@@ -145,6 +145,11 @@ export class TakeOutBlocked extends Error {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** How often an idle receiving pocket asks the hub for signing work, and how often while busy. */
+/**
+ * The smallest opening the hub accepts: Fiber's default auto-accept minimum (100 CKB, after the
+ * set-aside) plus the ~100 CKB it sets aside for closing (seen on testnet: 150 CKB showed 50).
+ */
+export const MIN_POCKET_FUNDING_SHANNONS = 200n * 100_000_000n;
 export const SERVE_IDLE_POLL_MS = 1500;
 export const SERVE_ACTIVE_POLL_MS = 120;
 export const SERVE_ACTIVE_WINDOW_MS = 4000;
@@ -509,6 +514,11 @@ export class Pocket {
 
   /** Open the pocket's channel with the hub, funded by `sign` (the user's wallet). */
   async openChannel(opts: { fundingShannons: bigint; shutdownScript: unknown; fundingLockScript: unknown; fundingLockScriptCellDeps?: unknown[]; fundingFeeRate?: bigint; sign: FundingSigner }): Promise<void> {
+    // Below this the hub never answers: Fiber sets ~100 CKB aside and auto-accepts only openings
+    // that bring at least 100 CKB after that, so a smaller one waits in NegotiatingFunding forever.
+    if (opts.fundingShannons < MIN_POCKET_FUNDING_SHANNONS) {
+      throw new Error(`A pocket needs at least ${MIN_POCKET_FUNDING_SHANNONS / 100_000_000n} CKB to open. Nothing was taken.`);
+    }
     const material = JSON.parse(await this.call((w) => w.allocatePendingChannel()));
     const network = await this.openingNetwork();
     const opened = JSON.parse(await this.call((w) => w.openTenantChannel(JSON.stringify({

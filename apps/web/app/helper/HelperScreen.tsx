@@ -10,7 +10,8 @@ import { sealUnlockKeys } from "@/lib/unlock-client";
 
 const DEV_FUNDING = 300n * 100_000_000n;
 /** The helper's pocket filled from the person's wallet: 100 CKB reserve plus a little. */
-const HELPER_WALLET_FUNDING = 150n * 100_000_000n;
+/** 250 CKB: above the 200 CKB the hub needs to open a pocket (100 set aside + its 100 minimum). */
+const HELPER_WALLET_FUNDING = 250n * 100_000_000n;
 const SEAL_MS = 30_000;
 const BALANCE_MS = 5_000;
 

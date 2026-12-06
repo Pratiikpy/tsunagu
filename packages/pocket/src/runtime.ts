@@ -266,7 +266,12 @@ export class Pocket {
     // The version only ever grows, across reloads too: the server refuses an older kit.
     this.kitVersion += 1;
     await this.meta.put(utf8("kit_version"), utf8(String(this.kitVersion)));
-    await this.api.saveKit(await sealKit(await this.call((w) => w.exportRecoveryKit()), this.config.kitKey, this.kitVersion));
+    // The kit carries where the money goes (the exit script and channel), so a new phone holding
+    // only the passkey can settle to the user's own address (kit payload v2; see recovery.ts).
+    const exit = await this.meta.get(utf8("exit"));
+    const kit = await this.call((w) => w.exportRecoveryKit());
+    const payload = JSON.stringify({ v: 2, kit, exit: exit ? (JSON.parse(fromUtf8(exit)) as unknown) : null });
+    await this.api.saveKit(await sealKit(payload, this.config.kitKey, this.kitVersion));
   }
 
   /** One round of the signing loop. Returns true when a signature was sent. */
@@ -533,6 +538,7 @@ export class Pocket {
     const remote = takeOpeningContext()?.remote_shutdown_script;
     if (!remote) throw new Error("The hub did not say where its share goes on close");
     await this.meta.put(utf8("exit"), utf8(JSON.stringify({ channelId: opened.channel_id, local: opts.shutdownScript, remote })));
+    await this.saveKit(); // so the backup knows the channel and where its money goes from the start
     await this.meta.put(utf8(`funding:${opened.channel_id}`), utf8(opts.fundingShannons.toString()));
     await this.persist();
     // Lock funds only after the pocket holds a verified way out (SDK checklist item 1).

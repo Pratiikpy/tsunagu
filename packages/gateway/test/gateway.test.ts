@@ -98,6 +98,23 @@ describe("hub gateway", () => {
   });
 });
 
+describe("interrupted openings", () => {
+  test("an opening the hub says to retry is resent identically until it answers", async () => {
+    const interrupted = { error: { code: -32000, message: "tenant opening interrupted; retry the same request: timeout" } };
+    const hub = fakeHub([interrupted, interrupted, { result: { channel_id: "0x9" } }]);
+    const g = createGateway({ ...base, resumeWaitMs: 1, fetchImpl: hub.fetchImpl });
+    await expect(g.tenant("open_channel_with_external_funding", [{ k: 1 }], "T")).resolves.toEqual({ channel_id: "0x9" });
+    expect(hub.calls).toHaveLength(3);
+    expect(new Set(hub.calls.map((c) => JSON.stringify(c.body.params))).size).toBe(1);
+  });
+  test("other opening failures are not resent", async () => {
+    const hub = fakeHub([{ error: { code: -32000, message: "capacity not enough" } }]);
+    const g = createGateway({ ...base, resumeWaitMs: 1, fetchImpl: hub.fetchImpl });
+    await expect(g.tenant("open_channel_with_external_funding", [{}], "T")).rejects.toThrow("capacity not enough");
+    expect(hub.calls).toHaveLength(1);
+  });
+});
+
 describe("HubError identity", () => {
   test("is recognised by name, so a copy from another bundle chunk still matches", () => {
     const foreign = Object.assign(new Error("lsp_ensure_tenant: active tenant limit 64 reached"), { name: "HubError" });

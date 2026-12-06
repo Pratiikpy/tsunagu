@@ -6,6 +6,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { friendlyError, getPocket, openFunded, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { recoveryStatus } from "@/lib/recovery-client";
+import { RecoverPocket } from "./RecoverPocket";
 import { NotifyCard } from "../_ui/NotifyCard";
 import { useWalletFunding, WalletPanel } from "../_ui/WalletFunding";
 import { sealUnlockKeys } from "@/lib/unlock-client";
@@ -14,7 +16,7 @@ import { Svg } from "../_ui/Svg";
 import type { ActivityRow } from "./activity";
 import { CurrencyPicker, LocalPrice } from "../_ui/LocalPrice";
 
-type Phase = "locked" | "working" | "ready" | "closed" | "error";
+type Phase = "locked" | "working" | "ready" | "closed" | "elsewhere" | "error";
 
 const DEV_FUNDING = 50_000_000_000n;
 /** What a first pocket can be filled with from the person's wallet, in CKB. */
@@ -44,6 +46,10 @@ type Props = {
 export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Props) {
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>("locked");
+  const [recovering, setRecovering] = useState(false);
+  // A recovery of an older pocket still running: offer to continue it beside this one.
+  const [oldPocketReturning, setOldPocketReturning] = useState(false);
+  useEffect(() => { void recoveryStatus().then((st) => setOldPocketReturning(st.recovering)); }, []);
   const [step, setStep] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [balance, setBalance] = useState<DisplayedBalance | null>(null);
@@ -111,6 +117,16 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
       const kitKey = await unlockKitKey(rpId);
       kitKeyRef.current = kitKey;
       setStep("Opening your pocket…");
+      // No pocket on this device, but the account has one (or a recovery is under way): that pocket
+      // lives on another phone. Offer recovery instead of failing to create a second one.
+      if (!reopen && !(await getPocket(settings, kitKey, false))) {
+        const status = await recoveryStatus();
+        if (status.active || status.recovering) {
+          setRecovering(status.recovering && !status.active);
+          setPhase("elsewhere");
+          return;
+        }
+      }
       const pocket = await getPocket(settings, kitKey, true);
       if (!pocket) throw new Error("Could not open your pocket");
       const closed = pocket.channelId ? await pocket.isClosed() : false;
@@ -177,7 +193,10 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
             </div>
             <CurrencyPicker />
             <NotifyCard />
+            {oldPocketReturning && <RecoverPocket settings={settings} rpId={rpId} resume />}
           </>
+        ) : phase === "elsewhere" ? (
+          <RecoverPocket settings={settings} rpId={rpId} resume={recovering} onNewPocket={() => void handleOpen(true)} />
         ) : phase === "closed" ? (
           <div className="card" data-testid="pocket-closed">
             <span className="label">This pocket is closed</span>
@@ -189,7 +208,7 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
             <p className="lead">Only your key can move it. Unlock with the same face, fingerprint or screen lock you signed in with.</p>
           </div>
         )}
-        {!ready && fromWallet && needsFilling && (phase !== "working" || funding.approval) && (
+        {!ready && phase !== "elsewhere" && fromWallet && needsFilling && (phase !== "working" || funding.approval) && (
           <>
             {phase !== "working" && (
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -209,14 +228,14 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
             <WalletPanel funding={funding} settings={settings} amount={amount} />
           </>
         )}
-        {!ready && settings.devChain && needsFilling && phase !== "working" && (
+        {!ready && phase !== "elsewhere" && settings.devChain && needsFilling && phase !== "working" && (
           <button type="button" className="see-all" style={{ alignSelf: "flex-start", background: "none", border: 0, padding: 0 }} onClick={() => setFromWallet((w) => !w)}>
             {fromWallet ? "Use the development funder instead" : "Fill it from a CKB wallet instead"}
           </button>
         )}
         {phase === "working" && <p className="lead" role="status" aria-live="polite">{step}</p>}
         {error && <div className="alert" role="alert">{error}</div>}
-        {!ready && (
+        {!ready && phase !== "elsewhere" && (
           <button type="button" className="btn" onClick={() => handleOpen(phase === "closed")} disabled={phase === "working" || (fromWallet && needsFilling && hasChannel === false && !funding.wallet)}>
             {phase === "working" ? "Working…" : phase === "closed" ? "Set up a new pocket" : "Open my pocket"}
           </button>

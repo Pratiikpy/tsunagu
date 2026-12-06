@@ -56,7 +56,7 @@ The `migrate` container runs again first and applies any new schema migrations; 
 | `HUB_P2P_PORT` | 8228 | Public peer-to-peer port of the hub |
 | `CKB_RPC_URL` | `https://testnet.ckbapp.dev/` | CKB node the app reads the chain from |
 | `PLATFORM_FEE_BP` | 100 | Platform fee in basis points (1%) |
-| `HUB_AUTO_ACCEPT_SHANNONS` | 30000000000 | Largest pocket opening the hub accepts unattended |
+| `HUB_AUTO_ACCEPT_SHANNONS` | 100000000000 | What the hub adds to each new pocket (1,000 CKB): the most a new pocket can receive in one payment |
 
 ## Mainnet
 

@@ -13,6 +13,6 @@ printf '%s' "$HUB_BISCUIT_PRIVATE_KEY" > /data/biscuit.key
 cp /etc/fiber/config.yml /data/config.yml
 export FIBER_SECRET_KEY_PASSWORD
 exec fnn -c /data/config.yml -d /data \
-  --fiber-auto-accept-channel-ckb-funding-amount "${HUB_AUTO_ACCEPT_SHANNONS:-30000000000}" \
+  --fiber-auto-accept-channel-ckb-funding-amount "${HUB_AUTO_ACCEPT_SHANNONS:-100000000000}" \
   --rpc-biscuit-public-key "$HUB_BISCUIT_PUBLIC_KEY" \
   --rpc-biscuit-private-key-path /data/biscuit.key

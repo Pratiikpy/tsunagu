@@ -1,0 +1,119 @@
+"use client";
+
+import { formatCkb } from "@tsunagu/core";
+import type { RecoveryPocket } from "@tsunagu/pocket";
+import { useEffect, useRef, useState } from "react";
+import { friendlyError, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { beginRecovery, safetyWait } from "@/lib/recovery-client";
+
+type View =
+  | { kind: "intro" }
+  | { kind: "confirm" }
+  | { kind: "working"; step: string }
+  | { kind: "waiting"; received: bigint; balance: bigint; closedAt: number }
+  | { kind: "done"; received: bigint };
+
+const STEP_MS = 10_000;
+
+/**
+ * Lost phone (ADR-14): this device has no pocket, but the account has one. Either the person still
+ * has that phone (use it there), or they bring its money back to their own wallet from here.
+ * `resume` continues a recovery already started (after a reload, or hours later).
+ */
+export function RecoverPocket({ settings, rpId, resume, onNewPocket }: { settings: PocketSettings; rpId: string; resume: boolean; onNewPocket?: () => void }) {
+  const [view, setView] = useState<View>({ kind: "intro" });
+  const [error, setError] = useState<string | null>(null);
+  const pocketRef = useRef<RecoveryPocket | null>(null);
+
+  // While recovering, answer the watchtower and watch the wallet every few seconds.
+  useEffect(() => {
+    if (view.kind !== "waiting") return;
+    let stopped = false;
+    const tick = async () => {
+      const p = pocketRef.current;
+      if (!p || stopped) return;
+      try {
+        const r = await p.step();
+        if (stopped) return;
+        setView(r.done ? { kind: "done", received: r.received } : { kind: "waiting", received: r.received, balance: r.balance, closedAt: p.closedAt });
+      } catch (e) {
+        if (!stopped) setError(friendlyError(e, "The network didn't answer this time. It keeps trying while this page is open."));
+      }
+    };
+    const t = setInterval(() => { void tick(); }, STEP_MS);
+    return () => { stopped = true; clearInterval(t); };
+  }, [view.kind]);
+
+  async function handleRecover() {
+    setError(null);
+    try {
+      setView({ kind: "working", step: "Opening your backup with your key…" });
+      const kitKey = await unlockKitKey(rpId);
+      setView({ kind: "working", step: resume ? "Reconnecting to your old pocket…" : "Closing your old pocket on the network…" });
+      const p = await beginRecovery(settings, kitKey);
+      pocketRef.current = p;
+      const first = await p.step();
+      setView(first.done ? { kind: "done", received: first.received } : { kind: "waiting", received: first.received, balance: first.balance, closedAt: p.closedAt });
+    } catch (e) {
+      setError(friendlyError(e, "Recovery didn't start. Nothing changed; please try again."));
+      setView({ kind: resume ? "intro" : "confirm" });
+    }
+  }
+
+  if (view.kind === "done") {
+    return (
+      <div className="card" data-testid="recover-done">
+        <span className="label">Your money is back</span>
+        <p className="lead">{formatCkb(view.received)} CKB from your old pocket arrived in your wallet.</p>
+        {onNewPocket && <button type="button" className="btn" onClick={onNewPocket}>Set up a new pocket here</button>}
+      </div>
+    );
+  }
+  if (view.kind === "waiting") {
+    const readyAt = new Date(view.closedAt + (settings.network === "dev" ? 5 * 60_000 : 4 * 3_600_000));
+    return (
+      <div className="card" data-testid="recover-waiting" style={{ gap: 10 }}>
+        <span className="label">Your old pocket&apos;s money is on its way back</span>
+        <p className="lead">
+          Your old pocket is closed. Its {formatCkb(view.balance)} CKB goes to the wallet you filled it from after the network&apos;s safety wait ({safetyWait(settings)}),
+          from about <time dateTime={readyAt.toISOString()}>{readyAt.toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" })}</time>.
+        </p>
+        <p className="sub" style={{ margin: 0 }}>Keep this page open, or come back after then and tap Continue: your key signs the last step. Arrived so far: {formatCkb(view.received)} CKB.</p>
+        {error && <div className="alert" role="alert">{error}</div>}
+        {onNewPocket && <button type="button" className="btn second" onClick={onNewPocket}>Start a new pocket now</button>}
+      </div>
+    );
+  }
+  return (
+    <div className="card" data-testid="recover-pocket" style={{ gap: 10 }}>
+      {resume ? (
+        <>
+          <span className="label">Bring back your old pocket&apos;s money</span>
+          <p className="lead">You started bringing your old pocket&apos;s money back to your wallet. Continue so your key can sign the last step.</p>
+        </>
+      ) : view.kind === "confirm" ? (
+        <>
+          <span className="label">Bring your money back</span>
+          <p className="lead">
+            Your old pocket will be closed for good. Everything in it goes to the wallet you filled it from, after the network&apos;s safety wait ({safetyWait(settings)}).
+            Payments that were still waiting go back to whoever sent them.
+          </p>
+          <p className="sub" style={{ margin: 0 }}>Only your key can do this: your backup opens with the same passkey you sign in with, and it can only send the money to your own wallet.</p>
+        </>
+      ) : (
+        <>
+          <span className="label">Your pocket is on another phone</span>
+          <p className="lead">This phone doesn&apos;t hold your pocket. If you still have the other phone, open Tsunagu there to use it or take your money out.</p>
+          <p className="sub" style={{ margin: 0 }}>Lost it, or it stopped working? Your backup can bring the money back to your wallet from here.</p>
+        </>
+      )}
+      {view.kind === "working" && <p className="lead" role="status" aria-live="polite">{view.step}</p>}
+      {error && <div className="alert" role="alert">{error}</div>}
+      {view.kind !== "working" && (resume || view.kind === "confirm" ? (
+        <button type="button" className="btn" onClick={() => void handleRecover()}>{resume ? "Continue" : "Close it and bring my money back"}</button>
+      ) : (
+        <button type="button" className="btn" onClick={() => setView({ kind: "confirm" })}>I lost that phone</button>
+      ))}
+    </div>
+  );
+}

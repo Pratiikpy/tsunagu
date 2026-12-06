@@ -222,6 +222,68 @@ pub fn configure_chain(auth: Vec<u8>, funding_lock: Vec<u8>, commitment_lock: Ve
     })
 }
 
+/// One deployed contract cell to trust, and what it must prove on chain: the hash of its type
+/// script (a type-id contract) or of its data (a code cell referenced by out point).
+#[derive(serde::Deserialize)]
+struct DeployedDep {
+    tx_hash: ckb_types::H256,
+    index: u32,
+    /// 0 = code, 1 = dep group.
+    dep_type: u8,
+    type_hash: Option<ckb_types::H256>,
+    data_hash: Option<ckb_types::H256>,
+}
+
+/// Testnet and mainnet (ADR-14 recovery): the channel contracts live in deployed cells, not in
+/// genesis. Each listed cell is fetched through the wallet's own chain source and must be live and
+/// match its expected hash before it is trusted; the lists are funding deps and settlement deps.
+#[wasm_bindgen(js_name = configureDeployed)]
+pub fn configure_deployed(funding_json: String, settlement_json: String) -> js_sys::Promise {
+    future_to_promise(async move {
+        let mut lists: Vec<Vec<ckb_types::packed::CellDep>> = Vec::new();
+        for raw in [funding_json, settlement_json] {
+            let specs: Vec<DeployedDep> = serde_json::from_str(&raw).map_err(|e| JsValue::from_str(&format!("bad dep list: {e}")))?;
+            let mut deps = Vec::new();
+            for d in specs {
+                let cell: serde_json::Value = ckb_call("get_live_cell", json!([{ "tx_hash": d.tx_hash, "index": format!("{:#x}", d.index) }, true]))
+                    .await
+                    .map_err(|e| JsValue::from_str(&format!("{e:?}")))?;
+                if cell["status"] != "live" {
+                    return Err(JsValue::from_str("a contract cell is not live"));
+                }
+                if let Some(expected) = d.type_hash {
+                    let script: ckb_jsonrpc_types::Script = serde_json::from_value(cell["cell"]["output"]["type"].clone())
+                        .map_err(|_| JsValue::from_str("contract cell has no type script"))?;
+                    let packed: ckb_types::packed::Script = script.into();
+                    let actual: ckb_types::H256 = packed.calc_script_hash().unpack();
+                    if actual != expected {
+                        return Err(JsValue::from_str("contract cell's type hash differs from the expected contract"));
+                    }
+                }
+                if let Some(expected) = d.data_hash {
+                    let content = cell["cell"]["data"]["content"].as_str().ok_or_else(|| JsValue::from_str("contract cell has no data"))?;
+                    let bytes = hex::decode(content.trim_start_matches("0x")).map_err(|_| JsValue::from_str("bad contract data"))?;
+                    let actual: ckb_types::H256 = ckb_types::packed::CellOutput::calc_data_hash(&bytes).unpack();
+                    if actual != expected {
+                        return Err(JsValue::from_str("contract cell's code differs from the expected contract"));
+                    }
+                }
+                deps.push(
+                    ckb_types::packed::CellDep::new_builder()
+                        .out_point(ckb_types::packed::OutPoint::new_builder().tx_hash(d.tx_hash.pack()).index(d.index).build())
+                        .dep_type(d.dep_type)
+                        .build(),
+                );
+            }
+            lists.push(deps);
+        }
+        let settlement = lists.pop().unwrap_or_default();
+        let funding = lists.pop().unwrap_or_default();
+        TRUSTED_DEPS.with(|d| *d.borrow_mut() = Some((funding, settlement)));
+        Ok(JsValue::TRUE)
+    })
+}
+
 // ---- Independent chain source (T-2) ----
 
 fn chain_err(error: impl std::fmt::Debug) -> fiber_lsp_sdk::SignerError {

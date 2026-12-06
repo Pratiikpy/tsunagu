@@ -33,16 +33,20 @@ test("a tip jar priced in dollars charges today's CKB for it", async ({ browser 
 
   // The fan sees today's CKB for $0.20 and pays exactly that.
   const fan = await person(await browser.newContext(info.project.use), "lq", errors);
+  // The jar's one amount button shows today's CKB for $0.20. Rates refresh every ten minutes, so the
+  // rate is read just before and just after the page renders: the amount shown must be exactly the
+  // conversion at one of them (the page can't have used any other rate).
+  const rate = async () => ((await (await fan.page.request.get("/api/rates")).json()) as { perCkb: { usd: number } }).perCkb.usd;
+  const rateBefore = await rate();
   await fan.page.goto(`/${creator.handle}/treat`);
-  // The jar's one amount button shows today's CKB for $0.20. Rates refresh every ten minutes, so it
-  // is read from the page and checked against the rate in force right after.
   const button = fan.page.locator("button.amount").first();
   const label = ((await button.textContent()) ?? "").trim();
+  const rateAfter = await rate();
   const shown = BigInt(Math.round(Number(label.replace(/[^0-9.]/g, "")) * 1e8));
-  const rates = (await (await fan.page.request.get("/api/rates")).json()) as { perCkb: { usd: number } };
-  const expected = localToShannons(20n, "usd", rates.perCkb.usd);
   expect(label).toBe(`${formatCkb(shown)} CKB`);
-  expect(shown).toBe(expected);
+  const candidates = [localToShannons(20n, "usd", rateBefore), localToShannons(20n, "usd", rateAfter)];
+  expect(candidates).toContain(shown);
+  const expected = shown;
   await button.click();
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-local-price-treat.png`, fullPage: true });
   await fan.page.getByRole("button", { name: `Send ${label} treat` }).click();

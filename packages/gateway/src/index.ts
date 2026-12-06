@@ -33,6 +33,8 @@ export interface HubConfig {
   /** Development chain: allows chain-mining methods. */
   readonly devChain: boolean;
   readonly timeoutMs?: number;
+  /** Wait between resends of an interrupted opening (tests shorten it). */
+  readonly resumeWaitMs?: number;
   readonly fetchImpl?: typeof fetch;
   /**
    * Development chain only: Fiber's fixture node, which funds channels so a pocket can be
@@ -63,6 +65,8 @@ const TRANSIENT = /timed out/i;
 /** Tenant methods that only read: a network failure or a garbled answer is safe to retry. */
 const TENANT_READS: ReadonlySet<string> = new Set(["list_channels", "get_invoice", "get_channel_signing_status", "get_watchtower_signing_status", "list_payments", "get_payment"]);
 const READ_RETRIES = 3;
+const OPENING_RESUME_TRIES = 6;
+const OPENING_RESUME_WAIT_MS = 3_000;
 /**
  * Writes the hub completes against the chain: building a funding transaction collects coins from
  * a public CKB RPC, which took over 20 s on testnet (6 Dec). Writes are never retried, so cutting
@@ -86,6 +90,23 @@ export function createGateway(config: HubConfig) {
         const retryable = e instanceof HubError && (e.code === "timeout" || e.code === "http" || e.code === "bad_response");
         if (!retryable || attempt >= retries) throw e;
         await sleep(400 * 2 ** attempt);
+      }
+    }
+  }
+
+  /**
+   * The hub answers "tenant opening interrupted; retry the same request" when its internal call
+   * times out while the opening carries on (Fiber's actor owns it durably, fiber-lib rpc/channel.rs).
+   * Resending the identical request resumes it, so it is resent here, a few times, rather than
+   * surfacing an error the pocket would then have to retry.
+   */
+  async function withOpeningResume<T>(send: () => Promise<T>): Promise<T> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await send();
+      } catch (e) {
+        if (attempt >= OPENING_RESUME_TRIES || !(e instanceof HubError) || !/retry the same request/i.test(e.message)) throw e;
+        await sleep(config.resumeWaitMs ?? OPENING_RESUME_WAIT_MS);
       }
     }
   }
@@ -127,6 +148,7 @@ export function createGateway(config: HubConfig) {
     async tenant(method: string, params: unknown[], tenantToken: string): Promise<unknown> {
       if (!TENANT_METHODS.has(method)) throw new HubError("not_allowed", `${method} is not available`);
       if (!tenantToken) throw new HubError("not_allowed", "missing tenant token");
+      if (method === "open_channel_with_external_funding") return withOpeningResume(() => rpc(config.hubRpcUrl, method, params, tenantToken));
       if (!TENANT_READS.has(method)) return rpc(config.hubRpcUrl, method, params, tenantToken);
       return withReadRetries(() => rpc(config.hubRpcUrl, method, params, tenantToken));
     },
@@ -143,6 +165,11 @@ export function createGateway(config: HubConfig) {
     evictTenant: (tenantId: string) => rpc(config.hubRpcUrl, "lsp_evict_tenant", [{ tenant_id: tenantId }], config.operatorToken),
     paymentDelivery: (paymentHash: string) => rpc(config.hubRpcUrl, "lsp_get_payment_delivery", [{ payment_hash: paymentHash }], config.operatorToken),
     hubStatus: () => rpc(config.hubRpcUrl, "lsp_get_status", [], config.operatorToken),
+    /**
+     * Lost phone (ADR-14): the hub closes a pocket's channel on chain without the pocket's
+     * signature. Its money goes to the pocket's own address, claimed by the recovery kit.
+     */
+    forceClose: (channelId: string) => rpc(config.hubRpcUrl, "shutdown_channel", [{ channel_id: channelId, force: true }], config.operatorToken),
     /** The hub's own node: its id and the lock its on-chain funds sit under. */
     hubNodeInfo: () => rpc(config.hubRpcUrl, "node_info", [], config.operatorToken) as Promise<{ pubkey: string; default_funding_lock_script: { code_hash: string; hash_type: string; args: string } }>,
     /** Every tenant the hub knows, with its runtime status ("active" while its runtime is awake). */

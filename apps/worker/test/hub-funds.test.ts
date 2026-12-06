@@ -18,13 +18,14 @@ function fakeGateway(capacities: bigint[]): Gateway {
 
 describe("hub funds", () => {
   test("adds every plain coin and counts the ones big enough to fund an opening, across pages", async () => {
-    const caps = [...Array.from({ length: 150 }, () => 350n * CKB), 61n * CKB];
-    await expect(hubFunds(fakeGateway(caps))).resolves.toEqual({ total: 150n * 350n * CKB + 61n * CKB, coins: 150 });
+    const caps = [...Array.from({ length: 150 }, () => 1100n * CKB), 61n * CKB];
+    await expect(hubFunds(fakeGateway(caps))).resolves.toEqual({ total: 150n * 1100n * CKB + 61n * CKB, coins: 150 });
   });
   test("the funds job alerts when the hub is low, and passes when it isn't", async () => {
     const job = (caps: bigint[]) => buildJobs({ db: {} as never, gateway: fakeGateway(caps), payments: {} as never, idleEvictMs: 1, push: null }).find((j) => j.name === "hub.funds")!;
     await expect(job([70n * CKB]).run()).rejects.toThrow(/low on funds: 70 CKB in 0 usable coins/);
-    await expect(job(Array.from({ length: 4 }, () => 1000n * CKB)).run()).rejects.toThrow(/4 usable coins/);
-    await expect(job(Array.from({ length: 10 }, () => 350n * CKB)).run()).resolves.toBeUndefined();
+    await expect(job(Array.from({ length: 12 }, () => 1000n * CKB)).run()).rejects.toThrow(/0 usable coins/);
+    await expect(job(Array.from({ length: 4 }, () => 3000n * CKB)).run()).rejects.toThrow(/4 usable coins/);
+    await expect(job(Array.from({ length: 10 }, () => 1100n * CKB)).run()).resolves.toBeUndefined();
   });
 });

@@ -19,9 +19,11 @@ export interface PocketSettings {
  */
 export function rusdAsset(settings: PocketSettings): PocketAsset | null {
   if (!settings.rusd) return null;
-  if (settings.network === "dev") return devTokenAsset(settings.rusd);
-  if (!sameScript(settings.rusd, TESTNET_RUSD.typeScript)) throw new Error("This server names a different RUSD than the pocket trusts, so RUSD is off.");
-  return TESTNET_RUSD;
+  if (settings.network === "dev") {
+    try { return devTokenAsset(settings.rusd); } catch { return null; }
+  }
+  // A server naming any other token as RUSD is not trusted: RUSD is simply off on this page.
+  return settings.network === "testnet" && sameScript(settings.rusd, TESTNET_RUSD.typeScript) ? TESTNET_RUSD : null;
 }
 
 /** The pocket channel a payment in this asset goes through. */
@@ -231,11 +233,12 @@ export async function tip(pocket: Pocket, handle: string, blockId: string, price
   const r = await fetch("/api/payment-requests", {
     method: "POST",
     headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
-    body: JSON.stringify({ handle, blockId, price: price.toString(), message }),
+    body: JSON.stringify({ handle, blockId, price: price.toString(), message, asset: asset === "ckb" ? "ckb" : "rusd" }),
   });
-  const j = (await r.json().catch(() => ({}))) as { id?: string; invoice?: string; paymentHash?: string; error?: string };
-  if (!r.ok || !j.id || !j.invoice || !j.paymentHash) throw new Error(j.error ?? "Could not start the payment");
-  const status = await pocket.pay(j.invoice, j.paymentHash, price, undefined, undefined, asset);
+  const j = (await r.json().catch(() => ({}))) as { id?: string; invoice?: string; paymentHash?: string; price?: string; payAsset?: string; error?: string };
+  if (!r.ok || !j.id || !j.invoice || !j.paymentHash || !j.price) throw new Error(j.error ?? "Could not start the payment");
+  // Paid in what the server charged in, from that asset's channel, whatever this page assumed.
+  const status = await payRequest(pocket, { invoice: j.invoice, paymentHash: j.paymentHash, price: j.price, payAsset: j.payAsset });
   return { id: j.id, paymentHash: j.paymentHash, status };
 }
 

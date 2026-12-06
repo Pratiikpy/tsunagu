@@ -87,7 +87,9 @@ const TESTNET_RUSD: ChainScript = {
   args: "0x878fcc6f1f08d48e87bb1c3b3d5083f23f8a39c5d5c764f253b55b998526439b",
 };
 function rusdTypeScript(): ChainScript | null {
-  const raw = process.env.RUSD_TYPE_SCRIPT;
+  // The override names the dev chain's own test token, so only the dev chain reads it: a testnet
+  // app started beside a dev .env.local must never advertise the dev token as RUSD.
+  const raw = process.env.DEV_CHAIN === "true" ? process.env.RUSD_TYPE_SCRIPT : undefined;
   if (raw) {
     const s = JSON.parse(raw) as ChainScript;
     if (!/^0x[0-9a-f]{64}$/.test(s.code_hash) || !["type", "data", "data1", "data2"].includes(s.hash_type) || !/^0x([0-9a-f]{2})*$/.test(s.args)) throw new Error("RUSD_TYPE_SCRIPT is not a script");

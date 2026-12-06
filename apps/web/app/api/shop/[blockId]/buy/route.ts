@@ -19,7 +19,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
   const [already] = await db.select().from(paymentRequests).where(and(eq(paymentRequests.payerUserId, user.id), eq(paymentRequests.idempotencyKey, idem)));
   if (already) {
     const [o] = await db.select({ id: shopOrders.id }).from(shopOrders).where(eq(shopOrders.paymentRequestId, already.id));
-    return Response.json({ id: already.id, orderId: o?.id, invoice: already.invoiceAddress, paymentHash: already.paymentHash, price: (already.assetAmount + already.platformFee).toString() });
+    return Response.json({ id: already.id, orderId: o?.id, invoice: already.invoiceAddress, paymentHash: already.paymentHash, price: (already.assetAmount + already.platformFee).toString(), payAsset: already.assetId });
   }
   const block = await shopBlock((await params).blockId);
   if (!block || block.status !== "live") return jsonError(404, "This isn't for sale right now");
@@ -48,7 +48,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
       if (left !== null && left < quantity) return { soldOut: left } as const;
       const req = await createInstantCharge(tx, {
         payeeUserId: block.userId, payeePocket: creatorPocket, payerUserId: user.id, blockId: block.id, purpose: "shop_item", price: total,
-        description: `${block.title} × ${quantity}`, idempotencyKey: idem,
+        description: `${block.title} × ${quantity}`, idempotencyKey: idem, asset: block.asset,
       });
       if (!req) return null;
       const [order] = await tx.insert(shopOrders).values({
@@ -60,7 +60,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
     if (created === null) return jsonError(409, `${creator?.name || creator?.handle} needs to open Tsunagu before this can be bought`);
     if ("soldOut" in created) return jsonError(409, created.soldOut === 0 ? "Sold out" : `Only ${created.soldOut} left`);
     await sleepIfAway(creatorPocket);
-    return Response.json({ id: created.req.id, orderId: created.orderId, invoice: created.req.invoiceAddress, paymentHash: created.req.paymentHash, price: total.toString() });
+    return Response.json({ id: created.req.id, orderId: created.orderId, invoice: created.req.invoiceAddress, paymentHash: created.req.paymentHash, price: total.toString(), payAsset: created.req.assetId });
   } catch (e) {
     if (e instanceof ChargeLimitError) return jsonError(429, e.message);
     if (e instanceof ReceiveLimitError) return jsonError(409, e.message);

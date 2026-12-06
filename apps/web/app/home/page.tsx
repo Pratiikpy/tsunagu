@@ -92,7 +92,7 @@ export default async function HomePage() {
             <ol>{questions.map((q) => (
               <li key={q.id}><Link href={`/asks/${q.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="home-question">
                 <span className="grow"><strong>{q.question.length > 60 ? `${q.question.slice(0, 60)}…` : q.question}</strong>
-                  <span className="sub">{formatCkb(BigInt(q.price))} CKB {q.waiting ? "waiting for you" : "held"} · answer by <LocalTime iso={q.deadline} style="date" /></span></span>
+                  <span className="sub">{formatAmount(BigInt(q.price), q.assetId)} {q.waiting ? "waiting for you" : "held"} · answer by <LocalTime iso={q.deadline} style="date" /></span></span>
                 <span className="stamp">Answer</span>
               </Link></li>
             ))}</ol>
@@ -115,7 +115,7 @@ export default async function HomePage() {
             <h2 id="apis-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Access for apps</h2>
             <ol>{apis.map((b) => (
               <li key={b.id}><Link href={`/home/blocks/${b.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="home-api-block">
-                <span className="grow"><strong>{b.title}</strong><span className="sub">{formatCkb(b.config.pricePerRequest)} CKB a request</span></span>
+                <span className="grow"><strong>{b.title}</strong><span className="sub">{formatAmount(b.config.pricePerRequest, b.asset)} a request</span></span>
                 <span className="stamp">{b.status === "live" ? "On" : "Off"}</span>
               </Link></li>
             ))}</ol>
@@ -126,7 +126,7 @@ export default async function HomePage() {
             <h2 id="stories-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Pay as you go</h2>
             <ol>{stories.map((b) => (
               <li key={b.id}><Link href={`/home/blocks/${b.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="home-story-block">
-                <span className="grow"><strong>{b.title}</strong><span className="sub">{b.config.chapters.length} chapters · {formatCkb(b.config.pricePerChapter)} CKB each</span></span>
+                <span className="grow"><strong>{b.title}</strong><span className="sub">{b.config.chapters.length} chapters · {formatAmount(b.config.pricePerChapter, b.asset)} each</span></span>
                 <span className="stamp">{b.status === "live" ? "Live" : b.status === "hidden" ? "Hidden" : "Draft"}</span>
               </Link></li>
             ))}</ol>
@@ -137,7 +137,7 @@ export default async function HomePage() {
             <h2 id="clubs-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Memberships</h2>
             <ol>{clubs.map((b) => (
               <li key={b.id}><Link href={`/home/blocks/${b.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="home-club-block">
-                <span className="grow"><strong>{b.title}</strong><span className="sub">{formatCkb(b.config.price)} CKB a month · {b.members} member{b.members === 1 ? "" : "s"}</span></span>
+                <span className="grow"><strong>{b.title}</strong><span className="sub">{formatAmount(b.config.price, b.asset)} a month · {b.members} member{b.members === 1 ? "" : "s"}</span></span>
                 <span className="stamp">{b.status === "live" ? "Live" : b.status === "hidden" ? "Hidden" : "Draft"}</span>
               </Link></li>
             ))}</ol>
@@ -149,7 +149,7 @@ export default async function HomePage() {
               <Link href="/home/shop-orders" className="see-all" data-testid="orders-to-send">Orders to send{toSend ? ` · ${toSend}` : ""}</Link></div>
             <ol>{shop.map((b) => (
               <li key={b.id}><Link href={`/home/blocks/${b.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="home-shop-block">
-                <span className="grow"><strong>{b.title}</strong><span className="sub">{formatCkb(b.config.price)} CKB · {b.config.stock === null ? "no stock limit" : `stock of ${b.config.stock}`}</span></span>
+                <span className="grow"><strong>{b.title}</strong><span className="sub">{formatAmount(b.config.price, b.asset)} · {b.config.stock === null ? "no stock limit" : `stock of ${b.config.stock}`}</span></span>
                 <span className="stamp">{b.status === "live" ? "Live" : b.status === "hidden" ? "Hidden" : "Draft"}</span>
               </Link></li>
             ))}</ol>
@@ -160,7 +160,7 @@ export default async function HomePage() {
             <h2 id="unlocks-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Unlocks</h2>
             <ol>{unlocks.map((b) => (
               <li key={b.id}><Link href={`/home/blocks/${b.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="home-unlock-block">
-                <span className="grow"><strong>{b.title}</strong><span className="sub">{formatCkb(b.config.price)} CKB · {b.config.fileName || "no file yet"}</span></span>
+                <span className="grow"><strong>{b.title}</strong><span className="sub">{formatAmount(b.config.price, b.asset)} · {b.config.fileName || "no file yet"}</span></span>
                 <span className="stamp">{b.status === "live" ? "Live" : b.status === "hidden" ? "Hidden" : "Draft"}</span>
               </Link></li>
             ))}</ol>
@@ -171,7 +171,7 @@ export default async function HomePage() {
             <h2 id="asks-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Reply or refund</h2>
             <ol>{askBlocks.map((b) => (
               <li key={b.id}><Link href={`/home/blocks/${b.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="home-ask-block">
-                <span className="grow"><strong>{b.title}</strong><span className="sub">{formatCkb(b.config.price)} CKB · {b.config.daysToAnswer} days to answer</span></span>
+                <span className="grow"><strong>{b.title}</strong><span className="sub">{formatAmount(b.config.price, b.asset)} · {b.config.daysToAnswer} days to answer</span></span>
                 <span className="stamp">{b.status === "live" ? "Live" : b.status === "hidden" ? "Hidden" : "Draft"}</span>
               </Link></li>
             ))}</ol>

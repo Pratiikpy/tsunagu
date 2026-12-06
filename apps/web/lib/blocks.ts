@@ -37,7 +37,7 @@ export async function liveTipBlock(userId: string, blockId: string): Promise<Tip
   return (await listBlocks(userId, { liveOnly: true })).find((b) => b.id === blockId) ?? null;
 }
 
-export interface AskBlockView { id: string; type: "ask"; title: string; status: "draft" | "live" | "hidden"; config: AskConfig; local?: LocalPricing | null }
+export interface AskBlockView { id: string; type: "ask"; title: string; status: "draft" | "live" | "hidden"; config: AskConfig; local?: LocalPricing | null; asset: AssetId }
 
 /** A creator's reply-or-refund blocks (questions), newest first. */
 export async function listAskBlocks(userId: string, opts: { liveOnly: boolean }): Promise<AskBlockView[]> {
@@ -48,7 +48,7 @@ export async function listAskBlocks(userId: string, opts: { liveOnly: boolean })
   for (const r of rows) {
     const config = askConfigFromJson(r.config);
     if (!config || r.status === "archived") continue;
-    out.push({ id: r.id, type: "ask", title: r.title, status: r.status, config, local: localOf(r.config) });
+    out.push({ id: r.id, type: "ask", title: r.title, status: r.status, config, local: localOf(r.config), asset: assetOf(r.currency) });
   }
   return todayPrices(out);
 }

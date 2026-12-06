@@ -1,11 +1,11 @@
 "use client";
 
-import { formatCkb } from "@tsunagu/core";
+import { formatAmount } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { InvoiceView } from "@/lib/invoices";
-import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { getPocket, payRequest, spendable, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { Bill } from "../../_ui/Bill";
 
 const POLL_MS = 4000;
@@ -18,7 +18,7 @@ export function PayBill({ view, signedIn, isIssuer, settings, rpId }: { view: In
   // Set once this device has paid: the page keeps checking until the bill itself reads Paid, since
   // the payment can land on the seller's side a moment after the payer's pocket finishes.
   const [paidHere, setPaidHere] = useState(false);
-  const total = formatCkb(BigInt(view.total));
+  const total = formatAmount(BigInt(view.total), view.assetId);
   const watching = view.state === "paying" || (paidHere && view.state !== "paid");
   useEffect(() => {
     if (!watching) return;
@@ -32,11 +32,13 @@ export function PayBill({ view, signedIn, isIssuer, settings, rpId }: { view: In
       setStep("Unlocking your pocket…");
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
       if (!pocket?.channelId || (await pocket.isClosed())) throw new Error("Open your pocket and add money first.");
-      setStep(`Paying ${total} CKB…`);
+      const have = await spendable(pocket, view.assetId);
+      if (have < BigInt(view.total)) throw new Error(`Your pocket has ${formatAmount(have, view.assetId)} ready; this needs ${total}. ${view.assetId === "ckb" ? "Add money" : "Add RUSD"} first.`);
+      setStep(`Paying ${total}…`);
       const r = await fetch(`/api/bills/${view.slug}/pay`, { method: "POST" });
-      const j = (await r.json().catch(() => ({}))) as { invoice?: string; paymentHash?: string; price?: string; error?: string };
+      const j = (await r.json().catch(() => ({}))) as { invoice?: string; paymentHash?: string; price?: string; payAsset?: string; error?: string };
       if (!r.ok || !j.invoice || !j.paymentHash || !j.price) throw new Error(j.error ?? "The payment couldn't be started. Nothing was charged.");
-      const status = await pocket.pay(j.invoice, j.paymentHash, BigInt(j.price));
+      const status = await payRequest(pocket, { invoice: j.invoice, paymentHash: j.paymentHash, price: j.price, payAsset: j.payAsset });
       if (status === "Failed") throw new Error("The payment didn't go through. Nothing was taken.");
       setStep(null);
       setPaidHere(true);
@@ -62,7 +64,7 @@ export function PayBill({ view, signedIn, isIssuer, settings, rpId }: { view: In
       {error && <div className="alert" role="alert">{error}</div>}
       {payable && !paidHere && (isIssuer ? <p className="hint">This is your own invoice.</p>
         : !signedIn ? <Link href="/start" className="btn">Get a Tsunagu pocket to pay</Link>
-        : <button type="button" className="btn" disabled={Boolean(step)} onClick={handlePay}>Pay {total} CKB</button>)}
+        : <button type="button" className="btn" disabled={Boolean(step)} onClick={handlePay}>Pay {total}</button>)}
     </main>
   );
 }

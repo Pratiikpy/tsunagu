@@ -3,7 +3,7 @@
 import { POCKET_INTEGRITY } from "./pocket-integrity";
 import type { FundingSource, WalletNetwork } from "./wallet";
 import { devTokenAsset, installHost, KIT_PRF_SALT, kitKeyFromPrf, openSignerStore, Pocket, sameScript, TESTNET_RUSD, type AssetChoice, type PayOutcome, type PocketApi, type PocketAsset, type RequestTerms, type Script, type WasmModule } from "@tsunagu/pocket";
-import type { AssetId } from "@tsunagu/core";
+import { formatAmount, type AssetId } from "@tsunagu/core";
 
 export interface PocketSettings {
   lspNodeId: string; platformFeeBasisPoints: number; devChain: boolean; network: WalletNetwork;
@@ -237,6 +237,37 @@ export async function tip(pocket: Pocket, handle: string, blockId: string, price
   if (!r.ok || !j.id || !j.invoice || !j.paymentHash) throw new Error(j.error ?? "Could not start the payment");
   const status = await pocket.pay(j.invoice, j.paymentHash, price, undefined, undefined, asset);
   return { id: j.id, paymentHash: j.paymentHash, status };
+}
+
+/**
+ * The channel a payment in `asset` leaves this pocket from. RUSD goes from the pocket's RUSD channel;
+ * a pocket without one is told to add RUSD first, before anything is asked of the hub.
+ */
+export function payingChannel(pocket: Pocket, asset: AssetId): AssetChoice {
+  if (asset === "ckb") return "ckb";
+  if (!pocket.tokenAsset) throw new Error("This is paid in RUSD. Add RUSD to your pocket first, then come back.");
+  return pocket.tokenAsset;
+}
+
+/** What this pocket can spend now in `asset` (0 when it has no ready channel in it). */
+export async function spendable(pocket: Pocket, asset: AssetId): Promise<bigint> {
+  if (asset !== "ckb" && !pocket.tokenAsset) return 0n;
+  const channel = payingChannel(pocket, asset);
+  const ch = await pocket.channel(channel);
+  return ch?.state?.state_name === "ChannelReady" ? ((await pocket.balance(channel))?.spendable ?? 0n) : 0n;
+}
+
+/**
+ * Pay a payment request the server just made (an instant sale), from the channel in its asset. A
+ * RUSD price is checked against the pocket's RUSD first, so "not enough" never reaches the hub.
+ */
+export async function payRequest(pocket: Pocket, j: { invoice: string; paymentHash: string; price: string; payAsset?: string | null }): Promise<PayOutcome> {
+  const asset: AssetId = j.payAsset === "rusd" ? "rusd" : "ckb";
+  if (asset !== "ckb") {
+    const have = await spendable(pocket, asset);
+    if (have < BigInt(j.price)) throw new Error(`Your pocket has ${formatAmount(have, asset)} ready; this needs ${formatAmount(BigInt(j.price), asset)}. Add RUSD to your pocket first.`);
+  }
+  return pocket.pay(j.invoice, j.paymentHash, BigInt(j.price), undefined, undefined, payingChannel(pocket, asset));
 }
 
 /** Dev chain only: Fiber's fixture wallet sends plain CKB to `lock` (the pocket's fee reserve). */

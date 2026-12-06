@@ -17,7 +17,7 @@ export interface CampaignView {
   creatorName: string;
   title: string;
   description: string;
-  /** What the order is paid in: the asset its held payments are in (CKB while none has joined). */
+  /** What the order is paid in, as the creator set it when publishing. */
   assetId: AssetId;
   unitPrice: string;
   target: number;
@@ -40,9 +40,8 @@ export async function campaignView(id: string): Promise<CampaignView | null> {
     .innerJoin(paymentRequests, eq(campaignParticipants.paymentRequestId, paymentRequests.id))
     .where(and(eq(campaignParticipants.campaignId, id), inArray(campaignParticipants.status, ["held", "paid"])));
   const n = { n: counted.length };
-  // One order is paid in one asset: read it from the held payments rather than assuming CKB, and
-  // total only that asset so two assets are never added together.
-  const assetId = assetOf(counted[0]?.assetId);
+  // One order is paid in one asset, the block's; total only that asset so two are never added.
+  const assetId = assetOf(c.b.currency);
   const heldAmount = counted.filter((r) => assetOf(r.assetId) === assetId).reduce((s, r) => s + BigInt(r.gross), 0n);
   const config = c.b.config as { description?: string };
   return {

@@ -1,6 +1,6 @@
 "use client";
 
-import { formatCkb } from "@tsunagu/core";
+import { formatAmount, formatCkb, type AssetId } from "@tsunagu/core";
 import { useState } from "react";
 import { loadWasm } from "@/lib/pocket-client";
 
@@ -17,7 +17,7 @@ const strip = (h: string) => h.replace(/^0x/, "").toLowerCase();
  * "Check it yourself": the order's fill proof, verified in the reader's own browser with the same
  * Rust code the pocket uses. Nobody has to take Tsunagu's word that an order filled.
  */
-export function FillProof({ campaignId }: { campaignId: string }) {
+export function FillProof({ campaignId, asset = "ckb" }: { campaignId: string; asset?: AssetId }) {
   const [result, setResult] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,7 +54,7 @@ export function FillProof({ campaignId }: { campaignId: string }) {
           <li>{mark(result.committed)}<span>The oracle committed to this order when it opened (its nonce {result.proof.committedNonce.slice(0, 14)}…).</span></li>
           <li>{mark(result.signed)}<span>Its signature on &ldquo;this order reached its target by its deadline&rdquo; is valid for key {result.proof.oraclePubkey.slice(0, 14)}….</span></li>
           <li>{mark(result.reached)}<span>{result.proof.kind === "goal"
-            ? `${formatCkb(result.total)} CKB held of ${formatCkb(BigInt(result.proof.statement.target))} CKB.`
+            ? `${formatCkb(result.total)} held of ${formatAmount(BigInt(result.proof.statement.target), asset)}.`
             : `${result.paid} payments held of ${result.proof.statement.target} needed.`} The payments, by hash: {result.proof.holds.map((h) => h.paymentHash.slice(0, 10)).join(", ")}.</span></li>
           <li className="sub">The held count comes from Tsunagu&apos;s records of the hub; the signature and commitment you checked here yourself.</li>
         </ul>

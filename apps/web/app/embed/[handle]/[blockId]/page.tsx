@@ -1,4 +1,4 @@
-import { formatCkb } from "@tsunagu/core";
+import { formatAmount, formatCkb } from "@tsunagu/core";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { rp } from "@/lib/server";
@@ -23,7 +23,7 @@ export default async function EmbedCard({ params }: Props) {
     <main className={`embed-card theme-${c.theme}`}>
       <span className="sub">tsunagu/{c.handle}</span>
       <strong className="display" style={{ fontSize: 18 }}>{block.title}</strong>
-      <span className="sub">{formatCkb(block.config.price)} CKB{left !== null ? ` · ${left === 0 ? "sold out" : `${left} left`}` : ""}</span>
+      <span className="sub">{formatAmount(block.config.price, block.asset)}{left !== null ? ` · ${left === 0 ? "sold out" : `${left} left`}` : ""}</span>
       <a className="btn" href={`${rp.origin}/${c.handle}/shop?b=${block.id}`} target="_blank" rel="noopener noreferrer">{left === 0 ? "See item" : "Buy on Tsunagu"}</a>
     </main>
   );

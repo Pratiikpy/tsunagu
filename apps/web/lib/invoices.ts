@@ -1,12 +1,14 @@
 import "server-only";
 import { and, desc, eq } from "drizzle-orm";
-import { invoiceState, type InvoiceState } from "@tsunagu/core";
+import { assetOf, invoiceState, type AssetId, type InvoiceState } from "@tsunagu/core";
 import { invoices, paymentRequests, receipts, users } from "@tsunagu/db";
 import { db, payments } from "./server";
 
 export interface InvoiceView {
   id: string; slug: string; number: string; client: string; title: string; note: string | null;
   lines: Array<{ description: string; quantity: number; unitPrice: string }>; total: string;
+  /** What the invoice is paid in. */
+  assetId: AssetId;
   createdAt: string; dueAt: string; paidAt: string | null; state: InvoiceState; receipt: string | null;
   issuerId: string; issuerHandle: string; issuerName: string; payerId: string | null;
 }
@@ -37,7 +39,7 @@ async function toView(row: Row): Promise<InvoiceView> {
   const r = s.row;
   return {
     id: r.id, slug: r.slug, number: `TSG-B-${String(r.number).padStart(4, "0")}`, client: r.clientLabel, title: r.title, note: r.note,
-    lines: r.lines as InvoiceView["lines"], total: r.total.toString(), createdAt: r.createdAt.toISOString(), dueAt: r.dueAt.toISOString(),
+    lines: r.lines as InvoiceView["lines"], total: r.total.toString(), assetId: assetOf(r.assetId), createdAt: r.createdAt.toISOString(), dueAt: r.dueAt.toISOString(),
     paidAt: r.paidAt?.toISOString() ?? null, receipt: s.receipt,
     state: invoiceState({ paid: r.status === "paid", voided: r.status === "void", paymentInFlight: s.inFlight, dueAt: r.dueAt.getTime(), now: Date.now() }),
     issuerId: r.issuerUserId, issuerHandle: issuer?.handle ?? "", issuerName: issuer?.name || issuer?.handle || "", payerId: r.payerUserId,

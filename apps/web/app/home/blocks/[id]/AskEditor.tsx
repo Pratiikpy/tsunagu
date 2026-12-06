@@ -5,6 +5,8 @@ import type { LocalPricing } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { formatAmount, type AssetId } from "@tsunagu/core";
+import { AssetChoice } from "../../../_ui/AssetChoice";
 import { ICONS as EDIT } from "../../../_boards/C_EditTip";
 import { LocalTime } from "../../../_ui/LocalTime";
 import { Svg } from "../../../_ui/Svg";
@@ -14,7 +16,7 @@ interface Draft {
   title: string; price: string; daysToAnswer: number; maxOpen: number; creatorPledgeKey: string;
   kind: RequestKind; sessionMinutes: number; slots: string[];
 }
-type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; name: string; initial: Draft };
+type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; name: string; initial: Draft; asset: AssetId; rusdAvailable: boolean };
 
 const DAYS = [1, 3, 7, 12];
 const SESSION_MINUTES = [15, 30, 60, 90];
@@ -26,10 +28,12 @@ const KIND: Record<RequestKind, { label: string; unit: string; deliver: string; 
 };
 
 /** Set up reply or refund (design board C_EditAsk), with a preview of what fans see. */
-export function AskEditor({ id, local, status, name, initial }: Props) {
+export function AskEditor({ asset: initialAsset, rusdAvailable, id, local, status, name, initial }: Props) {
   const router = useRouter();
   const [title, setTitle] = useState(initial.title);
-  const pu = usePriceUnit(local, { ckbExample: "10" });
+  const [asset, setAsset] = useState<AssetId>(initialAsset);
+  const fmt = (v: bigint) => formatAmount(v, asset);
+  const pu = usePriceUnit(local, { ckbExample: "10" }, asset);
   const [price, setPrice] = useState(() => pu.initialText(initial.price, "price"));
   const [days, setDays] = useState(initial.daysToAnswer);
   const [maxOpen, setMaxOpen] = useState(String(initial.maxOpen));
@@ -65,7 +69,7 @@ export function AskEditor({ id, local, status, name, initial }: Props) {
     setBusy(true); setError(null);
     const r = await fetch(`/api/blocks/${id}`, {
       method: "PATCH", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ title, config: { ...config, price: config.price.toString(), local: pu.local({ price }) }, status: nextStatus }),
+      body: JSON.stringify({ title, asset, config: { ...config, price: config.price.toString(), local: pu.local({ price }) }, status: nextStatus }),
     }).catch(() => null);
     const j = (await r?.json().catch(() => ({}))) as { error?: string };
     if (!r?.ok) { setBusy(false); setError(j.error ?? "That didn't save. Check your connection and try again."); return; }
@@ -97,8 +101,9 @@ export function AskEditor({ id, local, status, name, initial }: Props) {
           </div>
         </fieldset>
         <label className="form-field"><span>Block title</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
+        {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} legend="People pay in" />}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-          {pu.select}
+        {pu.select}
         <label className="form-field"><span>Price per {k.unit} ({pu.label})</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
         {pu.today(price) && <p className="hint">{pu.today(price)}</p>}
           <label className="form-field"><span>Open at once</span><input inputMode="numeric" value={maxOpen} onChange={(e) => setMaxOpen(e.target.value)} /></label>
@@ -149,7 +154,7 @@ export function AskEditor({ id, local, status, name, initial }: Props) {
           <div className="card" style={{ gap: 6 }}>
             <strong className="display" style={{ fontSize: 15 }}>{title || "Untitled"}</strong>
             <span className="sub">{k.promise(days)}</span>
-            <span className="pill" style={{ alignSelf: "flex-start" }}>{k.label} · {shannons !== null ? formatCkb(shannons) : "?"} CKB</span>
+            <span className="pill" style={{ alignSelf: "flex-start" }}>{k.label} · {shannons !== null ? fmt(shannons) : `? ${asset === "ckb" ? "CKB" : "RUSD"}`}</span>
           </div>
         </div>
         {(error ?? problem) && <div className="alert" role="alert">{error ?? problem}</div>}

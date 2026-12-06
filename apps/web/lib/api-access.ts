@@ -1,5 +1,5 @@
 import "server-only";
-import type { LocalPricing } from "@tsunagu/core";
+import { assetOf, type AssetId, type LocalPricing } from "@tsunagu/core";
 import { localOf, todayPrices } from "./local-pricing";
 import { and, asc, count, eq, gte, isNotNull, ne, sum } from "drizzle-orm";
 import { apiAccessConfigFromJson, formatCkb, sumByAsset, totalIn, type ApiAccessConfig, type AssetTotals } from "@tsunagu/core";
@@ -9,7 +9,9 @@ import { db } from "./server";
 import { listShopBlocks, unitsLeft, unitsTaken } from "./shop";
 import { listUnlockBlocks } from "./unlocks";
 
-export interface ApiBlockView { id: string; title: string; status: "draft" | "live" | "hidden"; config: ApiAccessConfig; local?: LocalPricing | null; userId: string }
+export interface ApiBlockView { id: string; title: string; status: "draft" | "live" | "hidden"; config: ApiAccessConfig; local?: LocalPricing | null; userId: string;
+  /** What buyers pay in: CKB, or RUSD when the creator chose it. */
+  asset: AssetId }
 
 export async function listApiBlocks(userId: string, opts: { liveOnly: boolean }): Promise<ApiBlockView[]> {
   const rows = await db.select().from(blocks)
@@ -17,7 +19,7 @@ export async function listApiBlocks(userId: string, opts: { liveOnly: boolean })
     .orderBy(asc(blocks.position), asc(blocks.createdAt));
   return todayPrices(rows.flatMap((r) => {
     const config = apiAccessConfigFromJson(r.config);
-    return config && r.status !== "archived" ? [{ id: r.id, title: r.title, status: r.status, config, local: localOf(r.config), userId: r.userId }] : [];
+    return config && r.status !== "archived" ? [{ id: r.id, title: r.title, status: r.status, config, local: localOf(r.config), userId: r.userId, asset: assetOf(r.currency) }] : [];
   }));
 }
 
@@ -29,10 +31,10 @@ export async function apiPayload(userId: string, handle: string, config: ApiAcce
     const unlocks = await listUnlockBlocks(userId, { liveOnly: true });
     out.items = await Promise.all(shop.map(async (b) => ({
       id: b.id, kind: "shop_item", title: b.title,
-      ...(config.scopes.includes("catalogue") ? { priceCkb: formatCkb(b.config.price), description: b.config.description, payLink: `/${handle}/shop?b=${b.id}` } : {}),
+      ...(config.scopes.includes("catalogue") ? { ...(b.asset === "ckb" ? { priceCkb: formatCkb(b.config.price) } : {}), price: formatCkb(b.config.price), asset: b.asset === "ckb" ? "CKB" : "RUSD", description: b.config.description, payLink: `/${handle}/shop?b=${b.id}` } : {}),
       ...(config.scopes.includes("stock") ? { left: unitsLeft(b.config, await unitsTaken(b.id)) } : {}),
     })));
-    if (config.scopes.includes("catalogue")) out.unlocks = unlocks.map((b) => ({ id: b.id, title: b.title, priceCkb: formatCkb(b.config.price), kind: b.config.kind }));
+    if (config.scopes.includes("catalogue")) out.unlocks = unlocks.map((b) => ({ id: b.id, title: b.title, ...(b.asset === "ckb" ? { priceCkb: formatCkb(b.config.price) } : {}), price: formatCkb(b.config.price), asset: b.asset === "ckb" ? "CKB" : "RUSD", kind: b.config.kind }));
   }
   if (config.scopes.includes("group_orders")) {
     const views = (await Promise.all((await liveCampaignIds(userId)).map((id) => campaignView(id)))).filter((v) => v !== null && v.kind !== "ask");

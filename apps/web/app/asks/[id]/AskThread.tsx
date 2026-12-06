@@ -1,6 +1,6 @@
 "use client";
 
-import { ANSWER_MAX, formatCkb, UNLOCK_MAX_BYTES, validateAnswer } from "@tsunagu/core";
+import { ANSWER_MAX, formatAmount, UNLOCK_MAX_BYTES, validateAnswer } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -30,7 +30,7 @@ export function AskThread({ view, role, settings, rpId }: { view: AskView; role:
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [opened, setOpened] = useState<{ url: string; fileName: string } | null>(null);
-  const price = formatCkb(BigInt(view.price));
+  const price = formatAmount(BigInt(view.price), view.assetId);
   const w = WORDS[view.kind];
   const other = role === "creator" ? view.askerName : view.creatorName;
   // A booking's note is optional; a question or commission needs words.
@@ -53,7 +53,7 @@ export function AskThread({ view, role, settings, rpId }: { view: AskView; role:
       const { pocket, kitKey } = await unlockedPocket();
       // Money that waited for her arrives now that her pocket is open; deliver only once it is held.
       if (view.state === "waiting" && view.paymentRequestId) {
-        setStep(`Receiving ${price} CKB from ${other}…`);
+        setStep(`Receiving ${price} from ${other}…`);
         const requestId = view.paymentRequestId;
         const held = await pocket.settle(async () => ["held", "paid"].includes((await requestStatus(requestId).catch(() => null))?.status ?? ""), RECEIVE_LIMIT_MS);
         if (!held) throw new Error(`${other}'s payment hasn't arrived yet. Keep this page open a little longer, or try again.`);
@@ -70,7 +70,7 @@ export function AskThread({ view, role, settings, rpId }: { view: AskView; role:
         const j = (await r.json().catch(() => ({}))) as { error?: string };
         if (!r.ok) throw new Error(j.error ?? "That couldn't be sent. Try again.");
       }
-      setStep(`Getting paid ${price} CKB… keep this page open.`);
+      setStep(`Getting paid ${price}… keep this page open.`);
       const beforeCollect = piece
         ? (hash: string, secret: string) => wrapForAsker(view.id, (piece as { assetId: string }).assetId, (piece as { contentKey: Uint8Array }).contentKey, hash, secret)
         : undefined;
@@ -127,7 +127,7 @@ export function AskThread({ view, role, settings, rpId }: { view: AskView; role:
         <h1 className="display" style={{ margin: 0, fontSize: 21 }}>{heading}</h1>
       </div>
       <div className="card" style={{ gap: 6 }}>
-        <span className="sub">{role === "creator" ? other : "You"} {w.asked} · {when(view.askedAt)} · {price} CKB</span>
+        <span className="sub">{role === "creator" ? other : "You"} {w.asked} · {when(view.askedAt)} · {price}</span>
         {view.kind === "booking" && view.slotAt && <strong data-testid="ask-slot">Session: <LocalTime iso={view.slotAt} /></strong>}
         {view.question && <p style={{ margin: 0 }}>&ldquo;{view.question}&rdquo;</p>}
       </div>
@@ -146,12 +146,12 @@ export function AskThread({ view, role, settings, rpId }: { view: AskView; role:
           : <button type="button" className="btn" disabled={Boolean(step)} onClick={handleOpenPiece}>Open your piece</button>
       )}
       {view.state === "held" && role === "asker" && (view.kind === "booking"
-        ? <p className="hint">{view.creatorName} marks the session done after it starts: then your {price} CKB is paid. If it doesn&apos;t happen, it comes back by itself by {when(view.deadline)}.</p>
-        : <p className="hint">{view.creatorName} has until {when(view.deadline)}: then your {price} CKB is paid. Nothing by then: it comes back by itself.</p>
+        ? <p className="hint">{view.creatorName} marks the session done after it starts: then your {price} is paid. If it doesn&apos;t happen, it comes back by itself by {when(view.deadline)}.</p>
+        : <p className="hint">{view.creatorName} has until {when(view.deadline)}: then your {price} is paid. Nothing by then: it comes back by itself.</p>
       )}
-      {view.state === "waiting" && role === "asker" && <p className="hint" data-testid="ask-on-its-way">Your {price} CKB is set aside and on its way to {view.creatorName}. It is held for {view.creatorName} as soon as {view.creatorName} next opens Tsunagu. Nothing by {when(view.deadline)}: it comes back by itself.</p>}
-      {view.state === "refunded" && <p className="hint" data-testid="ask-refunded">{role === "asker" ? `Your ${price} CKB is back in your pocket. It came back by itself; nothing to claim.` : view.declined ? `${other}'s ${price} CKB went back.` : `Not ${w.delivered} by ${new Date(view.deadline).toLocaleDateString()}, so ${other}'s ${price} CKB went back.`}</p>}
-      {view.state === "answered" && <p className="hint" data-testid="ask-paid">{role === "creator" ? `${price} CKB paid to you on delivery.` : `${price} CKB paid to ${view.creatorName} on delivery.`}</p>}
+      {view.state === "waiting" && role === "asker" && <p className="hint" data-testid="ask-on-its-way">Your {price} is set aside and on its way to {view.creatorName}. It is held for {view.creatorName} as soon as {view.creatorName} next opens Tsunagu. Nothing by {when(view.deadline)}: it comes back by itself.</p>}
+      {view.state === "refunded" && <p className="hint" data-testid="ask-refunded">{role === "asker" ? `Your ${price} is back in your pocket. It came back by itself; nothing to claim.` : view.declined ? `${other}'s ${price} went back.` : `Not ${w.delivered} by ${new Date(view.deadline).toLocaleDateString()}, so ${other}'s ${price} went back.`}</p>}
+      {view.state === "answered" && <p className="hint" data-testid="ask-paid">{role === "creator" ? `${price} paid to you on delivery.` : `${price} paid to ${view.creatorName} on delivery.`}</p>}
       {role === "creator" && open && (
         <>
           {view.kind === "commission" && !view.delivery && !view.answer && (
@@ -167,11 +167,11 @@ export function AskThread({ view, role, settings, rpId }: { view: AskView; role:
               <textarea rows={view.kind === "booking" ? 3 : 5} maxLength={ANSWER_MAX} value={answer} onChange={(e) => setAnswer(e.target.value)} /></label>
           )}
           {view.kind === "booking" && !sessionStarted && <p className="hint" data-testid="ask-not-yet">You can mark it done once the session starts.</p>}
-          <p className="hint">Nothing by {when(view.deadline)}? {other} gets {price} CKB back by itself.</p>
+          <p className="hint">Nothing by {when(view.deadline)}? {other} gets {price} back by itself.</p>
           {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
           {error && <div className="alert" role="alert">{error}</div>}
           <button type="button" className="btn" disabled={Boolean(step) || (!view.answer && !check.ok) || !sessionStarted} onClick={handleDeliver}>
-            {view.answer ? `Finish getting paid ${price} CKB` : `${w.deliverVerb} and get paid ${price} CKB`}
+            {view.answer ? `Finish getting paid ${price}` : `${w.deliverVerb} and get paid ${price}`}
           </button>
           {!view.answer && <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={handleDecline}>Can&apos;t do it: give the money back</button>}
         </>

@@ -1,17 +1,19 @@
 "use client";
 
-import { formatCkb, INVOICE_DUE_DAYS, INVOICE_MAX_LINES, invoiceTotal, parseCkb, validateInvoiceDraft } from "@tsunagu/core";
+import { formatAmount, INVOICE_DUE_DAYS, INVOICE_MAX_LINES, invoiceTotal, parseCkb, validateInvoiceDraft } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { LocalTime } from "../../../_ui/LocalTime";
+import { AssetChoice } from "../../../_ui/AssetChoice";
+import type { AssetId } from "@tsunagu/core";
 
 interface Line { description: string; quantity: string; unitPrice: string }
 const DAY_MS = 86_400_000;
 const ckb = (t: string): bigint | null => { try { return parseCkb(t); } catch { return null; } };
 
 /** New invoice (C_NewInvoice): who, what, items, a note and when it is due. */
-export function NewInvoiceForm() {
+export function NewInvoiceForm({ rusdAvailable }: { rusdAvailable: boolean }) {
   const router = useRouter();
   const [client, setClient] = useState("");
   const [contact, setContact] = useState("");
@@ -20,11 +22,14 @@ export function NewInvoiceForm() {
   const [note, setNote] = useState("");
   const [dueDays, setDueDays] = useState<number>(7);
   const [busy, setBusy] = useState(false);
+  const [asset, setAsset] = useState<AssetId>("ckb");
+  const sym = asset === "ckb" ? "CKB" : "RUSD";
+  const fmt = (v: bigint) => formatAmount(v, asset);
   const [error, setError] = useState<string | null>(null);
   const parsed = lines.map((l) => ({ description: l.description.trim(), quantity: Number(l.quantity), unitPrice: ckb(l.unitPrice) }));
   const ready = parsed.every((l) => l.unitPrice !== null) ? parsed.map((l) => ({ ...l, unitPrice: l.unitPrice as bigint })) : null;
   const total = ready ? invoiceTotal(ready.filter((l) => Number.isInteger(l.quantity) && l.quantity > 0)) : 0n;
-  const check = ready ? validateInvoiceDraft({ client, title, note, dueDays, lines: ready }) : { ok: false as const, reason: "Item prices are numbers of CKB, like 400 or 2.5" };
+  const check = ready ? validateInvoiceDraft({ client, title, note, dueDays, lines: ready }) : { ok: false as const, reason: `Item prices are numbers of ${sym}, like 400 or 2.5` };
   const setLine = (i: number, change: Partial<Line>) => setLines(lines.map((l, j) => (j === i ? { ...l, ...change } : l)));
 
   async function handleSend() {
@@ -32,7 +37,7 @@ export function NewInvoiceForm() {
     setBusy(true); setError(null);
     const r = await fetch("/api/invoices", {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ client, contact, title, note, dueDays, lines: lines.map((l) => ({ description: l.description, quantity: Number(l.quantity), unitPrice: l.unitPrice })) }),
+      body: JSON.stringify({ client, contact, title, note, dueDays, asset, lines: lines.map((l) => ({ description: l.description, quantity: Number(l.quantity), unitPrice: l.unitPrice })) }),
     }).catch(() => null);
     const j = (await r?.json().catch(() => ({}))) as { id?: string; error?: string };
     if (!r?.ok || !j.id) { setBusy(false); setError(j.error ?? "That didn't work. Try again."); return; }
@@ -47,6 +52,7 @@ export function NewInvoiceForm() {
         <label className="form-field"><span>Client</span><input value={client} maxLength={80} placeholder="Kumo Stationery" onChange={(e) => setClient(e.target.value)} /></label>
         <label className="form-field"><span>Client contact (optional, only you see it)</span><input value={contact} maxLength={120} onChange={(e) => setContact(e.target.value)} /></label>
         <label className="form-field"><span>What it&apos;s for</span><input value={title} maxLength={80} placeholder="Spring sticker sheet designs" onChange={(e) => setTitle(e.target.value)} /></label>
+        {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} legend="Paid in" />}
         <fieldset className="form-field" style={{ gap: 8 }}>
           <legend>Items</legend>
           {lines.map((l, i) => (
@@ -54,14 +60,14 @@ export function NewInvoiceForm() {
               <label className="form-field"><span>Item {i + 1}</span><input value={l.description} maxLength={120} onChange={(e) => setLine(i, { description: e.target.value })} /></label>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr auto", gap: 8, alignItems: "end" }}>
                 <label className="form-field"><span>Qty</span><input inputMode="numeric" value={l.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} /></label>
-                <label className="form-field"><span>Price each (CKB)</span><input inputMode="decimal" value={l.unitPrice} onChange={(e) => setLine(i, { unitPrice: e.target.value })} /></label>
+                <label className="form-field"><span>Price each ({sym})</span><input inputMode="decimal" value={l.unitPrice} onChange={(e) => setLine(i, { unitPrice: e.target.value })} /></label>
                 {lines.length > 1 && <button type="button" className="btn second plain small" onClick={() => setLines(lines.filter((_, j) => j !== i))}>Remove</button>}
               </div>
             </div>
           ))}
           {lines.length < INVOICE_MAX_LINES && <button type="button" className="btn second plain small" onClick={() => setLines([...lines, { description: "", quantity: "1", unitPrice: "" }])}>Add an item</button>}
         </fieldset>
-        <div className="kv"><strong>Total</strong><strong className="display" data-testid="invoice-total">{formatCkb(total)} CKB</strong></div>
+        <div className="kv"><strong>Total</strong><strong className="display" data-testid="invoice-total">{fmt(total)}</strong></div>
         <label className="form-field"><span>Note to client (optional)</span><textarea rows={2} maxLength={280} value={note} onChange={(e) => setNote(e.target.value)} /></label>
         <fieldset className="form-field">
           <legend>Due in</legend>
@@ -73,7 +79,7 @@ export function NewInvoiceForm() {
         {/* Once the basics are filled in, say what still blocks sending instead of a silent grey button. */}
         {!error && !check.ok && client.trim() && title.trim() && lines.some((l) => l.description.trim() || l.unitPrice) && <p className="hint" data-testid="invoice-problem">{check.reason}</p>}
         {error && <div className="alert" role="alert">{error}</div>}
-        <button type="button" className="btn" disabled={busy || !check.ok} onClick={handleSend}>Create invoice · {formatCkb(total)} CKB</button>
+        <button type="button" className="btn" disabled={busy || !check.ok} onClick={handleSend}>Create invoice · {fmt(total)}</button>
       </main>
     </div>
   );

@@ -2,6 +2,7 @@
 
 import { decryptFile, encryptFile, newContentKey, UNLOCK_MAX_BYTES, unlockKeyFromSecret, unwrapForCreator, unwrapKey, wrapForCreator, wrapKey } from "@tsunagu/core";
 import type { Pocket } from "@tsunagu/pocket";
+import { payRequest } from "./pocket-client";
 
 /**
  * Unlocks on the device (LLD §6.5). The creator's browser encrypts the file and seals its key; the
@@ -58,8 +59,8 @@ export async function sealUnlockKeys(pocket: Pocket, kitKey: CryptoKey, role: "m
 /** Buy an unlock from this device's pocket. Returns the payment's outcome. */
 export async function buyUnlock(pocket: Pocket, blockId: string): Promise<{ id: string; status: string }> {
   const r = await fetch(`/api/unlocks/${blockId}/buy`, { method: "POST", headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() }, body: "{}" });
-  const j = await json<{ id: string; invoice: string; paymentHash: string; price: string }>(r);
-  const status = await pocket.pay(j.invoice, j.paymentHash, BigInt(j.price));
+  const j = await json<{ id: string; invoice: string; paymentHash: string; price: string; payAsset?: string }>(r);
+  const status = await payRequest(pocket, j);
   return { id: j.id, status };
 }
 

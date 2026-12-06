@@ -1,27 +1,29 @@
 "use client";
 
-import { formatCkb, RENEW_OPENS_MS } from "@tsunagu/core";
+import { formatAmount, RENEW_OPENS_MS, type AssetId } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { MemberView } from "@/lib/memberships";
-import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { getPocket, payRequest, spendable, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { LocalTime } from "../../_ui/LocalTime";
 import { LocalPrice } from "../../_ui/LocalPrice";
 
 type Props = {
   handle: string; name: string; blockId: string; title: string; price: string; perks: string[]; description: string; members: number;
   member: MemberView | null; signedIn: boolean; isCreator: boolean; settings: PocketSettings; rpId: string;
+  /** What the price is in. */
+  asset: AssetId;
 };
 
 const POLL_MS = 4000;
 
-export function ClubView({ handle, name, blockId, title, price, perks, description, members, member, signedIn, isCreator, settings, rpId }: Props) {
+export function ClubView({ asset, handle, name, blockId, title, price, perks, description, members, member, signedIn, isCreator, settings, rpId }: Props) {
   const router = useRouter();
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [paidHere, setPaidHere] = useState(false);
-  const cost = formatCkb(BigInt(price));
+  const cost = formatAmount(BigInt(price), asset);
   const state = member?.state ?? "joining";
   const watching = Boolean(member?.paying) || (paidHere && !member?.paying && (state === "joining" || state === "renew_due" || state === "grace" || state === "lapsed"));
   useEffect(() => {
@@ -37,11 +39,13 @@ export function ClubView({ handle, name, blockId, title, price, perks, descripti
       setStep("Unlocking your pocket…");
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
       if (!pocket?.channelId || (await pocket.isClosed())) throw new Error("Open your pocket and add money first.");
-      setStep(`Paying ${cost} CKB…`);
+      const have = await spendable(pocket, asset);
+      if (have < BigInt(price)) throw new Error(`Your pocket has ${formatAmount(have, asset)} ready; this needs ${formatAmount(BigInt(price), asset)}. ${asset === "ckb" ? "Add money" : "Add RUSD"} first.`);
+      setStep(`Paying ${cost}…`);
       const r = await fetch(`/api/memberships/${blockId}/pay`, { method: "POST" });
-      const j = (await r.json().catch(() => ({}))) as { invoice?: string; paymentHash?: string; price?: string; error?: string };
+      const j = (await r.json().catch(() => ({}))) as { invoice?: string; paymentHash?: string; price?: string; payAsset?: string; error?: string };
       if (!r.ok || !j.invoice || !j.paymentHash || !j.price) throw new Error(j.error ?? "That couldn't start. Nothing was charged.");
-      const status = await pocket.pay(j.invoice, j.paymentHash, BigInt(j.price));
+      const status = await payRequest(pocket, { invoice: j.invoice, paymentHash: j.paymentHash, price: j.price, payAsset: j.payAsset });
       if (status === "Failed") throw new Error("The payment didn't go through. Nothing was taken.");
       setStep(null);
       setPaidHere(true);
@@ -70,7 +74,7 @@ export function ClubView({ handle, name, blockId, title, price, perks, descripti
       <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 8 }}>
         <span className={`pill ${member?.perks ? "ok" : due ? "wait" : ""}`}>{member?.perks ? (due ? "Renew 更新" : "Member 会員") : "Club 会員"}</span>
         <h1 className="display" style={{ margin: 0, fontSize: 22 }}>{heading}</h1>
-        <span className="sub">{cost} CKB a month<LocalPrice shannons={price} /> · {members} member{members === 1 ? "" : "s"}</span>
+        <span className="sub">{cost} a month<LocalPrice shannons={price} asset={asset} /> · {members} member{members === 1 ? "" : "s"}</span>
       </div>
       {description && <p style={{ margin: 0 }}>{description}</p>}
       <div className="card" style={{ gap: 6 }}>
@@ -92,10 +96,10 @@ export function ClubView({ handle, name, blockId, title, price, perks, descripti
       {isCreator ? <p className="hint">This is your own club.</p>
         : !signedIn ? <Link href="/start" className="btn">Get a Tsunagu pocket to join</Link>
         : watching ? null
-        : state === "joining" || state === "lapsed" ? <button type="button" className="btn" disabled={Boolean(step)} onClick={handlePay}>Join for {cost} CKB</button>
+        : state === "joining" || state === "lapsed" ? <button type="button" className="btn" disabled={Boolean(step)} onClick={handlePay}>Join for {cost}</button>
         : due || state === "cancelled" ? (
           <>
-            <button type="button" className="btn" disabled={Boolean(step)} onClick={handlePay}>{state === "cancelled" ? `Rejoin for ${cost} CKB` : `Approve ${cost} CKB`}</button>
+            <button type="button" className="btn" disabled={Boolean(step)} onClick={handlePay}>{state === "cancelled" ? `Rejoin for ${cost}` : `Approve ${cost}`}</button>
             {due && <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={handleStop}>Not this month</button>}
           </>
         ) : <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={handleStop}>Stop renewing</button>}

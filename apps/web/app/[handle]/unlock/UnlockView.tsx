@@ -1,27 +1,29 @@
 "use client";
 
-import { formatCkb, type UnlockKind } from "@tsunagu/core";
+import { formatAmount, type AssetId, type UnlockKind } from "@tsunagu/core";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { getPocket, spendable, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { buyUnlock, openUnlock } from "@/lib/unlock-client";
 import { LocalPrice } from "../../_ui/LocalPrice";
 
 type Props = {
   handle: string; name: string; blockId: string; title: string; description: string; cover: string | null; price: string; kind: UnlockKind; fileName: string; bytes: number;
   signedIn: boolean; isCreator: boolean; paid: boolean; settings: PocketSettings; rpId: string;
+  /** What the price is in. */
+  asset: AssetId;
 };
 
 const KIND_LABEL: Record<UnlockKind, string> = { video: "Video", audio: "Audio", image: "Photo", file: "File" };
 const sizeLabel = (n: number) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 /** Pay, then the file opens in this browser: the key comes from the payment's own secret. */
-export function UnlockView({ handle, name, blockId, title, description, cover, price, kind, fileName, bytes, signedIn, isCreator, paid: wasPaid, settings, rpId }: Props) {
+export function UnlockView({ asset, handle, name, blockId, title, description, cover, price, kind, fileName, bytes, signedIn, isCreator, paid: wasPaid, settings, rpId }: Props) {
   const [paid, setPaid] = useState(wasPaid);
   const [opened, setOpened] = useState<{ url: string; mime: string; fileName: string } | null>(null);
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const cost = formatCkb(BigInt(price));
+  const cost = formatAmount(BigInt(price), asset);
   useEffect(() => () => { if (opened) URL.revokeObjectURL(opened.url); }, [opened]);
 
   const pocketLoader = () => unlockKitKey(rpId).then((k) => getPocket(settings, k, false));
@@ -32,7 +34,9 @@ export function UnlockView({ handle, name, blockId, title, description, cover, p
       setStep("Unlocking your pocket…");
       const pocket = await pocketLoader();
       if (!pocket?.channelId || (await pocket.isClosed())) throw new Error("Open your pocket and add money first.");
-      setStep(`Paying ${cost} CKB…`);
+      const have = await spendable(pocket, asset);
+      if (have < BigInt(price)) throw new Error(`Your pocket has ${formatAmount(have, asset)} ready; this needs ${formatAmount(BigInt(price), asset)}. ${asset === "ckb" ? "Add money" : "Add RUSD"} first.`);
+      setStep(`Paying ${cost}…`);
       const r = await buyUnlock(pocket, blockId);
       if (r.status !== "Success") {
         setStep(null);
@@ -68,7 +72,7 @@ export function UnlockView({ handle, name, blockId, title, description, cover, p
         <span className={`pill ${paid ? "ok" : ""}`}>{paid ? "Unlocked 開封" : "Unlock 限定"}</span>
         <h1 className="display" style={{ margin: 0, fontSize: 22 }}>{title}</h1>
         <span className="sub">{KIND_LABEL[kind]} · {sizeLabel(bytes)} · from tsunagu/{handle}</span>
-        <span><strong>{cost} CKB</strong><LocalPrice shannons={price} /></span>
+        <span><strong>{cost}</strong><LocalPrice shannons={price} asset={asset} /></span>
       </div>
       {opened ? (
         <div className="card unlock-media" data-testid="unlock-opened" style={{ gap: 10 }}>
@@ -97,7 +101,7 @@ export function UnlockView({ handle, name, blockId, title, description, cover, p
         : !signedIn ? <Link href="/start" className="btn">Get a Tsunagu pocket to unlock</Link>
         : opened ? null
         : paid ? <button type="button" className="btn" disabled={Boolean(step)} onClick={handleOpen}>Open it</button>
-        : <button type="button" className="btn" disabled={Boolean(step)} onClick={handleBuy}>Unlock for {cost} CKB</button>}
+        : <button type="button" className="btn" disabled={Boolean(step)} onClick={handleBuy}>Unlock for {cost}</button>}
     </main>
   );
 }

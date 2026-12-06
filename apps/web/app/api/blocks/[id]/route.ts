@@ -4,7 +4,11 @@ import { blocks, images } from "@tsunagu/db";
 import { db, jsonError, pocketSettings, requireUser } from "@/lib/server";
 
 /** Blocks whose payments can be made in RUSD (each one's payment route passes the asset on). */
-const RUSD_BLOCK_TYPES = ["tip"] as const;
+/**
+ * Block types whose payment routes pass the block's asset on (createInstantCharge's `asset`, or the
+ * hold invoice's token for questions). Group orders and goals choose theirs when published.
+ */
+const RUSD_BLOCK_TYPES = ["tip", "shop_item", "unlock", "membership", "metered", "api_access", "ask"] as const;
 
 type Params = { params: Promise<{ id: string }> };
 

@@ -5,6 +5,8 @@ import type { LocalPricing } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { formatAmount, type AssetId } from "@tsunagu/core";
+import { AssetChoice } from "../../../_ui/AssetChoice";
 import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { sealUnlockKeys, uploadUnlockFile } from "@/lib/unlock-client";
 import { ICONS as EDIT } from "../../../_boards/C_EditTip";
@@ -12,7 +14,7 @@ import { ImagePicker } from "../../../_ui/ImagePicker";
 import { Svg } from "../../../_ui/Svg";
 import { usePriceUnit } from "../../../_ui/PriceUnit";
 
-type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; title: string; config: Omit<UnlockConfig, "price"> & { price: string }; settings: PocketSettings; rpId: string };
+type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; title: string; config: Omit<UnlockConfig, "price"> & { price: string }; settings: PocketSettings; rpId: string; asset: AssetId; rusdAvailable: boolean };
 
 const sizeLabel = (n: number) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
@@ -20,10 +22,12 @@ const sizeLabel = (n: number) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} 
  * Set up an unlock (design board C_EditUnlock). The file is encrypted in this browser before it is
  * uploaded; Tsunagu stores only ciphertext and cannot open it.
  */
-export function UnlockEditor({ id, local, status, title: initialTitle, config, settings, rpId }: Props) {
+export function UnlockEditor({ asset: initialAsset, rusdAvailable, id, local, status, title: initialTitle, config, settings, rpId }: Props) {
   const router = useRouter();
   const [title, setTitle] = useState(initialTitle);
-  const pu = usePriceUnit(local, { ckbExample: "5" });
+  const [asset, setAsset] = useState<AssetId>(initialAsset);
+  const fmt = (v: bigint) => formatAmount(v, asset);
+  const pu = usePriceUnit(local, { ckbExample: "5" }, asset);
   const [price, setPrice] = useState(() => pu.initialText(config.price, "price"));
   const [description, setDescription] = useState(config.description);
   const [cover, setCover] = useState<string | null>(config.cover);
@@ -55,7 +59,7 @@ export function UnlockEditor({ id, local, status, title: initialTitle, config, s
       setStep("Saving…");
       const r = await fetch(`/api/blocks/${id}`, {
         method: "PATCH", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ title, config: { price: shannons.toString(), description, cover, local: pu.local({ price }) }, status: nextStatus }),
+        body: JSON.stringify({ title, asset, config: { price: shannons.toString(), description, cover, local: pu.local({ price }) }, status: nextStatus }),
       });
       const j = (await r.json().catch(() => ({}))) as { error?: string };
       if (!r.ok) throw new Error(j.error ?? "That didn't save. Try again.");
@@ -92,6 +96,7 @@ export function UnlockEditor({ id, local, status, title: initialTitle, config, s
           </span>
         </label>
         <label className="form-field"><span>Title</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
+        {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} legend="Buyers pay in" />}
         {pu.select}
         <label className="form-field"><span>Price ({pu.label})</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
         {pu.today(price) && <p className="hint">{pu.today(price)}</p>}

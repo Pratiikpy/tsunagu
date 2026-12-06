@@ -25,7 +25,7 @@ export default async function ListenPage({ params, searchParams }: Props) {
   const cfg = block.config;
   return (
     <div className={`phone theme-${c.theme}`}>
-      <Player handle={c.handle} name={c.name} blockId={block.id} title={block.title} kind={cfg.kind} price={cfg.pricePerChapter.toString()} firstFree={cfg.firstFree}
+      <Player asset={block.asset} handle={c.handle} name={c.name} blockId={block.id} title={block.title} kind={cfg.kind} price={cfg.pricePerChapter.toString()} firstFree={cfg.firstFree}
         chapters={cfg.chapters.map((ch, i) => ({ title: ch.title, durationMs: ch.durationMs, owned: owned.has(ch.assetId) || (i === 0 && cfg.firstFree) }))}
         signedIn={Boolean(user)} isCreator={user?.id === c.id} settings={pocketSettings} rpId={rp.id} />
     </div>

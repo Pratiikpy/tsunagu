@@ -1,12 +1,14 @@
 import "server-only";
-import type { LocalPricing } from "@tsunagu/core";
+import { assetOf, type AssetId, type LocalPricing } from "@tsunagu/core";
 import { localOf, todayPrices } from "./local-pricing";
 import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import { meteredConfigFromJson, type MeteredConfig } from "@tsunagu/core";
 import { blocks, chapterPurchases, paymentRequests } from "@tsunagu/db";
 import { db, payments } from "./server";
 
-export interface MeteredBlockView { id: string; title: string; status: "draft" | "live" | "hidden"; config: MeteredConfig; local?: LocalPricing | null; userId: string }
+export interface MeteredBlockView { id: string; title: string; status: "draft" | "live" | "hidden"; config: MeteredConfig; local?: LocalPricing | null; userId: string;
+  /** What buyers pay in: CKB, or RUSD when the creator chose it. */
+  asset: AssetId }
 
 export async function listMeteredBlocks(userId: string, opts: { liveOnly: boolean }): Promise<MeteredBlockView[]> {
   const rows = await db.select().from(blocks)
@@ -15,7 +17,7 @@ export async function listMeteredBlocks(userId: string, opts: { liveOnly: boolea
   return todayPrices(rows.flatMap((r) => {
     const config = meteredConfigFromJson(r.config);
     if (!config || r.status === "archived" || (opts.liveOnly && config.chapters.length < 2)) return [];
-    return [{ id: r.id, title: r.title, status: r.status, config, local: localOf(r.config), userId: r.userId }];
+    return [{ id: r.id, title: r.title, status: r.status, config, local: localOf(r.config), userId: r.userId, asset: assetOf(r.currency) }];
   }));
 }
 
@@ -23,7 +25,7 @@ export async function meteredBlock(id: string): Promise<MeteredBlockView | null>
   if (!/^[0-9a-f-]{36}$/.test(id)) return null;
   const [r] = await db.select().from(blocks).where(and(eq(blocks.id, id), eq(blocks.type, "metered"), ne(blocks.status, "archived")));
   const config = r ? meteredConfigFromJson(r.config) : null;
-  const view = r && config ? { id: r.id, title: r.title, status: r.status as MeteredBlockView["status"], config, local: localOf(r.config), userId: r.userId } : null;
+  const view = r && config ? { id: r.id, title: r.title, status: r.status as MeteredBlockView["status"], config, local: localOf(r.config), userId: r.userId, asset: assetOf(r.currency) } : null;
   return view ? ((await todayPrices([view]))[0] ?? view) : null;
 }
 

@@ -5,6 +5,8 @@ import type { LocalPricing } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { formatAmount, type AssetId } from "@tsunagu/core";
+import { AssetChoice } from "../../../_ui/AssetChoice";
 import { ICONS as EDIT } from "../../../_boards/C_EditTip";
 import { Svg } from "../../../_ui/Svg";
 import { usePriceUnit } from "../../../_ui/PriceUnit";
@@ -15,13 +17,15 @@ const SCOPE: Record<ApiScope, [string, string]> = {
   group_orders: ["Group order progress", "How many joined, time left"],
 };
 
-type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; title: string; price: string; scopes: ApiScope[]; description: string; address: string; month: { calls: number; /** Earned this month, per asset, ready to show ("12 CKB · 3 RUSD"). */ earned: string } };
+type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; title: string; price: string; scopes: ApiScope[]; description: string; address: string; month: { calls: number; /** Earned this month, per asset, ready to show ("12 CKB · 3 RUSD"). */ earned: string }; asset: AssetId; rusdAvailable: boolean };
 
 /** Access for apps and AI agents (design board C_EditApi). */
-export function ApiEditor({ id, local, status, title: initialTitle, price: initialPrice, scopes: initialScopes, description, address, month }: Props) {
+export function ApiEditor({ asset: initialAsset, rusdAvailable, id, local, status, title: initialTitle, price: initialPrice, scopes: initialScopes, description, address, month }: Props) {
   const router = useRouter();
   const [title, setTitle] = useState(initialTitle);
-  const pu = usePriceUnit(local, { ckbExample: "0.1" });
+  const [asset, setAsset] = useState<AssetId>(initialAsset);
+  const fmt = (v: bigint) => formatAmount(v, asset);
+  const pu = usePriceUnit(local, { ckbExample: "0.1" }, asset);
   const [price, setPrice] = useState(() => pu.initialText(initialPrice, "pricePerRequest"));
   const [scopes, setScopes] = useState<Set<ApiScope>>(new Set(initialScopes));
   const [busy, setBusy] = useState(false);
@@ -35,7 +39,7 @@ export function ApiEditor({ id, local, status, title: initialTitle, price: initi
   async function handleSave(nextStatus: "live" | "hidden") {
     if (problem || shannons === null) { setError(problem); return; }
     setBusy(true); setError(null);
-    const r = await fetch(`/api/blocks/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ title, status: nextStatus, config: { pricePerRequest: shannons.toString(), local: pu.local({ pricePerRequest: price }), scopes: [...scopes], description } }) }).catch(() => null);
+    const r = await fetch(`/api/blocks/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ title, asset, status: nextStatus, config: { pricePerRequest: shannons.toString(), local: pu.local({ pricePerRequest: price }), scopes: [...scopes], description } }) }).catch(() => null);
     const j = (await r?.json().catch(() => ({}))) as { error?: string };
     if (!r?.ok) { setBusy(false); setError(j.error ?? "That didn't save. Try again."); return; }
     router.push("/home");
@@ -52,6 +56,7 @@ export function ApiEditor({ id, local, status, title: initialTitle, price: initi
       <main className="pocket-body" style={{ borderTop: 0, gap: 14 }}>
         <p className="sub" style={{ margin: 0 }}>Apps and AI agents pay a tiny amount for each request, from their own Fiber node.</p>
         <label className="form-field"><span>Title</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
+        {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} legend="Apps pay in" />}
         {pu.select}
         <label className="form-field"><span>Price per request ({pu.label})</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
         {pu.today(price) && <p className="hint">{pu.today(price)}</p>}

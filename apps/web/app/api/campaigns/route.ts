@@ -1,8 +1,9 @@
 import { and, count, eq, inArray } from "drizzle-orm";
-import { formatCkb, MAX_OPEN_HOLDS_PER_CREATOR, TIP_MIN, validateGoalDraft, validateGroupOrder, validateGroupOrderDraft } from "@tsunagu/core";
+import { ASSET_INFO, formatAmount, MAX_OPEN_HOLDS_PER_CREATOR, TIP_MIN, validateGoalDraft, validateGroupOrder, validateGroupOrderDraft } from "@tsunagu/core";
 import { blocks, campaigns, paymentRequests } from "@tsunagu/db";
 import { activePocket } from "@/lib/payments";
-import { db, decryptToken, gateway, jsonError, log, oracle, requireUser } from "@/lib/server";
+import { receivable } from "@/lib/charge";
+import { db, jsonError, log, oracle, pocketSettings, requireUser } from "@/lib/server";
 
 /**
  * Start a group order. The creator's pocket sends her pledge public key; the oracle pre-commits
@@ -19,25 +20,29 @@ export async function POST(request: Request) {
     return jsonError(400, "Missing or malformed details");
   }
   const description = typeof body.description === "string" ? body.description.trim() : "";
+  // What joiners pay in: CKB, or RUSD where it is available here.
+  const asset = body.asset === undefined || body.asset === "ckb" ? "ckb" : body.asset === "rusd" && pocketSettings.rusd ? "rusd" : null;
+  if (!asset) return jsonError(400, "RUSD isn't available here");
   const now = Date.now();
   const draft = isGoal
     ? { title: body.title.trim(), description, unitPrice: amount(body.minShare) as bigint, target: 0, targetAmount: amount(body.targetAmount) as bigint, deadlineMs: body.deadlineMs }
     : { title: body.title.trim(), description, unitPrice: amount(body.unitPrice) as bigint, target: body.target as number, targetAmount: null, deadlineMs: body.deadlineMs };
   const check = isGoal
-    ? validateGoalDraft({ title: draft.title, description, target: draft.targetAmount as bigint, minShare: draft.unitPrice, deadlineMs: draft.deadlineMs }, now)
-    : validateGroupOrderDraft(draft, now);
+    ? validateGoalDraft({ title: draft.title, description, target: draft.targetAmount as bigint, minShare: draft.unitPrice, deadlineMs: draft.deadlineMs }, now, ASSET_INFO[asset].symbol)
+    : validateGroupOrderDraft(draft, now, ASSET_INFO[asset].symbol);
   if (!check.ok) return jsonError(400, check.reason);
 
   const pocket = await activePocket(user.id);
   if (!pocket?.tokenCiphertext) return jsonError(409, "Set up your pocket first: that is where the order's money is held");
-  // Receiving room: the hub's side of the creator's channel (it shrinks as holds arrive).
-  const chans = (await gateway.tenant("list_channels", [{}], decryptToken(pocket.tokenCiphertext)).catch(() => null)) as { channels?: Array<{ remote_balance: string; state?: { state_name?: string } }> } | null;
-  const room = (chans?.channels ?? []).filter((c) => c.state?.state_name === "ChannelReady").reduce((m, c) => (BigInt(c.remote_balance) > m ? BigInt(c.remote_balance) : m), 0n);
+  // Receiving room in the order's asset: the hub's side of the creator's channel in it (it shrinks
+  // as holds arrive). A creator with no RUSD pocket has none in RUSD.
+  const room = (await receivable(pocket, asset)) ?? 0n;
+  if (asset !== "ckb" && room === 0n) return jsonError(409, "Add RUSD to your pocket first: that is where the order's RUSD is held");
   const [open] = await db.select({ n: count() }).from(paymentRequests)
     .where(and(eq(paymentRequests.payeeUserId, user.id), eq(paymentRequests.kind, "hold"), inArray(paymentRequests.status, ["open", "waiting", "held"])));
   if (isGoal) {
     // A goal must fit in the creator's receiving room as a whole.
-    if ((draft.targetAmount as bigint) > room) return jsonError(400, `Your pocket can receive at most ${formatCkb(room)} CKB at once, so a ${formatCkb(draft.targetAmount as bigint)} CKB goal can't be reached in it. Lower the target.`);
+    if ((draft.targetAmount as bigint) > room) return jsonError(400, `Your pocket can receive at most ${formatAmount(room, asset)} at once, so a ${formatAmount(draft.targetAmount as bigint, asset)} goal can't be reached in it. Lower the target.`);
   } else {
     const capacity = validateGroupOrder({ target: draft.target, deadlineMs: draft.deadlineMs, nowMs: now, unitPrice: draft.unitPrice, dustLimit: TIP_MIN - 1n, freeReceivingRoom: room, openHolds: open?.n ?? 0 });
     if (!capacity.ok) return jsonError(400, capacity.reason);
@@ -49,7 +54,7 @@ export async function POST(request: Request) {
     const [last] = await tx.select({ position: blocks.position }).from(blocks).where(eq(blocks.userId, user.id)).orderBy(blocks.position);
     const [block] = await tx.insert(blocks).values({
       userId: user.id, type: isGoal ? "goal" : "group_order", position: (last?.position ?? 0) - 1, status: "live", title: draft.title,
-      config: { description: draft.description }, priceMinor: draft.unitPrice, currency: "ckb",
+      config: { description: draft.description }, priceMinor: draft.unitPrice, currency: asset,
     }).returning({ id: blocks.id });
     if (!block) throw new Error("block insert returned nothing");
     const [campaign] = await tx.insert(campaigns).values({

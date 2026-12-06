@@ -1,6 +1,6 @@
 "use client";
 
-import { formatCkb, parseCkb, shouldBuyNext } from "@tsunagu/core";
+import { formatAmount, formatCkb, parseCkb, shouldBuyNext, type AssetId } from "@tsunagu/core";
 import type { Pocket } from "@tsunagu/pocket";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -12,6 +12,8 @@ type Chapter = { title: string; durationMs: number; owned: boolean };
 type Props = {
   handle: string; name: string; blockId: string; title: string; kind: "audio" | "video"; price: string; firstFree: boolean; chapters: Chapter[];
   signedIn: boolean; isCreator: boolean; settings: PocketSettings; rpId: string;
+  /** What the price is in. */
+  asset: AssetId;
 };
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -20,8 +22,9 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60))
  * Plays chapter by chapter. The next chapter is bought a few seconds before it is needed, only
  * while the total stays within the listener's own cap; stopping costs at most one chapter.
  */
-export function Player({ handle, name, blockId, title, kind, price, firstFree, chapters, signedIn, isCreator, settings, rpId }: Props) {
+export function Player({ asset, handle, name, blockId, title, kind, price, firstFree, chapters, signedIn, isCreator, settings, rpId }: Props) {
   const unit = BigInt(price);
+  const fmt = (v: bigint) => formatAmount(v, asset);
   const [owned, setOwned] = useState(chapters.map((c) => c.owned));
   const [urls, setUrls] = useState<Array<string | null>>(chapters.map(() => null));
   const [current, setCurrent] = useState(0);
@@ -61,7 +64,7 @@ export function Player({ handle, name, blockId, title, kind, price, firstFree, c
     if (!owned[i]) {
       if (!pocket.current || spentRef.current + unit > (capOverride.current ?? capValue)) return null;
       buying.current = true;
-      setStep(`Paying ${formatCkb(unit)} CKB for chapter ${i + 1}…`);
+      setStep(`Paying ${fmt(unit)} for chapter ${i + 1}…`);
       try {
         const status = await buyChapter(pocket.current, blockId, i);
         if (status !== "Success") throw new Error(status === "Failed" ? "That chapter's payment didn't go through. Nothing was taken." : `Your payment is on its way to ${name}; this chapter opens when it lands.`);
@@ -142,10 +145,10 @@ export function Player({ handle, name, blockId, title, kind, price, firstFree, c
       <main className="pocket-body" style={{ gap: 14 }} data-testid="player-done" data-spent={spent.toString()}>
         <span className="pill ok" style={{ alignSelf: "flex-start" }}>Paid 支払済</span>
         <h1 className="display" style={{ margin: 0, fontSize: 22 }}>Thanks for listening!</h1>
-        <p style={{ margin: 0 }}>{formatCkb(spent)} CKB paid this time.</p>
+        <p style={{ margin: 0 }}>{fmt(spent)} paid this time.</p>
         <div className="card" style={{ gap: 6 }}>
           <div className="kv"><span>Chapters heard</span><strong>{Math.max(heard, 1)} of {chapters.length}</strong></div>
-          <div className="kv"><span>Paid this time</span><strong>{paidCount} × {formatCkb(unit)} = {formatCkb(spent)} CKB</strong></div>
+          <div className="kv"><span>Paid this time</span><strong>{paidCount} × {formatCkb(unit)} = {fmt(spent)}</strong></div>
           <span className="sub">{done === "cap" ? "You reached your spend cap, so nothing more was taken." : done === "finished" ? "That's the whole story." : `You stopped in chapter ${current + 1}; nothing more was taken.`}</span>
         </div>
         {current + 1 < chapters.length && (
@@ -155,7 +158,7 @@ export function Player({ handle, name, blockId, title, kind, price, firstFree, c
             const raise = done === "cap" && !owned[next] ? unit : 0n;
             setDone(null);
             void handleStart(next, raise);
-          }}>Resume at chapter {current + 2}{owned[current + 1] ? "" : ` · ${formatCkb(unit)} CKB`}</button>
+          }}>Resume at chapter {current + 2}{owned[current + 1] ? "" : ` · ${fmt(unit)}`}</button>
         )}
         <Link href={`/${handle}`} className="btn second plain">{name}&apos;s page</Link>
       </main>
@@ -174,15 +177,15 @@ export function Player({ handle, name, blockId, title, kind, price, firstFree, c
         ? <video ref={media} controls playsInline onTimeUpdate={() => void handleTime()} onEnded={() => void handleEnded()} style={{ width: "100%", borderRadius: 14 }} />
         : <audio ref={media} controls onTimeUpdate={() => void handleTime()} onEnded={() => void handleEnded()} style={{ width: "100%" }} />}
       <div className="card" style={{ gap: 6 }}>
-        <div className="kv"><strong>{formatCkb(unit)} CKB per chapter<LocalPrice shannons={unit} /></strong><strong data-testid="player-spent">{formatCkb(spent)} CKB so far</strong></div>
-        <label className="kv"><span>Stop paying at</span><span style={{ display: "flex", alignItems: "center", gap: 6 }}><input aria-label="Spend cap (CKB)" inputMode="decimal" value={cap} onChange={(e) => setCap(e.target.value)} style={{ width: 90, height: 40, borderRadius: 12, border: "var(--outline)", padding: "0 10px", font: "inherit", fontWeight: 700 }} /> CKB</span></label>
+        <div className="kv"><strong>{fmt(unit)} per chapter<LocalPrice shannons={unit} asset={asset} /></strong><strong data-testid="player-spent">{fmt(spent)} so far</strong></div>
+        <label className="kv"><span>Stop paying at</span><span style={{ display: "flex", alignItems: "center", gap: 6 }}><input aria-label={`Spend cap (${asset === "ckb" ? "CKB" : "RUSD"})`} inputMode="decimal" value={cap} onChange={(e) => setCap(e.target.value)} style={{ width: 90, height: 40, borderRadius: 12, border: "var(--outline)", padding: "0 10px", font: "inherit", fontWeight: 700 }} /> {asset === "ckb" ? "CKB" : "RUSD"}</span></label>
         <span className="sub">Then it pauses itself. Stopping costs at most one chapter.</span>
       </div>
       <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 6 }}>
         {chapters.map((c, i) => (
           <li key={i} className="kv" data-testid="chapter" data-owned={owned[i] ? "yes" : "no"}>
             <span>{i + 1}. {c.title} <span className="sub">{clock(c.durationMs / 1000)}</span></span>
-            <span className="sub">{i === current && playing ? `Playing ${clock(position)}` : i === 0 && firstFree ? "Free" : owned[i] ? "Paid" : `${formatCkb(unit)} CKB`}</span>
+            <span className="sub">{i === current && playing ? `Playing ${clock(position)}` : i === 0 && firstFree ? "Free" : owned[i] ? "Paid" : `${fmt(unit)}`}</span>
           </li>
         ))}
       </ol>
@@ -191,7 +194,7 @@ export function Player({ handle, name, blockId, title, kind, price, firstFree, c
       {isCreator ? <p className="hint">This is your own story.</p>
         : !signedIn ? <Link href="/start" className="btn">Get a Tsunagu pocket to listen</Link>
         : playing ? <button type="button" className="btn second plain" onClick={handleStop}>Pause · stop paying</button>
-        : <button type="button" className="btn" disabled={Boolean(step)} onClick={() => void handleStart()}>{owned[current] ? "Play" : `Play · ${formatCkb(unit)} CKB`}</button>}
+        : <button type="button" className="btn" disabled={Boolean(step)} onClick={() => void handleStart()}>{owned[current] ? "Play" : `Play · ${fmt(unit)}`}</button>}
     </main>
   );
 }

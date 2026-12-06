@@ -5,17 +5,21 @@ import type { LocalPricing } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { formatAmount, type AssetId } from "@tsunagu/core";
+import { AssetChoice } from "../../../_ui/AssetChoice";
 import { ICONS as EDIT } from "../../../_boards/C_EditTip";
 import { Svg } from "../../../_ui/Svg";
 import { usePriceUnit } from "../../../_ui/PriceUnit";
 
-type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; title: string; price: string; perks: string[]; description: string; members: number };
+type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; title: string; price: string; perks: string[]; description: string; members: number; asset: AssetId; rusdAvailable: boolean };
 
 /** Set up a membership (design board C_EditClub). */
-export function ClubEditor({ id, local, status, title: initialTitle, price: initialPrice, perks: initialPerks, description: initialDescription, members }: Props) {
+export function ClubEditor({ asset: initialAsset, rusdAvailable, id, local, status, title: initialTitle, price: initialPrice, perks: initialPerks, description: initialDescription, members }: Props) {
   const router = useRouter();
   const [title, setTitle] = useState(initialTitle);
-  const pu = usePriceUnit(local, { ckbExample: "10" });
+  const [asset, setAsset] = useState<AssetId>(initialAsset);
+  const fmt = (v: bigint) => formatAmount(v, asset);
+  const pu = usePriceUnit(local, { ckbExample: "10" }, asset);
   const [price, setPrice] = useState(() => pu.initialText(initialPrice, "price"));
   const [perks, setPerks] = useState(initialPerks.length ? initialPerks : [""]);
   const [description, setDescription] = useState(initialDescription);
@@ -32,7 +36,7 @@ export function ClubEditor({ id, local, status, title: initialTitle, price: init
     setBusy(true); setError(null);
     const r = await fetch(`/api/blocks/${id}`, {
       method: "PATCH", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ title, status: nextStatus, config: { price: shannons.toString(), perks: clean, description: description.trim(), local: pu.local({ price }) } }),
+      body: JSON.stringify({ title, asset, status: nextStatus, config: { price: shannons.toString(), perks: clean, description: description.trim(), local: pu.local({ price }) } }),
     }).catch(() => null);
     const j = (await r?.json().catch(() => ({}))) as { error?: string };
     if (!r?.ok) { setBusy(false); setError(j.error ?? "That didn't save. Try again."); return; }
@@ -56,6 +60,7 @@ export function ClubEditor({ id, local, status, title: initialTitle, price: init
       </header>
       <main className="pocket-body" style={{ borderTop: 0, gap: 14 }}>
         <label className="form-field"><span>Club name</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
+        {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} legend="Members pay in" />}
         {pu.select}
         <label className="form-field"><span>Monthly price ({pu.label})</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
         {pu.today(price) && <p className="hint">{pu.today(price)}</p>}

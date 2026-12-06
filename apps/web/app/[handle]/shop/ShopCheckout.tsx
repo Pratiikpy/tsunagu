@@ -1,20 +1,22 @@
 "use client";
 
-import { DELIVERY_NOTE_MAX, formatCkb } from "@tsunagu/core";
+import { DELIVERY_NOTE_MAX, formatAmount, formatCkb, type AssetId } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { getPocket, payRequest, spendable, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { LocalPrice } from "../../_ui/LocalPrice";
 
 type Option = { id: string; kind: "meetup" | "courier"; label: string; fee: string };
 type Props = {
   handle: string; name: string; blockId: string; title: string; description: string; photo: string | null; price: string; maxPerOrder: number; left: number | null;
   delivery: Option[]; signedIn: boolean; isCreator: boolean; settings: PocketSettings; rpId: string;
+  /** What the price is in. */
+  asset: AssetId;
 };
 
 /** Choose how many and how to get it, then pay from the pocket (F_Shop). */
-export function ShopCheckout({ handle, name, blockId, title, description, photo, price, maxPerOrder, left, delivery, signedIn, isCreator, settings, rpId }: Props) {
+export function ShopCheckout({ asset, handle, name, blockId, title, description, photo, price, maxPerOrder, left, delivery, signedIn, isCreator, settings, rpId }: Props) {
   const router = useRouter();
   const most = Math.max(0, Math.min(maxPerOrder, left ?? maxPerOrder));
   const [quantity, setQuantity] = useState(Math.min(1, most));
@@ -27,6 +29,7 @@ export function ShopCheckout({ handle, name, blockId, title, description, photo,
   const total = unit * BigInt(quantity) + BigInt(option?.fee ?? "0");
   const needsAddress = option?.kind === "courier";
   const soldOut = left === 0;
+  const fmt = (v: bigint) => formatAmount(v, asset);
 
   async function handlePay() {
     if (needsAddress && note.trim().length === 0) { setError("Where should it be sent? Add the address."); return; }
@@ -35,14 +38,16 @@ export function ShopCheckout({ handle, name, blockId, title, description, photo,
       setStep("Unlocking your pocket…");
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
       if (!pocket?.channelId || (await pocket.isClosed())) throw new Error("Open your pocket and add money first.");
-      setStep(`Paying ${formatCkb(total)} CKB…`);
+      const have = await spendable(pocket, asset);
+      if (have < total) throw new Error(`Your pocket has ${formatAmount(have, asset)} ready; this needs ${formatAmount(total, asset)}. ${asset === "ckb" ? "Add money" : "Add RUSD"} first.`);
+      setStep(`Paying ${fmt(total)}…`);
       const r = await fetch(`/api/shop/${blockId}/buy`, {
         method: "POST", headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
         body: JSON.stringify({ quantity, deliveryId: choice, note: note.trim() }),
       });
-      const j = (await r.json().catch(() => ({}))) as { orderId?: string; invoice?: string; paymentHash?: string; price?: string; error?: string };
+      const j = (await r.json().catch(() => ({}))) as { orderId?: string; invoice?: string; paymentHash?: string; price?: string; payAsset?: string; error?: string };
       if (!r.ok || !j.orderId || !j.invoice || !j.paymentHash || !j.price) throw new Error(j.error ?? "The order couldn't be started. Nothing was charged.");
-      const status = await pocket.pay(j.invoice, j.paymentHash, BigInt(j.price));
+      const status = await payRequest(pocket, { invoice: j.invoice, paymentHash: j.paymentHash, price: j.price, payAsset: j.payAsset });
       if (status === "Failed") throw new Error("The payment didn't go through. Nothing was taken.");
       router.push(`/shop-orders/${j.orderId}`);
     } catch (e) {
@@ -58,7 +63,7 @@ export function ShopCheckout({ handle, name, blockId, title, description, photo,
       <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 6 }}>
         <span className="pill" style={{ background: "var(--yuzu-light)" }}>Shop 商品</span>
         <h1 className="display" style={{ margin: 0, fontSize: 22 }}>{title}</h1>
-        <span className="sub">{formatCkb(unit)} CKB each{left !== null ? ` · ${left === 0 ? "sold out" : `${left} left`}` : ""}</span>
+        <span className="sub">{fmt(unit)} each{left !== null ? ` · ${left === 0 ? "sold out" : `${left} left`}` : ""}</span>
       </div>
       {description && <p style={{ margin: 0 }}>{description}</p>}
       {soldOut ? <div className="card" data-testid="sold-out"><strong>Sold out</strong><span className="sub">{name} may add more later.</span></div> : (
@@ -73,22 +78,22 @@ export function ShopCheckout({ handle, name, blockId, title, description, photo,
             {delivery.map((d) => (
               <button key={d.id} type="button" role="radio" aria-checked={choice === d.id} className="choice press" onClick={() => setChoice(d.id)}>
                 <span className="grow" style={{ textAlign: "left" }}><strong>{d.label}</strong>
-                  <span className="sub" style={{ display: "block" }}>{d.kind === "meetup" ? "Free · you agree a time together" : `Delivery ${formatCkb(BigInt(d.fee))} CKB`}</span></span>
+                  <span className="sub" style={{ display: "block" }}>{d.kind === "meetup" ? "Free · you agree a time together" : `Delivery ${fmt(BigInt(d.fee))}`}</span></span>
               </button>
             ))}
           </div>
           <label className="form-field"><span>{needsAddress ? `Ship to (only ${name} sees this)` : `A note for ${name} (optional)`}</span>
             <textarea rows={2} maxLength={DELIVERY_NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} /></label>
           <div className="card" style={{ gap: 6 }}>
-            <div className="kv"><span>{quantity} × {formatCkb(unit)} CKB</span><span>{formatCkb(unit * BigInt(quantity))} CKB</span></div>
-            {option && option.kind === "courier" && <div className="kv"><span>Delivery</span><span>{formatCkb(BigInt(option.fee))} CKB</span></div>}
-            <div className="kv"><strong>You pay</strong><span><strong data-testid="shop-total">{formatCkb(total)} CKB</strong><LocalPrice shannons={total} /></span></div>
+            <div className="kv"><span>{quantity} × {fmt(unit)}</span><span>{fmt(unit * BigInt(quantity))}</span></div>
+            {option && option.kind === "courier" && <div className="kv"><span>Delivery</span><span>{fmt(BigInt(option.fee))}</span></div>}
+            <div className="kv"><strong>You pay</strong><span><strong data-testid="shop-total">{fmt(total)}</strong><LocalPrice shannons={total} asset={asset} /></span></div>
           </div>
           {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
           {error && <div className="alert" role="alert">{error}</div>}
           {isCreator ? <p className="hint">This is your own item.</p>
             : !signedIn ? <Link href="/start" className="btn">Get a Tsunagu pocket to buy</Link>
-            : <button type="button" className="btn" disabled={Boolean(step) || quantity < 1} onClick={handlePay}>Pay {formatCkb(total)} CKB</button>}
+            : <button type="button" className="btn" disabled={Boolean(step) || quantity < 1} onClick={handlePay}>Pay {fmt(total)}</button>}
         </>
       )}
     </main>

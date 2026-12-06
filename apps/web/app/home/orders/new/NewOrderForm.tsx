@@ -1,12 +1,13 @@
 "use client";
 
-import { formatCkb, parseCkb, platformFee, validateGroupOrderDraft } from "@tsunagu/core";
+import { ASSET_INFO, formatAmount, formatCkb, parseCkb, platformFee, validateGroupOrderDraft, type AssetId } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { startGroupOrder } from "@/lib/group-order-client";
 import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { ICONS as NEW } from "../../../_boards/V3NewOrder";
+import { AssetChoice } from "../../../_ui/AssetChoice";
 import { Svg } from "../../../_ui/Svg";
 
 const DAYS = [3, 5, 7, 12];
@@ -24,13 +25,16 @@ export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpI
   const [price, setPrice] = useState("");
   const [target, setTarget] = useState("10");
   const [days, setDays] = useState(5);
+  const [asset, setAsset] = useState<AssetId>("ckb");
+  const sym = ASSET_INFO[asset].symbol;
+  const fmt = (v: bigint) => formatAmount(v, asset);
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const unitPrice = ckb(price) ?? 0n;
   const people = Number.parseInt(target, 10);
   const deadlineMs = Date.now() + days * DAY_MS;
-  const check = validateGroupOrderDraft({ title, description, unitPrice, target: Number.isFinite(people) ? people : 0, deadlineMs }, Date.now());
+  const check = validateGroupOrderDraft({ title, description, unitPrice, target: Number.isFinite(people) ? people : 0, deadlineMs }, Date.now(), sym);
   const total = Number.isFinite(people) && unitPrice > 0n ? unitPrice * BigInt(people) : 0n;
   const youGet = total > 0n ? platformFee(total, settings.platformFeeBasisPoints).payeeAmount : 0n;
   const closes = new Date(deadlineMs).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -43,7 +47,8 @@ export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpI
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
       if (!pocket?.channelId || (await pocket.isClosed())) throw new Error("Set up your pocket first: that is where the order's money is held.");
       setStep("Publishing…");
-      const { id } = await startGroupOrder(pocket, { title: title.trim(), description: description.trim(), unitPrice, target: people, deadlineMs });
+      if (asset !== "ckb" && !pocket.tokenAsset) throw new Error("Add RUSD to your pocket first: that is where the order's RUSD is held.");
+      const { id } = await startGroupOrder(pocket, { title: title.trim(), description: description.trim(), unitPrice, target: people, deadlineMs, asset });
       router.push(`/home/orders/${id}`);
     } catch (e) {
       setStep(null);
@@ -63,8 +68,9 @@ export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpI
           <input value={title} maxLength={60} placeholder="Sticker sheet set, batch 3" onChange={(e) => setTitle(e.target.value)} /></label>
         <label className="form-field"><span>A few words for joiners (optional)</span>
           <textarea rows={2} maxLength={280} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
+        {settings.rusd && <AssetChoice asset={asset} onChange={setAsset} legend="Joiners pay in" />}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-          <label className="form-field"><span>Price per person (CKB)</span>
+          <label className="form-field"><span>Price per person ({sym})</span>
             <input inputMode="decimal" value={price} placeholder="35" onChange={(e) => setPrice(e.target.value)} /></label>
           <label className="form-field"><span>People needed</span>
             <input inputMode="numeric" value={target} onChange={(e) => setTarget(e.target.value.replace(/\D/g, ""))} /></label>
@@ -78,8 +84,8 @@ export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpI
         </fieldset>
         <div className="card" style={{ gap: 6 }}>
           <span className="sub">If it fills, you get</span>
-          <strong className="display" style={{ fontSize: 20 }} data-testid="order-total">{total > 0n ? `${people} × ${formatCkb(unitPrice)} = ${formatCkb(total)} CKB` : "—"}</strong>
-          {youGet > 0n && <span className="sub">{formatCkb(youGet)} CKB after the {settings.platformFeeBasisPoints / 100}% fee · closes {closes}</span>}
+          <strong className="display" style={{ fontSize: 20 }} data-testid="order-total">{total > 0n ? `${people} × ${formatCkb(unitPrice)} = ${fmt(total)}` : "—"}</strong>
+          {youGet > 0n && <span className="sub">{fmt(youGet)} after the {settings.platformFeeBasisPoints / 100}% fee · closes {closes}</span>}
         </div>
         <div className="note-row" style={{ background: "var(--fuji-light)", alignItems: "flex-start" }}>
           <Svg svg={NEW[2]} />

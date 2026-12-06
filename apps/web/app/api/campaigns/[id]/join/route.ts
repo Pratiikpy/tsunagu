@@ -1,12 +1,12 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { formatCkb, holdFinalExpiryDelta, platformFee, TIP_MAX } from "@tsunagu/core";
+import { formatAmount, holdFinalExpiryDelta, platformFee, TIP_MAX } from "@tsunagu/core";
 import { asks, campaignParticipants, paymentRequests } from "@tsunagu/db";
 import { HubError } from "@tsunagu/gateway";
 import { campaignView } from "@/lib/campaigns";
 import { activePocket, isConnected } from "@/lib/payments";
 import { quoteFor } from "@/lib/rates";
 import { db, decryptToken, gateway, jsonError, log, payments, pocketSettings, requireUser } from "@/lib/server";
-import { ReceiveLimitError, reserveRoom } from "@/lib/charge";
+import { AssetUnavailableError, ReceiveLimitError, reserveRoom, udtScriptFor } from "@/lib/charge";
 
 const hex64 = /^[0-9a-f]{64}$/;
 
@@ -22,7 +22,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const idem = request.headers.get("idempotency-key");
   if (!idem || idem.length > 100) return jsonError(400, "Missing Idempotency-Key");
   const [already] = await db.select().from(paymentRequests).where(and(eq(paymentRequests.payerUserId, user.id), eq(paymentRequests.idempotencyKey, idem)));
-  if (already) return Response.json({ id: already.id, invoice: already.invoiceAddress, paymentHash: already.paymentHash, price: (already.assetAmount + already.platformFee).toString() });
+  if (already) return Response.json({ id: already.id, invoice: already.invoiceAddress, paymentHash: already.paymentHash, price: (already.assetAmount + already.platformFee).toString(), assetId: already.assetId });
 
   const c = await campaignView((await params).id);
   if (!c) return jsonError(404, "No such order");
@@ -49,11 +49,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   const creatorPocket = await activePocket(c.creatorId);
   if (!creatorPocket?.tokenCiphertext) return jsonError(409, `${c.creatorName} hasn't set up their pocket yet`);
-  // A group order has one price; a goal takes any share from its minimum up to 100,000 CKB.
+  // A group order has one price; a goal takes any share from its minimum up to 100,000. Both are in
+  // the order's own asset, and its held payments travel in that asset's channel.
+  const asset = c.assetId;
   let price = BigInt(c.unitPrice);
   if (c.kind === "goal") {
     const share = typeof body?.amount === "string" && /^\d{1,30}$/.test(body.amount) ? BigInt(body.amount) : null;
-    if (share === null || share < price || share > TIP_MAX) return jsonError(400, `Shares are at least ${formatCkb(price)} CKB`);
+    if (share === null || share < price || share > TIP_MAX) return jsonError(400, `Shares are at least ${formatAmount(price, asset)}`);
     price = share;
   }
   const { fee, payeeAmount } = platformFee(price, pocketSettings.platformFeeBasisPoints);
@@ -65,15 +67,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const created = await db.transaction(async (tx) => {
       // Held money also has to fit what the creator's pocket can receive (with the holds already in
       // it, and joins asked for a moment ago that haven't arrived yet).
-      await reserveRoom(tx, c.creatorId, creatorPocket, payeeAmount);
+      await reserveRoom(tx, c.creatorId, creatorPocket, payeeAmount, asset);
+      const udt = udtScriptFor(asset);
       const invoice = (await gateway.tenant("new_invoice", [{
         amount: `0x${payeeAmount.toString(16)}`, currency: pocketSettings.invoiceCurrency, description: `${c.title} (${c.kind === "ask" ? "question" : c.kind === "goal" ? "goal" : "group order"})`,
         expiry: `0x${Math.max(60, Math.floor((deadline - now) / 1000)).toString(16)}`, allow_trampoline_routing: true,
         final_expiry_delta: `0x${finalExpiryDeltaMs.toString(16)}`, payment_hash: `0x${hash}`, hash_algorithm: "sha256",
+        ...(udt ? { udt_type_script: udt } : {}),
       }], decryptToken(creatorPocket.tokenCiphertext as string))) as { invoice_address: string };
       const [req] = await tx.insert(paymentRequests).values({
         payeeUserId: c.creatorId, payerUserId: user.id, blockId: c.blockId, purpose: c.kind, paymentHash: `0x${hash}`, hashAlgorithm: "sha256",
-        invoiceAddress: invoice.invoice_address, assetId: "ckb", assetAmount: payeeAmount, kind: "hold", holdDeadlineAt: new Date(deadline),
+        invoiceAddress: invoice.invoice_address, assetId: asset, assetAmount: payeeAmount, kind: "hold", holdDeadlineAt: new Date(deadline),
         expiresAt: new Date(deadline), platformFee: fee, idempotencyKey: idem, quote,
       }).returning();
       if (!req) throw new Error("payment request insert returned nothing");
@@ -86,9 +90,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!isConnected(creatorPocket)) {
       await gateway.evictTenant(creatorPocket.tenantId).then(() => payments.markEvicted(creatorPocket.id)).catch((e: unknown) => log.error("evict_failed", { error: String(e) }));
     }
-    return Response.json({ id: created.id, invoice: created.invoiceAddress, paymentHash: created.paymentHash, price: price.toString(), deadlineMs: deadline, finalExpiryDeltaMs });
+    return Response.json({ id: created.id, invoice: created.invoiceAddress, paymentHash: created.paymentHash, price: price.toString(), deadlineMs: deadline, finalExpiryDeltaMs, assetId: asset });
   } catch (e) {
     if (e instanceof ReceiveLimitError) return jsonError(409, e.message);
+    if (e instanceof AssetUnavailableError) return jsonError(409, e.message);
     if (e instanceof HubError) { log.error("join_hub_error", { error: e.message }); return jsonError(502, "The hub could not start this payment. Nothing was taken; try again."); }
     if (String((e as { code?: string }).code) === "23505") return jsonError(409, "That payment is already in progress");
     throw e;

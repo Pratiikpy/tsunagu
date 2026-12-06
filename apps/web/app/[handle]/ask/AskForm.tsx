@@ -1,16 +1,16 @@
 "use client";
 
-import { BRIEF_MAX, formatCkb, QUESTION_MAX, validateBrief, type RequestKind } from "@tsunagu/core";
+import { BRIEF_MAX, formatAmount, QUESTION_MAX, validateBrief, type AssetId, type RequestKind } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { joinGroupOrder } from "@/lib/group-order-client";
+import { joinGroupOrder, payingChannel } from "@/lib/group-order-client";
 import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { LocalPrice } from "../../_ui/LocalPrice";
 import { LocalTime } from "../../_ui/LocalTime";
 
 type Props = {
-  handle: string; name: string; blockId: string; title: string; price: string; days: number;
+  handle: string; name: string; blockId: string; title: string; price: string; asset: AssetId; days: number;
   kind: RequestKind; sessionMinutes: number; slots: string[];
   signedIn: boolean; isCreator: boolean; settings: PocketSettings; rpId: string;
 };
@@ -19,21 +19,21 @@ type Props = {
  * Ask, then hold the price (F_Ask). The question is saved first; then the asker's pocket makes the
  * secret and holds the money against it. Nothing reaches the creator until she answers.
  */
-export function AskForm({ handle, name, blockId, title, price, days, kind, sessionMinutes, slots, signedIn, isCreator, settings, rpId }: Props) {
+export function AskForm({ handle, name, blockId, title, price, asset, days, kind, sessionMinutes, slots, signedIn, isCreator, settings, rpId }: Props) {
   const router = useRouter();
   const [question, setQuestion] = useState("");
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const cost = formatCkb(BigInt(price));
+  const cost = formatAmount(BigInt(price), asset);
   const [slotAt, setSlotAt] = useState<string | null>(null);
   const check = validateBrief(kind, question);
   const ready = check.ok && (kind !== "booking" || slotAt !== null);
   const max = kind === "commission" ? BRIEF_MAX : QUESTION_MAX;
   const words = kind === "booking"
-    ? { field: "Anything to know before? (optional)", sending: "Booking your time…", lead: `A ${sessionMinutes}-minute session with ${name}. ${cost} CKB.`, button: `Hold ${cost} CKB and book`, paidWhen: `${name} is paid once the session has happened.`, back: "If it doesn't happen, or isn't marked done within a day, it comes back by itself." }
+    ? { field: "Anything to know before? (optional)", sending: "Booking your time…", lead: `A ${sessionMinutes}-minute session with ${name}. ${cost}.`, button: `Hold ${cost} and book`, paidWhen: `${name} is paid once the session has happened.`, back: "If it doesn't happen, or isn't marked done within a day, it comes back by itself." }
     : kind === "commission"
-      ? { field: "Describe what you'd like", sending: "Sending your request…", lead: `${name} makes it and delivers it here. ${cost} CKB.`, button: `Hold ${cost} CKB and request`, paidWhen: `${name} is paid only on delivery.`, back: `Not delivered in ${days} day${days === 1 ? "" : "s"}? It comes back by itself.` }
-      : { field: "Your question", sending: "Sending your question…", lead: `${name} replies in writing. ${cost} CKB a question.`, button: `Hold ${cost} CKB and ask`, paidWhen: `${name} is paid only after answering.`, back: `No answer in ${days} day${days === 1 ? "" : "s"}? It comes back by itself.` };
+      ? { field: "Describe what you'd like", sending: "Sending your request…", lead: `${name} makes it and delivers it here. ${cost}.`, button: `Hold ${cost} and request`, paidWhen: `${name} is paid only on delivery.`, back: `Not delivered in ${days} day${days === 1 ? "" : "s"}? It comes back by itself.` }
+      : { field: "Your question", sending: "Sending your question…", lead: `${name} replies in writing. ${cost} a question.`, button: `Hold ${cost} and ask`, paidWhen: `${name} is paid only after answering.`, back: `No answer in ${days} day${days === 1 ? "" : "s"}? It comes back by itself.` };
 
   async function handleAsk() {
     if (!check.ok) { setError(check.reason); return; }
@@ -43,11 +43,15 @@ export function AskForm({ handle, name, blockId, title, price, days, kind, sessi
       setStep("Unlocking your pocket…");
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
       if (!pocket?.channelId || (await pocket.isClosed())) throw new Error("Open your pocket and add money first.");
+      // Held from the pocket's channel in the block's asset, which must have enough in it.
+      const channel = payingChannel(pocket, asset);
+      const have = (await pocket.channel(channel))?.state?.state_name === "ChannelReady" ? ((await pocket.balance(channel))?.spendable ?? 0n) : 0n;
+      if (have < BigInt(price)) throw new Error(`Your pocket has ${formatAmount(have, asset)}; this needs ${cost}. ${asset === "ckb" ? "Add money" : "Add RUSD"} first.`);
       setStep(words.sending);
       const r = await fetch("/api/asks", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ handle, blockId, question, ...(slotAt ? { slotAt } : {}) }) });
       const j = (await r.json().catch(() => ({}))) as { askId?: string; campaignId?: string; error?: string };
       if (!r.ok || !j.askId || !j.campaignId) throw new Error(j.error ?? "Your request couldn't be sent. Nothing was taken.");
-      setStep(`Holding ${cost} CKB for ${name}…`);
+      setStep(`Holding ${cost} for ${name}…`);
       await joinGroupOrder(pocket, j.campaignId);
       router.push(`/asks/${j.askId}`);
     } catch (e) {

@@ -24,7 +24,7 @@ export default async function ClubPage({ params, searchParams }: Props) {
   const member = user ? await memberView(user.id, block.id) : null;
   return (
     <div className={`phone theme-${c.theme}`}>
-      <ClubView handle={c.handle} name={c.name} blockId={block.id} title={block.title} price={block.config.price.toString()} perks={[...block.config.perks]}
+      <ClubView asset={block.asset} handle={c.handle} name={c.name} blockId={block.id} title={block.title} price={block.config.price.toString()} perks={[...block.config.perks]}
         description={block.config.description} members={await memberCount(block.id)} member={member} signedIn={Boolean(user)} isCreator={user?.id === c.id}
         settings={pocketSettings} rpId={rp.id} />
     </div>

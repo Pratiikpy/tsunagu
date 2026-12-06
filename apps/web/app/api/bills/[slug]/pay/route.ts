@@ -33,7 +33,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ sl
       }
       const req = await createInstantCharge(tx, {
         payeeUserId: view.issuerId, payeePocket: issuerPocket, payerUserId: user.id, blockId: null, purpose: "invoice", price: total,
-        description: `${view.number} ${view.title}`, idempotencyKey: `invoice:${view.id}:${crypto.randomUUID()}`,
+        description: `${view.number} ${view.title}`, idempotencyKey: `invoice:${view.id}:${crypto.randomUUID()}`, asset: view.assetId,
       });
       if (!req) return null;
       await tx.update(invoices).set({ paymentRequestId: req.id }).where(eq(invoices.id, view.id));
@@ -42,7 +42,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ sl
     if (out === null) return jsonError(409, `${view.issuerName} needs to open Tsunagu before this bill can be paid`);
     if ("refuse" in out) return jsonError(409, out.refuse ?? "This bill can't be paid now");
     await sleepIfAway(issuerPocket);
-    return Response.json({ id: out.req.id, invoice: out.req.invoiceAddress, paymentHash: out.req.paymentHash, price: total.toString() });
+    return Response.json({ id: out.req.id, invoice: out.req.invoiceAddress, paymentHash: out.req.paymentHash, price: total.toString(), payAsset: out.req.assetId });
   } catch (e) {
     if (e instanceof ChargeLimitError) return jsonError(429, e.message);
     if (e instanceof ReceiveLimitError) return jsonError(409, e.message);

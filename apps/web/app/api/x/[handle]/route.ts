@@ -1,6 +1,6 @@
 import { and, count, eq, gt, isNull } from "drizzle-orm";
 import { ccc } from "@ckb-ccc/core";
-import { formatCkb } from "@tsunagu/core";
+import { ASSET_INFO, formatCkb } from "@tsunagu/core";
 import { paymentRequests, users } from "@tsunagu/db";
 import { isConnected } from "@tsunagu/payments";
 import { apiPayload, listApiBlocks } from "@/lib/api-access";
@@ -60,12 +60,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ hand
   try {
     const req = await db.transaction((tx) => createInstantCharge(tx, {
       payeeUserId: creator.id, payeePocket: pocket, payerUserId: null, blockId: block.id, purpose: "api_call", price: config.pricePerRequest,
-      description: `${block.title}: one request`, idempotencyKey: `api:${crypto.randomUUID()}`, ttlMs: APP_QUOTE_TTL_MS,
+      description: `${block.title}: one request`, idempotencyKey: `api:${crypto.randomUUID()}`, ttlMs: APP_QUOTE_TTL_MS, asset: block.asset,
     }));
     if (!req) return Response.json({ error: "No payment slot is free right now. Try again in a minute." }, { status: 503, headers: { "retry-after": "60" } });
-    const price = formatCkb(config.pricePerRequest);
+    // The asset the creator prices in: CKB (priceCkb kept for apps written before RUSD) or RUSD.
+    const units = formatCkb(config.pricePerRequest);
     return Response.json({
-      error: "Payment required", priceCkb: price, invoice: req.invoiceAddress, paymentHash: req.paymentHash, expiresAt: req.expiresAt.toISOString(),
+      error: "Payment required", price: units, asset: ASSET_INFO[block.asset].symbol, ...(block.asset === "ckb" ? { priceCkb: units } : {}), invoice: req.invoiceAddress, paymentHash: req.paymentHash, expiresAt: req.expiresAt.toISOString(),
       how: "Pay the invoice from your Fiber node, then repeat this request with the header Authorization: Payment <payment preimage>. Each payment buys one request.",
     }, { status: 402, headers: { "www-authenticate": `Payment realm="tsunagu", invoice="${req.invoiceAddress}", hash="${req.paymentHash}"`, "cache-control": "no-store" } });
   } catch (e) {

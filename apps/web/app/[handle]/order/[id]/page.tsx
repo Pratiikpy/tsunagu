@@ -27,7 +27,7 @@ export default async function OrderPage({ params }: Props) {
     <div className={`phone theme-${c.theme}`}>
       <JoinOrder view={view} place={place} signedIn={Boolean(user)} isCreator={user?.id === c.id} settings={pocketSettings} rpId={rp.id} />
       {(view.status === "settling" || view.status === "partial" || view.status === "complete") && (
-        <div style={{ padding: "0 16px 24px" }}><FillProof campaignId={view.id} /></div>
+        <div style={{ padding: "0 16px 24px" }}><FillProof campaignId={view.id} asset={view.assetId} /></div>
       )}
     </div>
   );

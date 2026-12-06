@@ -4,7 +4,10 @@
  * signed that the order filled. Every money state is still read from the hub by the server.
  */
 import type { Pocket, SettleOutcome } from "@tsunagu/pocket";
-import { loadWasm, requestStatus } from "./pocket-client";
+import type { AssetId } from "@tsunagu/core";
+import { loadWasm, payingChannel, requestStatus } from "./pocket-client";
+
+export { payingChannel };
 
 const FOLLOW_MS = 3000;
 /**
@@ -21,8 +24,9 @@ async function post<T>(path: string, body: unknown, headers: Record<string, stri
   return j;
 }
 
-export interface NewOrder { title: string; description: string; unitPrice: bigint; target: number; deadlineMs: number }
-export interface NewGoal { title: string; description: string; targetAmount: bigint; minShare: bigint; deadlineMs: number }
+export interface NewOrder { title: string; description: string; unitPrice: bigint; target: number; deadlineMs: number; asset?: AssetId }
+export interface NewGoal { title: string; description: string; targetAmount: bigint; minShare: bigint; deadlineMs: number; asset?: AssetId }
+
 
 /** Publish a funding goal: like a group order, but it fills on the amount held. */
 export async function startGoal(pocket: Pocket, goal: NewGoal): Promise<{ id: string }> {
@@ -48,9 +52,10 @@ export async function joinGroupOrder(pocket: Pocket, campaignId: string, honest 
   // creator's pocket cannot open it and must refund it with a proof (the adversary simulation).
   const make = honest ? wasm.fanCreatePledge : (wasm as unknown as { fanCreateBadPledge: (t: string) => string }).fanCreateBadPledge;
   const made = JSON.parse(make(JSON.stringify(view.terms))) as { payment_hash: string; pledge: unknown };
-  const join = await post<{ id: string; invoice: string; paymentHash: string; price: string; deadlineMs: number; finalExpiryDeltaMs: number }>(
+  const join = await post<{ id: string; invoice: string; paymentHash: string; price: string; deadlineMs: number; finalExpiryDeltaMs: number; assetId?: AssetId }>(
     `/api/campaigns/${campaignId}/join`, { pledge: made.pledge, paymentHash: `0x${made.payment_hash}`, ...(amount ? { amount: amount.toString() } : {}) }, { "idempotency-key": crypto.randomUUID() });
-  await pocket.pay(join.invoice, join.paymentHash, BigInt(join.price), { deadlineMs: join.deadlineMs, hashAlgorithm: "sha256", finalExpiryDeltaMs: join.finalExpiryDeltaMs }, FOLLOW_MS);
+  await pocket.pay(join.invoice, join.paymentHash, BigInt(join.price), { deadlineMs: join.deadlineMs, hashAlgorithm: "sha256", finalExpiryDeltaMs: join.finalExpiryDeltaMs }, FOLLOW_MS,
+    payingChannel(pocket, join.assetId ?? "ckb"));
   // Keep signing until the hub holds the money for the creator (or gives it back).
   const until = Date.now() + JOIN_LIMIT_MS;
   while (Date.now() < until) {

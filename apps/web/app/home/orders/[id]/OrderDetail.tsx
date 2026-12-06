@@ -1,6 +1,6 @@
 "use client";
 
-import { formatCkb, platformFee } from "@tsunagu/core";
+import { formatAmount, formatCkb, platformFee } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -20,6 +20,7 @@ const STAMP: Record<string, string> = { joining: "Joining", held: "Held", paid: 
 const WHEN = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true });
 
 export function OrderDetail({ view, joiners, settings, rpId }: Props) {
+  const fmt = (v: bigint) => formatAmount(v, view.assetId);
   const router = useRouter();
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -68,16 +69,16 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
         </div>
         <div className="card" style={{ gap: 10 }}>
           {isGoal ? <AmountBar held={held} target={BigInt(view.targetAmount as string)} /> : <Thread joined={view.joined} target={view.target} />}
-          <div className="kv"><strong data-testid="order-count">{isGoal ? `${formatCkb(held)} of ${formatCkb(BigInt(view.targetAmount as string))} CKB` : `${view.joined} of ${view.target}`}</strong><span>{formatCkb(held)} CKB {s === "complete" || s === "partial" ? "paid" : "held"}</span></div>
+          <div className="kv"><strong data-testid="order-count">{isGoal ? `${formatCkb(held)} of ${fmt(BigInt(view.targetAmount as string))}` : `${view.joined} of ${view.target}`}</strong><span>{fmt(held)} {s === "complete" || s === "partial" ? "paid" : "held"}</span></div>
           {(s === "open" || s === "filled") && <p className="sub" style={{ margin: 0 }}>Closes {WHEN.format(deadline)}. Not full by then? Everyone is refunded by itself.</p>}
         </div>
         {s === "filled" && (
           <div className="card" style={{ gap: 8, background: "var(--yuzu-light)" }} data-testid="order-filled">
             <strong className="display" style={{ fontSize: 17 }}>It&apos;s full! まんいん</strong>
-            <div className="kv"><span>{isGoal ? `Held from ${view.joined} supporters` : `Held, ${view.joined} × ${formatCkb(price)} CKB`}</span><strong>{formatCkb(held)} CKB</strong></div>
-            <div className="kv"><span>Fee, {settings.platformFeeBasisPoints / 100}% of a filled order</span><strong>− {formatCkb(fee)} CKB</strong></div>
+            <div className="kv"><span>{isGoal ? `Held from ${view.joined} supporters` : `Held, ${view.joined} × ${fmt(price)}`}</span><strong>{fmt(held)}</strong></div>
+            <div className="kv"><span>Fee, {settings.platformFeeBasisPoints / 100}% of a filled order</span><strong>− {fmt(fee)}</strong></div>
             <hr className="rule" />
-            <div className="kv"><strong>You get</strong><span className="display" style={{ fontSize: 18 }}>{formatCkb(payeeAmount)} CKB</span></div>
+            <div className="kv"><strong>You get</strong><span className="display" style={{ fontSize: 18 }}>{fmt(payeeAmount)}</span></div>
             <span className="sub">Confirm by {WHEN.format(deadline)}, or everyone is refunded. All are charged together, in one go.</span>
           </div>
         )}
@@ -93,7 +94,7 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
           {joiners.length === 0 ? <p className="sub">No one yet. Share your page to fill it.</p> : (
             <ul>{joiners.map((j, i) => (
               <li key={`${j.at}${i}`}><span className="grow"><span className="row-title">{j.name}</span><span className="sub">joined <LocalTime iso={j.at} style="date" />{j.blamed ? " · pledge didn't open, refunded" : ""}</span></span>
-                <span className="display act-amount">{formatCkb(price)} CKB</span><span className="stamp">{STAMP[j.status] ?? j.status}</span></li>
+                <span className="display act-amount">{fmt(price)}</span><span className="stamp">{STAMP[j.status] ?? j.status}</span></li>
             ))}</ul>
           )}
         </section>
@@ -106,7 +107,7 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
         {confirmClose && (s === "open" || s === "filled") && (
           <div className="card" style={{ gap: 10 }} data-testid="close-early">
             <strong className="display" style={{ fontSize: 17 }}>Close it early?</strong>
-            <span className="sub">All {view.joined} joiners get {formatCkb(price)} CKB back. Nobody is charged, you pay no fee, and it can&apos;t be reopened.</span>
+            <span className="sub">All {view.joined} joiners get {fmt(price)} back. Nobody is charged, you pay no fee, and it can&apos;t be reopened.</span>
             <button type="button" className="btn" disabled={Boolean(step)} onClick={handleClose}>Close and refund everyone</button>
             <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={() => setConfirmClose(false)}>Keep it open</button>
           </div>

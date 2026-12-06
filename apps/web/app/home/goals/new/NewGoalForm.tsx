@@ -1,12 +1,13 @@
 "use client";
 
-import { formatCkb, parseCkb, validateGoalDraft } from "@tsunagu/core";
+import { ASSET_INFO, formatAmount, parseCkb, validateGoalDraft, type AssetId } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { startGoal } from "@/lib/group-order-client";
 import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { ICONS as NEW } from "../../../_boards/V3NewOrder";
+import { AssetChoice } from "../../../_ui/AssetChoice";
 import { Svg } from "../../../_ui/Svg";
 
 const DAYS = [3, 7, 10, 12];
@@ -21,12 +22,15 @@ export function NewGoalForm({ settings, rpId }: { settings: PocketSettings; rpId
   const [target, setTarget] = useState("");
   const [minShare, setMinShare] = useState("5");
   const [days, setDays] = useState(7);
+  const [asset, setAsset] = useState<AssetId>("ckb");
+  const sym = ASSET_INFO[asset].symbol;
+  const fmt = (v: bigint) => formatAmount(v, asset);
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const targetAmount = ckb(target) ?? 0n;
   const min = ckb(minShare) ?? 0n;
   const deadlineMs = Date.now() + days * DAY_MS;
-  const check = validateGoalDraft({ title, description, target: targetAmount, minShare: min, deadlineMs }, Date.now());
+  const check = validateGoalDraft({ title, description, target: targetAmount, minShare: min, deadlineMs }, Date.now(), sym);
 
   async function handlePublish() {
     if (!check.ok) { setError(check.reason); return; }
@@ -36,7 +40,8 @@ export function NewGoalForm({ settings, rpId }: { settings: PocketSettings; rpId
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
       if (!pocket?.channelId || (await pocket.isClosed())) throw new Error("Set up your pocket first: that is where the goal's money is held.");
       setStep("Publishing…");
-      const { id } = await startGoal(pocket, { title: title.trim(), description: description.trim(), targetAmount, minShare: min, deadlineMs });
+      if (asset !== "ckb" && !pocket.tokenAsset) throw new Error("Add RUSD to your pocket first: that is where the goal's RUSD is held.");
+      const { id } = await startGoal(pocket, { title: title.trim(), description: description.trim(), targetAmount, minShare: min, deadlineMs, asset });
       router.push(`/home/orders/${id}`);
     } catch (e) {
       setStep(null);
@@ -56,9 +61,10 @@ export function NewGoalForm({ settings, rpId }: { settings: PocketSettings; rpId
           <input value={title} maxLength={60} placeholder="A new sticker printer" onChange={(e) => setTitle(e.target.value)} /></label>
         <label className="form-field"><span>A few words for supporters (optional)</span>
           <textarea rows={2} maxLength={280} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
+        {settings.rusd && <AssetChoice asset={asset} onChange={setAsset} legend="Supporters pay in" />}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-          <label className="form-field"><span>Target (CKB)</span><input inputMode="decimal" value={target} placeholder="250" onChange={(e) => setTarget(e.target.value)} /></label>
-          <label className="form-field"><span>Smallest share (CKB)</span><input inputMode="decimal" value={minShare} onChange={(e) => setMinShare(e.target.value)} /></label>
+          <label className="form-field"><span>Target ({sym})</span><input inputMode="decimal" value={target} placeholder="250" onChange={(e) => setTarget(e.target.value)} /></label>
+          <label className="form-field"><span>Smallest share ({sym})</span><input inputMode="decimal" value={minShare} onChange={(e) => setMinShare(e.target.value)} /></label>
         </div>
         <fieldset className="form-field">
           <legend>Ends in</legend>
@@ -71,7 +77,7 @@ export function NewGoalForm({ settings, rpId }: { settings: PocketSettings; rpId
           <strong>If the goal is…</strong>
           <span className="sub"><b>Reached:</b> you confirm with one tap and every supporter is charged together.</span>
           <span className="sub"><b>Not reached:</b> everyone&apos;s money goes back by itself. You pay nothing.</span>
-          {targetAmount > 0n && <span className="sub">Fans see: 0 of {formatCkb(targetAmount)} CKB · money back if it isn&apos;t reached</span>}
+          {targetAmount > 0n && <span className="sub">Fans see: 0 of {fmt(targetAmount)} · money back if it isn&apos;t reached</span>}
         </div>
         {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
         {error && <div className="alert" role="alert">{error}</div>}

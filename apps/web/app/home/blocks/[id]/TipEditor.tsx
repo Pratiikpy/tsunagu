@@ -1,11 +1,12 @@
 "use client";
 
-import { formatCkb, tipConfigFromJson, validateBlockTitle, validateTipConfig, type LocalPricing } from "@tsunagu/core";
+import { formatAmount, formatCkb, tipConfigFromJson, validateBlockTitle, validateTipConfig, type LocalPricing } from "@tsunagu/core";
 import type { AssetId } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ICONS as EDIT } from "../../../_boards/C_EditTip";
+import { AssetChoice } from "../../../_ui/AssetChoice";
 import { Svg } from "../../../_ui/Svg";
 import { usePriceUnit } from "../../../_ui/PriceUnit";
 
@@ -70,20 +71,7 @@ export function TipEditor({ id, status, name, initial, local, asset: initialAsse
           <span>Block title</span>
           <input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} />
         </label>
-        {rusdAvailable && (
-          <fieldset className="form-field asset-choice" data-testid="asset-choice">
-            <legend>Fans pay in</legend>
-            <div className="segmented">
-              {(["ckb", "rusd"] as const).map((a) => (
-                <label key={a} className={asset === a ? "on" : ""}>
-                  <input type="radio" name="asset" value={a} checked={asset === a} onChange={() => setAsset(a)} />
-                  {a === "ckb" ? "CKB" : "RUSD"}
-                </label>
-              ))}
-            </div>
-            <span className="sub">{asset === "rusd" ? "RUSD is a stablecoin worth one US dollar, so your prices hold their value." : "CKB is the network's own coin; its price moves."}</span>
-          </fieldset>
-        )}
+        {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} />}
         {pu.select}
         <fieldset className="form-field">
           <legend>Amounts to offer ({pu.label})</legend>
@@ -109,7 +97,7 @@ export function TipEditor({ id, status, name, initial, local, asset: initialAsse
           <div className="card" style={{ gap: 8 }}>
             <strong className="display" style={{ fontSize: 15 }}>{title || "Untitled"}</strong>
             <div className="ways">
-              {(amounts ?? []).map((a) => <span key={a} className="pill">{formatCkb(BigInt(a))} CKB</span>)}
+              {(amounts ?? []).map((a) => <span key={a} className="pill">{formatAmount(BigInt(a), asset)}</span>)}
               {anyAmount && <span className="pill">Your own amount</span>}
             </div>
             {messages && <span className="sub">+ Say something nice</span>}

@@ -43,7 +43,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ bl
       }
       const req = await createInstantCharge(tx, {
         payeeUserId: block.userId, payeePocket: creatorPocket, payerUserId: user.id, blockId: block.id, purpose: "membership", price,
-        description: `${block.title} (one month)`, idempotencyKey: `membership:${m.id}:${crypto.randomUUID()}`,
+        description: `${block.title} (one month)`, idempotencyKey: `membership:${m.id}:${crypto.randomUUID()}`, asset: block.asset,
       });
       if (!req) return null;
       // Approving again resumes a member who had stopped.
@@ -52,7 +52,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ bl
     });
     if (out === null) return jsonError(409, `${creator?.name || creator?.handle} needs to open Tsunagu before you can join`);
     await sleepIfAway(creatorPocket);
-    return Response.json({ id: out.req.id, invoice: out.req.invoiceAddress, paymentHash: out.req.paymentHash, price: price.toString() });
+    return Response.json({ id: out.req.id, invoice: out.req.invoiceAddress, paymentHash: out.req.paymentHash, price: price.toString(), payAsset: out.req.assetId });
   } catch (e) {
     if (e instanceof ChargeLimitError) return jsonError(429, e.message);
     if (e instanceof ReceiveLimitError) return jsonError(409, e.message);

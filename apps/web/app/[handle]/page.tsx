@@ -119,8 +119,8 @@ export default async function CreatorPage({ params }: Props) {
                   </div>
                   <h2>{o.title}</h2>
                   <AmountBar held={held} target={goal} />
-                  <div className="kv" style={{ fontSize: 13.5 }}><strong>{formatCkb(held)} of {formatCkb(goal)} CKB</strong><span className="sub">{o.joined} supporter{o.joined === 1 ? "" : "s"}</span></div>
-                  <span className="cta">Hold a share from {formatCkb(BigInt(o.unitPrice))} CKB</span>
+                  <div className="kv" style={{ fontSize: 13.5 }}><strong>{formatCkb(held)} of {formatAmount(goal, o.assetId)}</strong><span className="sub">{o.joined} supporter{o.joined === 1 ? "" : "s"}</span></div>
+                  <span className="cta">Hold a share from {formatAmount(BigInt(o.unitPrice), o.assetId)}</span>
                   <span className="sub" style={{ textAlign: "center" }}>Not reached? Every bit comes back by itself.</span>
                 </Link>
               );
@@ -133,11 +133,11 @@ export default async function CreatorPage({ params }: Props) {
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                   <h2>{o.title}</h2>
-                  <span className="display" style={{ fontSize: 17, whiteSpace: "nowrap" }}>{formatCkb(BigInt(o.unitPrice))} CKB</span>
+                  <span className="display" style={{ fontSize: 17, whiteSpace: "nowrap" }}>{formatAmount(BigInt(o.unitPrice), o.assetId)}</span>
                 </div>
                 <Thread joined={o.joined} target={o.target} />
                 <div className="kv" style={{ fontSize: 13.5 }}><strong>{o.joined} of {o.target} linked</strong><span className="sub">{o.status === "filled" ? "It's happening" : `${Math.max(0, o.target - o.joined)} more and it happens`}</span></div>
-                <span className="cta">Join for {formatCkb(BigInt(o.unitPrice))} CKB</span>
+                <span className="cta">Join for {formatAmount(BigInt(o.unitPrice), o.assetId)}</span>
                 <span className="sub" style={{ textAlign: "center" }}>Held, not sent. Not enough people? It comes back by itself.</span>
               </Link>
             );
@@ -146,14 +146,14 @@ export default async function CreatorPage({ params }: Props) {
             <Link key={b.id} href={`/${c.handle}/listen?b=${b.id}`} className="block-row press" data-testid="story-block">
               <span className="tile" style={{ background: "var(--sakura-light)" }}><Svg svg={PAGE[6]} /></span>
               <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.chapters.length} chapters{b.config.firstFree ? " · first one free" : ""} · stop any time</span></span>
-              <span className="display" style={{ fontSize: 14 }}>{formatCkb(b.config.pricePerChapter)} CKB/ch</span>
+              <span className="display" style={{ fontSize: 14 }}>{formatAmount(b.config.pricePerChapter, b.asset)}/ch</span>
             </Link>
           ))}
           {clubs.map((b) => (
             <Link key={b.id} href={`/${c.handle}/club?b=${b.id}`} className="block-row press" data-testid="club-block">
               <span className="tile" style={{ background: "var(--fuji-light)" }}><Svg svg={PAGE[6]} /></span>
               <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.perks[0]}</span></span>
-              <span className="display" style={{ fontSize: 14 }}>{formatCkb(b.config.price)} CKB/mo</span>
+              <span className="display" style={{ fontSize: 14 }}>{formatAmount(b.config.price, b.asset)}/mo</span>
             </Link>
           ))}
           {shop.map((b) => (
@@ -162,7 +162,7 @@ export default async function CreatorPage({ params }: Props) {
                 ? <img className="tile photo" src={`/api/images/${b.config.photo}`} alt="" width={40} height={40} />
                 : <span className="tile" style={{ background: "var(--yuzu-light)" }}><Svg svg={PAGE[6]} /></span>}
               <span className="grow">{b.title}{b.config.description && <span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.description}</span>}</span>
-              <span className="display" style={{ fontSize: 14 }}>{formatCkb(b.config.price)} CKB</span>
+              <span className="display" style={{ fontSize: 14 }}>{formatAmount(b.config.price, b.asset)}</span>
             </Link>
           ))}
           {unlocks.map((b) => (
@@ -171,7 +171,7 @@ export default async function CreatorPage({ params }: Props) {
                 ? <img className="tile photo" src={`/api/images/${b.config.cover}`} alt="" width={40} height={40} />
                 : <span className="tile" style={{ background: "var(--sakura-light)" }}><Svg svg={PAGE[6]} /></span>}
               <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.kind === "video" ? "Video" : b.config.kind === "audio" ? "Audio" : b.config.kind === "image" ? "Photo" : "File"} · opens the moment it&apos;s paid</span></span>
-              <span className="display" style={{ fontSize: 14 }}>{formatCkb(b.config.price)} CKB</span>
+              <span className="display" style={{ fontSize: 14 }}>{formatAmount(b.config.price, b.asset)}</span>
             </Link>
           ))}
           {askBlocks.map((b) => (
@@ -180,7 +180,7 @@ export default async function CreatorPage({ params }: Props) {
               <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.kind === "booking"
                 ? "Book a time · paid once it happens"
                 : `${b.config.kind === "commission" ? "Delivered" : "Answered"} in ${b.config.daysToAnswer} day${b.config.daysToAnswer === 1 ? "" : "s"} or your money back`}</span></span>
-              <span className="display" style={{ fontSize: 14 }}>{formatCkb(b.config.price)} CKB</span>
+              <span className="display" style={{ fontSize: 14 }}>{formatAmount(b.config.price, b.asset)}</span>
             </Link>
           ))}
           {blocks.map((b) => {

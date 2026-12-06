@@ -456,6 +456,8 @@ export const invoices = pgTable("invoices", {
   lines: jsonb("lines").notNull(),
   note: text("note"),
   total: amount("total").notNull(),
+  /** What the invoice is paid in: "ckb" or "rusd" (amounts in either asset's base units). */
+  assetId: text("asset_id").notNull().default("ckb"),
   dueAt: timestamp("due_at", { withTimezone: true }).notNull(),
   paymentRequestId: uuid("payment_request_id").references(() => paymentRequests.id, { onDelete: "set null" }),
   payerUserId: uuid("payer_user_id").references(() => users.id, { onDelete: "set null" }),
@@ -466,6 +468,7 @@ export const invoices = pgTable("invoices", {
   uniqueIndex("invoices_slug_key").on(t.slug),
   uniqueIndex("invoices_issuer_number_key").on(t.issuerUserId, t.number),
   check("invoices_status", sql`${t.status} IN ('open', 'paid', 'void')`),
+  check("invoices_asset", sql`${t.assetId} IN ('ckb', 'rusd')`),
 ]);
 
 export const auditLog = pgTable("audit_log", {

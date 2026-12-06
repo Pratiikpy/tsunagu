@@ -36,14 +36,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
       const r = await createInstantCharge(tx, {
         payeeUserId: block.userId, payeePocket: creatorPocket, payerUserId: user.id, blockId: block.id, purpose: "metered", price: config.pricePerChapter,
         description: `${block.title}, chapter ${i + 1}`,
-        idempotencyKey: request.headers.get("idempotency-key") ?? `chapter:${chapter.assetId}:${user.id}:${Date.now()}`, requireWrapFor: chapter.assetId,
+        idempotencyKey: request.headers.get("idempotency-key") ?? `chapter:${chapter.assetId}:${user.id}:${Date.now()}`, requireWrapFor: chapter.assetId, asset: block.asset,
       });
       if (r) await tx.insert(chapterPurchases).values({ paymentRequestId: r.id, mediaAssetId: chapter.assetId, buyerUserId: user.id });
       return r;
     });
     if (!req) return jsonError(409, `${creator?.name || creator?.handle} needs to open Tsunagu before this chapter can be bought`);
     await sleepIfAway(creatorPocket);
-    return Response.json({ id: req.id, invoice: req.invoiceAddress, paymentHash: req.paymentHash, price: config.pricePerChapter.toString() });
+    return Response.json({ id: req.id, invoice: req.invoiceAddress, paymentHash: req.paymentHash, price: config.pricePerChapter.toString(), payAsset: req.assetId });
   } catch (e) {
     if (e instanceof ChargeLimitError) return jsonError(429, e.message);
     if (e instanceof ReceiveLimitError) return jsonError(409, e.message);

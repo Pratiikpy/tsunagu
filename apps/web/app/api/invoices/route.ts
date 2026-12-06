@@ -3,7 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { invoiceTotal, parseCkb, validateInvoiceDraft, type InvoiceLine } from "@tsunagu/core";
 import { invoices } from "@tsunagu/db";
 import { activePocket } from "@/lib/payments";
-import { db, jsonError, requireUser } from "@/lib/server";
+import { db, jsonError, pocketSettings, requireUser } from "@/lib/server";
 
 const DAY_MS = 86_400_000;
 
@@ -12,12 +12,14 @@ export async function POST(request: Request) {
   const { user, error } = await requireUser();
   if (!user) return error;
   if (!(await activePocket(user.id))) return jsonError(409, "Set up your pocket first: that is where invoices are paid");
-  const body = (await request.json().catch(() => null)) as { client?: unknown; contact?: unknown; title?: unknown; note?: unknown; dueDays?: unknown; lines?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { client?: unknown; contact?: unknown; title?: unknown; note?: unknown; dueDays?: unknown; lines?: unknown; asset?: unknown } | null;
   if (!body || typeof body.client !== "string" || typeof body.title !== "string" || typeof body.dueDays !== "number" || !Array.isArray(body.lines)) return jsonError(400, "Missing invoice details");
+  const asset = body.asset === undefined || body.asset === "ckb" ? "ckb" : body.asset === "rusd" && pocketSettings.rusd ? "rusd" : null;
+  if (!asset) return jsonError(400, "RUSD isn't available here");
   const lines: InvoiceLine[] = [];
   for (const l of body.lines as Array<Record<string, unknown>>) {
     let unitPrice: bigint;
-    try { unitPrice = parseCkb(String(l?.unitPrice ?? "")); } catch { return jsonError(400, "Item prices are numbers of CKB, like 400 or 2.5"); }
+    try { unitPrice = parseCkb(String(l?.unitPrice ?? "")); } catch { return jsonError(400, `Item prices are numbers of ${asset === "ckb" ? "CKB" : "RUSD"}, like 400 or 2.5`); }
     lines.push({ description: String(l?.description ?? "").trim(), quantity: Number(l?.quantity), unitPrice });
   }
   const draft = { client: body.client.trim(), title: body.title.trim(), note: typeof body.note === "string" ? body.note.trim() : "", dueDays: body.dueDays, lines };
@@ -31,7 +33,7 @@ export async function POST(request: Request) {
       const [created] = await db.insert(invoices).values({
         issuerUserId: user.id, number: Number(next), slug: randomBytes(15).toString("base64url"), clientLabel: draft.client, clientContact: contact,
         title: draft.title, lines: lines.map((l) => ({ description: l.description, quantity: l.quantity, unitPrice: l.unitPrice.toString() })),
-        note: draft.note || null, total: invoiceTotal(lines), dueAt: new Date(Date.now() + draft.dueDays * DAY_MS),
+        note: draft.note || null, total: invoiceTotal(lines), assetId: asset, dueAt: new Date(Date.now() + draft.dueDays * DAY_MS),
       }).returning({ id: invoices.id, slug: invoices.slug });
       return Response.json(created, { status: 201 });
     } catch (e) {

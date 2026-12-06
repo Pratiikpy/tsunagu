@@ -183,6 +183,13 @@
       "when": 1796559237769,
       "tag": "0025_images",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796567489248,
+      "tag": "0026_invoice_asset",
+      "breakpoints": true
     }
   ]
 }

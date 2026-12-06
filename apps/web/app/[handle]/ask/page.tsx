@@ -37,7 +37,7 @@ export default async function AskPage({ params, searchParams }: Props) {
   const slots = block.config.kind === "booking" ? await freeSlots(block.id, bookableSlots(block.config, Date.now())) : [];
   return (
     <div className={`phone theme-${c.theme}`}>
-      <AskForm handle={c.handle} name={c.name} blockId={block.id} title={block.title} price={block.config.price.toString()} days={block.config.daysToAnswer}
+      <AskForm handle={c.handle} name={c.name} blockId={block.id} title={block.title} price={block.config.price.toString()} asset={block.asset} days={block.config.daysToAnswer}
         kind={block.config.kind} sessionMinutes={block.config.sessionMinutes} slots={slots}
         signedIn={Boolean(user)} isCreator={user?.id === c.id} settings={pocketSettings} rpId={rp.id} />
     </div>

@@ -1,0 +1,2 @@
+ALTER TABLE "invoices" ADD COLUMN "asset_id" text DEFAULT 'ckb' NOT NULL;--> statement-breakpoint
+ALTER TABLE "invoices" ADD CONSTRAINT "invoices_asset" CHECK ("invoices"."asset_id" IN ('ckb', 'rusd'));

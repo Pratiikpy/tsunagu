@@ -1,4 +1,4 @@
-import { formatCkb } from "@tsunagu/core";
+import { formatAmount, formatCkb } from "@tsunagu/core";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -29,7 +29,7 @@ export default async function ClubsPage() {
         <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }}>
           {mine.map(({ block, member }) => (
             <li key={block.id}><Link href={`/${handleOf.get(block.userId)}/club?b=${block.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="my-club" data-state={member.state}>
-              <span className="grow"><strong>{block.title}</strong><span className="sub">{formatCkb(block.config.price)} CKB a month · tsunagu/{handleOf.get(block.userId)}</span></span>
+              <span className="grow"><strong>{block.title}</strong><span className="sub">{formatAmount(block.config.price, block.asset)} a month · tsunagu/{handleOf.get(block.userId)}</span></span>
               <span className="stamp">{LABEL[member.state]}</span>
             </Link></li>
           ))}

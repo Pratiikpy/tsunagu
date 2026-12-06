@@ -2,6 +2,7 @@
 
 import { decryptFile, encryptFile, newContentKey, unlockKeyFromSecret, unwrapKey, wrapForCreator } from "@tsunagu/core";
 import type { Pocket } from "@tsunagu/pocket";
+import { payRequest } from "./pocket-client";
 
 async function json<T>(r: Response): Promise<T> {
   const j = (await r.json().catch(() => ({}))) as T & { error?: string };
@@ -45,10 +46,10 @@ export async function uploadChapter(blockId: string, file: File, title: string, 
 
 /** Pay for one chapter from this pocket. */
 export async function buyChapter(pocket: Pocket, blockId: string, index: number): Promise<string> {
-  const j = await json<{ invoice: string; paymentHash: string; price: string }>(await fetch(`/api/metered/${blockId}/chapters/${index}/buy`, {
+  const j = await json<{ invoice: string; paymentHash: string; price: string; payAsset?: string }>(await fetch(`/api/metered/${blockId}/chapters/${index}/buy`, {
     method: "POST", headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() }, body: "{}",
   }));
-  return pocket.pay(j.invoice, j.paymentHash, BigInt(j.price));
+  return payRequest(pocket, j);
 }
 
 /** Open a chapter into a playable URL: the free one with its open key, a paid one with the payment's secret. */

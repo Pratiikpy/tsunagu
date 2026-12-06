@@ -6,7 +6,9 @@ import { assetOf, shopConfigFromJson, type AssetId, type ShopConfig } from "@tsu
 import { blocks, paymentRequests, shopOrders, users } from "@tsunagu/db";
 import { db, payments } from "./server";
 
-export interface ShopBlockView { id: string; title: string; status: "draft" | "live" | "hidden"; config: ShopConfig; local?: LocalPricing | null; userId: string }
+export interface ShopBlockView { id: string; title: string; status: "draft" | "live" | "hidden"; config: ShopConfig; local?: LocalPricing | null; userId: string;
+  /** What buyers pay in: CKB, or RUSD when the creator chose it. */
+  asset: AssetId }
 
 export async function listShopBlocks(userId: string, opts: { liveOnly: boolean }): Promise<ShopBlockView[]> {
   const rows = await db.select().from(blocks)
@@ -14,7 +16,7 @@ export async function listShopBlocks(userId: string, opts: { liveOnly: boolean }
     .orderBy(asc(blocks.position), asc(blocks.createdAt));
   return todayPrices(rows.flatMap((r) => {
     const config = shopConfigFromJson(r.config);
-    return config && r.status !== "archived" ? [{ id: r.id, title: r.title, status: r.status, config, local: localOf(r.config), userId: r.userId }] : [];
+    return config && r.status !== "archived" ? [{ id: r.id, title: r.title, status: r.status, config, local: localOf(r.config), userId: r.userId, asset: assetOf(r.currency) }] : [];
   }));
 }
 
@@ -22,7 +24,7 @@ export async function shopBlock(id: string): Promise<ShopBlockView | null> {
   if (!/^[0-9a-f-]{36}$/.test(id)) return null;
   const [r] = await db.select().from(blocks).where(and(eq(blocks.id, id), eq(blocks.type, "shop_item"), ne(blocks.status, "archived")));
   const config = r ? shopConfigFromJson(r.config) : null;
-  const view = r && config ? { id: r.id, title: r.title, status: r.status as ShopBlockView["status"], config, local: localOf(r.config), userId: r.userId } : null;
+  const view = r && config ? { id: r.id, title: r.title, status: r.status as ShopBlockView["status"], config, local: localOf(r.config), userId: r.userId, asset: assetOf(r.currency) } : null;
   return view ? ((await todayPrices([view]))[0] ?? view) : null;
 }
 

@@ -16,7 +16,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
   const idem = request.headers.get("idempotency-key");
   if (!idem || idem.length > 100) return jsonError(400, "Missing Idempotency-Key");
   const [already] = await db.select().from(paymentRequests).where(and(eq(paymentRequests.payerUserId, user.id), eq(paymentRequests.idempotencyKey, idem)));
-  if (already) return Response.json({ id: already.id, invoice: already.invoiceAddress, paymentHash: already.paymentHash, price: (already.assetAmount + already.platformFee).toString() });
+  if (already) return Response.json({ id: already.id, invoice: already.invoiceAddress, paymentHash: already.paymentHash, price: (already.assetAmount + already.platformFee).toString(), payAsset: already.assetId });
 
   const block = await unlockBlock((await params).blockId);
   if (!block || block.status !== "live" || !block.config.assetId) return jsonError(404, "This isn't for sale right now");
@@ -36,11 +36,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
   try {
     const created = await db.transaction((tx) => createInstantCharge(tx, {
       payeeUserId: block.userId, payeePocket: creatorPocket, payerUserId: user.id, blockId: block.id, purpose: "unlock", price,
-      description: `${block.title} (unlock)`, idempotencyKey: idem, requireWrapFor: assetId,
+      description: `${block.title} (unlock)`, idempotencyKey: idem, requireWrapFor: assetId, asset: block.asset,
     }));
     if (!created) return jsonError(409, `${creator?.name || creator?.handle} needs to open Tsunagu before this can be unlocked`);
     await sleepIfAway(creatorPocket);
-    return Response.json({ id: created.id, invoice: created.invoiceAddress, paymentHash: created.paymentHash, price: price.toString() });
+    return Response.json({ id: created.id, invoice: created.invoiceAddress, paymentHash: created.paymentHash, price: price.toString(), payAsset: created.assetId });
   } catch (e) {
     if (e instanceof ChargeLimitError) return jsonError(429, e.message);
     if (e instanceof ReceiveLimitError) return jsonError(409, e.message);

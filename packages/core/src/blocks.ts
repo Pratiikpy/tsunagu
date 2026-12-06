@@ -106,12 +106,13 @@ export const GROUP_ORDER_DESCRIPTION_MAX = 280;
 const HOUR_MS = 3_600_000;
 
 /** Checks that need no hub data. Receiving room and open holds are checked by validateGroupOrder. */
-export function validateGroupOrderDraft(d: GroupOrderDraft, nowMs: number): Check {
+/** `symbol` names the asset the order is priced in (CKB or RUSD; both have 8 decimals). */
+export function validateGroupOrderDraft(d: GroupOrderDraft, nowMs: number, symbol = "CKB"): Check {
   const title = validateBlockTitle(d.title);
   if (!title.ok) return title;
   if (d.description.length > GROUP_ORDER_DESCRIPTION_MAX) return fail("description", `Keep the description under ${GROUP_ORDER_DESCRIPTION_MAX + 1} characters`);
-  if (d.unitPrice < TIP_MIN) return fail("unitPrice", "Each person pays at least 1 CKB");
-  if (d.unitPrice > TIP_MAX) return fail("unitPrice", "Each person pays at most 100,000 CKB");
+  if (d.unitPrice < TIP_MIN) return fail("unitPrice", `Each person pays at least 1 ${symbol}`);
+  if (d.unitPrice > TIP_MAX) return fail("unitPrice", `Each person pays at most 100,000 ${symbol}`);
   if (!Number.isInteger(d.target) || d.target < 2 || d.target > 500) return fail("target", "Between 2 and 500 people");
   const ahead = d.deadlineMs - nowMs;
   if (ahead < HOUR_MS) return fail("deadline", "The deadline must be at least an hour away");
@@ -130,13 +131,13 @@ export interface GoalDraft {
   readonly deadlineMs: number;
 }
 
-export function validateGoalDraft(d: GoalDraft, nowMs: number): Check {
+export function validateGoalDraft(d: GoalDraft, nowMs: number, symbol = "CKB"): Check {
   const title = validateBlockTitle(d.title);
   if (!title.ok) return title;
   if (d.description.length > GROUP_ORDER_DESCRIPTION_MAX) return fail("description", `Keep the description under ${GROUP_ORDER_DESCRIPTION_MAX + 1} characters`);
-  if (d.target < 10n * SHANNONS_PER_CKB) return fail("target", "Aim for at least 10 CKB");
-  if (d.target > 1_000_000n * SHANNONS_PER_CKB) return fail("target", "Aim for at most 1,000,000 CKB");
-  if (d.minShare < TIP_MIN || d.minShare > d.target) return fail("minShare", "The smallest share is at least 1 CKB and at most the target");
+  if (d.target < 10n * SHANNONS_PER_CKB) return fail("target", `Aim for at least 10 ${symbol}`);
+  if (d.target > 1_000_000n * SHANNONS_PER_CKB) return fail("target", `Aim for at most 1,000,000 ${symbol}`);
+  if (d.minShare < TIP_MIN || d.minShare > d.target) return fail("minShare", `The smallest share is at least 1 ${symbol} and at most the target`);
   const ahead = d.deadlineMs - nowMs;
   if (ahead < HOUR_MS) return fail("deadline", "The deadline must be at least an hour away");
   if (ahead > MAX_HOLD_DEADLINE_MS) return fail("deadline", "The deadline can be at most 12 days away");

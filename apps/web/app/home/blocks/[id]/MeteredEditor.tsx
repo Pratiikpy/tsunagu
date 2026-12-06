@@ -5,6 +5,8 @@ import type { LocalPricing } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { formatAmount, type AssetId } from "@tsunagu/core";
+import { AssetChoice } from "../../../_ui/AssetChoice";
 import { uploadChapter } from "@/lib/metered-client";
 import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { sealUnlockKeys } from "@/lib/unlock-client";
@@ -12,15 +14,17 @@ import { ICONS as EDIT } from "../../../_boards/C_EditTip";
 import { Svg } from "../../../_ui/Svg";
 import { usePriceUnit } from "../../../_ui/PriceUnit";
 
-type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; title: string; config: Omit<MeteredConfig, "pricePerChapter"> & { pricePerChapter: string }; settings: PocketSettings; rpId: string };
+type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; title: string; config: Omit<MeteredConfig, "pricePerChapter"> & { pricePerChapter: string }; settings: PocketSettings; rpId: string; asset: AssetId; rusdAvailable: boolean };
 
 const mins = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.round((ms % 60000) / 1000)).padStart(2, "0")}`;
 
 /** Pay as you go (design board C_EditMetered): chapters, a price per chapter, a free first taste. */
-export function MeteredEditor({ id, local, status, title: initialTitle, config, settings, rpId }: Props) {
+export function MeteredEditor({ asset: initialAsset, rusdAvailable, id, local, status, title: initialTitle, config, settings, rpId }: Props) {
   const router = useRouter();
   const [title, setTitle] = useState(initialTitle);
-  const pu = usePriceUnit(local, { ckbExample: "2" });
+  const [asset, setAsset] = useState<AssetId>(initialAsset);
+  const fmt = (v: bigint) => formatAmount(v, asset);
+  const pu = usePriceUnit(local, { ckbExample: "2" }, asset);
   const [price, setPrice] = useState(() => pu.initialText(config.pricePerChapter, "pricePerChapter"));
   const [firstFree, setFirstFree] = useState(config.firstFree);
   const [description, setDescription] = useState(config.description);
@@ -47,7 +51,7 @@ export function MeteredEditor({ id, local, status, title: initialTitle, config, 
     try {
       // Settings first, so the free first chapter is decided before it uploads.
       if (chapters.length === 0 && shannons !== null) {
-        await fetch(`/api/blocks/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ title, config: { pricePerChapter: shannons.toString(), local: pu.local({ pricePerChapter: price }), firstFree, description } }) });
+        await fetch(`/api/blocks/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ title, asset, config: { pricePerChapter: shannons.toString(), local: pu.local({ pricePerChapter: price }), firstFree, description } }) });
       }
       setStep("Unlocking your key…");
       const k = await kitKey();
@@ -67,7 +71,7 @@ export function MeteredEditor({ id, local, status, title: initialTitle, config, 
   async function handleSave(nextStatus: "live" | "hidden") {
     if (problem || shannons === null) { setError(problem); return; }
     setStep("Saving…"); setError(null);
-    const r = await fetch(`/api/blocks/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ title, status: nextStatus, config: { pricePerChapter: shannons.toString(), local: pu.local({ pricePerChapter: price }), firstFree, description } }) }).catch(() => null);
+    const r = await fetch(`/api/blocks/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ title, asset, status: nextStatus, config: { pricePerChapter: shannons.toString(), local: pu.local({ pricePerChapter: price }), firstFree, description } }) }).catch(() => null);
     const j = (await r?.json().catch(() => ({}))) as { error?: string };
     if (!r?.ok) { setStep(null); setError(j.error ?? "That didn't save. Try again."); return; }
     router.push("/home");
@@ -83,6 +87,7 @@ export function MeteredEditor({ id, local, status, title: initialTitle, config, 
       </header>
       <main className="pocket-body" style={{ borderTop: 0, gap: 14 }}>
         <label className="form-field"><span>Title</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
+        {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} legend="Listeners pay in" />}
         {pu.select}
         <label className="form-field"><span>Price per chapter ({pu.label})</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
         {pu.today(price) && <p className="hint">{pu.today(price)}</p>}
@@ -101,7 +106,7 @@ export function MeteredEditor({ id, local, status, title: initialTitle, config, 
           <label className="form-field"><span>Chapter {chapters.length + 1} file</span><input type="file" accept="audio/*,video/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
           <button type="button" className="btn second plain" disabled={Boolean(step) || !file || !chapterTitle.trim()} onClick={handleAddChapter}>Add chapter</button>
         </section>
-        {shannons !== null && chapters.length > 1 && <p className="hint">{chapters.length} chapters · {formatCkb(shannons * BigInt(paidChapters))} CKB to hear it all. Listeners see: {formatCkb(shannons)} CKB a chapter · stop any time.</p>}
+        {shannons !== null && chapters.length > 1 && <p className="hint">{chapters.length} chapters · {fmt(shannons * BigInt(paidChapters))} to hear it all. Listeners see: {fmt(shannons)} a chapter · stop any time.</p>}
         <p className="hint">Each chapter is encrypted on this device and opens only for the listener who paid for it. Opening your pocket keeps chapters ready to sell while you&apos;re away.</p>
         {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
         {(error ?? (chapters.length ? problem : null)) && <div className="alert" role="alert">{error ?? problem}</div>}

@@ -24,7 +24,7 @@ export default async function UnlockPage({ params, searchParams }: Props) {
   const paid = user ? Boolean(await paidUnlock(user.id, block.id)) : false;
   return (
     <div className={`phone theme-${c.theme}`}>
-      <UnlockView handle={c.handle} name={c.name} blockId={block.id} title={block.title} description={block.config.description} cover={block.config.cover}
+      <UnlockView asset={block.asset} handle={c.handle} name={c.name} blockId={block.id} title={block.title} description={block.config.description} cover={block.config.cover}
         price={block.config.price.toString()} kind={block.config.kind} fileName={block.config.fileName} bytes={block.config.bytes}
         signedIn={Boolean(user)} isCreator={user?.id === c.id} paid={paid} settings={pocketSettings} rpId={rp.id} />
     </div>

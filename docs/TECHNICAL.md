@@ -119,7 +119,8 @@ funded from the Nervos faucet):
 **Lost phone.** On the dev chain, a pocket holding 404.95 CKB is "lost" (the browser's pocket
 storage wiped, only the passkey kept): the new device restores the kit recovery-only, the hub
 force-closes, and the destination address gains the pocket's balance less a sub-0.01 CKB fee, read
-from the chain.
+from the chain. On the public testnet (6 Dec) the old pocket closed on chain and its owner's wallet
+received 504.94998543 CKB: the 404.95 balance plus the 100 CKB set-aside, less a 0.0000146 CKB fee.
 
 **Speed.** A treat takes 3–6 s from tap to paid on the dev chain; 21 treats in a row from one pocket
 stay as fast as the first.
@@ -138,10 +139,10 @@ phone profile; axe-core finds no serious or critical WCAG 2.2 AA issue on 18 scr
 
 | Item | Status |
 |---|---|
-| RUSD stablecoin payments | Not built: the testnet RUSD faucet is broken; all amounts are CKB |
+| RUSD stablecoin payments | Being built (server side in place; the pocket's token channels in progress), proven on the dev chain's own xUDT because the testnet RUSD faucet is broken; all live amounts are CKB until it lands |
 | Cash-out to local money | Not built: no partner route to build against |
 | JoyID's own window on testnet | Built and tested with a CCC key signer on the same path; JoyID itself not yet run |
-| Lost-phone recovery on testnet | Built and passing on the dev chain; the testnet run waits out the real ~4 h safety window |
+| Lost money held in an order, after a lost phone | Built; the dev-chain long run (the hold expires 8 Dec) is still out |
 | Cross-device passkey recovery | Tested with one browser's passkey; real synced passkeys on two devices not yet |
 | Push on a real phone | Built and tested against a stand-in push service; needs a hosted HTTPS origin |
 | Hosting | A tested Docker deployment (deploy/); no public server yet |

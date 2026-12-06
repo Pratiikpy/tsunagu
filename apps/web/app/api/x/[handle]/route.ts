@@ -5,7 +5,7 @@ import { paymentRequests, users } from "@tsunagu/db";
 import { isConnected } from "@tsunagu/payments";
 import { apiPayload, listApiBlocks } from "@/lib/api-access";
 import { PayeeBusyError, ReceiveLimitError, createInstantCharge, receivingPocket } from "@/lib/charge";
-import { db, jsonError, log } from "@/lib/server";
+import { db, jsonError, log, pocketSettings } from "@/lib/server";
 import { priced, RatesUnavailableError } from "@/lib/local-pricing";
 
 /** Unpaid app quotes a creator can have open at once, and how long each stays payable. */
@@ -20,6 +20,11 @@ const APP_QUOTE_TTL_MS = 10 * 60_000;
  * 3. Call again with `Authorization: Payment <preimage>`. Only the payer can know the preimage once
  *    the creator's pocket settled, so it proves payment. Each payment buys exactly one call.
  */
+/** The fee rate per thousand that lets a payer's budget cover the platform fee (rounded up). */
+function feeRatePerThousand(basisPoints: number): bigint {
+  return BigInt(Math.ceil(basisPoints / 10));
+}
+
 export async function GET(request: Request, { params }: { params: Promise<{ handle: string }> }) {
   const handle = (await params).handle.toLowerCase();
   const [creator] = /^[a-z0-9_]{3,30}$/.test(handle) ? await db.select({ id: users.id, name: users.displayName }).from(users).where(eq(users.handle, handle)) : [];
@@ -67,7 +72,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ hand
     const units = formatCkb(config.pricePerRequest);
     return Response.json({
       error: "Payment required", price: units, asset: ASSET_INFO[block.asset].symbol, ...(block.asset === "ckb" ? { priceCkb: units } : {}), invoice: req.invoiceAddress, paymentHash: req.paymentHash, expiresAt: req.expiresAt.toISOString(),
-      how: "Pay the invoice from your Fiber node, then repeat this request with the header Authorization: Payment <payment preimage>. Each payment buys one request.",
+      // Tsunagu's 1% is the hub's routing fee: the invoice is for the creator's share, and the fee
+      // budget the payer offers is the rest. With this budget the total is at most `price` (the hub
+      // charges 1% of the forwarded amount, a hair under 1% of the price).
+      // Fiber caps max_fee_amount by max_fee_rate (per thousand, default 5), so both are given.
+      maxFeeAmount: `0x${req.platformFee.toString(16)}`,
+      maxFeeRate: `0x${feeRatePerThousand(pocketSettings.platformFeeBasisPoints).toString(16)}`,
+      how: "Pay the invoice from your Fiber node with send_payment, setting max_fee_amount to maxFeeAmount and max_fee_rate to maxFeeRate (Tsunagu's 1% fee, charged as routing); the total is at most price. Then repeat this request with the header Authorization: Payment <payment preimage>. Each payment buys one request.",
     }, { status: 402, headers: { "www-authenticate": `Payment realm="tsunagu", invoice="${req.invoiceAddress}", hash="${req.paymentHash}"`, "cache-control": "no-store" } });
   } catch (e) {
     if (e instanceof PayeeBusyError) return Response.json({ error: e.message }, { status: 503, headers: { "retry-after": "5" } });

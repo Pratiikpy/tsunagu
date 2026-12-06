@@ -8,15 +8,14 @@ const AGENT = process.env.AGENT_RPC_URL ?? "http://127.0.0.1:21716";
 
 /**
  * Access for apps priced in RUSD. The quote, the invoice it carries and the single-use proof are
- * checked here. The outside dev node (node 3) holds only a CKB channel with the hub, so it cannot
- * pay a RUSD invoice: that refusal is asserted, and the payment proof path is covered for CKB by
- * helper-api.spec.ts. When the phone is away and only the CKB-only helper is on, a RUSD quote is
- * refused before any money is asked for.
+ * checked here, and the outside dev node (node 3, with a RUSD channel to the hub) pays one call and
+ * gets exactly one answer. When the phone is away and only the CKB-only helper is on, a RUSD quote
+ * is refused before any money is asked for.
  */
 test.describe("RUSD access for apps (dev chain)", () => {
   test.skip(onTestnet, "Dev chain only: testnet RUSD is not available yet (faucet)");
 
-  test("an app is quoted in RUSD, the invoice carries the token, and an unpaid quote buys nothing", async ({ browser }, info) => {
+  test("an app is quoted in RUSD, pays from its own node, and gets one answer per payment", async ({ browser }, info) => {
     test.skip(info.project.name !== "phone", "one run per suite");
     test.setTimeout(900_000);
     const errors: string[] = [];
@@ -68,26 +67,38 @@ test.describe("RUSD access for apps (dev chain)", () => {
     expect(row).toMatchObject({ asset_id: "rusd", purpose: "api_call", status: "open" });
     expect(BigInt(row.asset_amount)).toBe(49_500_000n);
 
-    // The outside node has no RUSD channel to the hub, so it cannot pay: the payment fails and buys nothing.
-    const agentChannels = (await rpc(AGENT, "list_channels", [{}])) as { channels: Array<{ funding_udt_type_script: unknown }> };
-    expect(agentChannels.channels.some((c) => c.funding_udt_type_script !== null), "the dev outside node holds no token channel").toBe(false);
-    const attempt = await rpc(AGENT, "send_payment", [{ invoice: q.invoice }]).then(() => "sent", (e: Error) => e.message);
-    if (attempt === "sent") {
-      let status = "";
-      for (let i = 0; i < 40 && status !== "Failed"; i++) {
-        status = ((await rpc(AGENT, "get_payment", [{ payment_hash: q.paymentHash }]).catch(() => null)) as { status?: string } | null)?.status ?? "";
-        if (status === "Success") break;
-        await new Promise((r) => setTimeout(r, 1000));
-      }
-      expect(status).toBe("Failed");
-    }
-    // Nothing moved: the quote is still open, the proof path gives nothing, the creator holds the same.
-    const unpaid = (await db.query("select status, consumed_at from payment_requests where payment_hash = $1", [q.paymentHash])).rows[0] as { status: string; consumed_at: Date | null };
-    expect(unpaid.status).toBe("open");
-    expect(unpaid.consumed_at).toBeNull();
+    // An unpaid quote buys nothing.
     expect((await page.context().request.get(address, { headers: { authorization: `Payment 0x${"22".repeat(32)}` } })).status()).toBe(401);
-    const [after] = await snapshot([creator]);
-    expect(after).toEqual(before);
+
+    // The outside node pays the RUSD invoice from its own RUSD channel to the hub.
+    const agentChannels = (await rpc(AGENT, "list_channels", [{}])) as { channels: Array<{ channel_id: string; funding_udt_type_script: { args: string } | null; local_balance: string; state: { state_name: string } }> };
+    const agentToken = agentChannels.channels.find((c) => c.funding_udt_type_script?.args === rusd.args && c.state.state_name === "ChannelReady");
+    expect(agentToken, "the dev outside node holds a ready RUSD channel to the hub (opened 6 Dec, QA-HANDOFF §17)").toBeDefined();
+    const agentBefore = BigInt(agentToken!.local_balance);
+    expect(q.maxFeeAmount, "the quote names the fee budget").toBe(`0x${(500_000n).toString(16)}`);
+    await rpc(AGENT, "send_payment", [{ invoice: q.invoice, max_fee_amount: q.maxFeeAmount, max_fee_rate: q.maxFeeRate }]);
+    let preimage = "";
+    for (let i = 0; i < 60 && !preimage; i++) {
+      const p = (await rpc(AGENT, "get_payment", [{ payment_hash: q.paymentHash }]).catch(() => null)) as { status?: string; payment_preimage?: string } | null;
+      if (p?.status === "Failed") throw new Error("the RUSD payment failed");
+      if (p?.status === "Success" && p.payment_preimage) preimage = p.payment_preimage;
+      else await new Promise((r) => setTimeout(r, 1000));
+    }
+    expect(preimage, "the RUSD payment finished").not.toBe("");
+    const paid = await page.context().request.get(address, { headers: { authorization: `Payment ${preimage}` } });
+    expect(paid.status()).toBe(200);
+    expect(((await paid.json()) as { items: Array<{ title: string }> }).items[0]?.title).toBe("Winter sticker pack");
+    // One call per payment; a made-up secret buys none.
+    expect((await page.context().request.get(address, { headers: { authorization: `Payment ${preimage}` } })).status()).toBe(409);
+    // Source of truth: the creator's RUSD channel gained the price less 1%; the app's RUSD went down
+    // by the price (plus any routing fee the hub charges an outside node), and no CKB moved.
+    await expect.poll(async () => (await snapshot([creator]))[0]!.rusd - before!.rusd, { timeout: 90_000 }).toBe(49_500_000n);
+    expect((await snapshot([creator]))[0]!.ckb).toBe(before!.ckb);
+    const agentAfter = BigInt(((await rpc(AGENT, "list_channels", [{}])) as typeof agentChannels).channels.find((c) => c.channel_id === agentToken!.channel_id)!.local_balance);
+    expect(agentBefore - agentAfter, "the app paid the creator's share plus 1% of it, under the quoted 0.5").toBe(49_500_000n + 495_000n);
+    const row2 = (await db.query("select status, consumed_at from payment_requests where payment_hash = $1", [q.paymentHash])).rows[0] as { status: string; consumed_at: Date | null };
+    expect(row2.status).toBe("paid");
+    expect(row2.consumed_at).not.toBeNull();
     await db.end();
     await stop();
     expect(errors).toEqual([]);

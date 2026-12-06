@@ -8,10 +8,16 @@ import { env, hubChannel, person, rpc, startMining, onTestnet } from "./helpers"
  */
 const AGENT = process.env.AGENT_RPC_URL ?? "http://127.0.0.1:21716";
 
-async function agentPay(invoice: string, paymentHash: string): Promise<string> {
+/** The outside node's CKB on its channels (what it holds to pay with). */
+async function agentCkb(): Promise<bigint> {
+  const { channels } = (await rpc(AGENT, "list_channels", [{}])) as { channels: Array<{ local_balance: string; funding_udt_type_script: unknown; state: { state_name: string } }> };
+  return channels.filter((c) => !c.funding_udt_type_script && c.state.state_name === "ChannelReady").reduce((n, c) => n + BigInt(c.local_balance), 0n);
+}
+
+async function agentPay(invoice: string, paymentHash: string, fee?: { maxFeeAmount: string; maxFeeRate: string }): Promise<string> {
   // Pay with a long expiry, as plain Fiber nodes may (8 to 12.5 days observed): the helper once
   // refused these as outside its expiry bounds, so the test pins the long case on every run.
-  await rpc(AGENT, "send_payment", [{ invoice, tlc_expiry_limit: `0x${(13 * 86_400_000).toString(16)}` }]);
+  await rpc(AGENT, "send_payment", [{ invoice, tlc_expiry_limit: `0x${(13 * 86_400_000).toString(16)}`, ...(fee ? { max_fee_amount: fee.maxFeeAmount, max_fee_rate: fee.maxFeeRate } : {}) }]);
   for (let i = 0; i < 60; i++) {
     const p = (await rpc(AGENT, "get_payment", [{ payment_hash: paymentHash }]).catch(() => null)) as { status?: string; payment_preimage?: string } | null;
     if (p?.status === "Success" && p.payment_preimage) return p.payment_preimage;
@@ -71,7 +77,7 @@ test("an app pays per request over HTTP 402 and the creator's helper receives it
   const quote = await page.request.get(address);
   expect(quote.status()).toBe(402);
   expect(quote.headers()["www-authenticate"]).toContain("Payment");
-  const q = (await quote.json()) as { invoice: string; paymentHash: string; priceCkb: string };
+  const q = (await quote.json()) as { invoice: string; paymentHash: string; priceCkb: string; maxFeeAmount: string; maxFeeRate: string };
   expect(q.priceCkb).toBe("0.1");
   // The request is routed to the helper pocket, not the away phone.
   const db = new pg.Client({ connectionString: env.DATABASE_URL });
@@ -80,7 +86,9 @@ test("an app pays per request over HTTP 402 and the creator's helper receives it
   await db.end();
   expect(routed[0]?.role).toBe("helper");
 
-  const preimage = await agentPay(q.invoice, q.paymentHash);
+  expect(q.maxFeeAmount, "the quote names the fee budget (1% of 0.1 CKB)").toBe(`0x${(100_000n).toString(16)}`);
+  const agentBefore = await agentCkb();
+  const preimage = await agentPay(q.invoice, q.paymentHash, q);
   const paid = await page.request.get(address, { headers: { authorization: `Payment ${preimage}` } });
   expect(paid.status()).toBe(200);
   const data = (await paid.json()) as { creator: string; items: Array<{ title: string; left: number | null; priceCkb: string }> };
@@ -92,6 +100,8 @@ test("an app pays per request over HTTP 402 and the creator's helper receives it
   // The helper's pocket received the request's 0.1 CKB less the 1% fee, exactly.
   await expect.poll(async () => BigInt((await hubChannel(helperChannel))!.remote_balance) - helperBefore, { timeout: 60_000 }).toBe(9_900_000n);
   await expect(page.getByTestId("helper-received")).toHaveText("0.099 CKB", { timeout: 30_000 });
+  // The app paid at most the quoted 0.1 CKB: the creator's 0.099 plus Tsunagu's 1% of it.
+  expect(agentBefore - (await agentCkb())).toBe(9_900_000n + 99_000n);
   await page.screenshot({ path: `e2e-shots/${info.project.name}-55-helper-on.png`, fullPage: true });
 
   // The helper's money goes out to the creator's own wallet, on chain.

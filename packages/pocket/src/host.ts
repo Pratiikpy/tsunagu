@@ -14,10 +14,32 @@ export function takeOpeningContext(): { remote_shutdown_script?: unknown } | nul
   return ctx;
 }
 
+/**
+ * The hub answers "tenant opening interrupted; retry the same request" when its internal call times
+ * out (30 s) while the opening carries on: Fiber's actor owns the opening durably, and the same
+ * request resumes it (fiber-lib rpc/channel.rs, v0.11.0-rc2). So that answer is retried with the
+ * identical request, a few times, never with new keys (which would start a second opening).
+ */
+export const OPENING_RESUMABLE = /retry the same request/i;
+export const OPENING_RESUME_TRIES = 6;
+const OPENING_RESUME_WAIT_MS = 5_000;
+
+export async function openWithResume<T>(send: () => Promise<T>, wait = (ms: number) => new Promise((r) => setTimeout(r, ms))): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await send();
+    } catch (e) {
+      if (attempt >= OPENING_RESUME_TRIES || !OPENING_RESUMABLE.test(e instanceof Error ? e.message : String(e))) throw e;
+      await wait(OPENING_RESUME_WAIT_MS);
+    }
+  }
+}
+
 export function installHost(api: PocketApi, store: SignerStore): void {
   const host = {
     async openChannelWithExternalFunding(token: string, requestJson: string) {
-      const res = (await api.tenant("open_channel_with_external_funding", [JSON.parse(requestJson)], token)) as { opening_context?: { remote_shutdown_script?: unknown } };
+      const request = JSON.parse(requestJson) as unknown;
+      const res = (await openWithResume(() => api.tenant("open_channel_with_external_funding", [request], token))) as { opening_context?: { remote_shutdown_script?: unknown } };
       lastOpening = res?.opening_context ?? null;
       return JSON.stringify(res);
     },

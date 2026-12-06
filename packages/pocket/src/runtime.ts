@@ -109,7 +109,7 @@ const SETTLE_BASE_MS = 120_000;
 const SETTLE_PER_HOLD_MS = 20_000;
 /**
  * Unused payment hashes kept on the server per pocket. Each payment to this pocket uses one; the
- * serving loop tops the pool up every POOL_CHECK_EVERY rounds (about 3 s), so a burst of up to
+ * serving loop tops the pool up every POOL_CHECK_MS (3 s), so a burst of up to
  * POOL_TARGET payments at once finds a hash for every payer. The server takes at most 50 per upload.
  */
 export const POOL_TARGET = 40;
@@ -128,7 +128,7 @@ const DEV_EPOCH_MS = 2000;
 /** Protocol reserve added to the settlement capacity on close, in shannons (1 CKB). */
 const MINIMUM_SHUTDOWN_FEE = 100_000_000;
 const POOL_UPLOAD_MAX = 50;
-const POOL_CHECK_EVERY = 2;
+const POOL_CHECK_MS = 3000;
 /** How long `pay` waits for the payee before reporting the payment as still on its way. */
 export const PAY_WAIT_MS = 45_000;
 
@@ -144,6 +144,10 @@ export class TakeOutBlocked extends Error {
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** How often an idle receiving pocket asks the hub for signing work, and how often while busy. */
+export const SERVE_IDLE_POLL_MS = 1500;
+export const SERVE_ACTIVE_POLL_MS = 120;
+export const SERVE_ACTIVE_WINDOW_MS = 4000;
 const hex = (n: bigint) => `0x${n.toString(16)}`;
 const randomSecret = () => `0x${[...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
 
@@ -279,6 +283,7 @@ export class Pocket {
     const line = `${kind} ${detail}`.slice(0, 400);
     if (line === this.lastTrace) return;
     this.lastTrace = line;
+    // eslint-disable-next-line no-console -- debug level: hidden in normal consoles, kept for support
     console.debug(`[pocket ${this.channelId?.slice(0, 10) ?? ""}] ${line}`);
   }
 
@@ -393,11 +398,24 @@ export class Pocket {
 
   /** The creator's background loop: sign, collect, keep the pool full. Stops when `stop()` is true. */
   async serve(stop: () => boolean): Promise<void> {
-    let rounds = 0;
+    let nextPoolCheck = 0;
+    let activeUntil = 0;
     while (!stop()) {
-      await this.settle(async () => true, 1_000).catch(() => undefined);
-      if (++rounds % POOL_CHECK_EVERY === 0) await this.fillHashPool().catch(() => undefined);
-      await sleep(1500);
+      let sent = false;
+      try {
+        sent = await this.pump();
+        if (this.refuseAfterCommit.size) await this.refundRefused();
+        if (this.toCollect.size) await this.collectArrived();
+      } catch { /* the next round retries */ }
+      // A payment is several signing rounds, each answered by the other side within moments: after
+      // signing, look again quickly for a while instead of waiting the idle interval each round
+      // (receiving took ~9 s at one round per 1.5 s; 6 Dec).
+      if (sent) activeUntil = Date.now() + SERVE_ACTIVE_WINDOW_MS;
+      if (Date.now() >= nextPoolCheck) {
+        nextPoolCheck = Date.now() + POOL_CHECK_MS;
+        await this.fillHashPool().catch(() => undefined);
+      }
+      await sleep(sent ? 20 : Date.now() < activeUntil ? SERVE_ACTIVE_POLL_MS : SERVE_IDLE_POLL_MS);
     }
   }
 

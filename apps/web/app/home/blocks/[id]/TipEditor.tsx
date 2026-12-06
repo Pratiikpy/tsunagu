@@ -1,6 +1,7 @@
 "use client";
 
 import { formatCkb, tipConfigFromJson, validateBlockTitle, validateTipConfig, type LocalPricing } from "@tsunagu/core";
+import type { AssetId } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -9,14 +10,15 @@ import { Svg } from "../../../_ui/Svg";
 import { usePriceUnit } from "../../../_ui/PriceUnit";
 
 interface Draft { title: string; amounts: string[]; anyAmount: boolean; messages: boolean; thankYou: string }
-type Props = { id: string; status: "draft" | "live" | "hidden"; name: string; initial: Draft; local?: LocalPricing | null };
+type Props = { id: string; status: "draft" | "live" | "hidden"; name: string; initial: Draft; local?: LocalPricing | null; asset: AssetId; rusdAvailable: boolean };
 
 const SLOTS = 4;
 
 /** Edit a tip jar (design board C_EditTip), with a live preview of what fans see. */
-export function TipEditor({ id, status, name, initial, local }: Props) {
+export function TipEditor({ id, status, name, initial, local, asset: initialAsset, rusdAvailable }: Props) {
   const router = useRouter();
-  const pu = usePriceUnit(local, { noun: "Amounts", ckbExample: "5 or 2.5" });
+  const [asset, setAsset] = useState<AssetId>(initialAsset);
+  const pu = usePriceUnit(local, { noun: "Amounts", ckbExample: "5 or 2.5" }, asset);
   const [title, setTitle] = useState(initial.title);
   const [slots, setSlots] = useState<string[]>(() => Array.from({ length: SLOTS }, (_, i) => (initial.amounts[i] ? pu.initialText(initial.amounts[i] as string, "amounts", i) : "")));
   const [anyAmount, setAnyAmount] = useState(initial.anyAmount);
@@ -40,7 +42,7 @@ export function TipEditor({ id, status, name, initial, local }: Props) {
     setBusy(true); setError(null);
     const r = await fetch(`/api/blocks/${id}`, {
       method: "PATCH", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ title, config: { amounts, anyAmount, messages, thankYou, local: valid ? pu.local({ amounts: valid.map((t) => t.text) }) : null }, status: nextStatus }),
+      body: JSON.stringify({ title, config: { amounts, anyAmount, messages, thankYou, local: valid ? pu.local({ amounts: valid.map((t) => t.text) }) : null }, status: nextStatus, asset }),
     }).catch(() => null);
     const j = (await r?.json().catch(() => ({}))) as { error?: string };
     if (!r?.ok) { setBusy(false); setError(j.error ?? "That didn't save. Check your connection and try again."); return; }
@@ -68,6 +70,20 @@ export function TipEditor({ id, status, name, initial, local }: Props) {
           <span>Block title</span>
           <input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} />
         </label>
+        {rusdAvailable && (
+          <fieldset className="form-field asset-choice" data-testid="asset-choice">
+            <legend>Fans pay in</legend>
+            <div className="segmented">
+              {(["ckb", "rusd"] as const).map((a) => (
+                <label key={a} className={asset === a ? "on" : ""}>
+                  <input type="radio" name="asset" value={a} checked={asset === a} onChange={() => setAsset(a)} />
+                  {a === "ckb" ? "CKB" : "RUSD"}
+                </label>
+              ))}
+            </div>
+            <span className="sub">{asset === "rusd" ? "RUSD is a stablecoin worth one US dollar, so your prices hold their value." : "CKB is the network's own coin; its price moves."}</span>
+          </fieldset>
+        )}
         {pu.select}
         <fieldset className="form-field">
           <legend>Amounts to offer ({pu.label})</legend>

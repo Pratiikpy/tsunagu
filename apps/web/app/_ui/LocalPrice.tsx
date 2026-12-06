@@ -41,10 +41,10 @@ function format(amountCkb: number, currency: string): string {
 }
 
 /**
- * "≈ ₱12.34" next to a CKB amount, in the viewer's own money (ADR-9). Rendered only in the browser,
+ * "≈ ₱12.34" next to a CKB or RUSD amount, in the viewer's own money (ADR-9). Rendered only in the browser,
  * where the viewer's region is known; it shows nothing when no trustworthy rate is available.
  */
-export function LocalPrice({ shannons, prefix = "≈ ", rates }: { shannons: bigint | string | number; prefix?: string; rates?: Rates | null }) {
+export function LocalPrice({ shannons, prefix = "≈ ", rates, asset = "ckb" }: { shannons: bigint | string | number; prefix?: string; rates?: Rates | null; asset?: "ckb" | "rusd" }) {
   const [text, setText] = useState<string | null>(null);
   const value = typeof shannons === "bigint" ? Number(shannons) : Number(shannons);
   useEffect(() => {
@@ -52,13 +52,14 @@ export function LocalPrice({ shannons, prefix = "≈ ", rates }: { shannons: big
     const update = () => void (rates !== undefined ? Promise.resolve(rates) : loadRates()).then((r) => {
       if (!live || !r) return;
       const c = viewerCurrency();
-      const rate = r.perCkb[c];
+      // RUSD is worth one dollar; other currencies get there through the dollar's CKB price.
+      const rate = asset === "ckb" ? r.perCkb[c] : c === "usd" ? 1 : r.perCkb[c] && r.perCkb.usd ? r.perCkb[c] / r.perCkb.usd : undefined;
       setText(rate ? `${prefix}${format((value / SHANNONS) * rate, c)}` : null);
     });
     update();
     window.addEventListener("tsunagu-currency", update);
     return () => { live = false; window.removeEventListener("tsunagu-currency", update); };
-  }, [value, prefix, rates]);
+  }, [value, prefix, rates, asset]);
   return text ? <span className="local-price" data-testid="local-price">{text}</span> : null;
 }
 

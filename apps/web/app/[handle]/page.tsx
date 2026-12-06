@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import { formatCkb, type Theme } from "@tsunagu/core";
+import { formatAmount, formatCkb, type Theme } from "@tsunagu/core";
 import { listAskBlocks, listBlocks } from "@/lib/blocks";
 import { listUnlockBlocks } from "@/lib/unlocks";
 import { listShopBlocks } from "@/lib/shop";
@@ -189,7 +189,7 @@ export default async function CreatorPage({ params }: Props) {
               <Link key={b.id} href={`/${c.handle}/treat?b=${b.id}`} className="block-row press">
                 <span className="tile" style={{ background: "var(--sakura-light)" }}><Svg svg={PAGE[6]} /></span>
                 <span className="grow">{b.title}</span>
-                <span className="display" style={{ fontSize: 14 }}>{from !== undefined ? `from ${formatCkb(from)} CKB` : "any amount"}</span>
+                <span className="display" style={{ fontSize: 14 }}>{from !== undefined ? `from ${formatAmount(from, b.asset)}` : "any amount"}</span>
               </Link>
             );
           })}

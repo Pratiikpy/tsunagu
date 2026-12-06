@@ -1,10 +1,10 @@
 import "server-only";
 import { and, count, eq, gt, inArray, isNull, sql, type SQL } from "drizzle-orm";
-import { formatCkb, platformFee } from "@tsunagu/core";
+import { formatAmount, platformFee, type AssetId } from "@tsunagu/core";
 import { hashPool, paymentRequests, type pockets } from "@tsunagu/db";
 import { isConnected } from "@tsunagu/payments";
 import { quoteFor } from "./rates";
-import { decryptToken, gateway, payments, pocketSettings, type db as Db } from "./server";
+import { decryptToken, gateway, payments, pocketSettings, type ChainScript, type db as Db } from "./server";
 
 type PocketRow = typeof pockets.$inferSelect;
 
@@ -42,6 +42,25 @@ export interface ChargeInput {
   ttlMs?: number;
   /** Only use a pooled hash that carries this sealed key (unlocks and chapters). */
   requireWrapFor?: string;
+  /** What it is paid in; CKB unless the block is priced in RUSD. */
+  asset?: AssetId;
+}
+
+/** Refused because the asset isn't available on this network (RUSD where none is configured). */
+export class AssetUnavailableError extends Error {
+  constructor() { super("Payments in RUSD aren't available here yet. Nothing was taken."); }
+}
+
+/** The type script an invoice or channel carries for an asset: none for CKB. */
+export function udtScriptFor(asset: AssetId): ChainScript | null {
+  if (asset === "ckb") return null;
+  if (!pocketSettings.rusd) throw new AssetUnavailableError();
+  return pocketSettings.rusd;
+}
+
+function sameScript(a: ChainScript | null | undefined, b: ChainScript | null): boolean {
+  if (!a || !b) return !a && !b;
+  return a.code_hash === b.code_hash && a.hash_type === b.hash_type && a.args.toLowerCase() === b.args.toLowerCase();
 }
 
 /** How many unpaid payment requests one person may have open at once (docs/SECURITY.md §3.5). */
@@ -61,10 +80,11 @@ export class ChargeLimitError extends Error {
  * holds on its side of their pocket. Refused before anything is charged, with the limit named.
  */
 export class ReceiveLimitError extends Error {
-  constructor(public readonly limit: bigint) {
+  constructor(public readonly limit: bigint, asset: AssetId = "ckb") {
     super(limit > 0n
-      ? `This can't be received in one payment right now: the most this pocket can take at once is ${formatCkb(limit)} CKB. Choose a smaller amount; nothing was taken.`
-      : "This pocket can't receive payments right now. Nothing was taken; try again later.");
+      ? `This can't be received in one payment right now: the most this pocket can take at once is ${formatAmount(limit, asset)}. Choose a smaller amount; nothing was taken.`
+      : asset === "ckb" ? "This pocket can't receive payments right now. Nothing was taken; try again later."
+      : `This pocket can't receive ${formatAmount(0n, asset).split(" ")[1]} yet. Nothing was taken.`);
   }
 }
 
@@ -77,25 +97,31 @@ export const ROOM_RESERVATION_MS = 10 * 60_000;
  * do). Takes a per-payee lock for the rest of the transaction, so two payments asked for at the same
  * moment can't both be promised the same room. Throws ReceiveLimitError when it doesn't fit.
  */
-export async function reserveRoom(tx: Tx, payeeUserId: string, pocket: PocketRow, amount: bigint): Promise<void> {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`receive:${pocket.id}`}))`);
-  const limit = await receivable(pocket);
+export async function reserveRoom(tx: Tx, payeeUserId: string, pocket: PocketRow, amount: bigint, asset: AssetId = "ckb"): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`receive:${pocket.id}:${asset}`}))`);
+  const limit = await receivable(pocket, asset);
   if (limit === null) return; // The hub couldn't say: let the payment try, as before.
   const helperFilter = pocket.role === "helper" ? eq(paymentRequests.payeePocketId, pocket.id) : isNull(paymentRequests.payeePocketId);
   const [pending] = await tx.select({ sum: sql<string | null>`sum(${paymentRequests.assetAmount})` }).from(paymentRequests)
-    .where(and(eq(paymentRequests.payeeUserId, payeeUserId), helperFilter, eq(paymentRequests.status, "open"),
+    .where(and(eq(paymentRequests.payeeUserId, payeeUserId), helperFilter, eq(paymentRequests.status, "open"), eq(paymentRequests.assetId, asset),
       gt(paymentRequests.createdAt, new Date(Date.now() - ROOM_RESERVATION_MS)), gt(paymentRequests.expiresAt, new Date())));
   const room = limit - BigInt(pending?.sum ?? 0);
-  if (amount > room) throw new ReceiveLimitError(room > 0n ? room : 0n);
+  if (amount > room) throw new ReceiveLimitError(room > 0n ? room : 0n, asset);
 }
 
-/** The most the payee can receive in one payment, from their own channel view; null if unknown. */
-export async function receivable(p: PocketRow): Promise<bigint | null> {
+/**
+ * The most the payee can receive in one payment of an asset, from their own channel view: the
+ * hub's side of their ready channel in that asset. Zero when they have no channel in it; null if the
+ * hub couldn't say.
+ */
+export async function receivable(p: PocketRow, asset: AssetId = "ckb"): Promise<bigint | null> {
   if (!p.tokenCiphertext) return null;
+  const script = udtScriptFor(asset);
   try {
-    const { channels } = (await gateway.tenant("list_channels", [{}], decryptToken(p.tokenCiphertext))) as { channels: Array<{ state: { state_name: string }; remote_balance: string }> };
-    const ready = channels.filter((c) => c.state.state_name === "ChannelReady").map((c) => BigInt(c.remote_balance));
-    return ready.length ? ready.reduce((a, b) => (a > b ? a : b)) : null;
+    const { channels } = (await gateway.tenant("list_channels", [{}], decryptToken(p.tokenCiphertext))) as
+      { channels: Array<{ state: { state_name: string }; remote_balance: string; funding_udt_type_script?: ChainScript | null }> };
+    const ready = channels.filter((c) => c.state.state_name === "ChannelReady" && sameScript(c.funding_udt_type_script, script)).map((c) => BigInt(c.remote_balance));
+    return ready.length ? ready.reduce((a, b) => (a > b ? a : b)) : asset === "ckb" ? null : 0n;
   } catch {
     return null; // The hub couldn't say: let the payment try, as before.
   }
@@ -126,15 +152,17 @@ export async function createInstantCharge(tx: Tx, c: ChargeInput) {
   // No hash: an away payee can't make more (the caller says so); an open pocket is only busy.
   if (!slot) { if (isConnected(c.payeePocket)) throw new PayeeBusyError(); return null; }
   const { fee, payeeAmount } = platformFee(c.price, pocketSettings.platformFeeBasisPoints);
-  await reserveRoom(tx, c.payeeUserId, c.payeePocket, payeeAmount);
+  const asset = c.asset ?? "ckb";
+  const udt = udtScriptFor(asset);
+  await reserveRoom(tx, c.payeeUserId, c.payeePocket, payeeAmount, asset);
   const quote = await quoteFor();
   const invoice = (await gateway.tenant("new_invoice", [{
     amount: `0x${payeeAmount.toString(16)}`, currency: pocketSettings.invoiceCurrency, description: c.description.slice(0, 120), expiry: `0x${Math.round((c.ttlMs ?? DEFAULT_CHARGE_TTL_MS) / 1000).toString(16)}`,
-    allow_trampoline_routing: true, final_expiry_delta: "0x5265c00", payment_hash: slot.hash, hash_algorithm: "ckb_hash",
+    ...(udt ? { udt_type_script: udt } : {}), allow_trampoline_routing: true, final_expiry_delta: "0x5265c00", payment_hash: slot.hash, hash_algorithm: "ckb_hash",
   }], decryptToken(c.payeePocket.tokenCiphertext as string))) as { invoice_address: string };
   const [req] = await tx.insert(paymentRequests).values({
     payeeUserId: c.payeeUserId, payeePocketId: isHelper ? c.payeePocket.id : null, payerUserId: c.payerUserId, blockId: c.blockId, purpose: c.purpose, paymentHash: slot.hash,
-    invoiceAddress: invoice.invoice_address, assetId: "ckb", assetAmount: payeeAmount, kind: "instant",
+    invoiceAddress: invoice.invoice_address, assetId: asset, assetAmount: payeeAmount, kind: "instant",
     expiresAt: new Date(Date.now() + (c.ttlMs ?? DEFAULT_CHARGE_TTL_MS)), platformFee: fee, idempotencyKey: c.idempotencyKey, quote,
   }).returning();
   if (!req) throw new Error("payment request insert returned nothing");

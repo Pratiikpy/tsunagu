@@ -1,6 +1,6 @@
 "use client";
 
-import { formatCkb, parseCkb, platformFee, TIP_MAX, TIP_MIN } from "@tsunagu/core";
+import { ASSET_INFO, formatAmount, parseCkb, platformFee, TIP_MAX, TIP_MIN, type AssetId } from "@tsunagu/core";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Pocket } from "@tsunagu/pocket";
@@ -22,7 +22,7 @@ const TIME = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** The tip jar as the creator set it up (amounts as decimal shannon strings). */
-export interface TipJar { id: string; title: string; amounts: string[]; anyAmount: boolean; messages: boolean; thankYou: string }
+export interface TipJar { id: string; title: string; amounts: string[]; anyAmount: boolean; messages: boolean; thankYou: string; asset: AssetId }
 
 type Props = { handle: string; name: string; jar: TipJar; settings: PocketSettings; rpId: string; closeIcon: string; heartIcon: string };
 
@@ -38,6 +38,8 @@ function typedAmount(text: string): bigint | null {
 
 /** Choose an amount, add a note, pay from the visitor's own pocket, then confirm with the server. */
 export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heartIcon }: Props) {
+  const fmt = (v: bigint): string => formatAmount(v, jar.asset);
+  const sym = ASSET_INFO[jar.asset].symbol;
   const offered = jar.amounts.map((a) => BigInt(a));
   const [picked, setPicked] = useState<bigint | "own">(offered[Math.min(1, offered.length - 1)] ?? "own");
   const [own, setOwn] = useState("");
@@ -98,7 +100,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
         <div className="sheet-title" data-testid="tip-waiting">
           <span className="pill wait">Waiting <span lang="ja">待ち</span></span>
           <h1 className="display">Waiting for {name} to come online</h1>
-          <p>Your {formatCkb(amount)} CKB treat is safely on its way. {name}&apos;s app has to be open to accept it.</p>
+          <p>Your {fmt(amount)} treat is safely on its way. {name}&apos;s app has to be open to accept it.</p>
         </div>
         <div className="card">
           <div className="kv"><span>If not accepted by</span><strong>{state.returnsAt ? TIME.format(new Date(state.returnsAt)) : "its time limit"}</strong></div>
@@ -116,7 +118,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
         <div className="sheet-title" data-testid="tip-returned">
           <span lang="ja" className="pill no">もう一度</span>
           <h1 className="display">That didn&apos;t go through</h1>
-          <p>{name} didn&apos;t receive it, so the {formatCkb(amount)} CKB stayed in, or came back to, your pocket. Nothing was taken.</p>
+          <p>{name} didn&apos;t receive it, so the {fmt(amount)} stayed in, or came back to, your pocket. Nothing was taken.</p>
         </div>
         <button type="button" className="btn" onClick={() => setState({ kind: "idle" })}>Try again</button>
         <Link href={`/${handle}`} className="btn second">Back to {name}&apos;s page</Link>
@@ -130,8 +132,8 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
         {close}
         <div className="sheet-title" data-testid="tip-not-enough">
           <span lang="ja" className="pill no">あと少し</span>
-          <h1 className="display">You need {formatCkb(amount - state.have)} CKB more</h1>
-          <p>Your pocket has {formatCkb(state.have)} CKB ready to spend. Nothing was sent.</p>
+          <h1 className="display">You need {fmt(amount - state.have)} more</h1>
+          <p>Your pocket has {fmt(state.have)} ready to spend. Nothing was sent.</p>
         </div>
         <Link href="/pocket/add" className="btn">Add money to my pocket</Link>
         <button type="button" className="btn second" onClick={() => setState({ kind: "idle" })}>Choose a smaller treat</button>
@@ -146,7 +148,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
         <div className="sheet-title" data-testid="tip-paid">
           <span className="pill ok">Paid</span>
           <h1 className="display">Treat sent!</h1>
-          <p>{formatCkb(amount)} CKB went straight to {name}.</p>
+          <p>{fmt(amount)} went straight to {name}.</p>
           {jar.thankYou && <p className="thank-you" data-testid="thank-you">&ldquo;{jar.thankYou}&rdquo; <span>— {name}</span></p>}
         </div>
         {state.receipt
@@ -168,7 +170,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
         <div role="group" aria-label="Treat amount" className="amount-grid" style={{ gridTemplateColumns: `repeat(${offered.length}, minmax(0, 1fr))` }}>
           {offered.map((a) => (
             <button key={a.toString()} type="button" aria-pressed={picked === a} className="amount press" disabled={busy}
-              onClick={() => setPicked(a)}>{formatCkb(a)} CKB</button>
+              onClick={() => setPicked(a)}>{fmt(a)}</button>
           ))}
         </div>
       )}
@@ -178,9 +180,9 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
           <div className="field-row">
             <input id="own-amount" inputMode="decimal" autoComplete="off" placeholder="e.g. 25" value={own} disabled={busy}
               onFocus={() => { if (own.trim()) setPicked("own"); }} onChange={(e) => { setOwn(e.target.value); setPicked("own"); }} />
-            <span>CKB</span>
+            <span>{sym}</span>
           </div>
-          {picked === "own" && own !== "" && !ownAmount && <span className="field-note" role="alert">Between 1 and 100,000 CKB, up to 8 decimals.</span>}
+          {picked === "own" && own !== "" && !ownAmount && <span className="field-note" role="alert">Between 1 and 100,000 {sym}, up to 8 decimals.</span>}
         </div>
       )}
       {jar.messages && (
@@ -190,10 +192,10 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
         </div>
       )}
       <div className="breakdown">
-        <div><span>{name} gets</span><strong>{formatCkb(payeeAmount)} CKB</strong></div>
-        <div><span>Tsunagu fee ({settings.platformFeeBasisPoints / 100}%)</span><strong>{formatCkb(fee)} CKB</strong></div>
+        <div><span>{name} gets</span><strong>{fmt(payeeAmount)}</strong></div>
+        <div><span>Tsunagu fee ({settings.platformFeeBasisPoints / 100}%)</span><strong>{fmt(fee)}</strong></div>
         <hr />
-        <div><strong>You pay</strong><span className="display" style={{ fontSize: 15 }}>{formatCkb(amount)} CKB<LocalPrice shannons={amount} /></span></div>
+        <div><strong>You pay</strong><span className="display" style={{ fontSize: 15 }}>{fmt(amount)}<LocalPrice shannons={amount} asset={jar.asset} /></span></div>
       </div>
       {state.kind === "working" && <p className="hint" role="status" aria-live="polite">{state.step}</p>}
       {state.kind === "error" && (
@@ -202,7 +204,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
         </div>
       )}
       <button type="button" className="btn" onClick={handleSend} disabled={busy || amount === 0n}>
-        <Svg svg={heartIcon} />{amount > 0n ? `Send ${formatCkb(amount)} CKB treat` : "Choose an amount"}
+        <Svg svg={heartIcon} />{amount > 0n ? `Send ${fmt(amount)} treat` : "Choose an amount"}
       </button>
       {jar.messages && <p className="hint" style={{ marginTop: -2 }}>Your note goes on {name}&apos;s thank-you wall.</p>}
     </>

@@ -26,7 +26,7 @@ export default async function TreatPage({ params, searchParams }: Props) {
   if (!block) notFound();
   const jar: TipJar = {
     id: block.id, title: block.title, amounts: block.config.amounts.map(String),
-    anyAmount: block.config.anyAmount, messages: block.config.messages, thankYou: block.config.thankYou,
+    anyAmount: block.config.anyAmount, messages: block.config.messages, thankYou: block.config.thankYou, asset: block.asset,
   };
   return (
     <div className={`phone sheet-page theme-${c.theme}`} style={{ background: "var(--sakura-light)" }}>

@@ -1,8 +1,12 @@
 "use client";
 
-import { formatCkb, formatLocalMinor, LOCAL_CURRENCIES, localToShannons, parseCkb, parseLocal, type LocalPricing } from "@tsunagu/core";
+import { ASSET_INFO, formatCkb, formatLocalMinor, LOCAL_CURRENCIES, localToShannons, parseCkb, parseLocal, type AssetId, type LocalPricing } from "@tsunagu/core";
 import { useEffect, useState } from "react";
 import { loadRates, type Rates } from "./LocalPrice";
+
+/** One local currency per dollar, from two CKB prices; undefined if either is missing. */
+const ratio = (perCkbLocal: number | undefined, perCkbUsd: number | undefined): number | undefined =>
+  perCkbLocal && perCkbUsd ? perCkbLocal / perCkbUsd : undefined;
 
 const NAMES: Record<string, string> = {
   ckb: "CKB", usd: "US dollars", eur: "Euros", gbp: "Pounds", jpy: "Yen", krw: "Won", php: "Pesos", idr: "Rupiah",
@@ -14,15 +18,21 @@ const NAMES: Record<string, string> = {
  * currency each price is kept as entered, and every payment converts it at that moment's rate; the
  * CKB figure the editor shows is only today's equivalent.
  */
-export function usePriceUnit(initial: LocalPricing | null | undefined, wording: { noun?: string; ckbExample?: string } = {}) {
+export function usePriceUnit(initial: LocalPricing | null | undefined, wording: { noun?: string; ckbExample?: string } = {}, asset: AssetId = "ckb") {
+  // The block's own asset is the "ckb" unit below (its base units); RUSD reaches local currencies
+  // through its dollar peg, CKB through the rate source's price.
+  const sym = ASSET_INFO[asset].symbol;
   // "The price is a number of CKB, like 5" for one price; "Amounts are numbers of …" for several.
   const noun = wording.noun ?? "The price";
   const verb = /^The /.test(noun) ? "is a number" : "are numbers";
   const [unit, setUnit] = useState<string>(initial?.currency ?? "ckb");
   const [rates, setRates] = useState<Rates | null>(null);
   useEffect(() => { void loadRates().then(setRates); }, []);
-  const perCkb = unit === "ckb" ? 1 : rates?.perCkb[unit];
-  const code = unit.toUpperCase();
+  const perCkb = unit === "ckb" ? 1
+    : asset === "ckb" ? rates?.perCkb[unit]
+    : unit === "usd" ? 1
+    : ratio(rates?.perCkb[unit], rates?.perCkb.usd);
+  const code = unit === "ckb" ? sym : unit.toUpperCase();
 
   /** Text the creator typed → today's CKB in shannons, or null if it isn't a price (or no rate). */
   function parse(text: string): bigint | null {
@@ -55,22 +65,23 @@ export function usePriceUnit(initial: LocalPricing | null | undefined, wording: 
   }
   /** What a parse failure means, in words. */
   const problem = unit !== "ckb" && !perCkb
-    ? `Today's ${code} rate isn't available yet; try again in a moment, or price in CKB`
-    : `${noun} ${verb} of ${unit === "ckb" ? `CKB, like ${wording.ckbExample ?? "10"}` : `${code}, like ${LOCAL_CURRENCIES[unit] === 0 ? "500" : "4.50"}`}`;
+    ? `Today's ${code} rate isn't available yet; try again in a moment, or price in ${sym}`
+    : `${noun} ${verb} of ${unit === "ckb" ? `${sym}, like ${wording.ckbExample ?? "10"}` : `${code}, like ${LOCAL_CURRENCIES[unit] === 0 ? "500" : "4.50"}`}`;
   const label = code;
   /** "≈ 120 CKB today", for a price typed in a local currency. */
   function today(text: string): string | null {
     if (unit === "ckb") return null;
     const s = parse(text);
-    return s === null ? null : `≈ ${formatCkb(s)} CKB today; each payment uses the rate at that moment`;
+    if (s === null) return null;
+    return asset === "rusd" && unit === "usd" ? `= ${formatCkb(s)} RUSD (1 RUSD is 1 US dollar)` : `≈ ${formatCkb(s)} ${sym} today; each payment uses the rate at that moment`;
   }
   const select = (
     <label className="form-field">
       <span>Price in</span>
       <select value={unit} onChange={(e) => setUnit(e.target.value)} aria-describedby="price-unit-hint">
-        {["ckb", ...Object.keys(LOCAL_CURRENCIES)].map((c) => <option key={c} value={c}>{NAMES[c] ?? c.toUpperCase()} ({c.toUpperCase()})</option>)}
+        {["ckb", ...Object.keys(LOCAL_CURRENCIES)].map((c) => <option key={c} value={c}>{c === "ckb" ? `${sym} (${sym})` : `${NAMES[c] ?? c.toUpperCase()} (${c.toUpperCase()})`}</option>)}
       </select>
-      <span id="price-unit-hint" className="sub">{unit === "ckb" ? "Fans pay this many CKB." : `Fans pay today's CKB for your ${code} price.`}</span>
+      <span id="price-unit-hint" className="sub">{unit === "ckb" ? `Fans pay this many ${sym}.` : `Fans pay today's ${sym} for your ${code} price.`}</span>
     </label>
   );
   return { unit, label, parse, local, initialText, problem, today, select };

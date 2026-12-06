@@ -74,12 +74,37 @@ export const gateway = lazy(() => (globalForGateway.tsunaguGateway ??= createGat
 })));
 
 /** Public settings the pocket needs in the browser. */
+/** A CKB script as Fiber's RPC takes it. */
+export interface ChainScript { code_hash: string; hash_type: "type" | "data" | "data1" | "data2"; args: string }
+
+/**
+ * RUSD's xUDT type script on this network. Testnet: the Stable++ script from Fiber's own testnet
+ * config (v0.11.0-rc2 `config/testnet/config.yml`). The dev chain has no RUSD, so it names its
+ * test xUDT in RUSD_TYPE_SCRIPT. Mainnet RUSD is not configured (not verified), so it is off there.
+ */
+const TESTNET_RUSD: ChainScript = {
+  code_hash: "0x1142755a044bf2ee358cba9f2da187ce928c91cd4dc8692ded0337efa677d21a", hash_type: "type",
+  args: "0x878fcc6f1f08d48e87bb1c3b3d5083f23f8a39c5d5c764f253b55b998526439b",
+};
+function rusdTypeScript(): ChainScript | null {
+  const raw = process.env.RUSD_TYPE_SCRIPT;
+  if (raw) {
+    const s = JSON.parse(raw) as ChainScript;
+    if (!/^0x[0-9a-f]{64}$/.test(s.code_hash) || !["type", "data", "data1", "data2"].includes(s.hash_type) || !/^0x([0-9a-f]{2})*$/.test(s.args)) throw new Error("RUSD_TYPE_SCRIPT is not a script");
+    return s;
+  }
+  if (process.env.DEV_CHAIN === "true" || process.env.CKB_NETWORK === "mainnet") return null;
+  return TESTNET_RUSD;
+}
+
 export const pocketSettings = {
   get lspNodeId() { return required("LSP_NODE_ID"); },
   platformFeeBasisPoints: Number(process.env.PLATFORM_FEE_BP ?? "100"),
   devChain: process.env.DEV_CHAIN === "true",
   /** The CKB network wallets fund pockets on. */
   network: (process.env.DEV_CHAIN === "true" ? "dev" : process.env.CKB_NETWORK === "mainnet" ? "mainnet" : "testnet") as "dev" | "testnet" | "mainnet",
+  /** RUSD's type script here, or null where RUSD isn't available (then everything is in CKB). */
+  rusd: rusdTypeScript(),
   /** Fiber invoice currency for the chain: Fibd (dev), Fibt (testnet), Fibb (mainnet). */
   invoiceCurrency: process.env.DEV_CHAIN === "true" ? "Fibd" : process.env.CKB_NETWORK === "mainnet" ? "Fibb" : "Fibt",
   testWallet: process.env.DEV_CHAIN === "true" || (process.env.CKB_NETWORK !== "mainnet" && Boolean(process.env.QA_WALLET_KEYS)

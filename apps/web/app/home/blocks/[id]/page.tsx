@@ -57,7 +57,8 @@ export default async function EditBlockPage({ params }: { params: Promise<{ id: 
   const block = (await listBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
   if (!block) notFound();
   return (
-    <TipEditor local={block.local ?? null} id={block.id} status={block.status} name={user.displayName || user.handle || "me"} initial={{
+    <TipEditor local={block.local ?? null} id={block.id} status={block.status} name={user.displayName || user.handle || "me"}
+      asset={block.asset} rusdAvailable={Boolean(pocketSettings.rusd)} initial={{
       title: block.title, amounts: block.config.amounts.map(String), anyAmount: block.config.anyAmount,
       messages: block.config.messages, thankYou: block.config.thankYou,
     }} />

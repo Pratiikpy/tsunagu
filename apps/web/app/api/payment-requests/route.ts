@@ -1,9 +1,9 @@
 import { and, eq } from "drizzle-orm";
-import { formatCkb, tipAmountAllowed, validateMessage } from "@tsunagu/core";
+import { formatAmount, tipAmountAllowed, validateMessage } from "@tsunagu/core";
 import { messages, paymentRequests, users } from "@tsunagu/db";
 import { HubError } from "@tsunagu/gateway";
 import { liveTipBlock } from "@/lib/blocks";
-import { PayeeBusyError, ChargeLimitError, createInstantCharge, receivingPocket, sleepIfAway , ReceiveLimitError} from "@/lib/charge";
+import { AssetUnavailableError, ChargeLimitError, createInstantCharge, PayeeBusyError, ReceiveLimitError, receivingPocket, sleepIfAway } from "@/lib/charge";
 import { db, jsonError, log, requireUser } from "@/lib/server";
 import { priced, RatesUnavailableError } from "@/lib/local-pricing";
 
@@ -40,11 +40,11 @@ export async function POST(request: Request) {
   if (block.local && !block.config.anyAmount && !config.amounts.includes(price)) {
     const near = config.amounts.find((a) => (a > price ? a - price : price - a) * 100n <= a * 5n);
     if (near !== undefined) {
-      return Response.json({ error: `The price moved with the exchange rate since this page opened: it is now ${formatCkb(near)} CKB. Reload the page to send it.`, price: near.toString() }, { status: 409 });
+      return Response.json({ error: `The price moved with the exchange rate since this page opened: it is now ${formatAmount(near, block.asset)}. Reload the page to send it.`, price: near.toString() }, { status: 409 });
     }
   }
   if (!tipAmountAllowed(config, price)) {
-    const offered = config.amounts.map((a) => `${formatCkb(a)} CKB`).join(", ");
+    const offered = config.amounts.map((a) => formatAmount(a, block.asset)).join(", ");
     return jsonError(400, config.anyAmount ? "Treats are between 1 and 100,000 CKB" : `This tip jar takes ${offered}`);
   }
   if (message && !block.config.messages) return jsonError(400, "This tip jar doesn't take notes");
@@ -55,7 +55,7 @@ export async function POST(request: Request) {
     const created = await db.transaction(async (tx) => {
       const req = await createInstantCharge(tx, {
         payeeUserId: payee.id, payeePocket, payerUserId: user.id, blockId: block.id, purpose: "tip", price,
-        description: `Tip for ${payee.handle}`, idempotencyKey: idem,
+        description: `Tip for ${payee.handle}`, idempotencyKey: idem, asset: block.asset,
       });
       if (req && message) await tx.insert(messages).values({ paymentRequestId: req.id, body: message, public: true });
       return req;
@@ -66,7 +66,7 @@ export async function POST(request: Request) {
     return Response.json({ id: created.id, invoice: created.invoiceAddress, paymentHash: created.paymentHash, price: price.toString() });
   } catch (e) {
     if (e instanceof ChargeLimitError) return jsonError(429, e.message);
-    if (e instanceof ReceiveLimitError) return jsonError(409, e.message);
+    if (e instanceof ReceiveLimitError || e instanceof AssetUnavailableError) return jsonError(409, e.message);
     if (e instanceof PayeeBusyError) return jsonError(503, e.message);
     if (e instanceof HubError) {
       log.error("payment_request_hub_error", { error: e.message });

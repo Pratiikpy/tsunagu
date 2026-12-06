@@ -1,7 +1,10 @@
 import { and, eq, ne } from "drizzle-orm";
 import { localPricingFromJson, apiAccessConfigFromJson, apiAccessConfigToJson, validateApiAccessConfig, meteredConfigFromJson, meteredConfigToJson, validateMeteredConfig, membershipConfigFromJson, membershipConfigToJson, validateMembershipConfig, shopConfigFromJson, shopConfigToJson, validateShopConfig, askConfigFromJson, askConfigToJson, tipConfigFromJson, tipConfigToJson, unlockConfigFromJson, unlockConfigToJson, validateAskConfig, validateBlockTitle, validateTipConfig, validateUnlockConfig, imageIdOf } from "@tsunagu/core";
 import { blocks, images } from "@tsunagu/db";
-import { db, jsonError, requireUser } from "@/lib/server";
+import { db, jsonError, pocketSettings, requireUser } from "@/lib/server";
+
+/** Blocks whose payments can be made in RUSD (each one's payment route passes the asset on). */
+const RUSD_BLOCK_TYPES = ["tip"] as const;
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -24,7 +27,7 @@ export async function PATCH(request: Request, { params }: Params) {
   if (!user) return error;
   const block = await ownBlock(user.id, (await params).id);
   if (!block) return jsonError(404, "No such block");
-  const body = (await request.json().catch(() => null)) as { title?: unknown; config?: unknown; status?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { title?: unknown; config?: unknown; status?: unknown; asset?: unknown } | null;
   if (!body) return jsonError(400, "Malformed request");
   const patch: Partial<typeof blocks.$inferInsert> = {};
   if (body.title !== undefined) {
@@ -106,6 +109,11 @@ export async function PATCH(request: Request, { params }: Params) {
       }
       patch.config = { ...target, local: { currency: local.currency, fields: known } };
     }
+  }
+  if (body.asset !== undefined) {
+    if (body.asset !== "ckb" && body.asset !== "rusd") return jsonError(400, "Unknown asset");
+    if (body.asset === "rusd" && (!pocketSettings.rusd || !(RUSD_BLOCK_TYPES as readonly string[]).includes(block.type))) return jsonError(400, "This can't take RUSD yet");
+    patch.currency = body.asset;
   }
   if (body.status !== undefined) {
     if (body.status !== "live" && body.status !== "hidden" && body.status !== "draft") return jsonError(400, "Unknown status");

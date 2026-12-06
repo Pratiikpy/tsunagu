@@ -36,12 +36,20 @@ export async function POST(request: Request) {
     if (!recovery) {
       // Balance before closing, read with the pocket's current token; the destination's capacity now.
       const view = pocket.tokenCiphertext
-        ? ((await gateway.tenant("list_channels", [{}], decryptToken(pocket.tokenCiphertext))) as { channels: Array<{ channel_id: string; local_balance: string; state: { state_name: string } }> })
+        ? ((await gateway.tenant("list_channels", [{}], decryptToken(pocket.tokenCiphertext))) as { channels: Array<{ channel_id: string; local_balance: string; offered_tlc_balance?: string; pending_tlcs?: Array<{ amount: string; expiry: string; status: { Outbound?: unknown } }>; state: { state_name: string } }> })
         : { channels: [] };
       const channel = view.channels.find((c) => c.channel_id === channelId);
       if (!channel) return jsonError(404, "The hub doesn't know this pocket's channel");
       const capacity = (await gateway.ckb("get_cells_capacity", [{ script: body.destination, script_type: "lock" }])) as { capacity: string } | null;
-      recovery = { channelId, balance: BigInt(channel.local_balance).toString(), baseline: capacity ? BigInt(capacity.capacity).toString() : "0", closedAt: Date.now(), destination: body.destination };
+      // Money this pocket had sent into holds (group orders, goals, requests) sits in the channel's
+      // offered payments: it comes back on chain after each hold expires, unless the hold was paid.
+      const outbound = (channel.pending_tlcs ?? []).filter((t) => t.status.Outbound !== undefined);
+      const held = outbound.reduce((sum, t) => sum + BigInt(t.amount), 0n);
+      const heldUntil = outbound.reduce((m, t) => Math.max(m, Number(BigInt(t.expiry))), 0);
+      recovery = {
+        channelId, balance: BigInt(channel.local_balance).toString(), baseline: capacity ? BigInt(capacity.capacity).toString() : "0",
+        closedAt: Date.now(), destination: body.destination, held: held.toString(), heldUntil,
+      };
     }
     const result = (await gateway.registerTenant(reg)) as { tenant: { tenant_id: string }; access_token: string; expires_at_ms: string };
     if (result.tenant.tenant_id !== pocket.tenantId) return jsonError(403, "This backup belongs to a different pocket");
@@ -54,7 +62,7 @@ export async function POST(request: Request) {
       status: "closing", recovery, tokenCiphertext: encryptToken(result.access_token),
       tokenExpiresAt: new Date(Number(BigInt(result.expires_at_ms))), tenantEvictedAt: null,
     }).where(eq(pockets.id, pocket.id));
-    return Response.json({ registration: result, balance: recovery.balance, baseline: recovery.baseline, closedAt: recovery.closedAt });
+    return Response.json({ registration: result, balance: recovery.balance, baseline: recovery.baseline, closedAt: recovery.closedAt, held: recovery.held ?? "0", heldUntil: recovery.heldUntil ?? 0 });
   } catch (e) {
     if (e instanceof HubError) {
       log.error("pocket_recovery_hub_error", { error: e.message });

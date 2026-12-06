@@ -10,7 +10,7 @@ type View =
   | { kind: "intro" }
   | { kind: "confirm" }
   | { kind: "working"; step: string }
-  | { kind: "waiting"; received: bigint; balance: bigint; closedAt: number }
+  | { kind: "waiting"; received: bigint; balance: bigint; closedAt: number; held: bigint; heldUntil: number }
   | { kind: "done"; received: bigint };
 
 const STEP_MS = 10_000;
@@ -35,7 +35,7 @@ export function RecoverPocket({ settings, rpId, resume, onNewPocket }: { setting
       try {
         const r = await p.step();
         if (stopped) return;
-        setView(r.done ? { kind: "done", received: r.received } : { kind: "waiting", received: r.received, balance: r.balance, closedAt: p.closedAt });
+        setView(r.done ? { kind: "done", received: r.received } : { kind: "waiting", received: r.received, balance: r.balance, closedAt: p.closedAt, held: r.held, heldUntil: r.heldUntil });
       } catch (e) {
         if (!stopped) setError(friendlyError(e, "The network didn't answer this time. It keeps trying while this page is open."));
       }
@@ -53,7 +53,7 @@ export function RecoverPocket({ settings, rpId, resume, onNewPocket }: { setting
       const p = await beginRecovery(settings, kitKey);
       pocketRef.current = p;
       const first = await p.step();
-      setView(first.done ? { kind: "done", received: first.received } : { kind: "waiting", received: first.received, balance: first.balance, closedAt: p.closedAt });
+      setView(first.done ? { kind: "done", received: first.received } : { kind: "waiting", received: first.received, balance: first.balance, closedAt: p.closedAt, held: first.held, heldUntil: first.heldUntil });
     } catch (e) {
       setError(friendlyError(e, "Recovery didn't start. Nothing changed; please try again."));
       setView({ kind: resume ? "intro" : "confirm" });
@@ -78,6 +78,12 @@ export function RecoverPocket({ settings, rpId, resume, onNewPocket }: { setting
           Your old pocket is closed. Its {formatCkb(view.balance)} CKB goes to the wallet you filled it from after the network&apos;s safety wait ({safetyWait(settings)}),
           from about <time dateTime={readyAt.toISOString()}>{readyAt.toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" })}</time>.
         </p>
+        {view.held > 0n && (
+          <p className="lead" data-testid="recover-held">
+            Plus {formatCkb(view.held)} CKB you had put into a group order or request. It comes back after that hold runs out,
+            around <time dateTime={new Date(view.heldUntil).toISOString()}>{new Date(view.heldUntil).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</time>, unless the order filled and paid it out.
+          </p>
+        )}
         <p className="sub" style={{ margin: 0 }}>Keep this page open, or come back after then and tap Continue: your key signs the last step. Arrived so far: {formatCkb(view.received)} CKB.</p>
         {error && <div className="alert" role="alert">{error}</div>}
         {onNewPocket && <button type="button" className="btn second" onClick={onNewPocket}>Start a new pocket now</button>}

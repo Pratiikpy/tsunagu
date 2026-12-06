@@ -75,6 +75,9 @@ export interface RecoveryStart {
   baseline: string;
   /** When the channel was closed on chain (ms). */
   closedAt: number;
+  /** Money the pocket had sent into holds, in shannons, and when the last of them expires (ms). */
+  held: string;
+  heldUntil: number;
 }
 
 export interface RecoveryApi {
@@ -113,6 +116,9 @@ export interface RecoveryProgress {
   /** Arrived at the user's address so far, in shannons. */
   received: bigint;
   balance: bigint;
+  /** Sent into holds when the phone was lost: back after `heldUntil` unless the hold was paid. */
+  held: bigint;
+  heldUntil: number;
   done: boolean;
   /** A settlement signature was sent this round. */
   signed: boolean;
@@ -127,6 +133,8 @@ export class RecoveryPocket {
     readonly balance: bigint,
     private readonly baseline: bigint,
     readonly closedAt: number,
+    readonly held: bigint,
+    readonly heldUntil: number,
   ) {}
 
   /** Open the kit, restore it recovery-only, and have the server close the channel (or resume). */
@@ -144,7 +152,7 @@ export class RecoveryPocket {
     }
     const start = await api.start({ registration: JSON.parse(wallet.beginRegistration(lspNodeId, Date.now())), channelId, destination });
     wallet.finishRegistration(JSON.stringify(start.registration));
-    return new RecoveryPocket(wallet, api, channelId, destination, BigInt(start.balance), BigInt(start.baseline), start.closedAt);
+    return new RecoveryPocket(wallet, api, channelId, destination, BigInt(start.balance), BigInt(start.baseline), start.closedAt, BigInt(start.held ?? "0"), start.heldUntil ?? 0);
   }
 
   private token(): string {
@@ -178,6 +186,6 @@ export class RecoveryPocket {
     const arrived = this.balance > 0n ? received + RECOVERY_FEE_ALLOWANCE >= this.balance : true;
     // Done only when the server, reading the chain itself, agrees and has closed the old pocket.
     const done = arrived && (await this.api.finish(this.channelId).catch(() => false));
-    return { received, balance: this.balance, done, signed };
+    return { received, balance: this.balance, held: this.held, heldUntil: this.heldUntil, done, signed };
   }
 }

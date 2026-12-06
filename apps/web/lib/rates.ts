@@ -13,8 +13,13 @@ const FRESH_MS = 10 * 60_000;
 const STALE_LIMIT_MS = 24 * 60 * 60_000;
 const SOURCE = `https://api.coingecko.com/api/v3/simple/price?ids=nervos-network&vs_currencies=${RATE_CURRENCIES.join(",")}`;
 
-let cached: { rates: Rates; fetchedAt: number } | null = null;
-let inFlight: Promise<Rates | null> | null = null;
+/**
+ * One cache per server process. Next.js bundles pages and API routes as separate module instances,
+ * so a module-level cache gave the page and the payment routes different rates (a 3.6% gap seen
+ * on 6 Dec): the price shown and the price charged must come from the same rate.
+ */
+const shared = globalThis as unknown as { tsunaguRates?: { cached: { rates: Rates; fetchedAt: number } | null; inFlight: Promise<Rates | null> | null } };
+const state = (shared.tsunaguRates ??= { cached: null, inFlight: null });
 
 async function fetchRates(): Promise<Rates | null> {
   try {
@@ -36,10 +41,11 @@ async function fetchRates(): Promise<Rates | null> {
 /** Current rates, or null when no trustworthy rate is available. */
 export async function currentRates(): Promise<Rates | null> {
   const now = Date.now();
+  const cached = state.cached;
   if (cached && now - cached.fetchedAt < FRESH_MS) return cached.rates;
-  inFlight ??= fetchRates().finally(() => { inFlight = null; });
-  const fresh = await inFlight;
-  if (fresh) { cached = { rates: fresh, fetchedAt: now }; return fresh; }
+  state.inFlight ??= fetchRates().finally(() => { state.inFlight = null; });
+  const fresh = await state.inFlight;
+  if (fresh) { state.cached = { rates: fresh, fetchedAt: now }; return fresh; }
   return cached && now - cached.fetchedAt < STALE_LIMIT_MS ? cached.rates : null;
 }
 

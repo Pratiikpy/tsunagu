@@ -70,18 +70,23 @@ export function RecoverPocket({ settings, rpId, resume, onNewPocket }: { setting
     );
   }
   if (view.kind === "waiting") {
-    const readyAt = new Date(view.closedAt + (settings.network === "dev" ? 5 * 60_000 : 4 * 3_600_000));
+    // With a payment still held, Fiber releases the pocket's balance only once every pending payment
+    // has run out or been paid (fiber-lib watchtower), so everything comes back together then.
+    const safeAt = view.closedAt + (settings.network === "dev" ? 5 * 60_000 : 4 * 3_600_000);
+    const held = view.held > 0n;
+    const readyAt = new Date(held ? Math.max(safeAt, view.heldUntil) : safeAt);
+    const when = <time dateTime={readyAt.toISOString()}>{readyAt.toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</time>;
     return (
       <div className="card" data-testid="recover-waiting" style={{ gap: 10 }}>
         <span className="label">Your old pocket&apos;s money is on its way back</span>
-        <p className="lead">
-          Your old pocket is closed. Its {formatCkb(view.balance)} CKB goes to the wallet you filled it from after the network&apos;s safety wait ({safetyWait(settings)}),
-          from about <time dateTime={readyAt.toISOString()}>{readyAt.toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" })}</time>.
-        </p>
-        {view.held > 0n && (
+        {held ? (
           <p className="lead" data-testid="recover-held">
-            Plus {formatCkb(view.held)} CKB you had put into a group order or request. It comes back after that hold runs out,
-            around <time dateTime={new Date(view.heldUntil).toISOString()}>{new Date(view.heldUntil).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</time>, unless the order filled and paid it out.
+            Your old pocket is closed. It still had {formatCkb(view.held)} CKB held in a group order or request, so the network releases everything together once that
+            hold runs out: its {formatCkb(view.balance)} CKB, plus the {formatCkb(view.held)} CKB unless the order filled and paid it out. That is around {when}.
+          </p>
+        ) : (
+          <p className="lead">
+            Your old pocket is closed. Its {formatCkb(view.balance)} CKB goes to the wallet you filled it from after the network&apos;s safety wait ({safetyWait(settings)}), from about {when}.
           </p>
         )}
         <p className="sub" style={{ margin: 0 }}>Keep this page open, or come back after then and tap Continue: your key signs the last step. Arrived so far: {formatCkb(view.received)} CKB.</p>

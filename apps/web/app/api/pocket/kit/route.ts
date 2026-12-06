@@ -15,6 +15,11 @@ export async function GET(request: Request) {
   if (!user) return error;
   const pocket = await myPocket(user.id, pocketRole(request));
   if (!pocket) return jsonError(404, "No pocket yet");
+  // ?meta=1: only when the backup was last saved, for the "Backed up" line (no ciphertext sent).
+  if (new URL(request.url).searchParams.get("meta") === "1") {
+    const [m] = await db.select({ version: pocketKits.version, savedAt: pocketKits.updatedAt }).from(pocketKits).where(eq(pocketKits.pocketId, pocket.id));
+    return Response.json({ backup: m ? { version: m.version, savedAt: m.savedAt.toISOString() } : null }, { headers: { "cache-control": "no-store" } });
+  }
   const [kit] = await db.select().from(pocketKits).where(eq(pocketKits.pocketId, pocket.id));
   return kit ? Response.json({ version: kit.version, iv: kit.iv, ciphertext: kit.ciphertext }) : jsonError(404, "No backup yet");
 }

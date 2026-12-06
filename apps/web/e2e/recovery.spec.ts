@@ -29,6 +29,10 @@ test("a lost phone's pocket money comes back to the owner's wallet from a new de
   await expect(fan.page.getByTestId("tip-paid")).toBeVisible({ timeout: 180_000 });
   const channel = (await creator.page.getByTestId("balance").getAttribute("data-channel-id"))!;
   await expect(creator.page.getByTestId("balance")).toContainText(/\d+\.95 CKB/, { timeout: 120_000 });
+  // The pocket says it is backed up (a kit is saved before every signature).
+  await creator.page.reload();
+  await creator.page.getByRole("button", { name: "Open my pocket" }).click();
+  await expect(creator.page.getByTestId("backup-status")).toContainText("Backed up to your passkey", { timeout: 120_000 });
   // The hub's view: its remote side is the pocket's own balance.
   const pocketBalance = BigInt((await hubChannel(channel))!.remote_balance);
 

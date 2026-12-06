@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { friendlyError, getPocket, openFunded, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { recoveryStatus } from "@/lib/recovery-client";
 import { RecoverPocket } from "./RecoverPocket";
+import { BackupStatus } from "./BackupStatus";
 import { NotifyCard } from "../_ui/NotifyCard";
 import { useWalletFunding, WalletPanel } from "../_ui/WalletFunding";
 import { sealUnlockKeys } from "@/lib/unlock-client";
@@ -183,6 +184,7 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
               </Link>
             )}
             <span className="pill ok" style={{ alignSelf: "flex-start" }}>Open to receive</span>
+            <BackupStatus refreshKey={balance.spendable.toString()} />
             <div className="pocket-actions">
               <Link href="/pocket/add" className="pocket-action press" style={{ background: "var(--yuzu)" }}><Svg svg={POCKET[3]} />Add money</Link>
               <Link href="/pocket/out" className="pocket-action press"><Svg svg={POCKET[4]} />Take money out</Link>

@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, count, eq, gt, isNull } from "drizzle-orm";
 import { ccc } from "@ckb-ccc/core";
 import { formatCkb } from "@tsunagu/core";
 import { paymentRequests, users } from "@tsunagu/db";
@@ -7,6 +7,10 @@ import { apiPayload, listApiBlocks } from "@/lib/api-access";
 import { PayeeBusyError, ReceiveLimitError, createInstantCharge, receivingPocket } from "@/lib/charge";
 import { db, jsonError, log } from "@/lib/server";
 import { priced, RatesUnavailableError } from "@/lib/local-pricing";
+
+/** Unpaid app quotes a creator can have open at once, and how long each stays payable. */
+const MAX_OPEN_APP_QUOTES = 10;
+const APP_QUOTE_TTL_MS = 10 * 60_000;
 
 /**
  * Pay-per-request access for apps and AI agents (C_EditApi), in the shape of HTTP 402:
@@ -46,10 +50,17 @@ export async function GET(request: Request, { params }: { params: Promise<{ hand
     if (e instanceof RatesUnavailableError) return Response.json({ error: e.message }, { status: 503, headers: { "retry-after": "300" } });
     throw e;
   }
+  // Quotes cost nothing to ask for, and each one holds a payment slot until it expires: so they
+  // expire fast, and a creator has only so many open at once, leaving room for fans' payments.
+  const [open] = await db.select({ n: count() }).from(paymentRequests)
+    .where(and(eq(paymentRequests.payeeUserId, creator.id), eq(paymentRequests.purpose, "api_call"), eq(paymentRequests.status, "open"), gt(paymentRequests.expiresAt, new Date())));
+  if ((open?.n ?? 0) >= MAX_OPEN_APP_QUOTES) {
+    return Response.json({ error: "Too many unpaid requests are open for this creator. Pay one you already have, or try again in a few minutes." }, { status: 429, headers: { "retry-after": "120" } });
+  }
   try {
     const req = await db.transaction((tx) => createInstantCharge(tx, {
       payeeUserId: creator.id, payeePocket: pocket, payerUserId: null, blockId: block.id, purpose: "api_call", price: config.pricePerRequest,
-      description: `${block.title}: one request`, idempotencyKey: `api:${crypto.randomUUID()}`,
+      description: `${block.title}: one request`, idempotencyKey: `api:${crypto.randomUUID()}`, ttlMs: APP_QUOTE_TTL_MS,
     }));
     if (!req) return Response.json({ error: "No payment slot is free right now. Try again in a minute." }, { status: 503, headers: { "retry-after": "60" } });
     const price = formatCkb(config.pricePerRequest);

@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "campaign_participants_one_live_key" ON "campaign_participants" USING btree ("campaign_id","payer_user_id") WHERE "campaign_participants"."payer_user_id" IS NOT NULL AND "campaign_participants"."status" IN ('joining', 'held', 'paid');

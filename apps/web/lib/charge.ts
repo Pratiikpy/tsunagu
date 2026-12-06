@@ -23,6 +23,9 @@ export async function receivingPocket(userId: string): Promise<PocketRow | null>
 
 type Tx = Parameters<Parameters<typeof Db.transaction>[0]>[0];
 
+/** How long an instant charge stays payable by default. */
+export const DEFAULT_CHARGE_TTL_MS = 3_600_000;
+
 export interface ChargeInput {
   payeeUserId: string;
   /** The payee's pocket that receives it, from receivingPocket(). */
@@ -35,6 +38,8 @@ export interface ChargeInput {
   price: bigint;
   description: string;
   idempotencyKey: string;
+  /** How long the invoice stays payable; an hour unless the caller needs it shorter (app quotes). */
+  ttlMs?: number;
   /** Only use a pooled hash that carries this sealed key (unlocks and chapters). */
   requireWrapFor?: string;
 }
@@ -104,13 +109,13 @@ export async function createInstantCharge(tx: Tx, c: ChargeInput) {
   if (limit !== null && payeeAmount > limit) throw new ReceiveLimitError(limit);
   const quote = await quoteFor();
   const invoice = (await gateway.tenant("new_invoice", [{
-    amount: `0x${payeeAmount.toString(16)}`, currency: pocketSettings.invoiceCurrency, description: c.description.slice(0, 120), expiry: "0xe10",
+    amount: `0x${payeeAmount.toString(16)}`, currency: pocketSettings.invoiceCurrency, description: c.description.slice(0, 120), expiry: `0x${Math.round((c.ttlMs ?? DEFAULT_CHARGE_TTL_MS) / 1000).toString(16)}`,
     allow_trampoline_routing: true, final_expiry_delta: "0x5265c00", payment_hash: slot.hash, hash_algorithm: "ckb_hash",
   }], decryptToken(c.payeePocket.tokenCiphertext as string))) as { invoice_address: string };
   const [req] = await tx.insert(paymentRequests).values({
     payeeUserId: c.payeeUserId, payeePocketId: isHelper ? c.payeePocket.id : null, payerUserId: c.payerUserId, blockId: c.blockId, purpose: c.purpose, paymentHash: slot.hash,
     invoiceAddress: invoice.invoice_address, assetId: "ckb", assetAmount: payeeAmount, kind: "instant",
-    expiresAt: new Date(Date.now() + 3_600_000), platformFee: fee, idempotencyKey: c.idempotencyKey, quote,
+    expiresAt: new Date(Date.now() + (c.ttlMs ?? DEFAULT_CHARGE_TTL_MS)), platformFee: fee, idempotencyKey: c.idempotencyKey, quote,
   }).returning();
   if (!req) throw new Error("payment request insert returned nothing");
   await tx.update(hashPool).set({ usedByRequestId: req.id }).where(eq(hashPool.id, slot.id));

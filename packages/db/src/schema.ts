@@ -34,6 +34,8 @@ export const users = pgTable("users", {
   theme: text("theme").notNull().default("washi"),
   displayCurrency: text("display_currency").notNull().default("USD"),
   locale: text("locale").notNull().default("en"),
+  /** Notification preferences (Settings → Notifications): groups turned off, quiet hours, time zone. */
+  notifyPrefs: jsonb("notify_prefs"),
   ...stamps,
 }, (t) => [
   uniqueIndex("users_handle_key").on(t.handle),
@@ -304,7 +306,10 @@ export const campaignParticipants = pgTable("campaign_participants", {
   /** Set when the pledge did not open to its hash: a proof anyone can check. */
   blame: jsonb("blame"),
   ...stamps,
-}, (t) => [uniqueIndex("campaign_participants_request_key").on(t.paymentRequestId), check("campaign_participants_quantity", sql`${t.quantity} >= 1`)]);
+}, (t) => [uniqueIndex("campaign_participants_request_key").on(t.paymentRequestId), check("campaign_participants_quantity", sql`${t.quantity} >= 1`),
+  // One live place per person per order: two joins at the same moment can't both hold money.
+  uniqueIndex("campaign_participants_one_live_key").on(t.campaignId, t.payerUserId)
+    .where(sql`${t.payerUserId} IS NOT NULL AND ${t.status} IN ('joining', 'held', 'paid')`)]);
 
 export const asks = pgTable("asks", {
   id: id(),

@@ -1,0 +1,26 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { eq } from "drizzle-orm";
+import { users } from "@tsunagu/db";
+import { currentUser, db } from "@/lib/server";
+import { SettingsHeader } from "../SettingsHeader";
+import { ProfileForm } from "./ProfileForm";
+
+export const metadata: Metadata = { title: "Your name and line" };
+export const dynamic = "force-dynamic";
+
+/** The name and one-line bio fans see at the top of the page. */
+export default async function ProfilePage() {
+  const user = await currentUser();
+  if (!user) redirect("/signin");
+  if (!user.handle) redirect("/start");
+  const [me] = await db.select({ name: users.displayName, bio: users.bio }).from(users).where(eq(users.id, user.id));
+  return (
+    <div className="phone">
+      <SettingsHeader title="Your name" jp="なまえ" back="/home/settings" />
+      <main className="pocket-body" style={{ borderTop: 0, gap: 12 }}>
+        <ProfileForm handle={user.handle} name={me?.name ?? ""} bio={me?.bio ?? ""} />
+      </main>
+    </div>
+  );
+}

@@ -8,3 +8,5 @@ export * from "./settle-up.js";
 export * from "./supporters.js";
 export * from "./csv.js";
 export * from "./local-price.js";
+export * from "./notify-prefs.js";
+export * from "./client-address.js";

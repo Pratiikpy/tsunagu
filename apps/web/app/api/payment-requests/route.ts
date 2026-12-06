@@ -20,7 +20,7 @@ export async function POST(request: Request) {
   if (typeof body?.handle !== "string" || typeof body.blockId !== "string" || typeof body.price !== "string" || !/^\d{1,30}$/.test(body.price)) {
     return jsonError(400, "Missing creator, tip jar or amount");
   }
-  let price = BigInt(body.price);
+  const price = BigInt(body.price);
   const message = typeof body.message === "string" ? body.message.trim() : "";
   if (message && !validateMessage(message).ok) return jsonError(400, "Notes are at most 280 characters");
 
@@ -35,11 +35,13 @@ export async function POST(request: Request) {
     if (e instanceof RatesUnavailableError) return jsonError(503, e.message);
     throw e;
   }
-  // A tip jar priced locally: the page showed amounts at the rate then; take the chosen one at
-  // today's rate if it is within 3% (the rate may have refreshed since), so nobody pays a stale price.
-  if (block.local && !block.config.anyAmount) {
-    const near = config.amounts.find((a) => (a > price ? a - price : price - a) * 100n <= a * 3n);
-    if (near !== undefined) price = near;
+  // A tip jar priced locally: the page showed its amounts at the rate when it opened. If the rate
+  // has moved since, the fan is told the new amount and sends again; nothing is changed silently.
+  if (block.local && !block.config.anyAmount && !config.amounts.includes(price)) {
+    const near = config.amounts.find((a) => (a > price ? a - price : price - a) * 100n <= a * 5n);
+    if (near !== undefined) {
+      return Response.json({ error: `The price moved with the exchange rate since this page opened: it is now ${formatCkb(near)} CKB. Reload the page to send it.`, price: near.toString() }, { status: 409 });
+    }
   }
   if (!tipAmountAllowed(config, price)) {
     const offered = config.amounts.map((a) => `${formatCkb(a)} CKB`).join(", ");

@@ -1,5 +1,5 @@
 import { and, count, eq, inArray } from "drizzle-orm";
-import { MAX_OPEN_HOLDS_PER_CREATOR, TIP_MIN, validateGoalDraft, validateGroupOrder, validateGroupOrderDraft } from "@tsunagu/core";
+import { formatCkb, MAX_OPEN_HOLDS_PER_CREATOR, TIP_MIN, validateGoalDraft, validateGroupOrder, validateGroupOrderDraft } from "@tsunagu/core";
 import { blocks, campaigns, paymentRequests } from "@tsunagu/db";
 import { activePocket } from "@/lib/payments";
 import { db, decryptToken, gateway, jsonError, log, oracle, requireUser } from "@/lib/server";
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
     .where(and(eq(paymentRequests.payeeUserId, user.id), eq(paymentRequests.kind, "hold"), inArray(paymentRequests.status, ["open", "waiting", "held"])));
   if (isGoal) {
     // A goal must fit in the creator's receiving room as a whole.
-    if ((draft.targetAmount as bigint) > room) return jsonError(400, "Your pocket cannot hold that much yet. Lower the target or add receiving room");
+    if ((draft.targetAmount as bigint) > room) return jsonError(400, `Your pocket can receive at most ${formatCkb(room)} CKB at once, so a ${formatCkb(draft.targetAmount as bigint)} CKB goal can't be reached in it. Lower the target.`);
   } else {
     const capacity = validateGroupOrder({ target: draft.target, deadlineMs: draft.deadlineMs, nowMs: now, unitPrice: draft.unitPrice, dustLimit: TIP_MIN - 1n, freeReceivingRoom: room, openHolds: open?.n ?? 0 });
     if (!capacity.ok) return jsonError(400, capacity.reason);

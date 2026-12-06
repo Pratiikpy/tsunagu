@@ -1,0 +1,66 @@
+/**
+ * What a person wants to be told (Settings → Notifications, design C_Notifications). Every kind of
+ * push belongs to one group the person can turn off; quiet hours hold non-urgent pushes until morning
+ * in their own time zone, except money waiting for them, which goes back to the sender if they don't
+ * open the app in time.
+ */
+export const NOTIFY_GROUPS = ["waiting", "filled", "deadlines", "requests", "supporters", "yours"] as const;
+export type NotifyGroup = (typeof NOTIFY_GROUPS)[number];
+
+/** Which group each kind of notification belongs to. */
+export const NOTIFY_KIND_GROUP: Readonly<Record<string, NotifyGroup>> = {
+  "payment.waiting": "waiting",
+  "order.filled": "filled",
+  "order.closing": "deadlines",
+  "request.new": "requests",
+  "supporters.daily": "supporters",
+  "request.delivered": "yours",
+  "membership.renew": "yours",
+};
+
+export interface NotifyPrefs {
+  /** Groups turned off. */
+  readonly off: readonly NotifyGroup[];
+  /** Hold pushes from 23:00 to 07:00 in `timeZone`. */
+  readonly quietHours: boolean;
+  /** IANA time zone from the person's browser, e.g. "Asia/Manila". */
+  readonly timeZone: string;
+}
+
+export const DEFAULT_NOTIFY_PREFS: NotifyPrefs = { off: [], quietHours: true, timeZone: "UTC" };
+const QUIET_FROM = 23;
+const QUIET_UNTIL = 7;
+
+export function notifyPrefsFromJson(raw: unknown): NotifyPrefs {
+  if (typeof raw !== "object" || raw === null) return DEFAULT_NOTIFY_PREFS;
+  const r = raw as Record<string, unknown>;
+  const off = Array.isArray(r.off) ? r.off.filter((g): g is NotifyGroup => (NOTIFY_GROUPS as readonly string[]).includes(g as string)) : [];
+  const timeZone = typeof r.timeZone === "string" && validTimeZone(r.timeZone) ? r.timeZone : "UTC";
+  return { off: [...new Set(off)], quietHours: r.quietHours !== false, timeZone };
+}
+
+export function validTimeZone(tz: string): boolean {
+  if (tz.length > 64) return false;
+  try { new Intl.DateTimeFormat("en-US", { timeZone: tz }); return true; } catch { return false; }
+}
+
+/** The local hour (0–23) at `now` in `timeZone`. */
+export function localHour(now: Date, timeZone: string): number {
+  const h = new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", hourCycle: "h23" }).format(now);
+  return Number(h) % 24;
+}
+
+/**
+ * send: push it now; later: quiet hours, try again on a later run; skip: the person turned this off.
+ * Unknown kinds are sent (a new kind must never be silently dropped).
+ */
+export function notifyDecision(prefs: NotifyPrefs, kind: string, now: Date): "send" | "later" | "skip" {
+  const group = NOTIFY_KIND_GROUP[kind];
+  if (group && prefs.off.includes(group)) return "skip";
+  // Money waiting still comes through in quiet hours: it goes back to the sender if not accepted.
+  if (prefs.quietHours && group !== "waiting") {
+    const h = localHour(now, prefs.timeZone);
+    if (h >= QUIET_FROM || h < QUIET_UNTIL) return "later";
+  }
+  return "send";
+}

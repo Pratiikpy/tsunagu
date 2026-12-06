@@ -3,7 +3,7 @@ import { paymentRequests, users } from "@tsunagu/db";
 import { HubError } from "@tsunagu/gateway";
 import { PayeeBusyError, ChargeLimitError, createInstantCharge, receivingPocket, sleepIfAway , ReceiveLimitError} from "@/lib/charge";
 import { db, jsonError, log, requireUser } from "@/lib/server";
-import { unlockBlock } from "@/lib/unlocks";
+import { paidUnlock, unlockBlock } from "@/lib/unlocks";
 import { priced, RatesUnavailableError } from "@/lib/local-pricing";
 
 /**
@@ -20,6 +20,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
 
   const block = await unlockBlock((await params).blockId);
   if (!block || block.status !== "live" || !block.config.assetId) return jsonError(404, "This isn't for sale right now");
+  // Already bought: nothing to buy twice (the file opens from the payment that bought it).
+  if (await paidUnlock(user.id, block.id)) return jsonError(409, "You already have this. Open it from the page");
   if (block.userId === user.id) return jsonError(400, "You can't buy your own unlock");
   const [creator] = await db.select({ handle: users.handle, name: users.displayName }).from(users).where(eq(users.id, block.userId));
   const creatorPocket = await receivingPocket(block.userId);

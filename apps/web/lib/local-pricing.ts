@@ -16,13 +16,18 @@ export class RatesUnavailableError extends Error {
 
 /**
  * The block's config with every locally priced field in CKB at today's rate (ADR-9 amended). A
- * block priced in CKB comes back unchanged. Never charges at a missing or stale rate: it refuses.
+ * block priced in CKB comes back unchanged. Never charges at a missing rate, or one older than
+ * CHARGE_RATE_MAX_AGE_MS (the cache keeps older ones for display only): it refuses.
  */
+/** A payment converts only at a rate at most this old (the price display may use an older one). */
+export const CHARGE_RATE_MAX_AGE_MS = 30 * 60_000;
+
 export async function priced<T extends object>(view: { config: T; local?: LocalPricing | null }): Promise<T> {
   if (!view.local) return view.config;
   const rates = await currentRates();
   const perCkb = rates?.perCkb[view.local.currency as RateCurrency];
-  if (!perCkb) throw new RatesUnavailableError(view.local.currency);
+  const fresh = rates ? Date.now() - Date.parse(rates.at) <= CHARGE_RATE_MAX_AGE_MS : false;
+  if (!perCkb || !fresh) throw new RatesUnavailableError(view.local.currency);
   return applyLocalPricing(view.config, view.local, perCkb);
 }
 

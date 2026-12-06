@@ -1,6 +1,6 @@
-import { formatCkb, RENEW_OPENS_MS } from "@tsunagu/core";
-import { asks, blocks, campaigns, memberships, notificationLog, paymentRequests, pushSubscriptions, users, type schema } from "@tsunagu/db";
-import { aliasedTable, and, between, eq, gt, inArray, isNotNull, isNull } from "drizzle-orm";
+import { formatCkb, notifyDecision, notifyPrefsFromJson, RENEW_OPENS_MS } from "@tsunagu/core";
+import { asks, blocks, campaigns, memberships, messages, notificationLog, paymentRequests, pushSubscriptions, users, type schema } from "@tsunagu/db";
+import { aliasedTable, and, between, count, eq, gt, gte, inArray, isNotNull, isNull, lt } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { generateRequestDetails } from "web-push";
 
@@ -28,7 +28,7 @@ export interface PushMessage {
   readonly tag: string;
 }
 
-export type NotificationKind = "payment.waiting" | "request.new" | "request.delivered" | "membership.renew" | "test";
+export type NotificationKind = "payment.waiting" | "request.new" | "request.delivered" | "membership.renew" | "order.filled" | "order.closing" | "supporters.daily" | "test";
 
 export interface Due {
   readonly userId: string;
@@ -55,8 +55,13 @@ export function webPushSender(vapid: { subject: string; publicKey: string; priva
 }
 
 /** Events older than this are never notified (a new deployment does not replay history). */
-export const NOTIFY_LOOKBACK_MS = 2 * 3_600_000;
+// 9 hours: long enough that a push held through quiet hours (up to 8 h) is still found in the morning.
+export const NOTIFY_LOOKBACK_MS = 9 * 3_600_000;
 const KIND_WORD: Record<string, string> = { question: "question", commission: "commission", booking: "booking" };
+
+/** Group orders and goals closing within this long get a reminder. */
+const CLOSING_SOON_MS = 24 * 3_600_000;
+const DAY_MS = 24 * 3_600_000;
 
 const nameOf = (u: { handle: string | null; displayName: string | null } | null | undefined) => u?.displayName || u?.handle || "Someone";
 const shortDate = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -115,6 +120,44 @@ export async function dueNotifications(db: Db, now: Date): Promise<Due[]> {
       message: { title: `${m.title}: renew by ${shortDate(end)}`, body: "Tap to keep your membership. Nothing renews by itself.", url: "/clubs", tag: `club-${m.id}` },
     });
   }
+  // A group order or goal filled: the creator's pocket collects the held money when she opens it.
+  const filled = await db.select({ id: campaigns.id, creatorId: blocks.userId, title: blocks.title, kind: campaigns.kind })
+    .from(campaigns).innerJoin(blocks, eq(campaigns.blockId, blocks.id))
+    .where(and(eq(campaigns.status, "filled"), inArray(campaigns.kind, ["group_order", "goal"]), gt(campaigns.updatedAt, since)));
+  for (const f of filled) {
+    out.push({
+      userId: f.creatorId, kind: "order.filled", subject: f.id,
+      message: { title: `${f.title} ${f.kind === "goal" ? "reached its goal" : "filled"}!`, body: "Open Tsunagu so your pocket collects the money.", url: `/home/orders/${f.id}`, tag: `order-${f.id}` },
+    });
+  }
+
+  // A group order or goal closes within a day and hasn't filled yet.
+  const closing = await db.select({ id: campaigns.id, creatorId: blocks.userId, title: blocks.title, deadline: campaigns.deadlineAt })
+    .from(campaigns).innerJoin(blocks, eq(campaigns.blockId, blocks.id))
+    .where(and(eq(campaigns.status, "open"), inArray(campaigns.kind, ["group_order", "goal"]), between(campaigns.deadlineAt, now, new Date(now.getTime() + CLOSING_SOON_MS))));
+  for (const c of closing) {
+    const hours = Math.max(1, Math.round((c.deadline.getTime() - now.getTime()) / 3_600_000));
+    out.push({
+      userId: c.creatorId, kind: "order.closing", subject: `${c.id}:closing`,
+      message: { title: `${c.title} closes in ${hours} h`, body: "If it doesn't fill by then, everyone's money goes back by itself.", url: `/home/orders/${c.id}`, tag: `order-${c.id}` },
+    });
+  }
+
+  // Once a day: how many supporters left a note yesterday (UTC day).
+  const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const yesterday = new Date(dayStart.getTime() - DAY_MS);
+  const notes = await db.select({ creatorId: paymentRequests.payeeUserId, n: count() })
+    .from(messages).innerJoin(paymentRequests, eq(messages.paymentRequestId, paymentRequests.id))
+    .where(and(eq(paymentRequests.status, "paid"), eq(messages.public, true), gte(paymentRequests.updatedAt, yesterday), lt(paymentRequests.updatedAt, dayStart)))
+    .groupBy(paymentRequests.payeeUserId);
+  for (const s of notes) {
+    const n = Number(s.n);
+    if (n === 0) continue;
+    out.push({
+      userId: s.creatorId, kind: "supporters.daily", subject: yesterday.toISOString().slice(0, 10),
+      message: { title: `${n} ${n === 1 ? "supporter" : "supporters"} left you a note yesterday`, body: "See them on your thank-you wall.", url: "/home", tag: "supporters" },
+    });
+  }
   return out;
 }
 
@@ -156,8 +199,14 @@ export async function deliver(db: Db, send: Sender, userId: string, message: Pus
 /** Claim and send everything due now. Returns how many notifications were sent to at least one device. */
 export async function runNotifications(db: Db, send: Sender, now = new Date(), onError?: (error: unknown) => void): Promise<{ due: number; sent: number }> {
   const due = await dueNotifications(db, now);
+  // Each person's preferences decide: send now, hold for quiet hours (a later run), or not at all.
+  const ids = [...new Set(due.map((d) => d.userId))];
+  const prefRows = ids.length ? await db.select({ id: users.id, prefs: users.notifyPrefs }).from(users).where(inArray(users.id, ids)) : [];
+  const prefsOf = new Map(prefRows.map((r) => [r.id, notifyPrefsFromJson(r.prefs)]));
   let sent = 0;
   for (const d of due) {
+    const decision = notifyDecision(prefsOf.get(d.userId) ?? notifyPrefsFromJson(null), d.kind, now);
+    if (decision !== "send") continue;
     const [claimed] = await db.insert(notificationLog).values({ userId: d.userId, kind: d.kind, subject: d.subject })
       .onConflictDoNothing().returning({ id: notificationLog.id });
     if (!claimed) continue;

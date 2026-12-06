@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { clientAddressFrom } from "@tsunagu/core";
 
 /**
  * Every request passes here first (Next.js proxy). It applies three protections from
@@ -34,15 +35,10 @@ function limited(key: string, perMinute: number, now: number): boolean {
   return h.count > perMinute;
 }
 
-/**
- * The client's address. Forwarded headers are trusted only behind our own reverse proxy
- * (TRUST_PROXY_HEADERS=1), since anyone can send them; otherwise every request counts as one client.
- */
+/** The client's address for rate limits (see clientAddressFrom in @tsunagu/core). */
 function clientAddress(request: NextRequest): string {
-  if (process.env.TRUST_PROXY_HEADERS !== "1") return "direct";
-  return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || request.headers.get("x-real-ip") || "direct";
+  return clientAddressFrom(request.headers.get("x-forwarded-for"), request.headers.get("x-real-ip"), process.env.TRUST_PROXY_HEADERS);
 }
-
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const method = request.method.toUpperCase();

@@ -1,0 +1,31 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { eq } from "drizzle-orm";
+import { notifyPrefsFromJson } from "@tsunagu/core";
+import { users } from "@tsunagu/db";
+import { currentUser, db } from "@/lib/server";
+import { NotifyCard } from "../../../_ui/NotifyCard";
+import { SettingsHeader } from "../SettingsHeader";
+import { NotifyPrefsForm } from "./NotifyPrefsForm";
+
+export const metadata: Metadata = { title: "Notifications" };
+export const dynamic = "force-dynamic";
+
+/** Notifications (design board C_Notifications): this browser's push, and which kinds to send. */
+export default async function NotificationsPage() {
+  const user = await currentUser();
+  if (!user) redirect("/signin");
+  if (!user.handle) redirect("/start");
+  const [me] = await db.select({ prefs: users.notifyPrefs }).from(users).where(eq(users.id, user.id));
+  const prefs = notifyPrefsFromJson(me?.prefs);
+  return (
+    <div className="phone">
+      <SettingsHeader title="Notifications" jp="おしらせ" back="/home/settings" art="/art/c_notifications-1.svg" />
+      <main className="pocket-body" style={{ borderTop: 0, gap: 12 }}>
+        <p className="lead" style={{ margin: 0 }}>Waiting money needs you. Payments wait up to a day for your key, then go back to the sender. Keep these on.</p>
+        <NotifyCard />
+        <NotifyPrefsForm off={[...prefs.off]} quietHours={prefs.quietHours} />
+      </main>
+    </div>
+  );
+}

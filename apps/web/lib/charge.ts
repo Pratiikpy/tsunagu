@@ -68,6 +68,27 @@ export class ReceiveLimitError extends Error {
   }
 }
 
+/** How long an unpaid payment request keeps its share of the payee's receiving room reserved. */
+export const ROOM_RESERVATION_MS = 10 * 60_000;
+
+/**
+ * Check that a new payment of `amount` fits the payee's receiving room, counting payments asked for
+ * in the last ROOM_RESERVATION_MS that haven't arrived yet (the hub's view only shrinks once they
+ * do). Takes a per-payee lock for the rest of the transaction, so two payments asked for at the same
+ * moment can't both be promised the same room. Throws ReceiveLimitError when it doesn't fit.
+ */
+export async function reserveRoom(tx: Tx, payeeUserId: string, pocket: PocketRow, amount: bigint): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`receive:${pocket.id}`}))`);
+  const limit = await receivable(pocket);
+  if (limit === null) return; // The hub couldn't say: let the payment try, as before.
+  const helperFilter = pocket.role === "helper" ? eq(paymentRequests.payeePocketId, pocket.id) : isNull(paymentRequests.payeePocketId);
+  const [pending] = await tx.select({ sum: sql<string | null>`sum(${paymentRequests.assetAmount})` }).from(paymentRequests)
+    .where(and(eq(paymentRequests.payeeUserId, payeeUserId), helperFilter, eq(paymentRequests.status, "open"),
+      gt(paymentRequests.createdAt, new Date(Date.now() - ROOM_RESERVATION_MS)), gt(paymentRequests.expiresAt, new Date())));
+  const room = limit - BigInt(pending?.sum ?? 0);
+  if (amount > room) throw new ReceiveLimitError(room > 0n ? room : 0n);
+}
+
 /** The most the payee can receive in one payment, from their own channel view; null if unknown. */
 export async function receivable(p: PocketRow): Promise<bigint | null> {
   if (!p.tokenCiphertext) return null;
@@ -105,8 +126,7 @@ export async function createInstantCharge(tx: Tx, c: ChargeInput) {
   // No hash: an away payee can't make more (the caller says so); an open pocket is only busy.
   if (!slot) { if (isConnected(c.payeePocket)) throw new PayeeBusyError(); return null; }
   const { fee, payeeAmount } = platformFee(c.price, pocketSettings.platformFeeBasisPoints);
-  const limit = await receivable(c.payeePocket);
-  if (limit !== null && payeeAmount > limit) throw new ReceiveLimitError(limit);
+  await reserveRoom(tx, c.payeeUserId, c.payeePocket, payeeAmount);
   const quote = await quoteFor();
   const invoice = (await gateway.tenant("new_invoice", [{
     amount: `0x${payeeAmount.toString(16)}`, currency: pocketSettings.invoiceCurrency, description: c.description.slice(0, 120), expiry: `0x${Math.round((c.ttlMs ?? DEFAULT_CHARGE_TTL_MS) / 1000).toString(16)}`,

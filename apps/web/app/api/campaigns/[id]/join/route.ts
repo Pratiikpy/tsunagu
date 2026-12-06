@@ -6,7 +6,7 @@ import { campaignView } from "@/lib/campaigns";
 import { activePocket, isConnected } from "@/lib/payments";
 import { quoteFor } from "@/lib/rates";
 import { db, decryptToken, gateway, jsonError, log, payments, pocketSettings, requireUser } from "@/lib/server";
-import { receivable, ReceiveLimitError } from "@/lib/charge";
+import { ReceiveLimitError, reserveRoom } from "@/lib/charge";
 
 const hex64 = /^[0-9a-f]{64}$/;
 
@@ -57,20 +57,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     price = share;
   }
   const { fee, payeeAmount } = platformFee(price, pocketSettings.platformFeeBasisPoints);
-  // Held money also has to fit what the creator's pocket can receive (with the holds already in it).
-  const limit = await receivable(creatorPocket);
-  if (limit !== null && payeeAmount > limit) return jsonError(409, new ReceiveLimitError(limit).message);
   const deadline = Date.parse(c.deadline);
   const now = Date.now();
   const finalExpiryDeltaMs = holdFinalExpiryDelta(deadline, now);
   const quote = await quoteFor();
   try {
-    const invoice = (await gateway.tenant("new_invoice", [{
-      amount: `0x${payeeAmount.toString(16)}`, currency: pocketSettings.invoiceCurrency, description: `${c.title} (${c.kind === "ask" ? "question" : c.kind === "goal" ? "goal" : "group order"})`,
-      expiry: `0x${Math.max(60, Math.floor((deadline - now) / 1000)).toString(16)}`, allow_trampoline_routing: true,
-      final_expiry_delta: `0x${finalExpiryDeltaMs.toString(16)}`, payment_hash: `0x${hash}`, hash_algorithm: "sha256",
-    }], decryptToken(creatorPocket.tokenCiphertext))) as { invoice_address: string };
     const created = await db.transaction(async (tx) => {
+      // Held money also has to fit what the creator's pocket can receive (with the holds already in
+      // it, and joins asked for a moment ago that haven't arrived yet).
+      await reserveRoom(tx, c.creatorId, creatorPocket, payeeAmount);
+      const invoice = (await gateway.tenant("new_invoice", [{
+        amount: `0x${payeeAmount.toString(16)}`, currency: pocketSettings.invoiceCurrency, description: `${c.title} (${c.kind === "ask" ? "question" : c.kind === "goal" ? "goal" : "group order"})`,
+        expiry: `0x${Math.max(60, Math.floor((deadline - now) / 1000)).toString(16)}`, allow_trampoline_routing: true,
+        final_expiry_delta: `0x${finalExpiryDeltaMs.toString(16)}`, payment_hash: `0x${hash}`, hash_algorithm: "sha256",
+      }], decryptToken(creatorPocket.tokenCiphertext as string))) as { invoice_address: string };
       const [req] = await tx.insert(paymentRequests).values({
         payeeUserId: c.creatorId, payerUserId: user.id, blockId: c.blockId, purpose: c.kind, paymentHash: `0x${hash}`, hashAlgorithm: "sha256",
         invoiceAddress: invoice.invoice_address, assetId: "ckb", assetAmount: payeeAmount, kind: "hold", holdDeadlineAt: new Date(deadline),
@@ -88,6 +88,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
     return Response.json({ id: created.id, invoice: created.invoiceAddress, paymentHash: created.paymentHash, price: price.toString(), deadlineMs: deadline, finalExpiryDeltaMs });
   } catch (e) {
+    if (e instanceof ReceiveLimitError) return jsonError(409, e.message);
     if (e instanceof HubError) { log.error("join_hub_error", { error: e.message }); return jsonError(502, "The hub could not start this payment. Nothing was taken; try again."); }
     if (String((e as { code?: string }).code) === "23505") return jsonError(409, "That payment is already in progress");
     throw e;

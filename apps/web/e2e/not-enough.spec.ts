@@ -41,6 +41,14 @@ test("a treat bigger than the pocket asks for more money and sends nothing", asy
   expect(BigInt((await hubChannel(fanChannel))!.remote_balance)).toBe(before);
   const csv = await (await creator.page.request.get("/api/money/export")).text();
   expect(csv.trim().split("\r\n")).toHaveLength(1);
+  // Two payments asked for at the same moment that only fit one at a time: one is promised the
+  // room, the other is refused (each alone would fit). Nothing is charged either way.
+  const limitCkb = Number((((await big.json()) as { error: string }).error.match(/at once is ([\d,.]+) CKB/)![1]!).replaceAll(",", ""));
+  const share = BigInt(Math.floor(limitCkb * 0.6)) * 100_000_000n;
+  const both = await Promise.all([1, 2].map((n) => fan.page.request.post("/api/payment-requests", {
+    headers: { "idempotency-key": `race-${n}-${Date.now()}` }, data: { handle: creator.handle, blockId: blocks[0]?.id, price: share.toString() },
+  })));
+  expect(both.map((r) => r.status()).sort()).toEqual([200, 409]);
   await stop();
   expect(errors).toEqual([]);
 });

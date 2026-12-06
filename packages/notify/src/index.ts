@@ -4,13 +4,17 @@ import { aliasedTable, and, between, eq, gt, inArray, isNotNull, isNull } from "
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { generateRequestDetails } from "web-push";
 
+/** Consecutive failed sends after which a push subscription is dropped. */
+export const MAX_PUSH_FAILURES = 10;
+
 /**
  * Web Push notifications for the moments a person must act or wants to know (PRD §3.3: the most
  * important alert is a payment waiting for the creator, which goes back if she doesn't open the app).
  *
  * The worker calls `run()` every minute. Each due notification is claimed once in notification_log
  * (unique per person, kind and subject), then sent to every browser the person turned it on in.
- * Subscriptions the push service reports gone (404, 410) are deleted.
+ * Subscriptions the push service reports gone (404, 410) are deleted, and so are ones that fail
+ * MAX_PUSH_FAILURES times in a row.
  */
 
 export type Db = NodePgDatabase<typeof schema>;
@@ -140,6 +144,9 @@ export async function deliver(db: Db, send: Sender, userId: string, message: Pus
       const status = (e as { statusCode?: number }).statusCode;
       if (status !== 404 && status !== 410) onError?.(e);
       if (status === 404 || status === 410) await db.delete(pushSubscriptions).where(eq(pushSubscriptions.id, s.id));
+      // A subscription that keeps failing (the browser's push service unreachable) is retired after
+      // MAX_PUSH_FAILURES in a row, so a dead endpoint isn't retried on every notification forever.
+      else if (s.failures + 1 >= MAX_PUSH_FAILURES) await db.delete(pushSubscriptions).where(eq(pushSubscriptions.id, s.id));
       else await db.update(pushSubscriptions).set({ failures: s.failures + 1 }).where(eq(pushSubscriptions.id, s.id));
     }
   }

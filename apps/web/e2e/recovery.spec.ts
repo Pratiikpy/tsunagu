@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import pg from "pg";
 import { addTipJar, env, hubChannel, onTestnet, person, rpc, startMining } from "./helpers";
 
 /**
@@ -7,13 +8,15 @@ import { addTipJar, env, hubChannel, onTestnet, person, rpc, startMining } from 
  * synced passkey). Opening the pocket offers recovery; the backup closes the old pocket and its
  * money arrives at the creator's own wallet. Then a new pocket opens on this device.
  *
+ * Runs on the dev chain (epochs mined) and on testnet (the real ~4 h safety wait).
+ *
  * Limit: Chrome's virtual authenticator can't export a passkey's PRF secret, so the "new phone" is
  * this same browser with its pocket storage removed. Cross-device PRF stays NOT VERIFIED (ADR-14).
  */
 test("a lost phone's pocket money comes back to the owner's wallet from a new device", async ({ browser }, info) => {
-  test.skip(onTestnet, "Dev chain first: testnet recovery needs its contract cells pinned");
   test.skip(info.project.name !== "phone", "one run per suite");
-  test.setTimeout(1_200_000);
+  // Testnet waits out the real safety wait (one epoch, about 4 hours); the dev chain mines it.
+  test.setTimeout(onTestnet ? 7 * 3_600_000 : 1_200_000);
   const errors: string[] = [];
   const stopMining = startMining();
   const creatorCtx = await browser.newContext(info.project.use);
@@ -25,7 +28,7 @@ test("a lost phone's pocket money comes back to the owner's wallet from a new de
   await fan.page.getByRole("button", { name: "Send 5 CKB treat" }).click();
   await expect(fan.page.getByTestId("tip-paid")).toBeVisible({ timeout: 180_000 });
   const channel = (await creator.page.getByTestId("balance").getAttribute("data-channel-id"))!;
-  await expect(creator.page.getByTestId("balance")).toContainText("404.95 CKB", { timeout: 60_000 });
+  await expect(creator.page.getByTestId("balance")).toContainText(/\d+\.95 CKB/, { timeout: 120_000 });
   // The hub's view: its remote side is the pocket's own balance.
   const pocketBalance = BigInt((await hubChannel(channel))!.remote_balance);
 
@@ -36,9 +39,6 @@ test("a lost phone's pocket money comes back to the owner's wallet from a new de
       await new Promise<void>((resolve) => { const r = indexedDB.deleteDatabase(name); r.onsuccess = r.onerror = r.onblocked = () => resolve(); });
     }
   });
-  const { walletLockScript } = (await (await creatorCtx.request.get("/api/dev/funding")).json()) as { walletLockScript: unknown };
-  const atWallet = async () => BigInt(((await rpc(env.CKB_RPC_URL!, "get_cells_capacity", [{ script: walletLockScript, script_type: "lock" }])) as { capacity: string }).capacity);
-  const before = await atWallet();
 
   await creator.page.goto("/pocket");
   await creator.page.getByRole("button", { name: "Open my pocket" }).click();
@@ -54,18 +54,27 @@ test("a lost phone's pocket money comes back to the owner's wallet from a new de
   // The safety wait: mine epochs on the dev chain until the watchtower asks and the kit signs.
   const ckb = env.CKB_RPC_URL!;
   const epochs = (async () => {
+    if (onTestnet) return;
     for (let i = 0; i < 120; i++) {
       if (await creator.page.getByTestId("recover-done").isVisible().catch(() => false)) return;
       await rpc(ckb, "generate_epochs", ["0x1"]).catch(() => undefined);
       await new Promise((r) => setTimeout(r, 3000));
     }
   })();
-  await expect(creator.page.getByTestId("recover-done")).toBeVisible({ timeout: 900_000 });
+  await expect(creator.page.getByTestId("recover-done")).toBeVisible({ timeout: onTestnet ? 6.5 * 3_600_000 : 900_000 });
   await epochs;
   await creator.page.screenshot({ path: `e2e-shots/${info.project.name}-recover-4-done.png`, fullPage: true });
 
-  // Source of truth: the creator's own wallet received the pocket's balance (less the small settlement fee).
-  expect((await atWallet()) - before).toBeGreaterThanOrEqual(pocketBalance - 1_000_000n);
+  // Source of truth: the chain. The recovery record holds where the money went and what that
+  // address held before; it now holds the pocket's balance more (less the small settlement fee).
+  const db = new pg.Client({ connectionString: env.DATABASE_URL });
+  await db.connect();
+  const rec = (await db.query("select p.recovery, p.status from pockets p join users u on u.id = p.user_id where u.handle = $1 and p.recovery is not null", [creator.handle])).rows[0] as { recovery: { baseline: string; balance: string; destination: unknown }; status: string };
+  await db.end();
+  expect(rec.status).toBe("closed");
+  expect(BigInt(rec.recovery.balance)).toBe(pocketBalance);
+  const now = BigInt(((await rpc(ckb, "get_cells_capacity", [{ script: rec.recovery.destination, script_type: "lock" }])) as { capacity: string }).capacity);
+  expect(now - BigInt(rec.recovery.baseline)).toBeGreaterThanOrEqual(pocketBalance - 1_000_000n);
   const closed = (await rpc(env.HUB_RPC_URL!, "list_channels", [{ include_closed: true }], env.LSP_OPERATOR_TOKEN)) as { channels: Array<{ channel_id: string; state: { state_name: string } }> };
   expect(closed.channels.find((c) => c.channel_id === channel)?.state.state_name).toBe("Closed");
 

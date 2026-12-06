@@ -1,25 +1,6 @@
-import { expect, test, type Browser, type Page, type TestInfo } from "@playwright/test";
-import { hubChannel, onTestnet, person, startMining } from "./helpers";
-import { addRusd } from "./rusd-helpers";
-
-const RUSD = 100_000_000n;
-
-/** A person with a pocket and `rusd` of RUSD in it; returns their page, handle and RUSD channel. */
-async function rusdPerson(browser: Browser, info: TestInfo, label: string, errors: string[], rusd = "10 RUSD") {
-  const p = await person(await browser.newContext(info.project.use), label, errors);
-  const channel = await addRusd(p.page, rusd);
-  return { ...p, channel };
-}
-
-/** The pocket screen open, so the pocket signs (both its channels). */
-async function serve(page: Page) {
-  await page.goto("/pocket");
-  await page.getByRole("button", { name: "Open my pocket" }).click();
-  await expect(page.getByTestId("balance")).toBeVisible({ timeout: 180_000 });
-  await expect(page.getByTestId("rusd-balance")).toBeVisible({ timeout: 60_000 });
-}
-
-const balanceOf = async (channel: string) => BigInt((await hubChannel(channel))!.remote_balance);
+import { expect, test, type Page } from "@playwright/test";
+import { onTestnet, startMining } from "./helpers";
+import { balanceOf, RUSD, rusdPerson, serve } from "./rusd-helpers";
 
 async function startRusdOrder(page: Page, title: string, price: string, target: number): Promise<string> {
   await page.goto("/home/orders/new");

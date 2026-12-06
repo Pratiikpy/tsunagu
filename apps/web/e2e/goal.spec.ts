@@ -40,6 +40,11 @@ test("a goal is reached by two supporters with different shares and settles exac
   await expect(creator.page.getByTestId("order-count")).toHaveText("35 of 30 CKB", { timeout: 60_000 });
   await creator.page.getByRole("button", { name: "Confirm and charge everyone" }).click();
   await expect(creator.page.getByTestId("order-done")).toContainText("Everyone's charged", { timeout: 300_000 });
+  // The joiners list shows each supporter's own share, not the smallest one.
+  const rows = creator.page.locator(".activity li");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({ hasText: "10 CKB" })).toHaveCount(1);
+  await expect(rows.filter({ hasText: "25 CKB" })).toHaveCount(1);
   // Hub: the creator received 9.9 + 24.75 CKB exactly (each share less its 1% fee).
   await expect.poll(async () => BigInt((await hubChannel(creatorChannel))!.remote_balance) - before, { timeout: 120_000 }).toBe(990_000_000n + 2_475_000_000n);
   await stop();

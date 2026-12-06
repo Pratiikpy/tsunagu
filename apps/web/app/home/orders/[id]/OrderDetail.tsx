@@ -13,7 +13,7 @@ import { AmountBar } from "../../../_ui/AmountBar";
 import { LocalTime } from "../../../_ui/LocalTime";
 import { Thread } from "../../../_ui/Thread";
 
-interface Joiner { name: string; status: string; at: string; blamed: boolean }
+interface Joiner { name: string; status: string; at: string; blamed: boolean; amount: string | null }
 type Props = { view: CampaignView; joiners: Joiner[]; settings: PocketSettings; rpId: string };
 
 const STAMP: Record<string, string> = { joining: "Joining", held: "Held", paid: "Paid", refunded: "Returned", failed: "Failed" };
@@ -94,7 +94,7 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
           {joiners.length === 0 ? <p className="sub">No one yet. Share your page to fill it.</p> : (
             <ul>{joiners.map((j, i) => (
               <li key={`${j.at}${i}`}><span className="grow"><span className="row-title">{j.name}</span><span className="sub">joined <LocalTime iso={j.at} style="date" />{j.blamed ? " · pledge didn't open, refunded" : ""}</span></span>
-                <span className="display act-amount">{fmt(price)}</span><span className="stamp">{STAMP[j.status] ?? j.status}</span></li>
+                <span className="display act-amount">{fmt(j.amount === null ? price : BigInt(j.amount))}</span><span className="stamp">{STAMP[j.status] ?? j.status}</span></li>
             ))}</ul>
           )}
         </section>
@@ -107,7 +107,7 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
         {confirmClose && (s === "open" || s === "filled") && (
           <div className="card" style={{ gap: 10 }} data-testid="close-early">
             <strong className="display" style={{ fontSize: 17 }}>Close it early?</strong>
-            <span className="sub">All {view.joined} joiners get {fmt(price)} back. Nobody is charged, you pay no fee, and it can&apos;t be reopened.</span>
+            <span className="sub">{isGoal ? `All ${view.joined} supporters get their share back, ${fmt(held)} in all.` : `All ${view.joined} joiners get ${fmt(price)} back.`} Nobody is charged, you pay no fee, and it can&apos;t be reopened.</span>
             <button type="button" className="btn" disabled={Boolean(step)} onClick={handleClose}>Close and refund everyone</button>
             <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={() => setConfirmClose(false)}>Keep it open</button>
           </div>

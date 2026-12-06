@@ -1,3 +1,4 @@
+import { type AssetId } from "./assets.js";
 import { SHANNONS_PER_CKB } from "./money.js";
 
 /**
@@ -32,4 +33,51 @@ export function toNextLevel(totalShannons: bigint): { next: SupporterLevel; rema
   const i = SUPPORTER_LEVELS.indexOf(current);
   const next = i > 0 ? SUPPORTER_LEVELS[i - 1] : undefined;
   return next ? { next, remaining: next.min - totalShannons } : null;
+}
+
+/** Scale for turning a floating rate into an integer before dividing amounts by it. */
+const RATE_SCALE = 1_000_000_000_000n;
+
+/** The dollar price of one CKB stored in a payment's quote, or null when it has none that is usable. */
+export function usdPerCkbOf(quote: unknown): number | null {
+  const perCkb = (quote as { perCkb?: unknown } | null | undefined)?.perCkb;
+  const usd = (perCkb as { usd?: unknown } | null | undefined)?.usd;
+  return typeof usd === "number" && Number.isFinite(usd) && usd > 0 ? usd : null;
+}
+
+/**
+ * An amount's value in shannons of CKB, for supporter levels (whose thresholds are in CKB). CKB
+ * counts as itself. RUSD is a dollar, so it counts as rusd / (dollars per CKB), at the rate in
+ * effect when it was paid. Null when RUSD has no usable rate. Integer arithmetic throughout; the
+ * result rounds down.
+ */
+export function ckbEquivalent(amount: bigint, asset: AssetId, usdPerCkb: number | null | undefined): bigint | null {
+  if (asset === "ckb") return amount;
+  if (typeof usdPerCkb !== "number" || !Number.isFinite(usdPerCkb) || usdPerCkb <= 0) return null;
+  const scaled = BigInt(Math.round(usdPerCkb * Number(RATE_SCALE)));
+  return scaled > 0n ? (amount * RATE_SCALE) / scaled : null;
+}
+
+export interface SupporterPayment {
+  readonly asset: AssetId;
+  /** Base units, including the platform fee: what the supporter paid. */
+  readonly amount: bigint;
+  /** Dollars per CKB when it was paid (from `usdPerCkbOf`), or null when no quote was stored. */
+  readonly usdPerCkb: number | null;
+}
+
+/**
+ * A supporter's total in CKB for their level. RUSD counts at its own payment's stored rate; with
+ * none stored it counts at `fallbackUsdPerCkb` (the current rate). With no rate at all it is left
+ * out of the level, and `uncounted` says how many payments were.
+ */
+export function supporterTotal(payments: readonly SupporterPayment[], fallbackUsdPerCkb: number | null | undefined = null): { total: bigint; uncounted: number } {
+  let total = 0n;
+  let uncounted = 0;
+  for (const p of payments) {
+    const eq = ckbEquivalent(p.amount, p.asset, p.usdPerCkb ?? fallbackUsdPerCkb);
+    if (eq === null) uncounted++;
+    else total += eq;
+  }
+  return { total, uncounted };
 }

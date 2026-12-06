@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { assetOf } from "@tsunagu/core";
 import { campaignParticipants, campaigns, paymentRequests } from "@tsunagu/db";
 import { db, jsonError } from "@/lib/server";
 
@@ -15,7 +16,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   if (!c || c.kind === "ask") return jsonError(404, "No such order");
   if (!c.attestation || !c.oraclePubkey || !c.oracleNonce) return jsonError(409, "This order hasn't been confirmed, so there is no proof yet");
   const target = c.kind === "goal" ? c.targetAmount : c.targetCount;
-  const holds = await db.select({ paymentHash: paymentRequests.paymentHash, status: paymentRequests.status, amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee })
+  const holds = await db.select({ paymentHash: paymentRequests.paymentHash, status: paymentRequests.status, assetId: paymentRequests.assetId, amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee })
     .from(campaignParticipants).innerJoin(paymentRequests, eq(campaignParticipants.paymentRequestId, paymentRequests.id))
     .where(eq(campaignParticipants.campaignId, c.id));
   return Response.json({
@@ -25,6 +26,6 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     committedNonce: c.oracleNonce,
     attestation: c.attestation,
     confirmedAt: c.confirmedAt?.toISOString() ?? null,
-    holds: holds.map((h) => ({ paymentHash: h.paymentHash, status: h.status, gross: (h.amount + h.fee).toString() })),
+    holds: holds.map((h) => ({ paymentHash: h.paymentHash, status: h.status, assetId: assetOf(h.assetId), gross: (h.amount + h.fee).toString() })),
   }, { headers: { "cache-control": "no-store" } });
 }

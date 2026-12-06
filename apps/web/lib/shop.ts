@@ -2,7 +2,7 @@ import "server-only";
 import type { LocalPricing } from "@tsunagu/core";
 import { localOf, todayPrices } from "./local-pricing";
 import { and, asc, desc, eq, gt, inArray, ne, or, sql } from "drizzle-orm";
-import { shopConfigFromJson, type ShopConfig } from "@tsunagu/core";
+import { assetOf, shopConfigFromJson, type AssetId, type ShopConfig } from "@tsunagu/core";
 import { blocks, paymentRequests, shopOrders, users } from "@tsunagu/db";
 import { db, payments } from "./server";
 
@@ -49,7 +49,7 @@ export function unitsLeft(config: ShopConfig, taken: number): number | null {
 export interface ShopOrderView {
   id: string; blockId: string; title: string; quantity: number; delivery: { kind: string; label: string; fee: string } | null; note: string | null;
   status: "new" | "sent" | "received"; sentNote: string | null; sentAt: string | null; receivedAt: string | null;
-  paid: "paid" | "waiting" | "failed"; paidAt: string | null; total: string;
+  paid: "paid" | "waiting" | "failed"; paidAt: string | null; total: string; /** What `total` is in. */ assetId: AssetId;
   buyerId: string | null; buyerName: string; creatorId: string; creatorHandle: string; creatorName: string;
 }
 
@@ -66,7 +66,7 @@ export async function shopOrderView(id: string): Promise<ShopOrderView | null> {
     id: row.o.id, blockId: row.b.id, title: row.b.title, quantity: row.o.quantity, delivery: row.o.delivery as ShopOrderView["delivery"], note: row.o.deliveryNote,
     status: row.o.fulfilmentStatus as ShopOrderView["status"], sentNote: row.o.sentNote, sentAt: row.o.sentAt?.toISOString() ?? null, receivedAt: row.o.receivedAt?.toISOString() ?? null,
     paid: status === "paid" ? "paid" : status === "failed" || status === "expired" || status === "refunded" ? "failed" : "waiting",
-    paidAt: status === "paid" ? row.r.updatedAt.toISOString() : null, total: (row.r.assetAmount + row.r.platformFee).toString(),
+    paidAt: status === "paid" ? row.r.updatedAt.toISOString() : null, total: (row.r.assetAmount + row.r.platformFee).toString(), assetId: assetOf(row.r.assetId),
     buyerId: row.o.buyerUserId, buyerName: buyer?.name || buyer?.handle || "Someone",
     creatorId: row.b.userId, creatorHandle: creator?.handle ?? "", creatorName: creator?.name || creator?.handle || "",
   };

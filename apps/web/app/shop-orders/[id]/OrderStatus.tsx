@@ -1,6 +1,6 @@
 "use client";
 
-import { DELIVERY_NOTE_MAX, formatCkb } from "@tsunagu/core";
+import { DELIVERY_NOTE_MAX, formatAmount } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -31,8 +31,8 @@ export function OrderStatus({ view, role }: { view: ShopOrderView; role: "buyer"
     router.refresh();
   }
 
-  const total = formatCkb(BigInt(view.total));
-  const where = view.delivery ? `${view.delivery.label}${view.delivery.kind === "courier" ? ` · delivery ${formatCkb(BigInt(view.delivery.fee))} CKB` : ""}` : "";
+  const total = formatAmount(BigInt(view.total), view.assetId);
+  const where = view.delivery ? `${view.delivery.label}${view.delivery.kind === "courier" ? ` · delivery ${formatAmount(BigInt(view.delivery.fee), view.assetId)}` : ""}` : "";
   return (
     <main className="pocket-body" style={{ gap: 14 }} data-testid="shop-order" data-paid={view.paid} data-status={view.status}>
       <Link href={role === "seller" ? "/home/shop-orders" : `/${view.creatorHandle}`} className="see-all">← {role === "seller" ? "Orders to send" : `${view.creatorName}'s page`}</Link>
@@ -42,7 +42,7 @@ export function OrderStatus({ view, role }: { view: ShopOrderView; role: "buyer"
           {view.paid === "failed" ? "This order wasn't paid" : view.paid === "waiting" ? "Your payment is on its way"
             : role === "seller" ? `${view.buyerName} ordered` : view.status === "received" ? "Delivered!" : view.status === "sent" ? `${view.creatorName} sent it!` : "Order placed!"}
         </h1>
-        {view.paid === "paid" && <span className="sub">{total} CKB {role === "seller" ? "paid to you" : `paid to ${view.creatorName}`}{view.paidAt && <> · <LocalTime iso={view.paidAt} /></>}</span>}
+        {view.paid === "paid" && <span className="sub">{total} {role === "seller" ? "paid to you" : `paid to ${view.creatorName}`}{view.paidAt && <> · <LocalTime iso={view.paidAt} /></>}</span>}
       </div>
       <ol className="timeline" aria-label="Order progress">
         <li data-done={view.paid === "paid"}><span className="dot" /><span><strong>Paid</strong><span className="sub" style={{ display: "block" }}>{view.paid === "paid" ? "The money reached the seller" : "Waiting for the payment to land"}</span></span></li>
@@ -53,7 +53,7 @@ export function OrderStatus({ view, role }: { view: ShopOrderView; role: "buyer"
         <div className="kv"><strong>{view.title}</strong><span>× {view.quantity}</span></div>
         <span className="sub">{where}</span>
         {view.note && <span className="sub">Note: &ldquo;{view.note}&rdquo;</span>}
-        <div className="kv"><span>Total</span><strong>{total} CKB</strong></div>
+        <div className="kv"><span>Total</span><strong>{total}</strong></div>
       </div>
       {error && <div className="alert" role="alert">{error}</div>}
       {role === "seller" && view.paid === "paid" && view.status === "new" && (

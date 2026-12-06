@@ -3,7 +3,7 @@ import { PURPOSE_LABEL } from "@/lib/purposes";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
-import { formatCkb } from "@tsunagu/core";
+import { assetOf, formatAmount } from "@tsunagu/core";
 import { messages, paymentRequests, receipts } from "@tsunagu/db";
 import { db } from "@/lib/server";
 import { payoutsFor } from "@/lib/splits";
@@ -28,13 +28,14 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
   const s = r.summary as { amount: string; fee: string; paidAt: string; purpose?: string };
   const payouts = await payoutsFor(r.paymentRequestId);
   // What CKB was worth when this payment was asked for: shown in the reader's own money.
-  const [q] = await db.select({ quote: paymentRequests.quote }).from(paymentRequests).where(eq(paymentRequests.id, r.paymentRequestId));
+  const [q] = await db.select({ quote: paymentRequests.quote, assetId: paymentRequests.assetId }).from(paymentRequests).where(eq(paymentRequests.id, r.paymentRequestId));
   const quote = (q?.quote ?? null) as Rates | null;
+  const asset = assetOf(q?.assetId);
   const total = BigInt(s.amount) + BigInt(s.fee);
   const rows: Array<[string, string]> = [
     ["Item", ITEM[s.purpose ?? "tip"] ?? "Payment"],
-    ["Paid", `${formatCkb(total)} CKB`],
-    ["Tsunagu fee", `${formatCkb(BigInt(s.fee))} CKB`],
+    ["Paid", formatAmount(total, asset)],
+    ["Tsunagu fee", formatAmount(BigInt(s.fee), asset)],
     ["From", r.payerLabel],
     ["To", `tsunagu/${r.payeeHandle}`],
     ["Time", TIME.format(new Date(s.paidAt))],
@@ -53,19 +54,19 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
           <div className="hanko" aria-label="Paid"><span className="display">Paid</span><span lang="ja">支払済</span></div>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}><Svg svg={RECEIPT[3]} /><span className="ticket-kicker">Tsunagu receipt <span lang="ja">領収書</span></span></div>
           <p className="ticket-sub">{r.payeeHandle} received</p>
-          <h1 className="display ticket-amount" data-testid="receipt-amount">{formatCkb(BigInt(s.amount))} CKB</h1>
-          {quote && <p className="ticket-sub" data-testid="receipt-local"><LocalPrice shannons={BigInt(s.amount)} rates={quote} prefix="Worth " /> when paid, at {quote.source}&apos;s rate</p>}
+          <h1 className="display ticket-amount" data-testid="receipt-amount">{formatAmount(BigInt(s.amount), asset)}</h1>
+          {quote && <p className="ticket-sub" data-testid="receipt-local"><LocalPrice shannons={BigInt(s.amount)} rates={quote} asset={asset} prefix="Worth " /> when paid, at {quote.source}&apos;s rate</p>}
           <hr />
           {rows.map(([k, v]) => <div key={k} className="ticket-row"><span>{k}</span><strong>{v}</strong></div>)}
           {payouts.length > 0 && (
             <div data-testid="receipt-split" style={{ display: "grid", gap: 6 }}>
               <hr />
               <span className="ticket-kicker">Split between {payouts.length + 1}</span>
-              <div className="ticket-row"><span>{r.payeeHandle} keeps</span><strong>{formatCkb(BigInt(s.amount) - payouts.reduce((t, p) => t + BigInt(p.amount), 0n))} CKB</strong></div>
+              <div className="ticket-row"><span>{r.payeeHandle} keeps</span><strong>{formatAmount(BigInt(s.amount) - payouts.reduce((t, p) => t + BigInt(p.amount), 0n), asset)}</strong></div>
               {payouts.map((p) => (
                 <div key={p.id} className="ticket-row" data-testid="receipt-share" data-status={p.status}>
                   <span>{p.handle} · {p.basisPoints / 100}%</span>
-                  <strong>{formatCkb(BigInt(p.amount))} CKB · {p.status === "paid" ? "Paid" : p.inFlight ? "On its way" : "Waiting to send"}</strong>
+                  <strong>{formatAmount(BigInt(p.amount), p.assetId)} · {p.status === "paid" ? "Paid" : p.inFlight ? "On its way" : "Waiting to send"}</strong>
                 </div>
               ))}
               <span style={{ fontSize: 12, color: "var(--sub)" }}>Each share is sent on its own and arrives less the 1% network fee.</span>

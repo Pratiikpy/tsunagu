@@ -1,9 +1,9 @@
 "use client";
 
-import { formatCkb } from "@tsunagu/core";
+import { assetOf, formatAmount } from "@tsunagu/core";
 import { useEffect, useRef, useState } from "react";
 
-type Note = { id: string; from: string; body: string; paid: string };
+type Note = { id: string; from: string; body: string; paid: string; asset?: string };
 
 const POLL_MS = 4000;
 const SHOW_MS = 8000;
@@ -48,7 +48,7 @@ export function Overlay({ handle, name, test }: { handle: string; name: string; 
       {current && (
         <div className="overlay-card" key={current.id} data-testid="overlay-card">
           <span className="overlay-kicker display">Treat for {name}</span>
-          <strong className="display overlay-amount">{formatCkb(BigInt(current.paid))} CKB</strong>
+          <strong className="display overlay-amount">{formatAmount(BigInt(current.paid), assetOf(current.asset))}</strong>
           <span className="overlay-from">from {current.from}</span>
           {current.body && <p className="overlay-note">&ldquo;{current.body}&rdquo;</p>}
         </div>

@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Fragment } from "react";
 import { redirect } from "next/navigation";
 import { and, countDistinct, eq, gte, inArray, sql, sum } from "drizzle-orm";
-import { formatCkb } from "@tsunagu/core";
+import { ASSET_INFO, assetOf, formatAmount, formatTotals, sumByAsset, totalIn, totalsEntries, type AssetId } from "@tsunagu/core";
 import { blocks, campaigns, pageVisits, paymentRequests } from "@tsunagu/db";
 import { purposeLabel } from "@/lib/purposes";
 import { currentUser, db } from "@/lib/server";
@@ -33,32 +34,40 @@ export default async function StatsPage() {
   const monthStart = new Date(Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), 1));
   const received = and(eq(paymentRequests.payeeUserId, user.id), eq(paymentRequests.status, "paid"));
 
-  const [byKind, byWeek, orders, refunded, visits, payers] = await Promise.all([
-    db.select({ purpose: paymentRequests.purpose, total: sum(paymentRequests.assetAmount) }).from(paymentRequests).where(received).groupBy(paymentRequests.purpose),
-    db.select({ week: sql<string>`(extract(epoch from date_trunc('week', ${paymentRequests.updatedAt} at time zone 'UTC')) * 1000)::bigint`, total: sum(paymentRequests.assetAmount) })
-      .from(paymentRequests).where(and(received, gte(paymentRequests.updatedAt, fromWeek))).groupBy(sql`1`),
+  const [byKind, byWeek, orders, refunded, refundedPeople, visits, payers] = await Promise.all([
+    db.select({ purpose: paymentRequests.purpose, assetId: paymentRequests.assetId, total: sum(paymentRequests.assetAmount) }).from(paymentRequests).where(received).groupBy(paymentRequests.purpose, paymentRequests.assetId),
+    db.select({ week: sql<string>`(extract(epoch from date_trunc('week', ${paymentRequests.updatedAt} at time zone 'UTC')) * 1000)::bigint`, assetId: paymentRequests.assetId, total: sum(paymentRequests.assetAmount) })
+      .from(paymentRequests).where(and(received, gte(paymentRequests.updatedAt, fromWeek))).groupBy(sql`1`, paymentRequests.assetId),
     db.select({ status: campaigns.status, n: sql<number>`count(*)::int` }).from(campaigns).innerJoin(blocks, eq(campaigns.blockId, blocks.id))
       .where(and(eq(blocks.userId, user.id), inArray(campaigns.kind, ["group_order", "goal"]))).groupBy(campaigns.status),
-    db.select({ total: sum(paymentRequests.assetAmount), people: countDistinct(paymentRequests.payerUserId) }).from(paymentRequests)
+    db.select({ assetId: paymentRequests.assetId, total: sum(paymentRequests.assetAmount) }).from(paymentRequests)
+      .where(and(eq(paymentRequests.payeeUserId, user.id), eq(paymentRequests.status, "refunded"), eq(paymentRequests.kind, "hold"))).groupBy(paymentRequests.assetId),
+    db.select({ people: countDistinct(paymentRequests.payerUserId) }).from(paymentRequests)
       .where(and(eq(paymentRequests.payeeUserId, user.id), eq(paymentRequests.status, "refunded"), eq(paymentRequests.kind, "hold"))),
     db.select({ source: pageVisits.source, n: sum(pageVisits.visits) }).from(pageVisits)
       .where(and(eq(pageVisits.userId, user.id), gte(pageVisits.day, monthStart.toISOString().slice(0, 10)))).groupBy(pageVisits.source),
     db.select({ n: countDistinct(paymentRequests.payerUserId) }).from(paymentRequests).where(and(received, gte(paymentRequests.updatedAt, monthStart))),
   ]);
 
-  const kinds = byKind.map((k) => ({ label: purposeLabel(k.purpose), total: BigInt(k.total ?? "0") })).filter((k) => k.total > 0n).sort((a, b) => (b.total > a.total ? 1 : -1));
-  const earned = kinds.reduce((s, k) => s + k.total, 0n);
+  // Every figure is per asset: RUSD is never added to CKB, so a block that earned in both gets a row for each.
+  const kinds = byKind.map((k) => ({ label: purposeLabel(k.purpose), asset: assetOf(k.assetId), total: BigInt(k.total ?? "0") })).filter((k) => k.total > 0n)
+    .sort((a, b) => (a.asset !== b.asset ? (a.asset === "ckb" ? -1 : 1) : b.total > a.total ? 1 : -1));
+  const earned = sumByAsset(kinds.map((k) => ({ assetId: k.asset, amount: k.total })));
   const weekly = Array.from({ length: WEEKS }, (_, i) => {
     const start = thisWeek - (WEEKS - 1 - i) * WEEK_MS;
-    const row = byWeek.find((w) => Number(w.week) === start);
-    return { start, total: BigInt(row?.total ?? "0") };
+    const rows = byWeek.filter((w) => Number(w.week) === start);
+    return { start, totals: sumByAsset(rows.map((w) => ({ assetId: w.assetId, amount: BigInt(w.total ?? "0") }))) };
   });
-  const peak = weekly.reduce((m, w) => (w.total > m ? w.total : m), 0n);
+  const weeklyAssets = totalsEntries(sumByAsset(weekly.flatMap((w) => totalsEntries(w.totals).map(([asset, amount]) => ({ assetId: asset, amount }))))).map(([asset]) => asset);
+  const charts: Array<{ asset: AssetId; weeks: Array<{ start: number; total: bigint }>; peak: bigint }> = (weeklyAssets.length ? weeklyAssets : (["ckb"] as AssetId[])).map((asset) => {
+    const weeks = weekly.map((w) => ({ start: w.start, total: totalIn(w.totals, asset) }));
+    return { asset, weeks, peak: weeks.reduce((m, w) => (w.total > m ? w.total : m), 0n) };
+  });
   const count = (statuses: string[]) => orders.filter((o) => statuses.includes(o.status)).reduce((s, o) => s + o.n, 0);
   const filled = count(["complete", "partial", "settling"]);
   const finished = filled + count(["refunded"]);
-  const back = BigInt(refunded[0]?.total ?? "0");
-  const people = Number(refunded[0]?.people ?? 0);
+  const back = sumByAsset(refunded.map((r) => ({ assetId: r.assetId, amount: BigInt(r.total ?? "0") })));
+  const people = Number(refundedPeople[0]?.people ?? 0);
   const sources = visits.map((v) => ({ source: v.source, n: Number(v.n ?? 0) })).sort((a, b) => b.n - a.n);
   const visitTotal = sources.reduce((s, v) => s + v.n, 0);
   const monthName = new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: "UTC" }).format(monthStart);
@@ -71,14 +80,14 @@ export default async function StatsPage() {
 
         <section className="card" aria-labelledby="by-block" style={{ gap: 8 }} data-testid="stats-by-block">
           <h2 id="by-block" className="label" style={{ margin: 0 }}>Earned by block</h2>
-          <div className="display" style={{ fontSize: 26 }}>{formatCkb(earned)} CKB <LocalPrice shannons={earned} /></div>
+          <div className="display" style={{ fontSize: 26 }}>{formatTotals(earned)} {totalsEntries(earned).map(([asset, amount]) => <LocalPrice key={asset} shannons={amount} asset={asset} />)}</div>
           {kinds.length === 0 ? <p className="sub" style={{ margin: 0 }}>Nothing paid yet. Share your page to get your first treat.</p> : (
             <ul className="stat-bars">
               {kinds.map((k) => (
-                <li key={k.label}>
+                <li key={`${k.label}-${k.asset}`}>
                   <span className="grow">{k.label}</span>
-                  <strong>{formatCkb(k.total)} CKB</strong>
-                  <span className="bar" aria-hidden="true"><span style={{ width: `${Number((k.total * 100n) / (earned || 1n))}%` }} /></span>
+                  <strong>{formatAmount(k.total, k.asset)}</strong>
+                  <span className="bar" aria-hidden="true"><span style={{ width: `${Number((k.total * 100n) / (totalIn(earned, k.asset) || 1n))}%` }} /></span>
                 </li>
               ))}
             </ul>
@@ -87,15 +96,20 @@ export default async function StatsPage() {
 
         <section className="card" aria-labelledby="by-week" style={{ gap: 8 }} data-testid="stats-by-week">
           <h2 id="by-week" className="label" style={{ margin: 0 }}>Earned by week</h2>
-          <span className="sub">This week so far: {formatCkb(weekly.at(-1)?.total ?? 0n)} CKB</span>
-          <div className="week-chart" role="img" aria-label={`Earnings over the last ${WEEKS} weeks: ${weekly.map((w) => `${DAY_FMT.format(w.start)} ${formatCkb(w.total)} CKB`).join(", ")}`}>
-            {weekly.map((w) => (
-              <span key={w.start} className="week-col">
-                <span className="week-bar" style={{ height: `${peak > 0n ? Math.max(4, Number((w.total * 100n) / peak)) : 4}%` }} />
-                <span className="week-label">{DAY_FMT.format(w.start)}</span>
-              </span>
-            ))}
-          </div>
+          <span className="sub">This week so far: {formatTotals(weekly.at(-1)?.totals ?? {})}</span>
+          {charts.map((chart) => (
+            <Fragment key={chart.asset}>
+            {charts.length > 1 && <span className="label">{ASSET_INFO[chart.asset].symbol}</span>}
+            <div className="week-chart" role="img" aria-label={`Earnings in ${ASSET_INFO[chart.asset].symbol} over the last ${WEEKS} weeks: ${chart.weeks.map((w) => `${DAY_FMT.format(w.start)} ${formatAmount(w.total, chart.asset)}`).join(", ")}`}>
+              {chart.weeks.map((w) => (
+                <span key={w.start} className="week-col">
+                  <span className="week-bar" style={{ height: `${chart.peak > 0n ? Math.max(4, Number((w.total * 100n) / chart.peak)) : 4}%` }} />
+                  <span className="week-label">{DAY_FMT.format(w.start)}</span>
+                </span>
+              ))}
+            </div>
+            </Fragment>
+          ))}
         </section>
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
@@ -106,7 +120,7 @@ export default async function StatsPage() {
           </section>
           <section className="card" style={{ gap: 4 }} data-testid="stats-refunded">
             <span className="label">Money refunded</span>
-            <strong className="display" style={{ fontSize: 22 }}>{formatCkb(back)} CKB</strong>
+            <strong className="display" style={{ fontSize: 22 }}>{formatTotals(back)}</strong>
             <span className="sub">{people > 0 ? `Back to ${people} ${people === 1 ? "person" : "people"} by itself. The promise works.` : "Nothing needed returning."}</span>
           </section>
         </div>

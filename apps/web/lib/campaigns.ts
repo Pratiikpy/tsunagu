@@ -1,6 +1,6 @@
 import "server-only";
 import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
-import type { CampaignState } from "@tsunagu/core";
+import { assetOf, type AssetId, type CampaignState } from "@tsunagu/core";
 import { blocks, campaignParticipants, campaigns, paymentRequests, users } from "@tsunagu/db";
 import { db } from "./server";
 
@@ -17,6 +17,8 @@ export interface CampaignView {
   creatorName: string;
   title: string;
   description: string;
+  /** What the order is paid in: the asset its held payments are in (CKB while none has joined). */
+  assetId: AssetId;
   unitPrice: string;
   target: number;
   /** People whose money is held (or already settled). */
@@ -34,15 +36,18 @@ export async function campaignView(id: string): Promise<CampaignView | null> {
   // A question is a one-person hold; its statement's target is 1.
   const target = c?.c.kind === "goal" ? c.c.targetAmount : c?.c.kind === "ask" ? 1 : c?.c.targetCount;
   if (!c || !c.c.oraclePubkey || !c.c.oracleNonce || !c.c.creatorPledgeKey || target === null || target === undefined || !c.c.unitPriceMinor || !c.u.handle) return null;
-  const counted = await db.select({ gross: sql<string>`${paymentRequests.assetAmount} + ${paymentRequests.platformFee}` }).from(campaignParticipants)
+  const counted = await db.select({ assetId: paymentRequests.assetId, gross: sql<string>`${paymentRequests.assetAmount} + ${paymentRequests.platformFee}` }).from(campaignParticipants)
     .innerJoin(paymentRequests, eq(campaignParticipants.paymentRequestId, paymentRequests.id))
     .where(and(eq(campaignParticipants.campaignId, id), inArray(campaignParticipants.status, ["held", "paid"])));
   const n = { n: counted.length };
-  const heldAmount = counted.reduce((s, r) => s + BigInt(r.gross), 0n);
+  // One order is paid in one asset: read it from the held payments rather than assuming CKB, and
+  // total only that asset so two assets are never added together.
+  const assetId = assetOf(counted[0]?.assetId);
+  const heldAmount = counted.filter((r) => assetOf(r.assetId) === assetId).reduce((s, r) => s + BigInt(r.gross), 0n);
   const config = c.b.config as { description?: string };
   return {
     id: c.c.id, kind: c.c.kind, targetAmount: c.c.targetAmount?.toString() ?? null, heldAmount: heldAmount.toString(), blockId: c.b.id, creatorId: c.u.id, handle: c.u.handle, creatorName: c.u.displayName || c.u.handle,
-    title: c.b.title, description: config.description ?? "", unitPrice: c.c.unitPriceMinor.toString(), target: c.c.kind === "ask" ? 1 : c.c.targetCount ?? 0,
+    title: c.b.title, description: config.description ?? "", assetId, unitPrice: c.c.unitPriceMinor.toString(), target: c.c.kind === "ask" ? 1 : c.c.targetCount ?? 0,
     joined: n?.n ?? 0, deadline: c.c.deadlineAt.toISOString(), status: c.c.status,
     terms: {
       statement: { campaign_id: c.c.id, target: Number(target), deadline_ms: c.c.deadlineAt.getTime() },
@@ -86,7 +91,7 @@ export async function myPlace(campaignId: string, userId: string): Promise<{ sta
 export async function heldForFan(userId: string) {
   const rows = await db.select({
     campaignId: campaigns.id, title: blocks.title, handle: users.handle, target: campaigns.targetCount, deadline: campaigns.deadlineAt,
-    amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee, status: paymentRequests.status,
+    asset: paymentRequests.assetId, amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee, status: paymentRequests.status,
   }).from(campaignParticipants)
     .innerJoin(campaigns, eq(campaignParticipants.campaignId, campaigns.id))
     .innerJoin(blocks, eq(campaigns.blockId, blocks.id))
@@ -99,7 +104,7 @@ export async function heldForFan(userId: string) {
     const [n] = await db.select({ n: count() }).from(campaignParticipants)
       .where(and(eq(campaignParticipants.campaignId, r.campaignId), inArray(campaignParticipants.status, ["held", "paid"])));
     out.push({ campaignId: r.campaignId, title: r.title, handle: r.handle ?? "", target: r.target ?? 0, joined: n?.n ?? 0,
-      deadline: r.deadline.toISOString(), paid: (r.amount + r.fee).toString(), status: r.status });
+      deadline: r.deadline.toISOString(), paid: (r.amount + r.fee).toString(), assetId: assetOf(r.asset), status: r.status });
   }
   return out;
 }

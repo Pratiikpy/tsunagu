@@ -17,6 +17,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ hand
   const notes = await wallSince(creator.id, after);
   return Response.json({
     now: now.toISOString(),
-    notes: notes.map((n) => ({ id: n.id, from: n.from, body: n.body, paid: n.paid.toString(), at: n.at.toISOString() })),
+    notes: notes.map((n) => ({ id: n.id, from: n.from, body: n.body, paid: n.paid.toString(), asset: n.asset, at: n.at.toISOString() })),
   }, { headers: { "cache-control": "no-store" } });
 }

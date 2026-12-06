@@ -1,5 +1,7 @@
 import "server-only";
 import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import { assetOf, type AssetId } from "@tsunagu/core";
 import { blocks, paymentRequests, splitPayouts, splitRules, users } from "@tsunagu/db";
 import { db } from "./server";
 
@@ -18,16 +20,18 @@ export async function currentSplit(userId: string): Promise<SplitSetup> {
   };
 }
 
-export interface PayoutView { id: string; handle: string; name: string; basisPoints: number; amount: string; status: "pending" | "paid" | "failed"; inFlight: boolean }
+export interface PayoutView { id: string; handle: string; name: string; basisPoints: number; amount: string; /** What `amount` is in: the asset of the payment that was split. */ assetId: AssetId; status: "pending" | "paid" | "failed"; inFlight: boolean }
 
 /** The shares of one source payment, for its split receipt. */
 export async function payoutsFor(sourceRequestId: string): Promise<PayoutView[]> {
-  const rows = await db.select({ p: splitPayouts, handle: users.handle, name: users.displayName, req: paymentRequests.status })
+  const source = alias(paymentRequests, "split_source");
+  const rows = await db.select({ p: splitPayouts, handle: users.handle, name: users.displayName, req: paymentRequests.status, sourceAsset: source.assetId })
     .from(splitPayouts).innerJoin(users, eq(splitPayouts.recipientUserId, users.id))
+    .innerJoin(source, eq(splitPayouts.sourceRequestId, source.id))
     .leftJoin(paymentRequests, eq(splitPayouts.paymentRequestId, paymentRequests.id))
     .where(eq(splitPayouts.sourceRequestId, sourceRequestId)).orderBy(asc(splitPayouts.createdAt));
   return rows.map((r) => ({
-    id: r.p.id, handle: r.handle ?? "", name: r.name || r.handle || "", basisPoints: r.p.basisPoints, amount: r.p.assetAmount.toString(),
+    id: r.p.id, handle: r.handle ?? "", name: r.name || r.handle || "", basisPoints: r.p.basisPoints, amount: r.p.assetAmount.toString(), assetId: assetOf(r.sourceAsset),
     status: r.p.status, inFlight: Boolean(r.req && ["open", "waiting", "held"].includes(r.req)),
   }));
 }

@@ -2,7 +2,7 @@ import "server-only";
 import type { LocalPricing } from "@tsunagu/core";
 import { localOf, todayPrices } from "./local-pricing";
 import { and, asc, count, eq, gte, isNotNull, ne, sum } from "drizzle-orm";
-import { apiAccessConfigFromJson, formatCkb, type ApiAccessConfig } from "@tsunagu/core";
+import { apiAccessConfigFromJson, formatCkb, sumByAsset, totalIn, type ApiAccessConfig, type AssetTotals } from "@tsunagu/core";
 import { blocks, paymentRequests } from "@tsunagu/db";
 import { campaignView, liveCampaignIds } from "./campaigns";
 import { db } from "./server";
@@ -41,10 +41,15 @@ export async function apiPayload(userId: string, handle: string, config: ApiAcce
   return out;
 }
 
-/** Paid calls served this calendar month, and what reached the creator for them. */
-export async function apiMonth(blockId: string): Promise<{ calls: number; earned: bigint }> {
+/**
+ * Paid calls served this calendar month, and what reached the creator for them: `totals` per asset
+ * (never added together), and `earned`, the CKB part of it, which is what the editor shows today.
+ */
+export async function apiMonth(blockId: string): Promise<{ calls: number; earned: bigint; totals: AssetTotals }> {
   const start = new Date(); start.setUTCDate(1); start.setUTCHours(0, 0, 0, 0);
-  const [r] = await db.select({ calls: count(), earned: sum(paymentRequests.assetAmount) }).from(paymentRequests)
-    .where(and(eq(paymentRequests.blockId, blockId), eq(paymentRequests.purpose, "api_call"), isNotNull(paymentRequests.consumedAt), gte(paymentRequests.consumedAt, start)));
-  return { calls: r?.calls ?? 0, earned: BigInt(r?.earned ?? "0") };
+  const rows = await db.select({ assetId: paymentRequests.assetId, calls: count(), earned: sum(paymentRequests.assetAmount) }).from(paymentRequests)
+    .where(and(eq(paymentRequests.blockId, blockId), eq(paymentRequests.purpose, "api_call"), isNotNull(paymentRequests.consumedAt), gte(paymentRequests.consumedAt, start)))
+    .groupBy(paymentRequests.assetId);
+  const totals = sumByAsset(rows.map((r) => ({ assetId: r.assetId, amount: BigInt(r.earned ?? "0") })));
+  return { calls: rows.reduce((n, r) => n + r.calls, 0), earned: totalIn(totals, "ckb"), totals };
 }

@@ -1,4 +1,4 @@
-import { formatCkb } from "@tsunagu/core";
+import { formatAmount } from "@tsunagu/core";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -20,7 +20,7 @@ export default async function ShopOrdersPage() {
   const row = (o: (typeof orders)[number]) => (
     <li key={o.id}><Link href={`/shop-orders/${o.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid={o.status === "new" ? "order-to-send" : "order-sent"}>
       <span className="grow"><strong>{o.buyerName} · {o.title}{o.quantity > 1 ? ` × ${o.quantity}` : ""}</strong>
-        <span className="sub">{o.delivery?.label ?? ""} · {formatCkb(BigInt(o.total))} CKB{o.paidAt && <> · paid <LocalTime iso={o.paidAt} style="date" /></>}</span></span>
+        <span className="sub">{o.delivery?.label ?? ""} · {formatAmount(BigInt(o.total), o.assetId)}{o.paidAt && <> · paid <LocalTime iso={o.paidAt} style="date" /></>}</span></span>
       <span className="stamp">{o.status === "new" ? "Send" : o.status === "sent" ? "Sent" : "Received"}</span>
     </Link></li>
   );

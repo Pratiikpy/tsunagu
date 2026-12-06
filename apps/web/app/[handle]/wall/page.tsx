@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { formatCkb, supporterLevel } from "@tsunagu/core";
+import { formatAmount, formatTotals, supporterLevel } from "@tsunagu/core";
 import { ICONS as WALL } from "../../_boards/V3Wall";
 import { CreatorAvatar } from "../../_ui/CreatorAvatar";
 import { plainArt, Svg } from "../../_ui/Svg";
@@ -70,7 +70,7 @@ export default async function WallPage({ params, searchParams }: Props) {
                   <li key={s.payerId}>
                     <span className="rank display" aria-hidden="true">{i + 1}</span>
                     <Svg svg={mascotFor(s.name)} />
-                    <span className="grow"><strong>{s.name}</strong><span className="sub">{s.notes} {s.notes === 1 ? "note" : "notes"} · {formatCkb(s.total)} CKB</span></span>
+                    <span className="grow"><strong>{s.name}</strong><span className="sub">{s.notes} {s.notes === 1 ? "note" : "notes"} · {formatTotals(s.totals)}</span></span>
                     <span className={`level level-${level.key}`}><span lang="ja" aria-hidden="true">{level.jp}</span>{level.name}</span>
                   </li>
                 );
@@ -95,7 +95,7 @@ export default async function WallPage({ params, searchParams }: Props) {
                     {level && <span className={`level level-${level.key}`}>{level.name}</span>}
                     <span className="sub">{PURPOSE[e.purpose] ?? "Payment"} · <time dateTime={e.at.toISOString()}>{ago(e.at, now)}</time></span>
                     <span className="grow" />
-                    <span className="display" style={{ fontSize: 13 }}>{formatCkb(e.paid)} CKB</span>
+                    <span className="display" style={{ fontSize: 13 }}>{formatAmount(e.paid, e.asset)}</span>
                     <span className="pill ok" style={{ fontSize: 11 }}>Paid</span>
                   </div>
                   <p>&ldquo;{e.body}&rdquo;</p>

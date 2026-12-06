@@ -1,5 +1,5 @@
 import { aliasedTable, and, desc, eq, inArray, or } from "drizzle-orm";
-import { formatCkb, toCsv } from "@tsunagu/core";
+import { assetOf, ASSET_INFO, formatUnits, toCsv, worthInCurrency } from "@tsunagu/core";
 import { paymentRequests, receipts, users } from "@tsunagu/db";
 import { purposeLabel } from "@/lib/purposes";
 import { RATE_CURRENCIES, type RateCurrency, type Rates } from "@/lib/rates";
@@ -7,12 +7,12 @@ import { db, jsonError, requireUser } from "@/lib/server";
 
 const EXPORT_LIMIT = 50_000;
 
-/** CKB as a plain decimal a spreadsheet reads as a number (no thousands separators). */
-const plain = (shannons: bigint): string => formatCkb(shannons).replace(/,/g, "");
+/** An amount as a plain decimal a spreadsheet reads as a number (no thousands separators). */
+const plain = (units: bigint): string => formatUnits(units).replace(/,/g, "");
 
 /**
  * Every payment the signed-in person received or sent, as a CSV for their records or taxes: when,
- * which way, what for, with whom, the amounts, what it was worth at the time (from the rate stored
+ * which way, what for, with whom, the amounts and the asset they are in (CKB or RUSD), what it was worth at the time (from the rate stored
  * with the payment), the status and the public receipt. Only their own payments.
  */
 export async function GET(request: Request) {
@@ -25,7 +25,7 @@ export async function GET(request: Request) {
   const payee = aliasedTable(users, "payee");
   const rows = await db.select({
     at: paymentRequests.updatedAt, purpose: paymentRequests.purpose, status: paymentRequests.status,
-    amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee, quote: paymentRequests.quote,
+    asset: paymentRequests.assetId, amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee, quote: paymentRequests.quote,
     hash: paymentRequests.paymentHash, payeeUserId: paymentRequests.payeeUserId,
     payerHandle: payer.handle, payeeHandle: payee.handle, payerLabel: receipts.payerLabel, slug: receipts.publicSlug,
   }).from(paymentRequests)
@@ -38,17 +38,19 @@ export async function GET(request: Request) {
   const origin = new URL(request.url).origin;
   const code = currency.toUpperCase();
   const csv = toCsv(
-    ["Date (UTC)", "Direction", "What", "With", "Amount (CKB)", "Tsunagu fee (CKB)", "Net (CKB)", `Worth when paid (${code})`, "Status", "Receipt", "Payment hash"],
+    // Amounts are in each row's own asset (the last column), so their headers name none.
+    ["Date (UTC)", "Direction", "What", "With", "Amount", "Tsunagu fee", "Net", `Worth when paid (${code})`, "Status", "Receipt", "Payment hash", "Asset"],
     rows.map((r) => {
       const received = r.payeeUserId === user.id;
       const gross = r.amount + r.fee;
-      const rate = (r.quote as Rates | null)?.perCkb?.[currency];
-      const worth = rate === undefined ? "" : ((Number(gross) / 1e8) * rate).toFixed(2);
+      const asset = assetOf(r.asset);
+      const worthNow = worthInCurrency(gross, asset, (r.quote as Rates | null)?.perCkb, currency);
+      const worth = worthNow === null ? "" : worthNow.toFixed(2);
       return [
         r.at.toISOString().replace("T", " ").slice(0, 19), received ? "Received" : "Sent", purposeLabel(r.purpose),
         received ? (r.payerLabel ?? r.payerHandle ?? "Someone") : (r.payeeHandle ?? "Someone"),
         plain(gross), plain(r.fee), plain(received ? r.amount : gross), worth,
-        r.status === "paid" ? "Paid" : r.status === "held" ? "Held" : "Refunded", r.slug ? `${origin}/r/${r.slug}` : "", r.hash,
+        r.status === "paid" ? "Paid" : r.status === "held" ? "Held" : "Refunded", r.slug ? `${origin}/r/${r.slug}` : "", r.hash, ASSET_INFO[asset].symbol,
       ];
     }),
   );

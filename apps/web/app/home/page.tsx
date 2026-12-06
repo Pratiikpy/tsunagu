@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { and, eq, sum } from "drizzle-orm";
-import { formatCkb, themeOf } from "@tsunagu/core";
+import { formatAmount, formatCkb, formatTotals, isZeroTotals, sumByAsset, themeOf } from "@tsunagu/core";
 import { paymentRequests, users } from "@tsunagu/db";
 import { listBlocks } from "@/lib/blocks";
 import { openAsksFor } from "@/lib/asks";
@@ -34,10 +34,10 @@ export default async function HomePage() {
   const user = await currentUser();
   if (!user) redirect("/signin");
   if (!user.handle) redirect("/start");
-  const [blocks, pocket, [earned], [profile]] = await Promise.all([
+  const [blocks, pocket, earnedRows, [profile]] = await Promise.all([
     listBlocks(user.id, { liveOnly: false }),
     activePocket(user.id),
-    db.select({ total: sum(paymentRequests.assetAmount) }).from(paymentRequests).where(and(eq(paymentRequests.payeeUserId, user.id), eq(paymentRequests.status, "paid"))),
+    db.select({ assetId: paymentRequests.assetId, total: sum(paymentRequests.assetAmount) }).from(paymentRequests).where(and(eq(paymentRequests.payeeUserId, user.id), eq(paymentRequests.status, "paid"))).groupBy(paymentRequests.assetId),
     db.select({ theme: users.theme }).from(users).where(eq(users.id, user.id)),
   ]);
   const orders = (await Promise.all((await liveCampaignIds(user.id)).map((id) => campaignView(id)))).filter((o): o is NonNullable<typeof o> => o !== null && o.kind !== "ask");
@@ -47,7 +47,8 @@ export default async function HomePage() {
   const apis = await listApiBlocks(user.id, { liveOnly: false });
   const clubs = await Promise.all((await listMembershipBlocks(user.id, { liveOnly: false })).map(async (b) => ({ ...b, members: await memberCount(b.id) })));
   const name = user.displayName || user.handle;
-  const total = BigInt(earned?.total ?? "0");
+  // What reached her, per asset: RUSD is never added to CKB.
+  const total = sumByAsset(earnedRows.map((r) => ({ assetId: r.assetId, amount: BigInt(r.total ?? "0") })));
   const steps = [
     { done: blocks.length > 0 || orders.length > 0 || askBlocks.length > 0 || unlocks.length > 0 || shop.length > 0 || clubs.length > 0 || stories.length > 0, title: "Add your first block", detail: "A tip jar takes a minute", href: "/home/add", icon: HOME[2] },
     { done: Boolean(pocket), title: "Set up your pocket", detail: "Where your money arrives, straight to you", href: "/pocket", icon: HOME[6] },
@@ -69,8 +70,8 @@ export default async function HomePage() {
         </div>
         <div className="earned">
           <span className="dot"><Svg svg={HOME[1]} /></span>
-          <span className="grow"><strong>Earned so far</strong><span className="sub">{total > 0n ? "Paid and in your pocket" : "Your first payment will show up here."}</span></span>
-          <span className="display" data-testid="earned">{formatCkb(total)} CKB</span>
+          <span className="grow"><strong>Earned so far</strong><span className="sub">{!isZeroTotals(total) ? "Paid and in your pocket" : "Your first payment will show up here."}</span></span>
+          <span className="display" data-testid="earned">{formatTotals(total)}</span>
         </div>
         {steps.some((s) => !s.done) && (
           <ol className="steps">
@@ -102,7 +103,7 @@ export default async function HomePage() {
             <h2 id="orders-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Group orders and goals</h2>
             <ol>{orders.map((o) => (
               <li key={o.id}><Link href={`/home/orders/${o.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="home-order">
-                <span className="grow"><strong>{o.title}</strong><span className="sub">{o.kind === "goal" && o.targetAmount ? `${formatCkb(BigInt(o.heldAmount))} of ${formatCkb(BigInt(o.targetAmount))} CKB · ${o.joined} supporters` : `${o.joined} of ${o.target} joined · ${formatCkb(BigInt(o.unitPrice))} CKB each`}</span></span>
+                <span className="grow"><strong>{o.title}</strong><span className="sub">{o.kind === "goal" && o.targetAmount ? `${formatCkb(BigInt(o.heldAmount))} of ${formatAmount(BigInt(o.targetAmount), o.assetId)} · ${o.joined} supporters` : `${o.joined} of ${o.target} joined · ${formatAmount(BigInt(o.unitPrice), o.assetId)} each`}</span></span>
                 <span className="stamp">{o.status === "filled" ? "Full" : o.status === "open" ? "Open" : o.status === "closing" ? "Refund" : "Charging"}</span>
               </Link></li>
             ))}</ol>

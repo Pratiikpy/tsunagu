@@ -27,14 +27,16 @@ function thing(purpose: string): string {
  * Money that waits for the creator, on Home and Money. When some of it goes back soon, the
  * going-back-soon alert (design board C_Expiring) with the action that keeps each: accept the
  * waiting payments in one touch, answer the question, confirm the full order. Otherwise a quiet
- * card that leads to the accept screen (C_Accept). Nothing at all when nothing waits.
+ * card that leads to the accept screen (C_Accept), unless the screen has its own (onlyGoingBackSoon).
+ * Nothing at all when nothing waits.
  */
-export async function WaitingAlert({ userId, read }: { userId: string; read?: AlreadyRead }) {
+export async function WaitingAlert({ userId, read, onlyGoingBackSoon = false }: { userId: string; read?: AlreadyRead; onlyGoingBackSoon?: boolean }) {
   const now = Date.now();
   const [waiting, holds] = await Promise.all([waitingFor(userId, { reconcile: false }), holdsToKeep(userId, now, read)]);
   const soon = waiting.filter((w) => goesBackSoon(w, now));
   if (soon.length === 0 && holds.length === 0) {
-    if (waiting.length === 0) return null;
+    // A screen with its own waiting card (Money, V3Money) shows only the going-back-soon alert.
+    if (waiting.length === 0 || onlyGoingBackSoon) return null;
     const total = formatTotals(sumByAsset(waiting.map((w) => ({ assetId: w.assetId, amount: BigInt(w.amount) }))));
     return (
       <section aria-label="Waiting for you" className="card waiting-card" data-testid="money-waiting">

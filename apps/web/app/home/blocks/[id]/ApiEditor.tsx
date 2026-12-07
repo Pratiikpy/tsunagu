@@ -3,12 +3,12 @@
 import { API_SCOPES, validateApiAccessConfig, validateBlockTitle, type ApiScope, ASSET_INFO } from "@tsunagu/core";
 import type { LocalPricing } from "@tsunagu/core";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { AssetId } from "@tsunagu/core";
 import { AssetChoice } from "../../../_ui/AssetChoice";
 import { ICONS as EDIT } from "../../../_boards/C_EditTip";
 import { Svg } from "../../../_ui/Svg";
+import { EditorShell, useEditorExit } from "./EditorShell";
 import { usePriceUnit } from "../../../_ui/PriceUnit";
 
 const SCOPE: Record<ApiScope, [string, string]> = {
@@ -21,7 +21,7 @@ type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live"
 
 /** Access for apps and AI agents (design board C_EditApi). */
 export function ApiEditor({ asset: initialAsset, rusdAvailable, id, local, status, title: initialTitle, price: initialPrice, scopes: initialScopes, description, address, month }: Props) {
-  const router = useRouter();
+  const exit = useEditorExit();
   const [title, setTitle] = useState(initialTitle);
   const [asset, setAsset] = useState<AssetId>(initialAsset);
   const pu = usePriceUnit(local, { ckbExample: "0.1" }, asset);
@@ -41,18 +41,11 @@ export function ApiEditor({ asset: initialAsset, rusdAvailable, id, local, statu
     const r = await fetch(`/api/blocks/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ title, asset, status: nextStatus, config: { pricePerRequest: shannons.toString(), local: pu.local({ pricePerRequest: price }), scopes: [...scopes], description } }) }).catch(() => null);
     const j = (await r?.json().catch(() => ({}))) as { error?: string };
     if (!r?.ok) { setBusy(false); setError(j.error ?? "That didn't save. Try again."); return; }
-    router.push("/home");
-    router.refresh();
+    exit("saved");
   }
 
   return (
-    <div className="phone">
-      <header className="edit-scene">
-        <img src="/art/boardceditapi-1.svg" alt="" />
-        <Link href="/home" aria-label="Back" className="round-btn press top-left"><Svg svg={EDIT[0]} /></Link>
-        <div className="edit-title"><h1 className="display">Access for apps</h1><span lang="ja">つかうたびに</span></div>
-      </header>
-      <main className="pocket-body" style={{ borderTop: 0, gap: 14 }}>
+    <EditorShell art="/art/boardceditapi-1.svg" title="Access for apps" jp="つかうたびに" backIcon={EDIT[0]}>
         <p className="sub" style={{ margin: 0 }}>Apps and AI agents pay a tiny amount for each request, from their own Fiber node.</p>
         <label className="form-field"><span>Title</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
         {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} legend="Apps pay in" />}
@@ -79,7 +72,6 @@ export function ApiEditor({ asset: initialAsset, rusdAvailable, id, local, statu
         {(error ?? problem) && <div className="alert" role="alert">{error ?? problem}</div>}
         <button type="button" className="btn" disabled={busy || Boolean(problem)} onClick={() => handleSave("live")}>{status === "live" ? "Save access" : "Save and turn it on"}<Svg svg={EDIT[2]} /></button>
         {status === "live" && <button type="button" className="btn second plain" disabled={busy} onClick={() => handleSave("hidden")}>Turn it off</button>}
-      </main>
-    </div>
+    </EditorShell>
   );
 }

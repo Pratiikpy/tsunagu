@@ -1,124 +1,280 @@
 import Link from "next/link";
-import { Thread } from "../_ui/Thread";
+import type { Theme } from "@tsunagu/core";
+import { ICONS as LD } from "../_boards/V3Landing";
+import { Svg } from "../_ui/Svg";
 import { ClaimLink } from "./ClaimLink";
+import { SamplePhone } from "./SamplePage";
+import "./landing.css";
 
-const WAYS = [
-  { title: "Shop and checkout", art: "/art/v3landing-11.svg", body: "A pay link and QR code for anything, shop items with stock and delivery, and invoices for clients.", tags: ["Pay link", "QR code", "Shop item", "Invoice"] },
-  { title: "Digital goods", art: "/art/v3landing-4.svg", body: "Files, photos and videos that open the moment they are paid, encrypted on your device so nobody else can open them.", tags: ["Unlock", "Files", "Videos"] },
-  { title: "Community", art: "/art/v3landing-12.svg", body: "Tips with a note, monthly members who approve each month, splits with collaborators, and settling up with friends for real.", tags: ["Tip jar", "Membership", "Splits", "Settle up"] },
-  { title: "Pay as you go", art: "/art/v3landing-10.svg", body: "Pay by the chapter and stop any time; stopping costs at most one chapter. Apps and AI agents can pay per request.", tags: ["Per chapter", "Spend cap", "Per request"] },
-];
+/** Ways to get paid (board V3Landing): every claim here is something the product does today. */
+function ways(rusd: boolean) {
+  return [
+    { title: "Shop and checkout", bg: "var(--sakura-light)", icon: LD[15], art: <img src="/art/v3landing-5.svg" alt="" width={226} height={150} />,
+      body: "A pay link and QR code for every item, shop items with stock and delivery, and invoices for clients.", tags: ["Pay link", "QR code", "Shop item", "Invoice"] },
+    { title: "Digital goods", bg: "var(--fuji-light)", icon: LD[17], art: <Svg svg={LD[16]} />,
+      body: "Files, photos, audio and videos that open the moment they are paid, encrypted on your device. No waiting for someone to send them.", tags: ["Unlock", "Files", "Photos", "Videos"] },
+    { title: "Community", bg: "var(--yuzu-light)", icon: LD[18], art: <img src="/art/v3landing-6.svg" alt="" width={226} height={150} />,
+      body: "Tips with a note, monthly members, a thank-you wall, splits with collaborators, and settling up with friends for real.", tags: ["Tip jar", "Membership", "Splits", "Settle up"] },
+    { title: "Pay as you go", bg: "var(--matcha-light)", icon: LD[20], art: <Svg svg={LD[19]} />,
+      body: "Pay by the chapter and stop any time; stopping costs at most one chapter. Apps and AI agents can pay per request.", tags: ["Per chapter", "Spend cap", "Per request"] },
+    { title: "Pay from anywhere", bg: "var(--drop)", icon: LD[22], art: <Svg svg={LD[21]} />,
+      body: rusd ? "Prices show in your own money. Fans in any country pay in a stablecoin or CKB, with no card and no bank in between."
+        : "Prices show in your own money. Fans in any country pay in CKB, with no card and no bank in between.",
+      tags: rusd ? ["Local prices", "Stablecoin", "CKB"] : ["Local prices", "12 currencies", "CKB"] },
+  ];
+}
 
 const STEPS = [
-  { n: 1, badge: ["Held", "預かり"], title: "You join, and your money is held", body: "Your 35 CKB is set aside, not sent. Nobody can spend it while the order fills.", joined: 23 },
-  { n: 2, badge: ["Paid", "支払済"], title: "Enough people join: it happens", body: "The thread is tied. Everyone is charged together and the creator is paid.", joined: 30 },
-  { n: 3, badge: ["Refunded", "返金済"], title: "Not enough: it comes back", body: "The thread is cut and every joiner has their money back, without asking anyone.", joined: 24 },
+  { n: 1, bg: "var(--fuji-light)", art: LD[23], caption: "23 of 30 linked · you're the red circle", seal: ["Held", "預かり"] as const, tilt: -8,
+    title: "You join, and your money is held", body: "Your 35 CKB is set aside, not sent. Nobody can spend it while the order fills." },
+  { n: 2, bg: "var(--yuzu-light)", art: LD[24], caption: "30 of 30 · everyone charged together", seal: ["Paid", "支払済"] as const, tilt: 7,
+    title: "Enough people join: it happens", body: "The thread is tied. Everyone is charged together and Hana is paid." },
+  { n: 3, bg: "var(--sakura-light)", art: LD[25], caption: "24 of 30 by the deadline · all refunded", seal: ["Refunded", "返金済"] as const, tilt: -6,
+    title: "Not enough: it comes back", body: "The thread is cut and every joiner has their money back, without asking anyone." },
+];
+
+const KINDS = [
+  { icon: LD[26], bg: "var(--sakura-light)", title: "Group orders", body: "Charge only if enough people join. Fan merch, events, local buying groups and drops." },
+  { icon: LD[27], bg: "var(--yuzu-light)", title: "Goals and crowdfunding", body: "Pledges wait until the goal is reached, for up to 12 days." },
+  { icon: LD[28], bg: "var(--matcha-light)", title: "Reply or refund", body: "Questions, commissions and bookings are paid only when delivered on time." },
+];
+
+const FACTS = [
+  { icon: LD[29], title: "Nobody holds it in between", body: "Not the organizer and not Tsunagu. It stays locked to the deal until it happens or comes back." },
+  { icon: LD[30], title: "Never waits more than 12 days", body: "Every deal has a deadline you can see before you pay." },
+  { icon: LD[31], title: "Nothing to claim", body: "If it doesn't happen, the money comes back to each pocket. Nobody has to ask for it." },
+];
+
+const LOOKS: Array<{ look: Theme; name: string; body: string; tilt: number }> = [
+  { look: "sticker", name: "Sticker", body: "Crisp outlines and bright fills. Easy to spot in a busy group chat.", tilt: -2 },
+  { look: "mochi", name: "Mochi", body: "Soft and round, no hard edges. Calm, for a cosy shop.", tilt: 1.5 },
+  { look: "notebook", name: "Notebook", body: "Lined paper, washi tape and blue pen. Feels like a handmade zine.", tilt: -1.5 },
 ];
 
 /** The public landing page (design board V3Landing), responsive from phone to desktop. */
-export function Landing() {
+export function Landing({ rusd }: { rusd: boolean }) {
   return (
     <div className="ld">
+      <a href="#main" className="ld-skip">Skip to the page</a>
       <header className="ld-nav">
-        <Link href="/" className="ld-brand"><span lang="ja" className="home-pill">つなぐ</span><span className="display">Tsunagu</span></Link>
+        <Link href="/" className="ld-brand"><span lang="ja" className="ld-pill">つなぐ</span><span className="display ld-word">Tsunagu</span></Link>
         <nav aria-label="Main" className="ld-links">
           <a href="#ways">Ways to get paid</a>
           <a href="#waits">Money that waits</a>
-          <a href="#how">How each works</a>
+          <a href="#closer">How each works</a>
+          <a href="#looks">Looks</a>
         </nav>
         <div className="ld-nav-actions">
-          <Link href="/signin" className="btn second plain ld-small">Sign in</Link>
-          <Link href="/start" className="btn ld-small">Claim your link</Link>
+          <Link href="/signin" className="ld-signin press">Sign in</Link>
+          <Link href="/start" className="ld-cta-small press">Claim your link</Link>
         </div>
       </header>
 
-      <section className="ld-hero" aria-labelledby="ld-title">
-        <img src="/art/v3landing-1.svg" alt="" className="ld-hero-art" />
-        <div className="ld-hero-copy">
-          <span className="ld-kicker">One page for creators, sellers and group organizers</span>
-          <h1 id="ld-title" className="display">One link. Every way to get paid. Straight to you.</h1>
-          <p>Instant, tiny fees, and nobody in the middle. Sell, unlock, take tips and memberships, charge by the chapter and run group orders from one page anyone can pay.</p>
-          <ClaimLink id="claim-top" />
-        </div>
-        <div className="ld-hero-mock" aria-label="A sample Tsunagu page">
-          <div className="ld-mock-card">
-            <span className="ld-mock-sample">Sample</span>
-            <strong className="display ld-mock-handle">tsunagu/hana</strong>
-            <span className="sub">Sticker and stationery group orders from Osaka shops.</span>
-            <div className="order-card" style={{ cursor: "default" }}>
-              <div className="kv"><span className="pill" style={{ background: "var(--yuzu-light)" }}>Group order <span lang="ja">みんなで</span></span><span className="sub">4 days left</span></div>
-              <div className="kv"><strong>Sticker sheet set, batch 3</strong><span className="display">35 CKB</span></div>
-              <Thread joined={23} target={30} />
-              <div className="kv"><strong>23 of 30 linked</strong><span className="sub">7 more and it happens</span></div>
-              <span className="cta">Join for 35 CKB</span>
-              <span className="sub" style={{ textAlign: "center" }}>Held, not sent. Not enough people? It comes back by itself.</span>
+      <main id="main">
+        <section className="ld-hero" aria-labelledby="ld-title">
+          <div className="ld-hero-canvas">
+            <span lang="ja" aria-hidden="true" className="ld-tate ld-tate-hero">つなぐ</span>
+            <div className="ld-hero-copy">
+              <span className="ld-kicker"><Svg svg={LD[7]} />One page for creators, sellers and group organizers</span>
+              <div className="ld-title-block">
+                <h1 id="ld-title" className="display">One link.<br /> Every way to get paid.<span className="sr-only"> Straight to you.</span></h1>
+                <p className="ld-sub display" aria-hidden="true"><span className="ld-red-line" />Straight to you.</p>
+              </div>
+              <p className="ld-hero-lede">Instant, tiny fees, and nobody in the middle. Sell, unlock, take tips and memberships, charge by the chapter and run group orders from one page anyone can pay, from anywhere.</p>
+              <ul className="ld-chips" aria-label="What a page can do">
+                <li style={{ background: "var(--sakura-light)" }}><span><Svg svg={LD[8]} /></span>Shop and checkout</li>
+                <li style={{ background: "var(--fuji-light)" }}><span><Svg svg={LD[9]} /></span>Digital goods</li>
+                <li style={{ background: "var(--yuzu-light)" }}><span><Svg svg={LD[10]} /></span>Community</li>
+                <li style={{ background: "var(--matcha-light)" }}><span><Svg svg={LD[11]} /></span>Pay as you go</li>
+                <li style={{ background: "var(--drop)" }}><span><Svg svg={LD[12]} /></span>Pay from anywhere</li>
+              </ul>
+              <ClaimLink id="claim-top" />
             </div>
-            <div className="block-row"><span className="grow">Send Hana a treat</span><span className="display">from 5 CKB</span></div>
-            <div className="block-row"><span className="grow">Unlock: packing day vlog</span><span className="display">3 CKB</span></div>
+            <div className="ld-stage" aria-label="A sample Tsunagu page" role="img">
+              <img className="ld-stage-art" src="/art/v3landing-2.svg" alt="" width={1440} height={780} />
+              <div className="ld-stage-phone"><SamplePhone look="sticker" size="hero" /></div>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section id="ways" className="ld-section" aria-labelledby="ways-title">
-        <span lang="ja" className="ld-tate">いろいろ</span>
-        <h2 id="ways-title" className="display">Every way to get paid, on one page</h2>
-        <p className="ld-lede">Add blocks like stickers. Each one takes payment its own way, and they all live on one link.</p>
-        <div className="ld-ways">
-          {WAYS.map((w) => (
-            <article key={w.title} className="ld-way">
-              <img src={w.art} alt="" />
-              <h3 className="display">{w.title}</h3>
-              <p>{w.body}</p>
-              <ul>{w.tags.map((t) => <li key={t} className="pill">{t}</li>)}</ul>
-            </article>
-          ))}
-        </div>
-      </section>
+        <section id="ways" className="ld-section ld-ways-section" aria-labelledby="ways-title">
+          <span lang="ja" aria-hidden="true" className="ld-tate ld-tate-right">いろいろ</span>
+          <div className="ld-wrap">
+            <div className="ld-head">
+              <h2 id="ways-title" className="display">Every way to get paid, on one page</h2>
+              <p>Add blocks like stickers. Each one takes payment its own way, and they all live on one link.</p>
+            </div>
+            <div className="ld-ways">
+              {ways(rusd).map((w) => (
+                <article key={w.title} className="ld-way">
+                  <div className="ld-way-art" style={{ background: w.bg }}>{w.art}</div>
+                  <div className="ld-way-body">
+                    <span className="ld-icon-tile" style={{ background: w.bg }}><Svg svg={w.icon} /></span>
+                    <h3 className="display">{w.title}</h3>
+                    <p>{w.body}</p>
+                    <ul>{w.tags.map((t) => <li key={t}>{t}</li>)}</ul>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
 
-      <section id="waits" className="ld-section ld-waits" aria-labelledby="waits-title">
-        <span lang="ja" className="ld-tate">あんしん</span>
-        <h2 id="waits-title" className="display">Money that waits</h2>
-        <p className="ld-lede">Some payments shouldn&apos;t land until something happens. Tsunagu holds them, not sent to anyone, and gives them back by themselves if it doesn&apos;t happen.</p>
-        <ol className="ld-steps">
-          {STEPS.map((s) => (
-            <li key={s.n} className="ld-step">
-              <div className="kv"><span className="ld-step-n display">{s.n}</span><span className={`pill ${s.n === 2 ? "ok" : s.n === 3 ? "no" : "wait"}`}>{s.badge[0]} <span lang="ja">{s.badge[1]}</span></span></div>
-              <Thread joined={s.joined} target={30} />
-              <h3 className="display">{s.title}</h3>
-              <p>{s.body}</p>
-            </li>
-          ))}
-        </ol>
-        <div className="ld-facts">
-          <div><strong>Group orders and goals</strong><span>Everyone is charged only if enough people join, or the goal is reached.</span></div>
-          <div><strong>Reply or refund</strong><span>A paid question is paid only when it is answered in time.</span></div>
-          <div><strong>Nobody holds it in between</strong><span>Not the organizer and not Tsunagu. It stays locked to the deal until it happens or comes back.</span></div>
-          <div><strong>Never waits more than 12 days</strong><span>Every deal has a deadline you can see before you pay.</span></div>
-        </div>
-      </section>
+        <section id="waits" className="ld-section ld-waits" aria-labelledby="waits-title">
+          <span lang="ja" aria-hidden="true" className="ld-tate ld-tate-right">あんしん</span>
+          <div className="ld-wrap">
+            <div className="ld-head">
+              <span className="ld-badge">The Tsunagu signature</span>
+              <h2 id="waits-title" className="display">Money that waits</h2>
+              <p>Some payments shouldn&apos;t land until something happens. Tsunagu holds them, not sent to anyone, and gives them back by themselves if it doesn&apos;t happen.</p>
+            </div>
+            <ol className="ld-steps">
+              {STEPS.map((s) => (
+                <li key={s.n} className="ld-step">
+                  <div className="ld-step-art" style={{ background: s.bg }}>
+                    <Svg svg={s.art} />
+                    <span className="ld-step-caption">{s.caption}</span>
+                    <span className={`ld-seal${s.seal[0].length > 6 ? " long" : ""}`} style={{ transform: `rotate(${s.tilt}deg)` }} aria-hidden="true"><span className="display">{s.seal[0]}</span><span lang="ja">{s.seal[1]}</span></span>
+                  </div>
+                  <div className="ld-step-body">
+                    <div className="ld-step-title"><span className="ld-step-n display" style={{ background: s.bg }}>{s.n}</span><h3 className="display">{s.title}</h3></div>
+                    <p>{s.body}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+            <div className="ld-kinds">
+              {KINDS.map((k) => (
+                <div key={k.title} className="ld-kind">
+                  <span className="ld-icon-tile big" style={{ background: k.bg }}><Svg svg={k.icon} /></span>
+                  <div><h3 className="display">{k.title}</h3><p>{k.body}</p></div>
+                </div>
+              ))}
+            </div>
+            <ul className="ld-facts">
+              {FACTS.map((f) => (
+                <li key={f.title}><span className="ld-fact-icon"><Svg svg={f.icon} /></span><div><strong>{f.title}</strong><span>{f.body}</span></div></li>
+              ))}
+            </ul>
+          </div>
+        </section>
 
-      <section id="how" className="ld-section" aria-labelledby="how-title">
-        <span lang="ja" className="ld-tate">しくみ</span>
-        <h2 id="how-title" className="display">A closer look at each way</h2>
-        <div className="ld-how">
-          <article><h3 className="display">Sell anything with a link</h3><p>Make a pay link or a QR code for a table at a market. Stock counts itself down, buyers choose meet-up or courier, and you mark each order sent. Invoices track every client.</p></article>
-          <article><h3 className="display">Pay as you go</h3><p>Listeners pay by the chapter within a cap they set, and stopping costs at most one chapter. Apps and AI agents pay by the request from their own Fiber node.</p></article>
-          <article><h3 className="display">Tips, members and friends</h3><p>Take tips with a note and monthly memberships, split income with collaborators, and settle up a trip with real money, not an IOU.</p></article>
-          <article><h3 className="display">Your money, your pocket</h3><p>Payments land in a pocket only your passkey unlocks. Tsunagu never holds your money, and you can take it out to your own wallet any time.</p></article>
-        </div>
-      </section>
+        <section id="closer" className="ld-section" aria-labelledby="closer-title">
+          <span lang="ja" aria-hidden="true" className="ld-tate ld-tate-right">しくみ</span>
+          <div className="ld-wrap">
+            <div className="ld-head">
+              <h2 id="closer-title" className="display">A closer look at each way</h2>
+              <p>The same page, the same pocket, the same receipts. Here is what each kind of block looks like when someone pays.</p>
+            </div>
+            <div className="ld-closer">
+              <article className="ld-split">
+                <div className="ld-split-copy">
+                  <span className="ld-icon-tile big" style={{ background: "var(--sakura-light)" }}><Svg svg={LD[32]} /></span>
+                  <h3 className="display">Sell anything with a link</h3>
+                  <p>Make a pay link or a QR for a table at a market. Stock counts itself down, buyers pick meet-up or courier, and invoices track every client.</p>
+                </div>
+                <div className="ld-split-demo" style={{ background: "var(--sakura-light)" }} aria-hidden="true">
+                  <div className="ld-demo">
+                    <span className="ld-demo-kicker">Your pay link is ready</span>
+                    <span className="ld-demo-link display">tsunagu/hana/shop</span>
+                    <div className="ld-demo-buttons"><span><Svg svg={LD[33]} />Copy</span><span><Svg svg={LD[34]} />QR</span><span><Svg svg={LD[35]} />Embed</span></div>
+                    <div className="ld-demo-item"><Svg svg={LD[36]} /><div><strong>Washi tape set</strong><span>Courier · 2 of 10 left</span></div><span className="ld-ok"><Svg svg={LD[37]} />Paid</span></div>
+                  </div>
+                </div>
+              </article>
+              <article className="ld-split">
+                <div className="ld-split-copy">
+                  <span className="ld-icon-tile big" style={{ background: "var(--matcha-light)" }}><Svg svg={LD[38]} /></span>
+                  <h3 className="display">Pay as you go</h3>
+                  <p>Listeners and readers pay by the chapter, and stopping costs at most one chapter. Apps and AI agents pay by the request. You never pay ahead.</p>
+                </div>
+                <div className="ld-split-demo" style={{ background: "var(--matcha-light)" }} aria-hidden="true">
+                  <div className="ld-demo">
+                    <div className="ld-demo-row"><Svg svg={LD[39]} /><div><strong>Listening · Ink chats</strong><span>2 CKB a chapter · stop any time</span></div></div>
+                    <div className="ld-demo-bar"><span style={{ width: "46%" }} /></div>
+                    <div className="ld-demo-kv"><strong>4 chapters so far</strong><span className="display">8 CKB</span></div>
+                    <span className="ld-demo-btn display">Pause · stop paying</span>
+                    <span className="ld-demo-note"><Svg svg={LD[40]} />Apps and agents: 0.1 CKB per request</span>
+                  </div>
+                </div>
+              </article>
+              <article className="ld-split">
+                <div className="ld-split-copy">
+                  <span className="ld-icon-tile big" style={{ background: "var(--yuzu-light)" }}><Svg svg={LD[41]} /></span>
+                  <h3 className="display">Tips, members and friends</h3>
+                  <p>Take tips with a note and monthly memberships, split income with collaborators, and settle up a trip with real money, not an IOU.</p>
+                </div>
+                <div className="ld-split-demo" style={{ background: "var(--yuzu-light)" }} aria-hidden="true">
+                  <div className="ld-demo">
+                    <div className="ld-demo-kv"><strong>Trip to Nara</strong><span className="ld-tag">4 friends</span></div>
+                    <div className="ld-demo-faces"><Svg svg={LD[42]} /><Svg svg={LD[43]} /><Svg svg={LD[44]} /><span>Overall you owe <strong>60 CKB</strong></span></div>
+                    <span className="ld-demo-btn display">Settle up · Pay 60 CKB</span>
+                    <hr />
+                    <div className="ld-demo-kv small"><strong>Split: Hana 80% · Mei 20%</strong><span className="ld-ok"><Svg svg={LD[45]} />Paid</span></div>
+                  </div>
+                </div>
+              </article>
+              <article className="ld-split">
+                <div className="ld-split-copy">
+                  <span className="ld-icon-tile big" style={{ background: "var(--drop)" }}><Svg svg={LD[46]} /></span>
+                  <h3 className="display">Paid from anywhere</h3>
+                  <p>{rusd ? "Set your price once. Fans see it in their own money and pay in a stablecoin or CKB, from any country, without a card."
+                    : "Set your price once in your own money. Fans see it in theirs and pay in CKB, from any country, without a card."}</p>
+                </div>
+                <div className="ld-split-demo" style={{ background: "var(--drop)" }} aria-hidden="true">
+                  <div className="ld-demo">
+                    <div className="ld-demo-row"><Svg svg={LD[47]} /><div><strong>Sticker sheet set</strong><span>Price set by Hana in pesos</span></div><span className="display ld-demo-price">₱350</span></div>
+                    <div className="ld-demo-row small"><Svg svg={LD[48]} />Shown to each fan in their own money</div>
+                    <div className="ld-codes">{["PHP", "SGD", "JPY", "USD", "EUR", "INR"].map((c) => <span key={c}>{c}</span>)}</div>
+                    <div className="ld-demo-pays">{rusd && <span className="ld-ok"><Svg svg={LD[49]} />Pay in RUSD</span>}<span className="ld-ok fuji"><Svg svg={LD[50]} />Pay in CKB</span></div>
+                  </div>
+                </div>
+              </article>
+            </div>
+          </div>
+        </section>
 
-      <section className="ld-section ld-final" aria-labelledby="final-title">
-        <span lang="ja" className="ld-tate">むすぶ</span>
-        <h2 id="final-title" className="display">Tie your first knot</h2>
-        <p className="ld-lede">Claim your link, add a shop item, a tip jar or a group order, and share it today.</p>
-        <ClaimLink id="claim-bottom" />
-      </section>
+        <section id="looks" className="ld-section ld-looks" aria-labelledby="looks-title">
+          <div className="ld-wrap">
+            <div className="ld-head">
+              <h2 id="looks-title" className="display">Pick a look, change it any time</h2>
+              <p>Three looks to start. Your blocks, prices and supporters stay put when you switch.</p>
+            </div>
+            {/* On a phone the looks scroll sideways, so the list takes focus for the arrow keys. */}
+            <ul className="ld-look-list" tabIndex={0} aria-label="The three looks">
+              {LOOKS.map((l) => (
+                <li key={l.look} className="ld-look">
+                  <div className="ld-look-phone" style={{ transform: `rotate(${l.tilt}deg)` }}><SamplePhone look={l.look} size="look" /></div>
+                  <h3 className="display">{l.name}</h3>
+                  <p>{l.body}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
+        <section className="ld-section ld-final" aria-labelledby="final-title">
+          <span lang="ja" aria-hidden="true" className="ld-tate ld-tate-final">むすぶ</span>
+          <div className="ld-wrap ld-final-grid">
+            <div className="ld-final-copy">
+              <h2 id="final-title" className="display">Tie your first knot</h2>
+              <p>Claim your link, add a shop item, a tip jar or a group order, and share it today.</p>
+              <ClaimLink id="claim-bottom" />
+            </div>
+            <div className="ld-final-art" aria-hidden="true"><img src="/art/v3landing-14.svg" alt="" width={1440} height={480} /></div>
+          </div>
+        </section>
+      </main>
 
       <footer className="ld-foot">
-        <span lang="ja" className="home-pill">つなぐ</span>
-        <span>One link. Every way to get paid. Payments run on the Fiber Network, on CKB.</span>
-        <nav aria-label="Footer"><a href="#ways">Ways to get paid</a><a href="#waits">Money that waits</a><Link href="/signin">Sign in</Link></nav>
+        <div className="ld-foot-brand">
+          <span className="ld-brand"><span lang="ja" className="ld-pill light">つなぐ</span><span className="display ld-word">Tsunagu</span></span>
+          <span>One link. Every way to get paid. Payments run on the Fiber Network, on CKB.</span>
+        </div>
+        <nav aria-label="Footer" className="ld-foot-links">
+          <a href="#ways">Ways to get paid</a><a href="#waits">Money that waits</a><a href="#looks">Looks</a><Link href="/start">Claim your link</Link>
+        </nav>
+        <span className="ld-foot-note">Names and amounts on this page are examples.</span>
       </footer>
     </div>
   );

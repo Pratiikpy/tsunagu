@@ -2,8 +2,6 @@
 
 import { UNLOCK_MAX_BYTES, validateBlockTitle, validateUnlockConfig, type UnlockConfig, ASSET_INFO } from "@tsunagu/core";
 import type { LocalPricing } from "@tsunagu/core";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { AssetId } from "@tsunagu/core";
 import { AssetChoice } from "../../../_ui/AssetChoice";
@@ -12,6 +10,7 @@ import { sealUnlockKeys, uploadUnlockFile } from "@/lib/unlock-client";
 import { ICONS as EDIT } from "../../../_boards/C_EditTip";
 import { ImagePicker } from "../../../_ui/ImagePicker";
 import { Svg } from "../../../_ui/Svg";
+import { EditorShell, useEditorExit } from "./EditorShell";
 import { usePriceUnit } from "../../../_ui/PriceUnit";
 
 type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; title: string; config: Omit<UnlockConfig, "price"> & { price: string }; settings: PocketSettings; rpId: string; asset: AssetId; rusdAvailable: boolean };
@@ -23,7 +22,7 @@ const sizeLabel = (n: number) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} 
  * uploaded; Tsunagu stores only ciphertext and cannot open it.
  */
 export function UnlockEditor({ asset: initialAsset, rusdAvailable, id, local, status, title: initialTitle, config, settings, rpId }: Props) {
-  const router = useRouter();
+  const exit = useEditorExit();
   const [title, setTitle] = useState(initialTitle);
   const [asset, setAsset] = useState<AssetId>(initialAsset);
   const pu = usePriceUnit(local, { ckbExample: "5" }, asset);
@@ -62,8 +61,7 @@ export function UnlockEditor({ asset: initialAsset, rusdAvailable, id, local, st
       });
       const j = (await r.json().catch(() => ({}))) as { error?: string };
       if (!r.ok) throw new Error(j.error ?? "That didn't save. Try again.");
-      router.push("/home");
-      router.refresh();
+      exit("saved");
     } catch (e) {
       setStep(null);
       setError(e instanceof Error ? e.message : "That didn't work. Try again.");
@@ -74,18 +72,11 @@ export function UnlockEditor({ asset: initialAsset, rusdAvailable, id, local, st
     setStep("Removing…");
     const r = await fetch(`/api/blocks/${id}`, { method: "DELETE" }).catch(() => null);
     if (!r?.ok) { setStep(null); setError("That didn't work. Try again."); return; }
-    router.push("/home");
-    router.refresh();
+    exit("removed");
   }
 
   return (
-    <div className="phone">
-      <header className="edit-scene">
-        <img src="/art/boardceditunlock-1.svg" alt="" />
-        <Link href="/home" aria-label="Back" className="round-btn press top-left"><Svg svg={EDIT[0]} /></Link>
-        <div className="edit-title"><h1 className="display">Unlock</h1><span lang="ja">ひらく</span></div>
-      </header>
-      <main className="pocket-body" style={{ borderTop: 0, gap: 14 }}>
+    <EditorShell art="/art/boardceditunlock-1.svg" title="Unlock" jp="ひらく" backIcon={EDIT[0]}>
         <label className="form-field">
           <span>File fans unlock</span>
           <input type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
@@ -117,7 +108,6 @@ export function UnlockEditor({ asset: initialAsset, rusdAvailable, id, local, st
           {status === "live" && <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={() => handleSave("hidden")}>Hide from page</button>}
           <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={handleRemove} style={{ gridColumn: status === "live" ? undefined : "1 / -1" }}>Remove</button>
         </div>
-      </main>
-    </div>
+    </EditorShell>
   );
 }

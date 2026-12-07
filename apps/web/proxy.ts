@@ -63,6 +63,8 @@ export function proxy(request: NextRequest) {
   const dev = process.env.NODE_ENV === "development";
   const https = request.nextUrl.protocol === "https:";
   const embed = pathname.startsWith("/embed/");
+  // The desktop builder shows the creator's public page in a frame on Tsunagu's own origin.
+  const preview = request.nextUrl.searchParams.get("preview") === "1" && /^\/[a-z0-9_]{3,30}$/.test(pathname);
   const csp = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'wasm-unsafe-eval'${dev ? " 'unsafe-eval'" : ""}`,
@@ -76,8 +78,9 @@ export function proxy(request: NextRequest) {
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    // Only the embed cards may be framed, and they open the real page in a new tab to pay.
-    embed ? "frame-ancestors *" : "frame-ancestors 'none'",
+    // Only the embed cards may be framed by other sites (they open the real page in a new tab to
+    // pay); a public page's builder preview only by Tsunagu itself.
+    embed ? "frame-ancestors *" : preview ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
     ...(https ? ["upgrade-insecure-requests"] : []),
   ].join("; ");
 

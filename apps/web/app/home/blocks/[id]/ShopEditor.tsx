@@ -1,8 +1,6 @@
 "use client";
 
 import { SHOP_MAX_PER_ORDER, validateBlockTitle, validateShopConfig, type LocalPricing, type ShopConfig, ASSET_INFO } from "@tsunagu/core";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { AssetId } from "@tsunagu/core";
 import { AssetChoice } from "../../../_ui/AssetChoice";
@@ -10,6 +8,7 @@ import { ICONS as EDIT } from "../../../_boards/C_EditTip";
 import { ImagePicker } from "../../../_ui/ImagePicker";
 import { ShareTools } from "../../../_ui/ShareTools";
 import { Svg } from "../../../_ui/Svg";
+import { EditorShell, useEditorExit } from "./EditorShell";
 import { usePriceUnit } from "../../../_ui/PriceUnit";
 
 interface DraftOption { id: string; kind: "meetup" | "courier"; label: string; fee: string }
@@ -26,7 +25,7 @@ export function ShopEditor({ asset: initialAsset, rusdAvailable, id, status, tit
   const [asset, setAsset] = useState<AssetId>(initialAsset);
   const pu = usePriceUnit(local, { noun: "Prices and fees", ckbExample: "12 or 2.5" }, asset);
   const ckb = (t: string): bigint | null => pu.parse(t);
-  const router = useRouter();
+  const exit = useEditorExit();
   const [title, setTitle] = useState(initialTitle);
   const [price, setPrice] = useState(() => pu.initialText(config.price, "price"));
   const [limited, setLimited] = useState(config.stock !== null);
@@ -60,25 +59,17 @@ export function ShopEditor({ asset: initialAsset, rusdAvailable, id, status, tit
     }).catch(() => null);
     const j = (await r?.json().catch(() => ({}))) as { error?: string };
     if (!r?.ok) { setBusy(false); setError(j.error ?? "That didn't save. Try again."); return; }
-    router.push("/home");
-    router.refresh();
+    exit("saved");
   }
   async function handleRemove() {
     setBusy(true);
     const r = await fetch(`/api/blocks/${id}`, { method: "DELETE" }).catch(() => null);
     if (!r?.ok) { setBusy(false); setError("That didn't work. Try again."); return; }
-    router.push("/home");
-    router.refresh();
+    exit("removed");
   }
 
   return (
-    <div className="phone">
-      <header className="edit-scene">
-        <img src="/art/boardceditshop-1.svg" alt="" />
-        <Link href="/home" aria-label="Back" className="round-btn press top-left"><Svg svg={EDIT[0]} /></Link>
-        <div className="edit-title"><h1 className="display">Shop item</h1><span lang="ja">おみせ</span></div>
-      </header>
-      <main className="pocket-body" style={{ borderTop: 0, gap: 14 }}>
+    <EditorShell art="/art/boardceditshop-1.svg" title="Shop item" jp="おみせ" backIcon={EDIT[0]}>
         <label className="form-field"><span>Item name</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
         <label className="form-field"><span>What buyers get (optional)</span><textarea rows={2} maxLength={280} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
         <ImagePicker label="Photo (optional)" hint="Shown on your page and to buyers. A clear photo of the item sells best." value={photo} onChange={setPhoto} testId="shop-photo" />
@@ -121,7 +112,6 @@ export function ShopEditor({ asset: initialAsset, rusdAvailable, id, status, tit
           {status === "live" && <button type="button" className="btn second plain" disabled={busy} onClick={() => handleSave("hidden")}>Hide from page</button>}
           <button type="button" className="btn second plain" disabled={busy} onClick={handleRemove} style={{ gridColumn: status === "live" ? undefined : "1 / -1" }}>Remove</button>
         </div>
-      </main>
-    </div>
+    </EditorShell>
   );
 }

@@ -1,7 +1,7 @@
-import { eq } from "drizzle-orm";
-import { chapterPurchases, users } from "@tsunagu/db";
+import { and, eq } from "drizzle-orm";
+import { chapterPurchases, paymentRequests, users } from "@tsunagu/db";
 import { HubError } from "@tsunagu/gateway";
-import { PayeeBusyError, ChargeLimitError, createInstantCharge, receivingPocket, sleepIfAway , ReceiveLimitError} from "@/lib/charge";
+import { ChargeLimitError, createInstantCharge, liveOrPaid, lockPurchase, PayeeBusyError, ReceiveLimitError, receivingPocket, sleepIfAway } from "@/lib/charge";
 import { meteredBlock, paidChapters } from "@/lib/metered";
 import { db, jsonError, log, requireUser } from "@/lib/server";
 import { priced, RatesUnavailableError } from "@/lib/local-pricing";
@@ -33,6 +33,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
   if (!creatorPocket?.tokenCiphertext) return jsonError(409, `${creator?.name || creator?.handle} hasn't set up their pocket yet`);
   try {
     const req = await db.transaction(async (tx) => {
+      // One buyer, one chapter: a second buy sent at the same moment waits here, then sees the first.
+      await lockPurchase(tx, user.id, `chapter:${chapter.assetId}`);
+      const [prior] = await tx.select({ id: paymentRequests.id }).from(chapterPurchases).innerJoin(paymentRequests, eq(chapterPurchases.paymentRequestId, paymentRequests.id))
+        .where(and(eq(chapterPurchases.buyerUserId, user.id), eq(chapterPurchases.mediaAssetId, chapter.assetId), liveOrPaid()));
+      if (prior) throw new AlreadyBuying();
       const r = await createInstantCharge(tx, {
         payeeUserId: block.userId, payeePocket: creatorPocket, payerUserId: user.id, blockId: block.id, purpose: "metered", price: config.pricePerChapter,
         description: `${block.title}, chapter ${i + 1}`,
@@ -45,6 +50,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
     await sleepIfAway(creatorPocket);
     return Response.json({ id: req.id, invoice: req.invoiceAddress, paymentHash: req.paymentHash, price: config.pricePerChapter.toString(), payAsset: req.assetId });
   } catch (e) {
+    if (e instanceof AlreadyBuying) return jsonError(409, "This chapter's payment is on its way");
     if (e instanceof ChargeLimitError) return jsonError(429, e.message);
     if (e instanceof ReceiveLimitError) return jsonError(409, e.message);
     if (e instanceof PayeeBusyError) return jsonError(503, e.message);
@@ -52,3 +58,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
     throw e;
   }
 }
+
+/** A buy of this chapter by this buyer is already paid or under way. */
+class AlreadyBuying extends Error {}

@@ -115,7 +115,7 @@ export const pockets = pgTable("pockets", {
      * the destination's starting holding in that channel's units (plain CKB only for the CKB channel,
      * so the token payout's cell doesn't count as CKB), and whether its money has arrived.
      */
-    channels?: Array<{ channelId: string; destination: { code_hash: string; hash_type: string; args: string }; udtTypeScript: { code_hash: string; hash_type: string; args: string } | null; balance: string; baseline: string; done?: boolean }> }>(),
+    channels?: Array<{ channelId: string; destination: { code_hash: string; hash_type: string; args: string }; udtTypeScript: { code_hash: string; hash_type: string; args: string } | null; balance: string; baseline: string; held?: string; heldUntil?: number; done?: boolean }> }>(),
   ...stamps,
 }, (t) => [
   uniqueIndex("pockets_root_key").on(t.rootSignerPubkey), uniqueIndex("pockets_tenant_key").on(t.tenantId),
@@ -213,6 +213,8 @@ export const paymentRequests = pgTable("payment_requests", {
   purpose: text("purpose").notNull(),
   /** For a pay-per-request API call: when the paid call was served. Each payment buys one call. */
   consumedAt: timestamp("consumed_at", { withTimezone: true }),
+  /** For an app's quote: a hash of the asking client's address, so one client can't hold every quote. */
+  requesterKey: text("requester_key"),
   paymentHash: text("payment_hash").notNull(),
   /** `ckb_hash` for pool secrets; `sha256` for group-order holds, whose secret the fan made. */
   hashAlgorithm: text("hash_algorithm").notNull().default("ckb_hash"),

@@ -1,6 +1,6 @@
 "use client";
 
-import { formatCkb, validateBlockTitle, validateMeteredConfig, type MeteredConfig } from "@tsunagu/core";
+import { formatCkb, validateBlockTitle, validateMeteredConfig, type MeteredConfig, ASSET_INFO } from "@tsunagu/core";
 import type { LocalPricing } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -36,7 +36,7 @@ export function MeteredEditor({ asset: initialAsset, rusdAvailable, id, local, s
   const chapters = config.chapters;
   const shannons = ((): bigint | null => { return pu.parse(price); })();
   const paidChapters = Math.max(0, chapters.length - (firstFree ? 1 : 0));
-  const check = shannons === null ? { ok: false as const, reason: pu.problem } : validateMeteredConfig({ ...config, pricePerChapter: shannons, firstFree, description }, { requireChapters: true });
+  const check = shannons === null ? { ok: false as const, reason: pu.problem } : validateMeteredConfig({ ...config, pricePerChapter: shannons, firstFree, description }, { requireChapters: true }, ASSET_INFO[asset].symbol);
   const titleCheck = validateBlockTitle(title);
   const problem = !titleCheck.ok ? titleCheck.reason : !check.ok ? check.reason : null;
 

@@ -97,6 +97,10 @@ test("an app pays per request over HTTP 402 and the creator's helper receives it
   // The same secret buys exactly one call; a made-up one buys none.
   expect((await page.request.get(address, { headers: { authorization: `Payment ${preimage}` } })).status()).toBe(409);
   expect((await page.request.get(address, { headers: { authorization: `Payment 0x${"11".repeat(32)}` } })).status()).toBe(401);
+  // One client can hold only a few unpaid quotes at once (asked for together, counted under a lock).
+  const asks = await Promise.all([1, 2, 3, 4].map(() => page.request.get(address)));
+  expect(asks.map((r) => r.status()).sort()).toEqual([402, 402, 402, 429]);
+  expect(((await asks.find((r) => r.status() === 429)!.json()) as { error: string }).error).toContain("You have 3 unpaid requests open");
   // The helper's pocket received the request's 0.1 CKB less the 1% fee, exactly.
   await expect.poll(async () => BigInt((await hubChannel(helperChannel))!.remote_balance) - helperBefore, { timeout: 60_000 }).toBe(9_900_000n);
   await expect(page.getByTestId("helper-received")).toHaveText("0.099 CKB", { timeout: 30_000 });

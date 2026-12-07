@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { paymentRequests, users } from "@tsunagu/db";
 import { HubError } from "@tsunagu/gateway";
-import { PayeeBusyError, ChargeLimitError, createInstantCharge, receivingPocket, sleepIfAway , ReceiveLimitError} from "@/lib/charge";
+import { ChargeLimitError, createInstantCharge, liveOrPaid, lockPurchase, PayeeBusyError, ReceiveLimitError, receivingPocket, sleepIfAway } from "@/lib/charge";
 import { db, jsonError, log, requireUser } from "@/lib/server";
 import { paidUnlock, unlockBlock } from "@/lib/unlocks";
 import { priced, RatesUnavailableError } from "@/lib/local-pricing";
@@ -34,13 +34,24 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
   const price = config.price;
   const assetId = block.config.assetId;
   try {
-    const created = await db.transaction((tx) => createInstantCharge(tx, {
-      payeeUserId: block.userId, payeePocket: creatorPocket, payerUserId: user.id, blockId: block.id, purpose: "unlock", price,
-      description: `${block.title} (unlock)`, idempotencyKey: idem, requireWrapFor: assetId, asset: block.asset,
-    }));
+    const out = await db.transaction(async (tx) => {
+      // One buyer, one unlock: a second buy sent at the same moment waits here, then sees the first.
+      await lockPurchase(tx, user.id, `unlock:${block.id}`);
+      const [prior] = await tx.select().from(paymentRequests)
+        .where(and(eq(paymentRequests.payerUserId, user.id), eq(paymentRequests.blockId, block.id), eq(paymentRequests.purpose, "unlock"), liveOrPaid()));
+      if (prior?.status === "open") return { req: prior }; // Still payable: pay that one, not a second.
+      if (prior) return { refuse: prior.status === "paid" ? "You already have this. Open it from the page" : "Your payment for this is on its way" } as const;
+      const req = await createInstantCharge(tx, {
+        payeeUserId: block.userId, payeePocket: creatorPocket, payerUserId: user.id, blockId: block.id, purpose: "unlock", price,
+        description: `${block.title} (unlock)`, idempotencyKey: idem, requireWrapFor: assetId, asset: block.asset,
+      });
+      return { req };
+    });
+    if ("refuse" in out) return jsonError(409, out.refuse ?? "You already have this");
+    const created = out.req;
     if (!created) return jsonError(409, `${creator?.name || creator?.handle} needs to open Tsunagu before this can be unlocked`);
     await sleepIfAway(creatorPocket);
-    return Response.json({ id: created.id, invoice: created.invoiceAddress, paymentHash: created.paymentHash, price: price.toString(), payAsset: created.assetId });
+    return Response.json({ id: created.id, invoice: created.invoiceAddress, paymentHash: created.paymentHash, price: (created.assetAmount + created.platformFee).toString(), payAsset: created.assetId });
   } catch (e) {
     if (e instanceof ChargeLimitError) return jsonError(429, e.message);
     if (e instanceof ReceiveLimitError) return jsonError(409, e.message);

@@ -1,6 +1,6 @@
 "use client";
 
-import { SHOP_MAX_PER_ORDER, validateBlockTitle, validateShopConfig, type LocalPricing, type ShopConfig } from "@tsunagu/core";
+import { SHOP_MAX_PER_ORDER, validateBlockTitle, validateShopConfig, type LocalPricing, type ShopConfig, ASSET_INFO } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -46,7 +46,7 @@ export function ShopEditor({ asset: initialAsset, rusdAvailable, id, status, tit
     delivery: delivery.map((d) => ({ id: d.id, kind: d.kind, label: d.label, fee: d.fee as bigint })),
   };
   const titleCheck = validateBlockTitle(title);
-  const check = draft ? validateShopConfig(draft) : { ok: false as const, reason: pu.problem };
+  const check = draft ? validateShopConfig(draft, ASSET_INFO[asset].symbol) : { ok: false as const, reason: pu.problem };
   const problem = !titleCheck.ok ? titleCheck.reason : !check.ok ? check.reason : null;
 
   const setOption = (i: number, change: Partial<DraftOption>) => setOptions(options.map((o, j) => (j === i ? { ...o, ...change } : o)));

@@ -71,6 +71,17 @@ test("a RUSD treat, end to end: add RUSD, pay a RUSD tip jar, take RUSD out", as
   // The CKB pockets did not move.
   await expect(fan.page.getByTestId("tip-paid")).toBeVisible();
 
+  // A jar that has taken RUSD keeps RUSD: switching it back to CKB is refused (make a new block).
+  const { blocks } = (await (await creator.page.request.get("/api/blocks")).json()) as { blocks: Array<{ id: string }> };
+  const jar = blocks[0]!;
+  const flip = await creator.page.request.patch(`/api/blocks/${jar.id}`, { data: { asset: "ckb" } });
+  expect(flip.status()).toBe(409);
+  expect(((await flip.json()) as { error: string }).error).toContain("stays in RUSD");
+  // A page that still thinks the jar is in CKB can't be charged the same number in RUSD.
+  const stale = await fan.page.request.post("/api/payment-requests", { headers: { "idempotency-key": `stale-${Date.now()}` }, data: { handle: creator.handle, blockId: jar.id, price: "500000000", asset: "ckb" } });
+  expect(stale.status()).toBe(409);
+  expect(((await stale.json()) as { error: string }).error).toContain("now takes RUSD");
+
   // The receipt and the wall say RUSD.
   await fan.page.getByRole("link", { name: "See the receipt" }).click();
   await expect(fan.page.getByTestId("receipt-amount")).toHaveText("4.95 RUSD");

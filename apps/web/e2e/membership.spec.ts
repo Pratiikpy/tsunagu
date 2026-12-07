@@ -82,6 +82,14 @@ test("a membership is joined, renewed only by approval, and stopped with perks t
   // A stranger cannot stop someone else's membership (they have none).
   const other = await person(await browser.newContext(info.project.use), "w", errors);
   expect((await other.page.request.post(`/api/memberships/${blockId}/stop`)).status()).toBe(409);
+  // Asking to join twice gives the same payment, at the price it was made for, even after the
+  // club's price changed in between.
+  const first = (await (await other.page.request.post(`/api/memberships/${blockId}/pay`)).json()) as { id: string; price: string; payAsset: string };
+  await db.query(`update blocks set config = jsonb_set(config, '{price}', to_jsonb((((config->>'price')::numeric) * 2)::text)) where id = $1`, [blockId]);
+  const again = (await (await other.page.request.post(`/api/memberships/${blockId}/pay`)).json()) as { id: string; price: string; payAsset: string };
+  expect(again.id).toBe(first.id);
+  expect(again.price).toBe(first.price);
+  expect(again.payAsset).toBe("ckb");
   await db.end();
   await stop();
   expect(errors).toEqual([]);

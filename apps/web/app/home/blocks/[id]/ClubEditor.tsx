@@ -1,6 +1,6 @@
 "use client";
 
-import { MEMBERSHIP_MAX_PERKS, validateBlockTitle, validateMembershipConfig } from "@tsunagu/core";
+import { MEMBERSHIP_MAX_PERKS, validateBlockTitle, validateMembershipConfig, ASSET_INFO } from "@tsunagu/core";
 import type { LocalPricing } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -28,7 +28,7 @@ export function ClubEditor({ asset: initialAsset, rusdAvailable, id, local, stat
   const shannons = ((): bigint | null => { return pu.parse(price); })();
   const clean = perks.map((p) => p.trim()).filter(Boolean);
   const titleCheck = validateBlockTitle(title);
-  const check = shannons === null ? { ok: false as const, reason: pu.problem } : validateMembershipConfig({ price: shannons, perks: clean, description });
+  const check = shannons === null ? { ok: false as const, reason: pu.problem } : validateMembershipConfig({ price: shannons, perks: clean, description }, ASSET_INFO[asset].symbol);
   const problem = !titleCheck.ok ? titleCheck.reason : !check.ok ? check.reason : null;
 
   async function handleSave(nextStatus: "live" | "hidden") {

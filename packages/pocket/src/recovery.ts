@@ -179,6 +179,8 @@ export interface ChannelProgress {
    * missing or too small (the reason says which). Topping the reserve up lets the next round sign.
    */
   readonly needsFeeReserve: string | null;
+  /** Sent from this channel into holds when the phone was lost, in its units: back unless paid. */
+  readonly held: bigint;
 }
 
 export interface RecoveryProgress {
@@ -199,6 +201,7 @@ export interface RecoveryProgress {
 interface Tracked extends RecoveryChannel {
   readonly balance: bigint;
   readonly baseline: bigint;
+  readonly held: bigint;
   finished: boolean;
 }
 
@@ -242,14 +245,16 @@ export class RecoveryPocket {
     });
     wallet.finishRegistration(JSON.stringify(start.registration));
     const tracked: Tracked[] = channels.map((c) => {
-      if (!assets.length) return { ...c, balance: BigInt(start.balance), baseline: BigInt(start.baseline), finished: false };
+      if (!assets.length) return { ...c, balance: BigInt(start.balance), baseline: BigInt(start.baseline), held: BigInt(start.held ?? "0"), finished: false };
       const s = start.channels?.find((x) => x.channelId === c.channelId);
       if (!s) throw new Error("The server can't recover a token pocket yet. Nothing changed; your money is safe.");
-      return { ...c, balance: BigInt(s.balance), baseline: BigInt(s.baseline), finished: false };
+      return { ...c, balance: BigInt(s.balance), baseline: BigInt(s.baseline), held: BigInt(s.held ?? (c.asset ? "0" : start.held ?? "0")), finished: false };
     });
     const ckb = tracked.find((t) => !t.asset);
+    // Everything is released once the last hold of any channel runs out.
+    const heldUntil = Math.max(start.heldUntil ?? 0, ...(start.channels ?? []).map((x) => x.heldUntil ?? 0));
     return new RecoveryPocket(wallet, api, channelId, destination, ckb?.balance ?? 0n, start.closedAt,
-      BigInt(start.held ?? "0"), start.heldUntil ?? 0, tracked, assets.length > 0, chain);
+      ckb?.held ?? BigInt(start.held ?? "0"), heldUntil, tracked, assets.length > 0, chain);
   }
 
   private token(): string {
@@ -304,7 +309,7 @@ export class RecoveryPocket {
       const arrived = c.balance > 0n ? received + allowance >= c.balance : true;
       // Done only when the server, reading the chain itself, agrees and has closed the old channel.
       if (!c.finished && arrived) c.finished = await this.api.finish(c.channelId).catch(() => false);
-      channels.push({ channelId: c.channelId, asset: c.asset, received, balance: c.balance, done: c.finished, needsFeeReserve });
+      channels.push({ channelId: c.channelId, asset: c.asset, received, balance: c.balance, done: c.finished, needsFeeReserve, held: c.held });
     }
     const ckb = channels.find((c) => !c.asset);
     return {

@@ -1,6 +1,6 @@
 "use client";
 
-import { formatAmount, formatCkb, tipConfigFromJson, validateBlockTitle, validateTipConfig, type LocalPricing } from "@tsunagu/core";
+import { formatAmount, formatCkb, tipConfigFromJson, validateBlockTitle, validateTipConfig, type LocalPricing, ASSET_INFO } from "@tsunagu/core";
 import type { AssetId } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -35,7 +35,7 @@ export function TipEditor({ id, status, name, initial, local, asset: initialAsse
   const amounts = valid ? valid.map((t) => (t.shannons as bigint).toString()) : null;
   const config = amounts ? tipConfigFromJson({ amounts, anyAmount, messages, thankYou }) : null;
   const titleCheck = validateBlockTitle(title);
-  const configCheck = config ? validateTipConfig(config) : { ok: false as const, field: "amounts", reason: pu.problem };
+  const configCheck = config ? validateTipConfig(config, ASSET_INFO[asset].symbol) : { ok: false as const, field: "amounts", reason: pu.problem };
   const problem = !titleCheck.ok ? titleCheck.reason : !configCheck.ok ? configCheck.reason : null;
 
   async function handleSave(nextStatus: "live" | "hidden") {

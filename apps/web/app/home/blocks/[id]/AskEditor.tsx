@@ -1,6 +1,6 @@
 "use client";
 
-import { formatCkb, validateAskConfig, validateBlockTitle, type RequestKind } from "@tsunagu/core";
+import { formatCkb, validateAskConfig, validateBlockTitle, type RequestKind, ASSET_INFO } from "@tsunagu/core";
 import type { LocalPricing } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -61,7 +61,7 @@ export function AskEditor({ asset: initialAsset, rusdAvailable, id, local, statu
     setNewSlot("");
   }
   const titleCheck = validateBlockTitle(title);
-  const configCheck = shannons === null ? { ok: false as const, reason: pu.problem } : validateAskConfig(config);
+  const configCheck = shannons === null ? { ok: false as const, reason: pu.problem } : validateAskConfig(config, undefined, ASSET_INFO[asset].symbol);
   const problem = !titleCheck.ok ? titleCheck.reason : !configCheck.ok ? configCheck.reason : null;
 
   async function handleSave(nextStatus: "live" | "hidden") {

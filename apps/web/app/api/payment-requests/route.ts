@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { formatAmount, tipAmountAllowed, validateMessage } from "@tsunagu/core";
+import { formatAmount, TIP_MAX, TIP_MIN, tipAmountAllowed, validateMessage } from "@tsunagu/core";
 import { messages, paymentRequests, users } from "@tsunagu/db";
 import { HubError } from "@tsunagu/gateway";
 import { liveTipBlock } from "@/lib/blocks";
@@ -14,9 +14,9 @@ export async function POST(request: Request) {
   const idem = request.headers.get("idempotency-key");
   if (!idem || idem.length > 100) return jsonError(400, "Missing Idempotency-Key");
   const [already] = await db.select().from(paymentRequests).where(and(eq(paymentRequests.payerUserId, user.id), eq(paymentRequests.idempotencyKey, idem)));
-  if (already) return Response.json({ id: already.id, invoice: already.invoiceAddress, paymentHash: already.paymentHash, price: (already.assetAmount + already.platformFee).toString() });
+  if (already) return Response.json({ id: already.id, invoice: already.invoiceAddress, paymentHash: already.paymentHash, price: (already.assetAmount + already.platformFee).toString(), payAsset: already.assetId });
 
-  const body = (await request.json().catch(() => null)) as { handle?: unknown; blockId?: unknown; price?: unknown; message?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { handle?: unknown; blockId?: unknown; price?: unknown; message?: unknown; asset?: unknown } | null;
   if (typeof body?.handle !== "string" || typeof body.blockId !== "string" || typeof body.price !== "string" || !/^\d{1,30}$/.test(body.price)) {
     return jsonError(400, "Missing creator, tip jar or amount");
   }
@@ -30,6 +30,11 @@ export async function POST(request: Request) {
   // The creator's own tip jar decides what may be paid: its amounts, and whether notes are taken.
   const block = await liveTipBlock(payee.id, body.blockId);
   if (!block) return jsonError(404, "This tip jar is no longer on the page");
+  // The amount means what the page that sent it showed: a page opened before the jar changed asset
+  // is told to reload, never charged the same number in the other asset.
+  if (body.asset !== undefined && body.asset !== block.asset) {
+    return jsonError(409, `This tip jar now takes ${block.asset === "rusd" ? "RUSD" : "CKB"}. Reload the page to send a treat.`);
+  }
   let config;
   try { config = await priced(block); } catch (e) {
     if (e instanceof RatesUnavailableError) return jsonError(503, e.message);
@@ -45,7 +50,7 @@ export async function POST(request: Request) {
   }
   if (!tipAmountAllowed(config, price)) {
     const offered = config.amounts.map((a) => formatAmount(a, block.asset)).join(", ");
-    return jsonError(400, config.anyAmount ? "Treats are between 1 and 100,000 CKB" : `This tip jar takes ${offered}`);
+    return jsonError(400, config.anyAmount ? `Treats are between ${formatAmount(TIP_MIN, block.asset)} and ${formatAmount(TIP_MAX, block.asset)}` : `This tip jar takes ${offered}`);
   }
   if (message && !block.config.messages) return jsonError(400, "This tip jar doesn't take notes");
   const payeePocket = await receivingPocket(payee.id);
@@ -63,7 +68,7 @@ export async function POST(request: Request) {
     if (!created) return jsonError(409, `${payee.displayName || payee.handle} needs to open Tsunagu before this can be bought`);
     // T-16: while the creator is away, keep her tenant asleep so the payment waits (bounded) instead of hanging.
     await sleepIfAway(payeePocket);
-    return Response.json({ id: created.id, invoice: created.invoiceAddress, paymentHash: created.paymentHash, price: price.toString() });
+    return Response.json({ id: created.id, invoice: created.invoiceAddress, paymentHash: created.paymentHash, price: price.toString(), payAsset: created.assetId });
   } catch (e) {
     if (e instanceof ChargeLimitError) return jsonError(429, e.message);
     if (e instanceof ReceiveLimitError || e instanceof AssetUnavailableError) return jsonError(409, e.message);

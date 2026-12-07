@@ -7,7 +7,7 @@
  */
 export const POCKET_INTEGRITY = {
   glue: "608b08017ccd540973e5b2bcb899ad6dc392e2ea2a7a1a1fc64f32db96508559",
-  wasm: "af849dd344f53f99eabb8e722cf783ee83a5f00e3ac22a22b2502913d80b8ad5",
+  wasm: "efb9bb3dc70c0305385cd333c1e1fe8d0d910cf895d3453549024cb1851c96b7",
   glueFile: "pocket/tsunagu_pocket_wasm.608b08017ccd5409.js",
-  wasmFile: "pocket/tsunagu_pocket_wasm_bg.af849dd344f53f99.wasm"
+  wasmFile: "pocket/tsunagu_pocket_wasm_bg.efb9bb3dc70c0305.wasm"
 } as const;

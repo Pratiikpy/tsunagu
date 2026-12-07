@@ -77,6 +77,9 @@ test("a story plays chapter by chapter, buying ahead within the listener's cap",
   expect((await other.page.request.get(`/api/metered/${blockId}/chapters/0/key`)).status()).toBe(200);
   expect((await other.page.request.get(`/api/metered/${blockId}/chapters/1/key`)).status()).toBe(403);
   expect((await other.page.request.post(`/api/metered/${blockId}/chapters/0/buy`, { data: {} })).status()).toBe(409);
+  // Two buys of one chapter sent at the same moment: one payment, the other refused.
+  const buys = await Promise.all([1, 2].map(() => other.page.request.post(`/api/metered/${blockId}/chapters/1/buy`, { data: {} })));
+  expect(buys.map((r) => r.status()).sort()).toEqual([200, 409]);
   await stop();
   expect(errors).toEqual([]);
 });

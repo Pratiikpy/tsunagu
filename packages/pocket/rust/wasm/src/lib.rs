@@ -634,13 +634,14 @@ impl fiber_lsp_sdk::FundingVerifier for HostFundingVerifier {
             }
         }
         let contribution = if request.funding_udt_type_script.is_some() {
-            u128::from(
+            tsunagu_pocket_chain::opening::token_channel_reserve(
                 result
                     .opening_context
                     .as_ref()
                     .ok_or_else(|| invalid("opening response is missing opening_context"))?
                     .local_reserved_ckb_amount,
             )
+            .map_err(|m| invalid(m))?
         } else {
             request.funding_amount
         };

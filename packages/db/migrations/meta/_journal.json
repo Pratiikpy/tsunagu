@@ -190,6 +190,13 @@
       "when": 1796567489248,
       "tag": "0026_invoice_asset",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796578797935,
+      "tag": "0027_app_quote_requester",
+      "breakpoints": true
     }
   ]
 }

@@ -5,7 +5,7 @@ import type { DisplayedBalance, Pocket, PocketBalances } from "@tsunagu/pocket";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { friendlyError, getPocket, openFunded, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { friendlyError, getPocket, openFunded, payRequest, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { recoveryStatus } from "@/lib/recovery-client";
 import { RecoverPocket } from "./RecoverPocket";
 import { RusdPanel } from "./RusdPanel";
@@ -54,6 +54,8 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
   useEffect(() => { void recoveryStatus().then((st) => setOldPocketReturning(st.recovering)); }, []);
   const [step, setStep] = useState("");
   const [error, setError] = useState<string | null>(null);
+  /** Why a background duty (a split share) did not go through; shown, never swallowed. */
+  const [dutyNote, setDutyNote] = useState<string | null>(null);
   const [balance, setBalance] = useState<DisplayedBalance | null>(null);
   const [balances, setBalances] = useState<PocketBalances | null>(null);
   const [channelId, setChannelId] = useState<string | null>(null);
@@ -91,9 +93,17 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
       for (const id of j?.payouts ?? []) {
         if (stopped.current) return;
         const start = await fetch(`/api/splits/payouts/${id}/start`, { method: "POST" }).catch(() => null);
-        const p = (await start?.json().catch(() => null)) as { id?: string; invoice?: string; paymentHash?: string; price?: string } | null;
-        if (!start?.ok || !p?.invoice || !p.paymentHash || !p.price || !p.id) continue;
-        await pocket.pay(p.invoice, p.paymentHash, BigInt(p.price)).catch(() => undefined);
+        const p = (await start?.json().catch(() => null)) as { id?: string; invoice?: string; paymentHash?: string; price?: string; payAsset?: string; error?: string } | null;
+        if (!start?.ok || !p?.invoice || !p.paymentHash || !p.price || !p.id) {
+          // A share that can't start now (collaborator away, no room yet) is retried next time; say why.
+          if (start && !start.ok && p?.error) setDutyNote(`A split share is waiting: ${p.error}`);
+          continue;
+        }
+        // Pay from the channel in the sale's asset: a RUSD sale's share goes out in RUSD.
+        const outcome = await payRequest(pocket, { invoice: p.invoice, paymentHash: p.paymentHash, price: p.price, payAsset: p.payAsset })
+          .catch((e: unknown) => { setDutyNote(`A split share couldn't be sent: ${e instanceof Error ? e.message : "unknown error"}. It is tried again shortly.`); return null; });
+        if (outcome === "Failed") setDutyNote("A split share couldn't be sent. It is tried again shortly.");
+        else if (outcome === "Success") setDutyNote(null);
         await fetch(`/api/payment-requests/${p.id}`).catch(() => undefined);
       }
       // Seal unlock keys to the hashes the pool just gained, so fans can buy while she is away.
@@ -249,6 +259,7 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
           </button>
         )}
         {phase === "working" && <p className="lead" role="status" aria-live="polite">{step}</p>}
+        {dutyNote && phase === "ready" && <p className="hint" role="status" aria-live="polite" data-testid="duty-note">{dutyNote}</p>}
         {error && <div className="alert" role="alert">{error}</div>}
         {!ready && phase !== "elsewhere" && (
           <button type="button" className="btn" onClick={() => handleOpen(phase === "closed")} disabled={phase === "working" || (fromWallet && needsFilling && hasChannel === false && !funding.wallet)}>

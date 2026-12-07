@@ -1,0 +1,1 @@
+ALTER TABLE "payment_requests" ADD COLUMN "requester_key" text;

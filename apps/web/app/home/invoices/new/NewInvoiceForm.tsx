@@ -29,7 +29,7 @@ export function NewInvoiceForm({ rusdAvailable }: { rusdAvailable: boolean }) {
   const parsed = lines.map((l) => ({ description: l.description.trim(), quantity: Number(l.quantity), unitPrice: ckb(l.unitPrice) }));
   const ready = parsed.every((l) => l.unitPrice !== null) ? parsed.map((l) => ({ ...l, unitPrice: l.unitPrice as bigint })) : null;
   const total = ready ? invoiceTotal(ready.filter((l) => Number.isInteger(l.quantity) && l.quantity > 0)) : 0n;
-  const check = ready ? validateInvoiceDraft({ client, title, note, dueDays, lines: ready }) : { ok: false as const, reason: `Item prices are numbers of ${sym}, like 400 or 2.5` };
+  const check = ready ? validateInvoiceDraft({ client, title, note, dueDays, lines: ready }, sym) : { ok: false as const, reason: `Item prices are numbers of ${sym}, like 400 or 2.5` };
   const setLine = (i: number, change: Partial<Line>) => setLines(lines.map((l, j) => (j === i ? { ...l, ...change } : l)));
 
   async function handleSend() {

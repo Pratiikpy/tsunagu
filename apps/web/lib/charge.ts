@@ -1,5 +1,5 @@
 import "server-only";
-import { and, count, eq, gt, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { and, count, eq, gt, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { formatAmount, platformFee, type AssetId } from "@tsunagu/core";
 import { hashPool, paymentRequests, type pockets } from "@tsunagu/db";
 import { isConnected } from "@tsunagu/payments";
@@ -88,23 +88,38 @@ export class ReceiveLimitError extends Error {
   }
 }
 
-/** How long an unpaid payment request keeps its share of the payee's receiving room reserved. */
-export const ROOM_RESERVATION_MS = 10 * 60_000;
+/**
+ * How long an unpaid join (a hold invoice) keeps its share of the creator's receiving room. A join's
+ * invoice has to stay payable until the order's deadline, because Fiber releases a held payment when
+ * its hold invoice expires (fiber-lib channel.rs: hold_expire_at = invoice timestamp + expiry); so its
+ * expiry can't be shortened. The fan's pocket pays the moment the join is created, so a join that is
+ * still unpaid after this window was abandoned, and it stops holding room (ADR-25). Should it be paid
+ * later and no longer fit, the hub refuses to deliver it and the fan's money stays in their pocket.
+ */
+export const HOLD_ROOM_WINDOW_MS = 10 * 60_000;
 
 /**
- * Check that a new payment of `amount` fits the payee's receiving room, counting payments asked for
- * in the last ROOM_RESERVATION_MS that haven't arrived yet (the hub's view only shrinks once they
- * do). Takes a per-payee lock for the rest of the transaction, so two payments asked for at the same
- * moment can't both be promised the same room. Throws ReceiveLimitError when it doesn't fit.
+ * Check that a new payment of `amount` fits the payee's receiving room, counting every payment that
+ * is promised but not yet in the hub's view of their channel (the hub's view only shrinks once a
+ * payment arrives): instant requests while they are payable (until they expire), joins for
+ * HOLD_ROOM_WINDOW_MS, and payments already sent but waiting at the hub for the payee to come back
+ * (until they expire). Takes a per-payee lock for the rest of the transaction, so two payments asked
+ * for at the same moment can't both be promised the same room. Throws ReceiveLimitError when it
+ * doesn't fit.
  */
 export async function reserveRoom(tx: Tx, payeeUserId: string, pocket: PocketRow, amount: bigint, asset: AssetId = "ckb"): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`receive:${pocket.id}:${asset}`}))`);
   const limit = await receivable(pocket, asset);
   if (limit === null) return; // The hub couldn't say: let the payment try, as before.
   const helperFilter = pocket.role === "helper" ? eq(paymentRequests.payeePocketId, pocket.id) : isNull(paymentRequests.payeePocketId);
+  const now = new Date();
+  const promised = or(
+    eq(paymentRequests.status, "waiting"),
+    and(eq(paymentRequests.status, "open"), eq(paymentRequests.kind, "instant")),
+    and(eq(paymentRequests.status, "open"), eq(paymentRequests.kind, "hold"), gt(paymentRequests.createdAt, new Date(now.getTime() - HOLD_ROOM_WINDOW_MS))),
+  );
   const [pending] = await tx.select({ sum: sql<string | null>`sum(${paymentRequests.assetAmount})` }).from(paymentRequests)
-    .where(and(eq(paymentRequests.payeeUserId, payeeUserId), helperFilter, eq(paymentRequests.status, "open"), eq(paymentRequests.assetId, asset),
-      gt(paymentRequests.createdAt, new Date(Date.now() - ROOM_RESERVATION_MS)), gt(paymentRequests.expiresAt, new Date())));
+    .where(and(eq(paymentRequests.payeeUserId, payeeUserId), helperFilter, eq(paymentRequests.assetId, asset), promised, gt(paymentRequests.expiresAt, now)));
   const room = limit - BigInt(pending?.sum ?? 0);
   if (amount > room) throw new ReceiveLimitError(room > 0n ? room : 0n, asset);
 }
@@ -125,6 +140,19 @@ export async function receivable(p: PocketRow, asset: AssetId = "ckb"): Promise<
   } catch {
     return null; // The hub couldn't say: let the payment try, as before.
   }
+}
+
+/**
+ * Serialise one buyer's one-time purchase of one thing (an unlock, a chapter) for the rest of the
+ * transaction, so two buys sent at the same moment can't both pass the "not bought yet" check.
+ */
+export async function lockPurchase(tx: Tx, buyerUserId: string, thing: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`purchase:${buyerUserId}:${thing}`}))`);
+}
+
+/** A request that still counts as a purchase: paid, on its way, or payable and not yet expired. */
+export function liveOrPaid(now = new Date()): SQL {
+  return or(inArray(paymentRequests.status, ["paid", "waiting", "held"]), and(eq(paymentRequests.status, "open"), gt(paymentRequests.expiresAt, now))) as SQL;
 }
 
 export class PayeeBusyError extends Error {

@@ -1,6 +1,7 @@
-import { and, count, eq, gt, isNull } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { and, count, eq, gt, isNull, sql } from "drizzle-orm";
 import { ccc } from "@ckb-ccc/core";
-import { ASSET_INFO, formatCkb } from "@tsunagu/core";
+import { ASSET_INFO, clientAddressFrom, formatCkb } from "@tsunagu/core";
 import { paymentRequests, users } from "@tsunagu/db";
 import { isConnected } from "@tsunagu/payments";
 import { apiPayload, listApiBlocks } from "@/lib/api-access";
@@ -10,7 +11,17 @@ import { priced, RatesUnavailableError } from "@/lib/local-pricing";
 
 /** Unpaid app quotes a creator can have open at once, and how long each stays payable. */
 const MAX_OPEN_APP_QUOTES = 10;
+/** Unpaid quotes one client address can hold for a creator: no single caller can take every slot. */
+const MAX_OPEN_APP_QUOTES_PER_CLIENT = 3;
 const APP_QUOTE_TTL_MS = 10 * 60_000;
+
+/** The asking client, as a hash of its address (the address itself is not stored). */
+function requesterKey(request: Request): string {
+  const address = clientAddressFrom(request.headers.get("x-forwarded-for"), request.headers.get("x-real-ip"), process.env.TRUST_PROXY_HEADERS);
+  return createHash("sha256").update(`tsunagu-app-quote:${address}`).digest("hex").slice(0, 32);
+}
+
+class QuoteLimitError extends Error {}
 
 /**
  * Pay-per-request access for apps and AI agents (C_EditApi), in the shape of HTTP 402:
@@ -56,17 +67,25 @@ export async function GET(request: Request, { params }: { params: Promise<{ hand
     throw e;
   }
   // Quotes cost nothing to ask for, and each one holds a payment slot until it expires: so they
-  // expire fast, and a creator has only so many open at once, leaving room for fans' payments.
-  const [open] = await db.select({ n: count() }).from(paymentRequests)
-    .where(and(eq(paymentRequests.payeeUserId, creator.id), eq(paymentRequests.purpose, "api_call"), eq(paymentRequests.status, "open"), gt(paymentRequests.expiresAt, new Date())));
-  if ((open?.n ?? 0) >= MAX_OPEN_APP_QUOTES) {
-    return Response.json({ error: "Too many unpaid requests are open for this creator. Pay one you already have, or try again in a few minutes." }, { status: 429, headers: { "retry-after": "120" } });
-  }
+  // expire fast, a creator has only so many open at once, and one client only a few of those,
+  // leaving room for fans' payments and other apps. Counted and created under one lock per creator,
+  // so simultaneous asks can't all pass the count.
+  const requester = requesterKey(request);
   try {
-    const req = await db.transaction((tx) => createInstantCharge(tx, {
-      payeeUserId: creator.id, payeePocket: pocket, payerUserId: null, blockId: block.id, purpose: "api_call", price: config.pricePerRequest,
-      description: `${block.title}: one request`, idempotencyKey: `api:${crypto.randomUUID()}`, ttlMs: APP_QUOTE_TTL_MS, asset: block.asset,
-    }));
+    const req = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`app-quotes:${creator.id}`}))`);
+      const openQuotes = and(eq(paymentRequests.payeeUserId, creator.id), eq(paymentRequests.purpose, "api_call"), eq(paymentRequests.status, "open"), gt(paymentRequests.expiresAt, new Date()));
+      const [all] = await tx.select({ n: count() }).from(paymentRequests).where(openQuotes);
+      if ((all?.n ?? 0) >= MAX_OPEN_APP_QUOTES) throw new QuoteLimitError("Too many unpaid requests are open for this creator. Pay one you already have, or try again in a few minutes.");
+      const [mine] = await tx.select({ n: count() }).from(paymentRequests).where(and(openQuotes, eq(paymentRequests.requesterKey, requester)));
+      if ((mine?.n ?? 0) >= MAX_OPEN_APP_QUOTES_PER_CLIENT) throw new QuoteLimitError(`You have ${MAX_OPEN_APP_QUOTES_PER_CLIENT} unpaid requests open for this creator already. Pay one of them, or wait until they expire (10 minutes).`);
+      const r = await createInstantCharge(tx, {
+        payeeUserId: creator.id, payeePocket: pocket, payerUserId: null, blockId: block.id, purpose: "api_call", price: config.pricePerRequest,
+        description: `${block.title}: one request`, idempotencyKey: `api:${crypto.randomUUID()}`, ttlMs: APP_QUOTE_TTL_MS, asset: block.asset,
+      });
+      if (r) await tx.update(paymentRequests).set({ requesterKey: requester }).where(eq(paymentRequests.id, r.id));
+      return r;
+    });
     if (!req) return Response.json({ error: "No payment slot is free right now. Try again in a minute." }, { status: 503, headers: { "retry-after": "60" } });
     // The asset the creator prices in: CKB (priceCkb kept for apps written before RUSD) or RUSD.
     const units = formatCkb(config.pricePerRequest);
@@ -81,6 +100,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ hand
       how: "Pay the invoice from your Fiber node with send_payment, setting max_fee_amount to maxFeeAmount and max_fee_rate to maxFeeRate (Tsunagu's 1% fee, charged as routing); the total is at most price. Then repeat this request with the header Authorization: Payment <payment preimage>. Each payment buys one request.",
     }, { status: 402, headers: { "www-authenticate": `Payment realm="tsunagu", invoice="${req.invoiceAddress}", hash="${req.paymentHash}"`, "cache-control": "no-store" } });
   } catch (e) {
+    if (e instanceof QuoteLimitError) return Response.json({ error: e.message }, { status: 429, headers: { "retry-after": "120" } });
     if (e instanceof PayeeBusyError) return Response.json({ error: e.message }, { status: 503, headers: { "retry-after": "5" } });
     if (e instanceof ReceiveLimitError) return Response.json({ error: e.message }, { status: 409 });
     log.error("api_quote_failed", { error: String(e) });

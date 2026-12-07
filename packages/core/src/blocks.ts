@@ -51,12 +51,12 @@ export function validateBlockTitle(title: string): Check {
   return { ok: true };
 }
 
-export function validateTipConfig(c: TipConfig): Check {
+export function validateTipConfig(c: TipConfig, symbol = "CKB"): Check {
   if (c.amounts.length === 0 && !c.anyAmount) return fail("amounts", "Offer at least one amount, or let fans type their own");
   if (c.amounts.length > TIP_MAX_AMOUNTS) return fail("amounts", `Offer at most ${TIP_MAX_AMOUNTS} amounts`);
   for (const a of c.amounts) {
-    if (a < TIP_MIN) return fail("amounts", "Each amount must be at least 1 CKB");
-    if (a > TIP_MAX) return fail("amounts", "Each amount must be at most 100,000 CKB");
+    if (a < TIP_MIN) return fail("amounts", `Each amount must be at least 1 ${symbol}`);
+    if (a > TIP_MAX) return fail("amounts", `Each amount must be at most 100,000 ${symbol}`);
   }
   if (new Set(c.amounts.map(String)).size !== c.amounts.length) return fail("amounts", "Each amount can appear once");
   for (let i = 1; i < c.amounts.length; i++) {
@@ -198,9 +198,9 @@ export function bookableSlots(c: AskConfig, nowMs: number): string[] {
   });
 }
 
-export function validateAskConfig(c: AskConfig, nowMs = Date.now()): Check {
+export function validateAskConfig(c: AskConfig, nowMs = Date.now(), symbol = "CKB"): Check {
   if (!REQUEST_KINDS.includes(c.kind)) return fail("kind", "Choose a question, a commission or a booking");
-  if (c.price < TIP_MIN || c.price > TIP_MAX) return fail("price", "A request costs between 1 and 100,000 CKB");
+  if (c.price < TIP_MIN || c.price > TIP_MAX) return fail("price", `A request costs between 1 and 100,000 ${symbol}`);
   if (c.kind === "booking") {
     if (!Number.isInteger(c.sessionMinutes) || c.sessionMinutes < 5 || c.sessionMinutes > 480) return fail("sessionMinutes", "A session lasts 5 minutes to 8 hours");
     if (c.slots.length === 0) return fail("slots", "Offer at least one time");
@@ -282,8 +282,8 @@ export function defaultUnlockConfig(): UnlockConfig {
   return { price: 5n * SHANNONS_PER_CKB, assetId: null, kind: "file", fileName: "", bytes: 0, description: "", cover: null };
 }
 
-export function validateUnlockConfig(c: UnlockConfig, { requireFile }: { requireFile: boolean }): Check {
-  if (c.price < TIP_MIN || c.price > TIP_MAX) return fail("price", "The price is between 1 and 100,000 CKB");
+export function validateUnlockConfig(c: UnlockConfig, { requireFile }: { requireFile: boolean }, symbol = "CKB"): Check {
+  if (c.price < TIP_MIN || c.price > TIP_MAX) return fail("price", `The price is between 1 and 100,000 ${symbol}`);
   if (c.description.length > GROUP_ORDER_DESCRIPTION_MAX) return fail("description", `Keep the description under ${GROUP_ORDER_DESCRIPTION_MAX + 1} characters`);
   if (requireFile && !c.assetId) return fail("assetId", "Choose the file fans unlock");
   if (c.bytes < 0 || c.bytes > UNLOCK_MAX_BYTES) return fail("bytes", "Files can be up to 100 MB");
@@ -339,8 +339,8 @@ export function defaultShopConfig(): ShopConfig {
   return { price: 10n * SHANNONS_PER_CKB, stock: 10, description: "", delivery: [{ id: "meetup", kind: "meetup", label: "Meet-up", fee: 0n }], maxPerOrder: 5, photo: null };
 }
 
-export function validateShopConfig(c: ShopConfig): Check {
-  if (c.price < TIP_MIN || c.price > TIP_MAX) return fail("price", "The price is between 1 and 100,000 CKB");
+export function validateShopConfig(c: ShopConfig, symbol = "CKB"): Check {
+  if (c.price < TIP_MIN || c.price > TIP_MAX) return fail("price", `The price is between 1 and 100,000 ${symbol}`);
   if (c.stock !== null && (!Number.isInteger(c.stock) || c.stock < 0 || c.stock > 100_000)) return fail("stock", "Stock is a whole number up to 100,000");
   if (c.description.length > GROUP_ORDER_DESCRIPTION_MAX) return fail("description", `Keep the description under ${GROUP_ORDER_DESCRIPTION_MAX + 1} characters`);
   if (!Number.isInteger(c.maxPerOrder) || c.maxPerOrder < 1 || c.maxPerOrder > SHOP_MAX_PER_ORDER) return fail("maxPerOrder", `Between 1 and ${SHOP_MAX_PER_ORDER} per order`);
@@ -348,7 +348,7 @@ export function validateShopConfig(c: ShopConfig): Check {
   for (const d of c.delivery) {
     if (!/^[a-z0-9-]{1,20}$/.test(d.id) || (d.kind !== "meetup" && d.kind !== "courier")) return fail("delivery", "That delivery option can't be read");
     if (d.label.trim().length === 0 || d.label.length > 60) return fail("delivery", "Name each delivery option in up to 60 characters");
-    if (d.fee < 0n || d.fee > TIP_MAX || (d.kind === "meetup" && d.fee !== 0n)) return fail("delivery", "A meet-up is free; a courier fee is up to 100,000 CKB");
+    if (d.fee < 0n || d.fee > TIP_MAX || (d.kind === "meetup" && d.fee !== 0n)) return fail("delivery", `A meet-up is free; a courier fee is up to 100,000 ${symbol}`);
   }
   if (new Set(c.delivery.map((d) => d.id)).size !== c.delivery.length) return fail("delivery", "Each delivery option needs its own id");
   return { ok: true };
@@ -407,16 +407,16 @@ export function invoiceTotal(lines: readonly InvoiceLine[]): bigint {
   return lines.reduce((sum, l) => sum + l.unitPrice * BigInt(l.quantity), 0n);
 }
 
-export function validateInvoiceDraft(d: InvoiceDraft): Check {
+export function validateInvoiceDraft(d: InvoiceDraft, symbol = "CKB"): Check {
   if (d.client.trim().length === 0 || d.client.length > 80) return fail("client", "Who is it for? Up to 80 characters");
   if (d.title.trim().length === 0 || d.title.length > 80) return fail("title", "What is it for? Up to 80 characters");
   if (d.lines.length === 0 || d.lines.length > INVOICE_MAX_LINES) return fail("lines", `Add between 1 and ${INVOICE_MAX_LINES} items`);
   for (const l of d.lines) {
     if (l.description.trim().length === 0 || l.description.length > 120) return fail("lines", "Describe each item in up to 120 characters");
     if (!Number.isInteger(l.quantity) || l.quantity < 1 || l.quantity > 1000) return fail("lines", "Quantities are whole numbers from 1 to 1,000");
-    if (l.unitPrice < TIP_MIN || l.unitPrice > TIP_MAX) return fail("lines", "Each item costs between 1 and 100,000 CKB");
+    if (l.unitPrice < TIP_MIN || l.unitPrice > TIP_MAX) return fail("lines", `Each item costs between 1 and 100,000 ${symbol}`);
   }
-  if (invoiceTotal(d.lines) > TIP_MAX) return fail("lines", "An invoice totals at most 100,000 CKB");
+  if (invoiceTotal(d.lines) > TIP_MAX) return fail("lines", `An invoice totals at most 100,000 ${symbol}`);
   if (d.note.length > GROUP_ORDER_DESCRIPTION_MAX) return fail("note", `Keep the note under ${GROUP_ORDER_DESCRIPTION_MAX + 1} characters`);
   if (!(INVOICE_DUE_DAYS as readonly number[]).includes(d.dueDays)) return fail("dueDays", "Due in 7, 14 or 30 days");
   return { ok: true };
@@ -454,8 +454,8 @@ export function defaultMembershipConfig(): MembershipConfig {
   return { price: 10n * SHANNONS_PER_CKB, perks: ["A members-only post each month"], description: "" };
 }
 
-export function validateMembershipConfig(c: MembershipConfig): Check {
-  if (c.price < TIP_MIN || c.price > TIP_MAX) return fail("price", "The monthly price is between 1 and 100,000 CKB");
+export function validateMembershipConfig(c: MembershipConfig, symbol = "CKB"): Check {
+  if (c.price < TIP_MIN || c.price > TIP_MAX) return fail("price", `The monthly price is between 1 and 100,000 ${symbol}`);
   if (c.perks.length === 0 || c.perks.length > MEMBERSHIP_MAX_PERKS) return fail("perks", `List between 1 and ${MEMBERSHIP_MAX_PERKS} things members get`);
   if (c.perks.some((p) => p.trim().length === 0 || p.length > 100)) return fail("perks", "Describe each perk in up to 100 characters");
   if (c.description.length > GROUP_ORDER_DESCRIPTION_MAX) return fail("description", `Keep the description under ${GROUP_ORDER_DESCRIPTION_MAX + 1} characters`);
@@ -549,8 +549,8 @@ export function defaultMeteredConfig(): MeteredConfig {
   return { pricePerChapter: 1n * SHANNONS_PER_CKB, chapters: [], firstFree: true, freeKey: null, kind: "audio", description: "" };
 }
 
-export function validateMeteredConfig(c: MeteredConfig, { requireChapters }: { requireChapters: boolean }): Check {
-  if (c.pricePerChapter < TIP_MIN || c.pricePerChapter > 1_000n * SHANNONS_PER_CKB) return fail("pricePerChapter", "A chapter costs between 1 and 1,000 CKB");
+export function validateMeteredConfig(c: MeteredConfig, { requireChapters }: { requireChapters: boolean }, symbol = "CKB"): Check {
+  if (c.pricePerChapter < TIP_MIN || c.pricePerChapter > 1_000n * SHANNONS_PER_CKB) return fail("pricePerChapter", `A chapter costs between 1 and 1,000 ${symbol}`);
   if (c.chapters.length > METERED_MAX_CHAPTERS) return fail("chapters", `At most ${METERED_MAX_CHAPTERS} chapters`);
   if (requireChapters && c.chapters.length < 2) return fail("chapters", "Add at least two chapters");
   if (c.chapters.some((ch) => ch.title.trim().length === 0 || ch.title.length > 80)) return fail("chapters", "Name each chapter in up to 80 characters");
@@ -596,8 +596,8 @@ export function defaultApiAccessConfig(): ApiAccessConfig {
   return { pricePerRequest: SHANNONS_PER_CKB / 10n, scopes: ["catalogue", "stock"], description: "" };
 }
 
-export function validateApiAccessConfig(c: ApiAccessConfig): Check {
-  if (c.pricePerRequest < API_MIN_PRICE || c.pricePerRequest > 100n * SHANNONS_PER_CKB) return fail("pricePerRequest", "A request costs between 0.01 and 100 CKB");
+export function validateApiAccessConfig(c: ApiAccessConfig, symbol = "CKB"): Check {
+  if (c.pricePerRequest < API_MIN_PRICE || c.pricePerRequest > 100n * SHANNONS_PER_CKB) return fail("pricePerRequest", `A request costs between 0.01 and 100 ${symbol}`);
   if (c.scopes.length === 0 || c.scopes.some((s) => !API_SCOPES.includes(s)) || new Set(c.scopes).size !== c.scopes.length) return fail("scopes", "Choose what apps can read");
   if (c.description.length > GROUP_ORDER_DESCRIPTION_MAX) return fail("description", `Keep the description under ${GROUP_ORDER_DESCRIPTION_MAX + 1} characters`);
   return { ok: true };

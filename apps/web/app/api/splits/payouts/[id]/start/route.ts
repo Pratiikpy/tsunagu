@@ -43,7 +43,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     });
     if ("refuse" in out) return jsonError(409, out.refuse ?? "This share can't be sent now");
     await sleepIfAway(recipientPocket);
-    return Response.json({ id: out.req.id, invoice: out.req.invoiceAddress, paymentHash: out.req.paymentHash, price: (out.req.assetAmount + out.req.platformFee).toString() });
+    return Response.json({ id: out.req.id, invoice: out.req.invoiceAddress, paymentHash: out.req.paymentHash, price: (out.req.assetAmount + out.req.platformFee).toString(), payAsset: out.req.assetId });
   } catch (e) {
     if (e instanceof ChargeLimitError) return jsonError(429, e.message);
     if (e instanceof ReceiveLimitError || e instanceof AssetUnavailableError) return jsonError(409, e.message);

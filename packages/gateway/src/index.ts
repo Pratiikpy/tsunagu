@@ -174,6 +174,8 @@ export function createGateway(config: HubConfig) {
     hubNodeInfo: () => rpc(config.hubRpcUrl, "node_info", [], config.operatorToken) as Promise<{ pubkey: string; default_funding_lock_script: { code_hash: string; hash_type: string; args: string } }>,
     /** Every tenant the hub knows, with its runtime status ("active" while its runtime is awake). */
     listTenants: () => rpc(config.hubRpcUrl, "lsp_list_tenants", [{}], config.operatorToken) as Promise<{ tenants: Array<{ tenant_id: string; runtime_status: string }> }>,
+    /** Read-only: the hub's open channels with one peer (a tenant's `invoice_pubkey`), any state but closed. */
+    peerChannels: (pubkey: string) => rpc(config.hubRpcUrl, "list_channels", [{ pubkey }], config.operatorToken),
     /** Read-only: the hub's openings still in progress or failed, with Fiber's failure detail. */
     pendingChannels: () => rpc(config.hubRpcUrl, "list_channels", [{ only_pending: true }], config.operatorToken),
     /**

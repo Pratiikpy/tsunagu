@@ -52,7 +52,9 @@ export async function POST(_request: Request, { params }: { params: Promise<{ bl
     });
     if (out === null) return jsonError(409, `${creator?.name || creator?.handle} needs to open Tsunagu before you can join`);
     await sleepIfAway(creatorPocket);
-    return Response.json({ id: out.req.id, invoice: out.req.invoiceAddress, paymentHash: out.req.paymentHash, price: price.toString(), payAsset: out.req.assetId });
+    // The price and asset of the request being paid: a reused one keeps what it was made for, even if
+    // the club's price or the exchange rate moved since.
+    return Response.json({ id: out.req.id, invoice: out.req.invoiceAddress, paymentHash: out.req.paymentHash, price: (out.req.assetAmount + out.req.platformFee).toString(), payAsset: out.req.assetId });
   } catch (e) {
     if (e instanceof ChargeLimitError) return jsonError(429, e.message);
     if (e instanceof ReceiveLimitError) return jsonError(409, e.message);

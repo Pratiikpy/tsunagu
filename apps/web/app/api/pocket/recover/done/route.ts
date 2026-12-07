@@ -1,7 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { pockets } from "@tsunagu/db";
 import { db, decryptToken, gateway, jsonError, requireUser } from "@/lib/server";
-import { capacityAt, tokenAt } from "@/lib/recovery-server";
+import { settledTo } from "@/lib/recovery-server";
 
 /** Settlement arrives less its own small fee; within this counts as all of it (matches the pocket). */
 const FEE_ALLOWANCE = 1_000_000n;
@@ -9,9 +9,11 @@ const FEE_ALLOWANCE = 1_000_000n;
 /**
  * The recovering device saw one channel's money arrive. That channel counts as done only when both
  * sources agree: the hub says its on-chain settlement is complete (no WAITING_ONCHAIN_SETTLEMENT:
- * every held payment has come back or been paid), and the chain shows its balance at the
- * destination on top of what was there before, in the channel's own units (a token arrives whole;
- * CKB less its fee). The old pocket is marked closed once every channel is done.
+ * every held payment has come back or been paid), and the chain shows the channel's own settlement
+ * paying its balance to the destination, in the channel's units (a token arrives whole; CKB less
+ * its fee). Only transactions descending from the channel's commitment transaction count, so an
+ * unrelated deposit to the same address can't mark it done (lib/recovery-server.ts settledTo). The
+ * old pocket is marked closed once every channel is done.
  */
 export async function POST(request: Request) {
   const { user, error } = await requireUser();
@@ -24,14 +26,15 @@ export async function POST(request: Request) {
   const recovery = pocket?.recovery;
   if (!pocket?.tokenCiphertext || !recovery?.destination) return jsonError(404, "No recovery in progress");
   const view = (await gateway.tenant("list_channels", [{ include_closed: true }], decryptToken(pocket.tokenCiphertext)).catch(() => null)) as
-    { channels: Array<{ channel_id: string; state: { state_name: string; state_flags?: string } }> } | null;
+    { channels: Array<{ channel_id: string; shutdown_transaction_hash?: string | null; state: { state_name: string; state_flags?: string } }> } | null;
   const channel = view?.channels.find((c) => c.channel_id === channelId);
   const settled = channel?.state.state_name === "Closed" && !(channel.state.state_flags ?? "").includes("WAITING_ONCHAIN_SETTLEMENT");
-  if (!settled) return Response.json({ closed: false });
+  if (!settled || !channel.shutdown_transaction_hash) return Response.json({ closed: false });
+  const commitment = channel.shutdown_transaction_hash;
 
   if (!recovery.channels) {
     // A CKB-only pocket (recorded before token channels, or without one): the whole capacity.
-    const arrived = (await capacityAt(recovery.destination, false)) - BigInt(recovery.baseline);
+    const arrived = await settledTo(commitment, recovery.destination, null);
     if (arrived + FEE_ALLOWANCE < BigInt(recovery.balance)) return Response.json({ closed: false });
     await db.update(pockets).set({ status: "closed" }).where(eq(pockets.id, pocket.id));
     return Response.json({ closed: true });
@@ -40,10 +43,7 @@ export async function POST(request: Request) {
   const entry = recovery.channels.find((c) => c.channelId === channelId);
   if (!entry) return jsonError(404, "No recovery in progress");
   if (!entry.done) {
-    const holding = entry.udtTypeScript
-      ? await tokenAt(entry.destination, entry.udtTypeScript as Parameters<typeof tokenAt>[1])
-      : await capacityAt(entry.destination, true);
-    const arrived = holding - BigInt(entry.baseline);
+    const arrived = await settledTo(commitment, entry.destination, (entry.udtTypeScript ?? null) as Parameters<typeof settledTo>[2]);
     if (arrived + (entry.udtTypeScript ? 0n : FEE_ALLOWANCE) < BigInt(entry.balance)) return Response.json({ closed: false });
     const channels = recovery.channels.map((c) => (c.channelId === channelId ? { ...c, done: true } : c));
     const allDone = channels.every((c) => c.done);

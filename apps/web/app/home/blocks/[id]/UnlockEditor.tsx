@@ -1,6 +1,6 @@
 "use client";
 
-import { UNLOCK_MAX_BYTES, validateBlockTitle, validateUnlockConfig, type UnlockConfig } from "@tsunagu/core";
+import { UNLOCK_MAX_BYTES, validateBlockTitle, validateUnlockConfig, type UnlockConfig, ASSET_INFO } from "@tsunagu/core";
 import type { LocalPricing } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -38,7 +38,7 @@ export function UnlockEditor({ asset: initialAsset, rusdAvailable, id, local, st
   const hasFile = Boolean(config.assetId || file);
   const titleCheck = validateBlockTitle(title);
   const check = shannons === null ? { ok: false as const, reason: pu.problem }
-    : validateUnlockConfig({ ...config, price: shannons, description, assetId: hasFile ? "pending" : null, bytes: file?.size ?? config.bytes }, { requireFile: true });
+    : validateUnlockConfig({ ...config, price: shannons, description, assetId: hasFile ? "pending" : null, bytes: file?.size ?? config.bytes }, { requireFile: true }, ASSET_INFO[asset].symbol);
   const problem = !titleCheck.ok ? titleCheck.reason : !check.ok ? check.reason : null;
 
   async function handleSave(nextStatus: "live" | "hidden") {

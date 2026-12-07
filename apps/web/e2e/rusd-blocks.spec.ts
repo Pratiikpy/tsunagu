@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { onTestnet, startMining } from "./helpers";
+import { addTipJar, env, hubChannel, onTestnet, startMining } from "./helpers";
 import { balanceOf, RUSD, rusdPerson, serve } from "./rusd-helpers";
 
 async function startRusdOrder(page: Page, title: string, price: string, target: number): Promise<string> {
@@ -136,6 +136,70 @@ test.describe("RUSD beyond tip jars (dev chain)", () => {
 
     await expect.poll(async () => (await balanceOf(creator.channel)) - creatorBefore, { timeout: 120_000 }).toBe(396_000_000n);
     await expect.poll(async () => fanBefore - (await balanceOf(fan.channel)), { timeout: 120_000 }).toBe(4n * RUSD);
+    await stop();
+    expect(errors).toEqual([]);
+  });
+  test("a RUSD split: the collaborator's share is sent in RUSD, less 1%, from the owner's RUSD", async ({ browser }, info) => {
+    test.skip(info.project.name !== "phone", "one run per suite");
+    test.setTimeout(1_500_000);
+    const errors: string[] = [];
+    const stop = startMining();
+    const yui = await rusdPerson(browser, info, "rpy", errors);
+    const owner = await rusdPerson(browser, info, "rpo", errors);
+    await addTipJar(owner.page, async (p) => { await p.getByTestId("asset-choice").getByText("RUSD", { exact: true }).click(); });
+    await owner.page.goto("/home");
+    await owner.page.getByTestId("split-link").click();
+    await owner.page.getByLabel("Collaborator 1").fill(yui.handle);
+    await owner.page.getByRole("checkbox").first().check();
+    await owner.page.getByLabel("Share 1").fill("30");
+    await owner.page.getByRole("button", { name: "Save split" }).click();
+    await expect(owner.page.getByTestId("split-saved")).toBeVisible();
+    // Both pockets stay open: the owner's receives the tip and sends the share; yui's receives it.
+    await serve(owner.page);
+    await serve(yui.page);
+    const ownerStart = await balanceOf(owner.channel);
+    const yuiStart = await balanceOf(yui.channel);
+
+    const fan = await rusdPerson(browser, info, "rpf", errors);
+    await fan.page.goto(`/${owner.handle}/treat`);
+    await fan.page.getByRole("button", { name: "5 RUSD", exact: true }).click();
+    await fan.page.getByRole("button", { name: "Send 5 RUSD treat" }).click();
+    await expect(fan.page.getByTestId("tip-paid")).toBeVisible({ timeout: 240_000 });
+
+    // The tip lands as 4.95 RUSD; 30% of it, 1.485 RUSD, goes to yui from the owner's RUSD channel.
+    // yui receives 1.485 less 1% = 1.47015 RUSD; the owner keeps 4.95 − 1.485 = 3.465 RUSD.
+    await expect.poll(async () => (await balanceOf(yui.channel)) - yuiStart, { timeout: 240_000 }).toBe(147_015_000n);
+    await expect.poll(async () => (await balanceOf(owner.channel)) - ownerStart, { timeout: 120_000 }).toBe(346_500_000n);
+    await expect(owner.page.getByTestId("duty-note")).toHaveCount(0);
+    const receipt = (await fan.page.getByRole("link", { name: "See the receipt" }).getAttribute("href"))!;
+    const anon = await (await browser.newContext(info.project.use)).newPage();
+    await anon.goto(receipt);
+    await expect.poll(async () => { await anon.reload(); return anon.getByTestId("receipt-share").getAttribute("data-status"); }, { timeout: 90_000 }).toBe("paid");
+    await expect(anon.getByTestId("receipt-share")).toContainText("1.485 RUSD");
+    await anon.screenshot({ path: `e2e-shots/${info.project.name}-rusd-32-split-receipt.png`, fullPage: true });
+    await stop();
+    expect(errors).toEqual([]);
+  });
+  test("the hub funds one RUSD channel per pocket, and never one below 1 RUSD", async ({ browser }, info) => {
+    test.skip(info.project.name !== "phone", "one run per suite");
+    test.setTimeout(900_000);
+    const errors: string[] = [];
+    const stop = startMining();
+    const p = await rusdPerson(browser, info, "rto", errors, "10 RUSD");
+    const token = JSON.parse(env.RUSD_TYPE_SCRIPT!) as unknown;
+    const open = (amount: bigint) => p.page.request.post("/api/hub/tenant", {
+      data: { method: "open_channel_with_external_funding", params: [{ funding_udt_type_script: token, funding_amount: `0x${amount.toString(16)}` }] },
+    });
+    // A second RUSD channel for a pocket that already has one: refused before the hub sees it.
+    const second = await open(5n * RUSD);
+    expect(second.status()).toBe(409);
+    expect(((await second.json()) as { error: string }).error).toContain("already holds RUSD");
+    // Below the minimum: refused too, whatever else the pocket has.
+    const tiny = await open(1_000n);
+    expect(tiny.status()).toBe(409);
+    expect(((await tiny.json()) as { error: string }).error).toBe("Add at least 1 RUSD.");
+    // The pocket's one RUSD channel is untouched.
+    expect(((await hubChannel(p.channel)) as unknown as { state: { state_name: string } }).state.state_name).toBe("ChannelReady");
     await stop();
     expect(errors).toEqual([]);
   });

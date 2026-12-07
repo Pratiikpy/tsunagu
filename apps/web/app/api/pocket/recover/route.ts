@@ -54,9 +54,11 @@ export async function POST(request: Request) {
       const capacity = (await gateway.ckb("get_cells_capacity", [{ script: body.destination, script_type: "lock" }])) as { capacity: string } | null;
       // Money this pocket had sent into holds (group orders, goals, requests) sits in the channel's
       // offered payments: it comes back on chain after each hold expires, unless the hold was paid.
-      const outbound = (channel?.pending_tlcs ?? []).filter((t) => t.status.Outbound !== undefined);
-      const held = outbound.reduce((sum, t) => sum + BigInt(t.amount), 0n);
-      const heldUntil = outbound.reduce((m, t) => Math.max(m, Number(BigInt(t.expiry))), 0);
+      const holds = (ch: (typeof view.channels)[number] | undefined) => {
+        const outbound = (ch?.pending_tlcs ?? []).filter((t) => t.status.Outbound !== undefined);
+        return { held: outbound.reduce((sum, t) => sum + BigInt(t.amount), 0n), heldUntil: outbound.reduce((m, t) => Math.max(m, Number(BigInt(t.expiry))), 0) };
+      };
+      const { held, heldUntil: ckbHeldUntil } = holds(channel);
       // With a token channel, each channel is tracked in its own units; the CKB channel's arrival
       // counts plain CKB only, so the token payout's cell isn't mistaken for CKB coming back.
       // A channel the kit still lists but that is no longer open (its money was taken out) has
@@ -66,8 +68,13 @@ export async function POST(request: Request) {
         const dest = c.destination as Script;
         const udt = (c.udtTypeScript ?? null) as Script | null;
         const baseline = udt ? await tokenAt(dest, udt as Parameters<typeof tokenAt>[1]) : await capacityAt(dest, true);
-        return { channelId: c.channelId as string, destination: dest, udtTypeScript: udt, balance: ch ? BigInt(ch.local_balance).toString() : "0", baseline: baseline.toString(), ...(ch ? {} : { done: true }) };
+        // Each channel's own holds, in its own units: RUSD sent into a RUSD group order comes back
+        // (or is paid out) on the same terms as CKB.
+        const h = holds(ch);
+        return { channelId: c.channelId as string, destination: dest, udtTypeScript: udt, balance: ch ? BigInt(ch.local_balance).toString() : "0", baseline: baseline.toString(), held: h.held.toString(), heldUntil: h.heldUntil, ...(ch ? {} : { done: true }) };
       })) : undefined;
+      // Fiber releases a closed channel's balance only after its own holds, so the latest one decides when.
+      const heldUntil = Math.max(ckbHeldUntil, ...(channels ?? []).map((c) => c.heldUntil));
       if (channels && channels.every((c) => c.done)) return jsonError(404, "The hub doesn't know this pocket's channels");
       recovery = {
         channelId, balance: channel ? BigInt(channel.local_balance).toString() : "0", baseline: capacity ? BigInt(capacity.capacity).toString() : "0",
@@ -87,7 +94,7 @@ export async function POST(request: Request) {
     }).where(eq(pockets.id, pocket.id));
     return Response.json({
       registration: result, balance: recovery.balance, baseline: recovery.baseline, closedAt: recovery.closedAt, held: recovery.held ?? "0", heldUntil: recovery.heldUntil ?? 0,
-      ...(recovery.channels ? { channels: recovery.channels.map((c) => ({ channelId: c.channelId, balance: c.balance, baseline: c.baseline })) } : {}),
+      ...(recovery.channels ? { channels: recovery.channels.map((c) => ({ channelId: c.channelId, balance: c.balance, baseline: c.baseline, held: c.held ?? "0", heldUntil: c.heldUntil ?? 0 })) } : {}),
     });
   } catch (e) {
     if (e instanceof HubError) {

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { KitTooOldError, parseKitPayload, testnetDeps } from "../src/recovery.js";
+import { KitTooOldError, parseKitPayload, RecoveryPocket, testnetDeps, type RecoveryApi, type RecoveryWasm } from "../src/recovery.js";
+import { kitKeyFromPrf, sealKit } from "../src/kit.js";
 import { devTokenAsset, TESTNET_SIGHASH_DEP } from "../src/assets.js";
 
 const lock = { code_hash: "0x9bd7e06f3ecf4be0f2fcd2188b23f1b9fcc88e5d4b65a8637b17723bbda3cce8", hash_type: "type", args: "0x01" };
@@ -48,5 +49,41 @@ describe("testnet settlement deps", () => {
     expect(deps.settlement).toHaveLength(3);
     expect(deps.settlement[2]).toEqual({ tx_hash: TESTNET_SIGHASH_DEP.out_point.tx_hash, index: 0, dep_type: 1 });
     expect(deps.funding).toHaveLength(2);
+  });
+});
+
+describe("recovering a pocket that had RUSD in holds", () => {
+  test("each channel reports its own held money, and the latest hold decides when everything is back", async () => {
+    const key = await kitKeyFromPrf(crypto.getRandomValues(new Uint8Array(32)));
+    const tokenLock = { ...lock, args: "0x02" };
+    const payload = JSON.stringify({ v: 3, kit: "{}", exit: { channelId: "0xc1", local: lock }, exits: [{ channelId: "0xc1", local: lock }, { channelId: "0xt1", local: tokenLock, asset: token }] });
+    const sealed = await sealKit(payload, key, 1);
+    const wallet = {
+      isRecoveryOnly: () => true, tenantId: () => "t", tenantToken: () => "tok", beginRegistration: () => "{}", finishRegistration: () => undefined,
+      signWatchtower: async () => JSON.stringify({ outcome: "idle" }),
+    };
+    const wasm: RecoveryWasm = {
+      TsunaguWallet: { restoreForRecovery: async () => wallet }, configureChain: async () => undefined, configureDeployed: async () => undefined, configureAssets: async () => undefined,
+    };
+    const api: RecoveryApi = {
+      tenant: async () => null,
+      ckb: async (method) => method === "get_cells" ? { objects: [{ out_point: { tx_hash: `0x${"11".repeat(32)}`, index: "0x0" }, output_data: "0x" }], last_cursor: "0x" } : { capacity: "0x0" },
+      kit: async () => sealed,
+      contracts: async () => ({ auth: new Uint8Array(), fundingLock: new Uint8Array(), commitmentLock: new Uint8Array() }),
+      start: async () => ({
+        registration: {}, balance: "20000000000", baseline: "0", closedAt: 1, held: "300000000", heldUntil: 1_000,
+        channels: [
+          { channelId: "0xc1", balance: "20000000000", baseline: "0", held: "300000000", heldUntil: 1_000 },
+          { channelId: "0xt1", balance: "700000000", baseline: "0", held: "300000000", heldUntil: 5_000 },
+        ],
+      }),
+      finish: async () => false,
+    };
+    const pocket = await RecoveryPocket.begin(wasm, api, key, "0x00", "dev");
+    const progress = await pocket.step();
+    expect(progress.held).toBe(300_000_000n);
+    expect(progress.heldUntil).toBe(5_000);
+    expect(progress.channels.find((c) => c.asset)?.held).toBe(300_000_000n);
+    expect(progress.channels.find((c) => !c.asset)?.held).toBe(300_000_000n);
   });
 });

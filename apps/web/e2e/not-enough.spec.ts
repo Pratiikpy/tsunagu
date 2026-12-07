@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { addTipJar, hubChannel, person, startMining } from "./helpers";
+import pg from "pg";
+import { addTipJar, env, hubChannel, person, startMining } from "./helpers";
 
 /** Shared state "not enough": a treat bigger than the pocket says how much is missing and sends nothing. */
 test("a treat bigger than the pocket asks for more money and sends nothing", async ({ browser }, info) => {
@@ -49,6 +50,21 @@ test("a treat bigger than the pocket asks for more money and sends nothing", asy
     headers: { "idempotency-key": `race-${n}-${Date.now()}` }, data: { handle: creator.handle, blockId: blocks[0]?.id, price: share.toString() },
   })));
   expect(both.map((r) => r.status()).sort()).toEqual([200, 409]);
+
+  // The promised payment keeps its room for as long as it can be paid (an hour), not only for its
+  // first minutes; and once the fan has sent it and it waits at the hub for the creator, it still
+  // counts until it arrives. Only an expired request frees the room.
+  const won = (await both.find((r) => r.status() === 200)!.json()) as { id: string };
+  const db = new pg.Client({ connectionString: env.DATABASE_URL });
+  await db.connect();
+  const ask = (n: string) => fan.page.request.post("/api/payment-requests", { headers: { "idempotency-key": `room-${n}-${Date.now()}` }, data: { handle: creator.handle, blockId: blocks[0]?.id, price: share.toString() } });
+  await db.query("update payment_requests set created_at = now() - interval '30 minutes' where id = $1", [won.id]);
+  expect((await ask("old-open")).status()).toBe(409);
+  await db.query("update payment_requests set status = 'waiting' where id = $1", [won.id]);
+  expect((await ask("waiting")).status()).toBe(409);
+  await db.query("update payment_requests set status = 'expired', expires_at = now() where id = $1", [won.id]);
+  expect((await ask("freed")).status()).toBe(200);
+  await db.end();
   await stop();
   expect(errors).toEqual([]);
 });

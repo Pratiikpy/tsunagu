@@ -83,6 +83,11 @@ test("an unlock is encrypted on the device, sold, and opens byte for byte for th
   expect((await other.page.request.get(`/api/unlocks/${blockId}/key`)).status()).toBe(403);
   const assetId = (await (await fan.page.request.get(`/api/unlocks/${blockId}/key`)).json()).assetId as string;
   expect((await other.page.request.get(`/api/unlocks/asset/${assetId}`)).status()).toBe(403);
+  // Two buys sent at the same moment are one purchase: both get the same payment to make, never two.
+  const buys = await Promise.all([1, 2].map((n) => other.page.request.post(`/api/unlocks/${blockId}/buy`, { headers: { "idempotency-key": `twice-${n}-${Date.now()}` } })));
+  expect(buys.map((r) => r.status())).toEqual([200, 200]);
+  const ids = await Promise.all(buys.map(async (r) => ((await r.json()) as { id: string }).id));
+  expect(ids[0]).toBe(ids[1]);
   await stop();
   expect(errors).toEqual([]);
 });

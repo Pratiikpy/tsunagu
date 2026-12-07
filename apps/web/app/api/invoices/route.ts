@@ -23,7 +23,7 @@ export async function POST(request: Request) {
     lines.push({ description: String(l?.description ?? "").trim(), quantity: Number(l?.quantity), unitPrice });
   }
   const draft = { client: body.client.trim(), title: body.title.trim(), note: typeof body.note === "string" ? body.note.trim() : "", dueDays: body.dueDays, lines };
-  const check = validateInvoiceDraft(draft);
+  const check = validateInvoiceDraft(draft, asset === "ckb" ? "CKB" : "RUSD");
   if (!check.ok) return jsonError(400, check.reason);
   const contact = typeof body.contact === "string" && body.contact.trim() ? body.contact.trim().slice(0, 120) : null;
   // Numbers run per creator; a unique index guards against two creates racing for the same one.

@@ -1,9 +1,8 @@
 import { and, eq, ne } from "drizzle-orm";
 import { localPricingFromJson, apiAccessConfigFromJson, apiAccessConfigToJson, validateApiAccessConfig, meteredConfigFromJson, meteredConfigToJson, validateMeteredConfig, membershipConfigFromJson, membershipConfigToJson, validateMembershipConfig, shopConfigFromJson, shopConfigToJson, validateShopConfig, askConfigFromJson, askConfigToJson, tipConfigFromJson, tipConfigToJson, unlockConfigFromJson, unlockConfigToJson, validateAskConfig, validateBlockTitle, validateTipConfig, validateUnlockConfig, imageIdOf } from "@tsunagu/core";
-import { blocks, images } from "@tsunagu/db";
+import { blocks, campaigns, images, memberships, paymentRequests, shopOrders } from "@tsunagu/db";
 import { db, jsonError, pocketSettings, requireUser } from "@/lib/server";
 
-/** Blocks whose payments can be made in RUSD (each one's payment route passes the asset on). */
 /**
  * Block types whose payment routes pass the block's asset on (createInstantCharge's `asset`, or the
  * hold invoice's token for questions). Group orders and goals choose theirs when published.
@@ -11,6 +10,17 @@ import { db, jsonError, pocketSettings, requireUser } from "@/lib/server";
 const RUSD_BLOCK_TYPES = ["tip", "shop_item", "unlock", "membership", "metered", "api_access", "ask"] as const;
 
 type Params = { params: Promise<{ id: string }> };
+
+/** Whether anyone has started paying through this block: requests, members, orders or questions. */
+async function hasPaymentHistory(blockId: string): Promise<boolean> {
+  const found = await Promise.all([
+    db.select({ id: paymentRequests.id }).from(paymentRequests).where(eq(paymentRequests.blockId, blockId)).limit(1),
+    db.select({ id: memberships.id }).from(memberships).where(eq(memberships.blockId, blockId)).limit(1),
+    db.select({ id: campaigns.id }).from(campaigns).where(eq(campaigns.blockId, blockId)).limit(1),
+    db.select({ id: shopOrders.id }).from(shopOrders).where(eq(shopOrders.blockId, blockId)).limit(1),
+  ]);
+  return found.some((rows) => rows.length > 0);
+}
 
 /** A picture may only be put on a block by the creator who uploaded it. */
 async function ownImage(userId: string, imageId: string | null): Promise<boolean> {
@@ -34,6 +44,8 @@ export async function PATCH(request: Request, { params }: Params) {
   const body = (await request.json().catch(() => null)) as { title?: unknown; config?: unknown; status?: unknown; asset?: unknown } | null;
   if (!body) return jsonError(400, "Malformed request");
   const patch: Partial<typeof blocks.$inferInsert> = {};
+  // Limits are stated in what the block is priced in: the asset being set, else its own.
+  const sym = (body.asset === "rusd" || (body.asset === undefined && block.currency === "rusd")) ? "RUSD" : "CKB";
   if (body.title !== undefined) {
     if (typeof body.title !== "string") return jsonError(400, "Title must be text");
     const check = validateBlockTitle(body.title);
@@ -44,7 +56,7 @@ export async function PATCH(request: Request, { params }: Params) {
     if (block.type === "api_access") {
       const config = apiAccessConfigFromJson(body.config);
       if (!config) return jsonError(400, "Those settings could not be read");
-      const check = validateApiAccessConfig(config);
+      const check = validateApiAccessConfig(config, sym);
       if (!check.ok) return jsonError(400, check.reason);
       patch.config = apiAccessConfigToJson(config);
     } else if (block.type === "metered") {
@@ -55,19 +67,19 @@ export async function PATCH(request: Request, { params }: Params) {
       if (!current || typeof sent.pricePerChapter !== "string" || !/^\d{1,30}$/.test(sent.pricePerChapter) || typeof sent.description !== "string" || typeof sent.firstFree !== "boolean") return jsonError(400, "Those settings could not be read");
       if (current.chapters.length > 0 && sent.firstFree !== current.firstFree) return jsonError(400, "Choose the free first chapter before adding chapters");
       const config = { ...current, pricePerChapter: BigInt(sent.pricePerChapter), firstFree: sent.firstFree, description: sent.description.trim() };
-      const check = validateMeteredConfig(config, { requireChapters: body.status === "live" || block.status === "live" });
+      const check = validateMeteredConfig(config, { requireChapters: body.status === "live" || block.status === "live" }, sym);
       if (!check.ok) return jsonError(400, check.reason);
       patch.config = meteredConfigToJson(config);
     } else if (block.type === "membership") {
       const config = membershipConfigFromJson(body.config);
       if (!config) return jsonError(400, "Those settings could not be read");
-      const check = validateMembershipConfig({ ...config, perks: config.perks.map((p) => p.trim()).filter(Boolean) });
+      const check = validateMembershipConfig({ ...config, perks: config.perks.map((p) => p.trim()).filter(Boolean) }, sym);
       if (!check.ok) return jsonError(400, check.reason);
       patch.config = membershipConfigToJson({ ...config, perks: config.perks.map((p) => p.trim()).filter(Boolean) });
     } else if (block.type === "shop_item") {
       const config = shopConfigFromJson(body.config);
       if (!config) return jsonError(400, "Those settings could not be read");
-      const check = validateShopConfig(config);
+      const check = validateShopConfig(config, sym);
       if (!check.ok) return jsonError(400, check.reason);
       if (!(await ownImage(user.id, config.photo))) return jsonError(400, "Upload the photo again");
       patch.config = shopConfigToJson(config);
@@ -81,19 +93,19 @@ export async function PATCH(request: Request, { params }: Params) {
       if (sent.cover !== undefined && sent.cover !== null && cover === null) return jsonError(400, "Those settings could not be read");
       if (!(await ownImage(user.id, cover))) return jsonError(400, "Upload the cover again");
       const config = { ...current, price: BigInt(sent.price), description: sent.description.trim(), cover };
-      const check = validateUnlockConfig(config, { requireFile: body.status === "live" || block.status === "live" });
+      const check = validateUnlockConfig(config, { requireFile: body.status === "live" || block.status === "live" }, sym);
       if (!check.ok) return jsonError(400, check.reason);
       patch.config = unlockConfigToJson(config);
     } else if (block.type === "ask") {
       const config = askConfigFromJson(body.config);
       if (!config) return jsonError(400, "Those settings could not be read");
-      const check = validateAskConfig(config);
+      const check = validateAskConfig(config, undefined, sym);
       if (!check.ok) return jsonError(400, check.reason);
       patch.config = askConfigToJson(config);
     } else {
       const config = tipConfigFromJson(body.config);
       if (!config) return jsonError(400, "Those settings could not be read");
-      const check = validateTipConfig(config);
+      const check = validateTipConfig(config, sym);
       if (!check.ok) return jsonError(400, check.reason);
       patch.config = tipConfigToJson(config);
     }
@@ -117,6 +129,12 @@ export async function PATCH(request: Request, { params }: Params) {
   if (body.asset !== undefined) {
     if (body.asset !== "ckb" && body.asset !== "rusd") return jsonError(400, "Unknown asset");
     if (body.asset === "rusd" && (!pocketSettings.rusd || !(RUSD_BLOCK_TYPES as readonly string[]).includes(block.type))) return jsonError(400, "This can't take RUSD yet");
+    // A block that has taken money keeps its asset: its payments, members and receipts are in it.
+    const current = block.currency === "rusd" ? "rusd" : "ckb";
+    if (body.asset !== current && (await hasPaymentHistory(block.id))) {
+      const [was, wants] = [current === "rusd" ? "RUSD" : "CKB", body.asset === "rusd" ? "RUSD" : "CKB"];
+      return jsonError(409, `This already has payments in ${was}, so it stays in ${was}. To take ${wants}, add a new block.`);
+    }
     patch.currency = body.asset;
   }
   if (body.status !== undefined) {

@@ -10,13 +10,15 @@ type View =
   | { kind: "intro" }
   | { kind: "confirm" }
   | { kind: "working"; step: string }
-  | { kind: "waiting"; received: bigint; balance: bigint; closedAt: number; held: bigint; heldUntil: number; rusd: bigint | null }
-  | { kind: "done"; received: bigint; rusd: bigint | null };
+  | { kind: "waiting"; received: bigint; balance: bigint; closedAt: number; held: bigint; heldUntil: number; rusd: Rusd | null }
+  | { kind: "done"; received: bigint; rusd: Rusd | null };
 
-/** The RUSD part of a recovery, when the old pocket also held RUSD: what it held (to arrive whole). */
-function rusdOf(r: RecoveryProgress): bigint | null {
+/** The RUSD part of a recovery: what the old pocket held, and what it had sent into holds. */
+type Rusd = { balance: bigint; held: bigint };
+
+function rusdOf(r: RecoveryProgress): Rusd | null {
   const token = r.channels.find((c) => c.asset);
-  return token ? token.balance : null;
+  return token ? { balance: token.balance, held: token.held } : null;
 }
 
 const STEP_MS = 10_000;
@@ -70,7 +72,7 @@ export function RecoverPocket({ settings, rpId, resume, onNewPocket }: { setting
     return (
       <div className="card" data-testid="recover-done">
         <span className="label">Your money is back</span>
-        <p className="lead">{formatCkb(view.received)} CKB{view.rusd !== null ? ` and ${formatAmount(view.rusd, "rusd")}` : ""} from your old pocket arrived in your wallet.</p>
+        <p className="lead">{formatCkb(view.received)} CKB{view.rusd !== null ? ` and ${formatAmount(view.rusd.balance, "rusd")}` : ""} from your old pocket arrived in your wallet.</p>
         {onNewPocket && <button type="button" className="btn" onClick={onNewPocket}>Set up a new pocket here</button>}
       </div>
     );
@@ -79,13 +81,13 @@ export function RecoverPocket({ settings, rpId, resume, onNewPocket }: { setting
     // With a payment still held, Fiber releases the pocket's balance only once every pending payment
     // has run out or been paid (fiber-lib watchtower), so everything comes back together then.
     const safeAt = view.closedAt + (settings.network === "dev" ? 5 * 60_000 : 4 * 3_600_000);
-    const held = view.held > 0n;
+    const held = view.held > 0n || (view.rusd?.held ?? 0n) > 0n;
     const readyAt = new Date(held ? Math.max(safeAt, view.heldUntil) : safeAt);
     const when = <time dateTime={readyAt.toISOString()}>{readyAt.toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</time>;
     return (
       <div className="card" data-testid="recover-waiting" style={{ gap: 10 }}>
         <span className="label">Your old pocket&apos;s money is on its way back</span>
-        {held ? (
+        {view.held > 0n ? (
           <p className="lead" data-testid="recover-held">
             Your old pocket is closed. It still had {formatCkb(view.held)} CKB held in a group order or request, so the network releases everything together once that
             hold runs out: its {formatCkb(view.balance)} CKB, plus the {formatCkb(view.held)} CKB unless the order filled and paid it out. That is around {when}.
@@ -95,7 +97,12 @@ export function RecoverPocket({ settings, rpId, resume, onNewPocket }: { setting
             Your old pocket is closed. Its {formatCkb(view.balance)} CKB goes to the wallet you filled it from after the network&apos;s safety wait ({safetyWait(settings)}), from about {when}.
           </p>
         )}
-        {view.rusd !== null && view.rusd > 0n && <p className="lead" data-testid="recover-rusd" style={{ margin: 0 }}>Its {formatAmount(view.rusd, "rusd")} comes back to the same wallet at the same time.</p>}
+        {view.rusd !== null && view.rusd.held > 0n && (
+          <p className="lead" data-testid="recover-rusd-held" style={{ margin: 0 }}>
+            It also had {formatAmount(view.rusd.held, "rusd")} held in a group order or request: that comes back with the rest around {when}, unless the order filled and paid it out.
+          </p>
+        )}
+        {view.rusd !== null && view.rusd.balance > 0n && <p className="lead" data-testid="recover-rusd" style={{ margin: 0 }}>Its {formatAmount(view.rusd.balance, "rusd")} comes back to the same wallet at the same time.</p>}
         <p className="sub" style={{ margin: 0 }}>Keep this page open, or come back after then and tap Continue: your key signs the last step. Arrived so far: {formatCkb(view.received)} CKB.</p>
         {error && <div className="alert" role="alert">{error}</div>}
         {onNewPocket && <button type="button" className="btn second" onClick={onNewPocket}>Start a new pocket now</button>}

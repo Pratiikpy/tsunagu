@@ -250,10 +250,10 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
         <div className="sheet-avatar"><CreatorAvatar avatar={avatar} label={`${view.creatorName}'s picture`} /></div>
         <Link href={pageHref} aria-label={backTo.label} className="round-btn press sheet-close"><Svg svg={JOIN[2]} /></Link>
         <div className="sheet-title">
-          <h1 className="display">Join {view.creatorName}&apos;s group order</h1>
+          <h1 className="display">{full ? <>{view.creatorName}&apos;s group order is full</> : <>Join {view.creatorName}&apos;s group order</>}</h1>
           <div className="sheet-chips">
             <span className="pill ok"><Svg svg={JOIN[3]} />{view.joined} of {view.target} linked</span>
-            <span className="pill wait">{Math.max(0, view.target - view.joined)} more and it happens</span>
+            <span className="pill wait">{full ? "Every place taken" : `${Math.max(0, view.target - view.joined)} more and it happens`}</span>
           </div>
         </div>
         <div className="item-row">
@@ -262,11 +262,13 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
           <span className="price">1 × {fmt(price)}<LocalPrice shannons={price} asset={view.assetId} /></span>
         </div>
         {view.description && <p className="hint" style={{ textAlign: "left" }}>{view.description}</p>}
-        {howMoney}
+        {!full && howMoney}
         {payingFrom}
         {feedback}
         {action}
-        <p className="hint">Total 1 × {fmt(price)} = {fmt(price)}. {view.creatorName} is paid only if {view.target} people join.</p>
+        {full
+          ? <Link href={pageHref} className="btn second">See {view.creatorName}&apos;s page</Link>
+          : <p className="hint">Total 1 × {fmt(price)} = {fmt(price)}. {view.creatorName} is paid only if {view.target} people join.</p>}
       </section>
     </div>
   );

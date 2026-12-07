@@ -48,8 +48,8 @@ security model is and what it does not cover, and what has been proven, with the
 
 ## 3. Money that waits: provable holds
 
-A group order must charge fans only if it fills, and refund them by itself otherwise, without any
-single party able to release the money early. Tsunagu builds Fiber's documented "provable
+A group order must charge fans only if it fills, and refund them otherwise without anyone having to
+ask, without any single party able to release the money early. Tsunagu builds Fiber's documented "provable
 condition" pattern:
 
 1. Each fan's pocket makes its own secret and holds the payment against its hash.
@@ -58,7 +58,13 @@ condition" pattern:
 3. The oracle pre-commits its nonce when the order opens and signs only once the hub shows the
    order filled. The creator's pocket then opens each pledge and settles. A pledge that doesn't
    open yields a blame proof anyone can check, and that fan is refunded.
-4. Unfilled orders reach their deadline and the holds are cancelled back to the fans.
+4. An order that doesn't fill closes at its deadline (or when the creator closes it early); the
+   creator's pocket cancels each hold the next time it opens, and each fan's pocket signs the last
+   step of its refund when it next opens. A hold is not released by its expiry alone (ADR-4): what
+   happens when the creator never opens Tsunagu again, or a fan is away at settlement, is the T-4 and
+   T-5 run on the public testnet (PENDING).
+5. A group order takes no one past its target: its places are counted under a lock per order, so two
+   fans pressing Hold for the last place get one place between them (ADR-34).
 
 Neither the creator alone nor Tsunagu alone can settle, and Tsunagu never learns a fan's secret.
 **Limit:** the creator and Tsunagu together could. Anyone can check that an order filled: the
@@ -79,7 +85,7 @@ pocket authorize an inbound payment by hash without its preimage. It is carried 
   server stores only ciphertext. The key reaches a buyer wrapped under their own payment secret,
   which their pocket learns only when the payment succeeds.
 - **Receiving room.** The server refuses a payment the payee's pocket could not receive and counts every payment already promised but not yet in the hub's view of the channel, under a per-pocket lock, so two payments cannot be promised the same room (ADR-23, ADR-25; `e2e/not-enough.spec.ts`).
-- **Recovery is proven by the chain.** A lost-phone recovery counts as done only when the hub reports the channel closed and settled and the chain shows the destination paid by transactions descending from the channel's own commitment (ADR-26). Limit: it reads the destination's latest 100 transactions and follows at most 12 settlement steps, so a very busy destination leaves a recovery "not done" rather than falsely done. No test feeds it an unrelated deposit: NOT VERIFIED.
+- **Recovery is proven by the chain.** A lost-phone recovery counts as done only when Fiber's settlement of the channel is over on chain: the server follows it forward from the commitment transaction, step by step through the transactions that spent each commitment cell, until a step leaves no successor cell under the commitment lock. What arrived is summed from those transactions alone, so a deposit from anywhere else never counts (ADR-35, which replaced ADR-26's backward walk). Until then the new device keeps signing, so the pocket's channel reserve and a hold that came back are claimed too. The walk is tested against the real testnet recovery, including a decoy under the same lock prefix (`packages/core`).
 - **Pictures.** Shop photos and unlock covers are shrunk in the browser (covers blurred before upload, so the stored file cannot reveal the paid content), accepted only as JPEG or WebP by their bytes, at most 1.5 MB, and only on the owner's own blocks. They are stored unencrypted on the `media` volume; unlock files there are ciphertext.
 - **Test wallets.** The funded QA wallet is served only when `QA_WALLET_KEYS` is set, never on mainnet, and on an https origin only when `QA_TEST_WALLETS_PUBLIC=1`. No automated test covers this guard.
 - **Outbound requests.** The worker sends push notifications only to the browsers' own push
@@ -92,18 +98,22 @@ pocket authorize an inbound payment by hash without its preimage. It is carried 
   never published; only its peer-to-peer port is.
 - **Lost phone.** The recovery kit opens only with the person's passkey, restores in a mode that
   refuses every channel signature, and can only pay the pocket's balance to the address it was
-  filled from. The server accepts a recovery only from the pocket's own root key.
+  filled from. The server accepts a recovery only from the pocket's own root key. A settlement step
+  that can't pay its own network fee (a hold that came back needs a second input) is shown, and the
+  person can put CKB in the old pocket's fee reserve from their wallet; what isn't used is sent
+  back to the same wallet when the recovery finishes.
 - **Known limits.** The page code is served by Tsunagu, so a compromised server could serve a
   malicious page (and new pins with it); reproducible builds and an audited client are the
   mitigation, not yet in place.
 
 ## 5. Evidence
 
-**Automated tests.** 241 unit tests passed when this was last run (7 Dec): core rules 140, pocket
-runtime 49 (3 more are live dev-chain tests that skip without a chain), gateway 15, payments 9, auth
-7, db 6, notify 6, worker 7, oracle 2; the database-backed ones ran against PostgreSQL 17. The Rust
+**Automated tests.** 294 unit tests passed when this was last run (7 Dec night): core rules 169,
+pocket runtime 53 (3 more are live dev-chain tests that skip without a chain), payments 25, gateway
+15, notify 10, auth 7, worker 7, db 6, oracle 2; the database-backed ones ran against PostgreSQL 17,
+each on a fresh database with every migration applied. The Rust
 crates' own tests (holds, the SDK and the chain crate) were not re-run for this count; their last
-recorded results are in BUILD-LOG. There are 46 end-to-end spec files in `apps/web/e2e`. They drive
+recorded results are in BUILD-LOG. There are 53 end-to-end spec files in `apps/web/e2e`. They drive
 real pockets in Chromium with a virtual passkey authenticator, on a Fiber dev chain and on the public
 testnet, and check every amount against the hub or the chain. A spec marked dev-chain-only skips
 itself on testnet.
@@ -113,7 +123,11 @@ and re-tested (commits 525c3cb to a062c3e, then ce14907). Among them: split payo
 invoiced in RUSD but paid from the owner's CKB channel, with the error hidden; the receiving room
 promised to unpaid requests expired too early (ADR-25); a recovery counted unrelated deposits to its
 destination (ADR-26); one-time purchases could be double-bought by concurrent requests; the QA wallet
-could be served on a public https site. The testing
+could be served on a public https site. A third code audit (7 Dec evening) found, and these are fixed
+with tests: a recovery could be marked done before the channel reserve or a returning hold was
+claimed (ADR-35); one failed join left an order "partial" for ever (ADR-34); orders took joins past
+their target (ADR-34); paid app requests skipped their receipt and split shares; a settle-up debt
+could be paid twice by two taps at once; quiet hours ran on UTC, and sales had no push (ADR-36). The testing
 around them also found that apps paid only half of Tsunagu's fee, because Fiber's default fee budget
 is 0.5% (the quote now names `maxFeeAmount` and `maxFeeRate`, proven in `e2e/rusd-api.spec.ts`), and
 that a testnet app picked up the dev chain's token as RUSD and crashed the pocket page (commit
@@ -185,15 +199,15 @@ keyboard alone. No real screen reader was used.
 | Item | Status |
 |---|---|
 | RUSD on testnet | **Built, not run.** Proven on the dev chain's own xUDT only. The Stable++ testnet faucet fails for everyone (RUSD type script, error code 26), so no testnet RUSD could be obtained; the organizers confirmed the bug. The testnet RUSD script comes from Fiber's testnet config and has never been exercised. Mainnet RUSD is not configured |
-| RUSD, parts without proof | Recovering a lost phone's pocket that holds RUSD through the app; a settlement paid from the fee reserve on chain (unit-tested only); settle-up in RUSD (it stays in CKB); a stalled RUSD opening (see section 5) |
+| RUSD, parts without proof | A settlement paid from the fee reserve on chain (unit-tested only); settle-up in RUSD (it stays in CKB); a stalled RUSD opening against a real hub abort (see section 5). A lost phone's pocket holding CKB and RUSD is recovered through the app on the dev chain (`e2e/recovery-rusd.spec.ts`) |
 | Cash-out to local money | Not built: no partner route to build against |
 | JoyID's own window on testnet | Built and tested with a CCC key signer on the same path; JoyID refuses automated passkeys, so its window was never run |
-| Money held in an order when the phone is lost | Built; the dev-chain long run (`e2e/recovery-holds.spec.ts`, the hold expires 8 Dec) has not finished |
+| Money held in an order when the phone is lost | Built; the dev-chain long run (`e2e/recovery-holds.spec.ts`, the hold expires 9 Dec) has not finished. Putting CKB in the old pocket's fee reserve when a step needs it is built and unit-tested, not run end to end |
 | Cross-device passkey recovery | Tested with one browser's passkey; real synced passkeys on two devices not run |
-| Push on a real phone | Built and tested against a stand-in push service (`e2e/notify.spec.ts`); needs a hosted https origin |
+| Push on a real phone | Built and tested against a stand-in push service (`e2e/notify.spec.ts`, the waiting push end to end; every kind's content, windows and the person's choices in `packages/notify` tests); needs a hosted https origin |
 | Hosting | A tested Docker deployment (deploy/); no public server yet |
 | Hub receiving room on testnet | The testnet hub still adds 200 CKB per pocket; it switches to 1,000 CKB after the T-4/T-5 held-money experiment ends (about 9 Dec; ADR-23) |
 | Upstream SDK change | Carried in this repository; not proposed to Fiber |
 | Membership perks | Described by the creator, not enforced: there are no members-only posts |
-| Editing a published group order or goal | Not possible by design: people hold money against the terms they saw |
+| Editing a published group order or goal | Its description can be edited; its name, price, target and closing time cannot, by design: people hold money against the terms they saw (ADR-30) |
 | Screen reader, mainnet | Not tested |

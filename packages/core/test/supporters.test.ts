@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { SHANNONS_PER_CKB } from "../src/money.js";
-import { ckbEquivalent, supporterLevel, supporterTotal, toNextLevel, usdPerCkbOf } from "../src/supporters.js";
+import { ckbEquivalent, supporterLevel, supporterTotal, usdPerCkbOf } from "../src/supporters.js";
 
 const ckb = (n: number) => BigInt(n) * SHANNONS_PER_CKB;
 
@@ -16,10 +16,6 @@ describe("supporter levels", () => {
   });
   test("a negative total counts as zero", () => {
     expect(supporterLevel(-5n).key).toBe("friend");
-  });
-  test("the distance to the next level is exact, and there is none at the top", () => {
-    expect(toNextLevel(ckb(30))).toEqual({ next: expect.objectContaining({ key: "regular" }), remaining: ckb(20) });
-    expect(toNextLevel(ckb(1000))).toBeNull();
   });
 });
 

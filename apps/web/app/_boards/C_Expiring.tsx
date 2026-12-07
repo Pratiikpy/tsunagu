@@ -1,4 +1,4 @@
-/* Generated from design/screens/C_Expiring.dc.html by scripts/board-to-tsx.py. Wire data by hand. */
+/* Icons from design/screens/C_Expiring.dc.html, by scripts/board-to-tsx.py --icons-only. The screen is built by hand from the board. */
 export const ICONS = [
   '<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></svg>',
   '<svg aria-hidden="true" width="32" height="32" viewBox="0 0 34 34" style="flex-shrink: 0"><circle cx="17" cy="17" r="15" fill="#BCDDB7" stroke="#2E2430" stroke-width="2"/><circle cx="12.5" cy="16" r="2" fill="#2E2430"/><circle cx="21.5" cy="16" r="2" fill="#2E2430"/><path d="M14 21q3 3 6 0" fill="none" stroke="#2E2430" stroke-width="1.8" stroke-linecap="round"/></svg>',
@@ -12,58 +12,3 @@ export const ICONS = [
   '<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0"><path d="M12 5v14M5 12h14"/></svg>',
   '<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0"><rect x="3" y="6" width="18" height="12" rx="3"/><circle cx="12" cy="12" r="2.5"/><path d="M7 9v.01M17 15v.01"/></svg>'
 ] as const;
-
-function Icon({ svg }: { svg: string }) {
-  return <span style={{ display: "inline-flex", lineHeight: 0 }} dangerouslySetInnerHTML={{ __html: svg }} />;
-}
-
-export function BoardCExpiring() {
-  return (
-    <>
-
-<div style={{ width: '390px', height: '844px', boxSizing: 'border-box', background: '#FBF6EE', color: '#2E2430', fontFamily: "'Zen Maru Gothic', system-ui, sans-serif", fontWeight: '500', position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-<header style={{ height: '96px', borderBottom: '2px solid #2E2430', position: 'relative', flexShrink: '0' }}>
-<img src="/art/c_expiring-1.svg" alt="" width={390} height={96} style={{ position: 'absolute', left: '0', top: '0' }} />
-<div style={{ position: 'absolute', left: '20px', top: '26px', display: 'flex', flexDirection: 'column' }}><h1 style={{ margin: '0', fontFamily: "'Mochiy Pop One', sans-serif", fontWeight: '400', fontSize: '24px', lineHeight: '1.25' }}>Money</h1><span lang={'ja'} style={{ fontSize: '12px', fontWeight: '900', color: '#6E5A68' }}>おかね</span></div>
-</header>
-<main style={{ display: 'flex', flexDirection: 'column', gap: '14px', padding: '14px 20px 0', flexGrow: '1', minHeight: '0' }}>
-<section role={'alert'} aria-labelledby={'ex-title'} style={{ background: '#F4B6C2', border: '2px solid #2E2430', borderRadius: '24px', boxShadow: '0 5px 0 #2E2430', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-<div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}><span className={'cg-pulse'} style={{ display: 'flex' }}><span style={{ width: '40px', height: '40px', borderRadius: '13px', background: '#FFFFFF', border: '2px solid #2E2430', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: '0', boxSizing: 'border-box' }}><Icon svg={ICONS[0]} /></span></span><h2 id={'ex-title'} style={{ margin: '0', fontFamily: "'Mochiy Pop One', sans-serif", fontWeight: '400', fontSize: '17px', lineHeight: '1.3' }}>2 payments go back in 40 minutes</h2></div>
-<ul style={{ listStyle: 'none', margin: '0', padding: '8px 12px', display: 'flex', flexDirection: 'column', gap: '2px', background: '#FFFFFF', border: '2px solid #2E2430', borderRadius: '18px' }}>
-<li style={{ display: 'flex', alignItems: 'center', gap: '10px', minHeight: '48px' }}><Icon svg={ICONS[1]} /><span style={{ flexGrow: '1', display: 'flex', flexDirection: 'column', gap: '4px', minWidth: '0' }}><span style={{ display: 'flex', justifyContent: 'space-between', gap: '6px' }}><span style={{ fontWeight: '900', fontSize: '13.5px' }}>ren · a treat</span><span style={{ fontFamily: "'Mochiy Pop One', sans-serif", fontSize: '14px' }}>₱200</span></span><div role={'img'} aria-label={'40 minutes left of 24 hours'} style={{ height: '10px', border: '2px solid #2E2430', borderRadius: '999px', overflow: 'hidden', background: '#FFFFFF', boxSizing: 'content-box' }}><span style={{ display: 'block', width: '3%', height: '100%', background: '#D9434E', borderRight: '2px solid #2E2430', boxSizing: 'border-box' }}></span></div></span></li>
-<li style={{ display: 'flex', alignItems: 'center', gap: '10px', minHeight: '48px' }}><Icon svg={ICONS[2]} /><span style={{ flexGrow: '1', display: 'flex', flexDirection: 'column', gap: '4px', minWidth: '0' }}><span style={{ display: 'flex', justifyContent: 'space-between', gap: '6px' }}><span style={{ fontWeight: '900', fontSize: '13.5px' }}>aiko · a treat</span><span style={{ fontFamily: "'Mochiy Pop One', sans-serif", fontSize: '14px' }}>₱100</span></span><div role={'img'} aria-label={'52 minutes left of 24 hours'} style={{ height: '10px', border: '2px solid #2E2430', borderRadius: '999px', overflow: 'hidden', background: '#FFFFFF', boxSizing: 'content-box' }}><span style={{ display: 'block', width: '4%', height: '100%', background: '#D9434E', borderRight: '2px solid #2E2430', boxSizing: 'border-box' }}></span></div></span></li>
-</ul>
-<a href="#" className={'tg-press'} style={{ height: '54px', borderRadius: '18px', background: '#FFFFFF', border: '2px solid #2E2430', boxShadow: '0 4px 0 #2E2430', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', textDecoration: 'none', fontFamily: "'Mochiy Pop One', sans-serif", fontSize: '17px', boxSizing: 'border-box' }}><Icon svg={ICONS[3]} />Accept ₱300 now</a>
-<p style={{ margin: '0', fontSize: '12px', fontWeight: '900', lineHeight: '1.4', textAlign: 'center' }}>If you don't, they go back to ren and aiko by themselves.</p>
-</section>
-<section aria-label={'Earned this month'} style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: '10px' }}>
-<div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}><h2 style={{ margin: '0', fontSize: '13.5px', fontWeight: '900', color: '#6E5A68' }}>Earned this month</h2><span style={{ fontFamily: "'Mochiy Pop One', sans-serif", fontSize: '32px', lineHeight: '1' }}>₱4,630</span></div>
-<a href="#" className={'tg-press'} style={{ height: '44px', padding: '0 12px', borderRadius: '14px', background: '#FFFFFF', border: '2px solid #2E2430', boxShadow: '0 3px 0 #2E2430', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontFamily: "'Zen Maru Gothic', sans-serif", fontWeight: '900', fontSize: '13px', color: '#2E2430', cursor: 'pointer', textDecoration: 'none', boxSizing: 'border-box', flexShrink: '0', whiteSpace: 'nowrap' }}>See stats</a>
-</section>
-<section aria-label={'Group orders'} style={{ background: '#FFFFFF', border: '2px solid #2E2430', borderRadius: '24px', boxShadow: '0 4px 0 #2E2430', padding: '4px 14px' }}>
-<ul style={{ listStyle: 'none', margin: '0', padding: '0' }}>
-<li style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '8px 0' }}>
-<div style={{ flexGrow: '1', display: 'flex', flexDirection: 'column', gap: '6px', minWidth: '0' }}><span style={{ fontWeight: '900', fontSize: '14px' }}>Sticker sheet set, batch 3</span><Icon svg={ICONS[4]} /><span style={{ fontSize: '12px', fontWeight: '700', color: '#6E5A68' }}>₱8,050 held · closes in 4 days</span></div>
-<span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '46px', height: '46px', borderRadius: '50%', border: '2px solid #B8323C', boxShadow: 'inset 0 0 0 2px #FFFFFF, inset 0 0 0 3.5px #B8323C', background: '#FFFFFF', color: '#B8323C', fontFamily: "'Mochiy Pop One', sans-serif", fontSize: '9px', lineHeight: '1', transform: 'rotate(-8deg)', flexShrink: '0', boxSizing: 'border-box' }}>Open</span></li>
-</ul>
-</section>
-<section aria-labelledby={'ex-latest'} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-<h2 id={'ex-latest'} style={{ margin: '0', fontSize: '13.5px', fontWeight: '900', color: '#6E5A68' }}>Latest</h2>
-<ul style={{ listStyle: 'none', margin: '0', padding: '0' }}>
-<li style={{ display: 'flex', alignItems: 'center', gap: '10px', minHeight: '44px' }}><span style={{ width: '32px', height: '32px', borderRadius: '11px', background: '#FBE3E8', border: '2px solid #2E2430', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: '0', boxSizing: 'border-box' }}><Icon svg={ICONS[5]} /></span><span style={{ flexGrow: '1', fontSize: '13.5px', fontWeight: '700', lineHeight: '1.3' }}>mika joined batch 3<br /><span style={{ fontSize: '11.5px', color: '#6E5A68' }}>Held · 5 min ago</span></span><span style={{ fontFamily: "'Mochiy Pop One', sans-serif", fontSize: '14px' }}>₱350</span></li>
-<li style={{ display: 'flex', alignItems: 'center', gap: '10px', minHeight: '44px' }}><span style={{ width: '32px', height: '32px', borderRadius: '11px', background: '#FCF0CC', border: '2px solid #2E2430', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: '0', boxSizing: 'border-box' }}><Icon svg={ICONS[6]} /></span><span style={{ flexGrow: '1', fontSize: '13.5px', fontWeight: '700', lineHeight: '1.3' }}>ren sent a treat: "love the new set"<br /><span style={{ fontSize: '11.5px', color: '#6E5A68' }}>Waiting for you · 23 h ago</span></span><span style={{ fontFamily: "'Mochiy Pop One', sans-serif", fontSize: '14px' }}>₱200</span></li>
-</ul>
-</section>
-</main>
-<div style={{ height: '12px', flexShrink: '0' }}></div>
-<nav aria-label={'Main'} style={{ flexShrink: '0', height: '78px', background: '#FFFFFF', borderTop: '2px solid #2E2430', display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', padding: '8px 12px 12px', boxSizing: 'border-box', gap: '6px' }}>
-<a href="#" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2px', borderRadius: '16px', textDecoration: 'none', fontSize: '11.5px', fontWeight: '900', border: '2px solid transparent', color: '#6E5A68', boxSizing: 'border-box' }}><Icon svg={ICONS[7]} />Home</a>
-<a href="#" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2px', borderRadius: '16px', textDecoration: 'none', fontSize: '11.5px', fontWeight: '900', border: '2px solid transparent', color: '#6E5A68', boxSizing: 'border-box' }}><Icon svg={ICONS[8]} />My page</a>
-<a href="#" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2px', borderRadius: '16px', textDecoration: 'none', fontSize: '11.5px', fontWeight: '900', border: '2px solid transparent', color: '#6E5A68', boxSizing: 'border-box' }}><Icon svg={ICONS[9]} />Add</a>
-<a href="#" aria-current={'page'} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2px', borderRadius: '16px', textDecoration: 'none', fontSize: '11.5px', fontWeight: '900', background: '#FBE3E8', border: '2px solid #2E2430', boxSizing: 'border-box' }}><Icon svg={ICONS[10]} />Money</a>
-</nav>
-</div>
-
-    </>
-  );
-}

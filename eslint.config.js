@@ -2,7 +2,7 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["**/dist/**", "**/node_modules/**", "**/pkg/**", "**/.next/**", "**/.next-*/**", "apps/web/public/pocket/**", "**/rust/**"] },
+  { ignores: ["**/dist/**", "**/node_modules/**", "**/pkg/**", "**/.next/**", "**/.next-*/**", "apps/web/public/pocket/**", "**/rust/**", "apps/web/test-results*/**", "apps/web/playwright-report/**", "apps/web/e2e-shots/**", "**/.claude/**"] },
   js.configs.recommended,
   ...tseslint.configs.strict,
   {

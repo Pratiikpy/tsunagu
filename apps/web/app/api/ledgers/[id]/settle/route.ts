@@ -24,8 +24,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!(await isMember(ledgerId, user.id))) return jsonError(404, "No such tab");
   const body = (await request.json().catch(() => null)) as { to?: unknown } | null;
   const to = typeof body?.to === "string" ? body.to : "";
-  const receiverPocket = await receivingPocket(to);
-  const [receiver] = await db.select({ handle: users.handle }).from(users).where(eq(users.id, to));
   try {
     const out = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`ledger-settle:${ledgerId}`}))`);
@@ -35,18 +33,21 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       if (view.settlements.some((s) => s.from === user.id && s.status === "paying")) throw new SettleRefused("Your last payment here is still on its way");
       const owed = view.plan.find((p) => p.from === user.id && p.to === to);
       if (!owed) throw new SettleRefused("You don't owe them anything now");
-      if (!receiverPocket?.tokenCiphertext) throw new SettleRefused(`${receiver?.handle ?? "They"} hasn't set up a pocket yet`);
+      // Only now is `to` known to be someone in this tab.
+      const [receiver] = await db.select({ handle: users.handle }).from(users).where(eq(users.id, to));
+      const name = receiver?.handle ?? "They";
+      const receiverPocket = await receivingPocket(to);
+      if (!receiverPocket?.tokenCiphertext) throw new SettleRefused(`${name} hasn't set up a pocket yet`);
       const gross = grossForNet(BigInt(owed.amount), pocketSettings.platformFeeBasisPoints);
       const req = await createInstantCharge(tx, {
         payeeUserId: to, payeePocket: receiverPocket, payerUserId: user.id, blockId: null, purpose: "settle_up", price: gross,
         description: `Settle up: ${view.title}`, idempotencyKey: request.headers.get("idempotency-key") ?? `settle:${ledgerId}:${crypto.randomUUID()}`,
       });
-      if (!req) return null;
+      if (!req) throw new SettleRefused(`${name} needs to open Tsunagu before you can pay them`);
       await tx.insert(ledgerSettlements).values({ ledgerId, fromUserId: user.id, toUserId: to, amount: req.assetAmount, paymentRequestId: req.id });
-      return { req, gross };
+      return { req, gross, receiverPocket };
     });
-    if (!out) return jsonError(409, `${receiver?.handle ?? "They"} needs to open Tsunagu before you can pay them`);
-    if (receiverPocket) await sleepIfAway(receiverPocket);
+    await sleepIfAway(out.receiverPocket);
     return Response.json({ id: out.req.id, invoice: out.req.invoiceAddress, paymentHash: out.req.paymentHash, price: out.gross.toString() });
   } catch (e) {
     if (e instanceof SettleRefused) return jsonError(e.message === "No such tab" ? 404 : 409, e.message);

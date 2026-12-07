@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { recoveryOutcome, reserveTopUp, RESERVE_TOP_UP, settlementOf, type ChainScript, type CkbRpc } from "../src/recovery.js";
+import { closingTransaction, recoveryOutcome, reserveTopUp, RESERVE_TOP_UP, settlementOf, type ChainScript, type CkbRpc } from "../src/recovery.js";
 
 /**
  * A real recovery on the CKB testnet (6 Dec): the hub force-closed a lost phone's pocket with
@@ -107,5 +107,26 @@ describe("topping up the old pocket's fee reserve", () => {
     expect(reserveTopUp("settlement needs the pocket's CKB reserve: a timed-out payment can only be claimed with a second input")).toBe(RESERVE_TOP_UP);
     expect(reserveTopUp("the pocket's CKB reserve is 4000000000 shannons short")).toBe(RESERVE_TOP_UP);
     expect(reserveTopUp("the pocket's CKB reserve is 15000000001 shannons short")).toBe(15_100_000_000n);
+  });
+});
+
+describe("finding the transaction that closed a channel, from the chain", () => {
+  const FUNDING = "0x" + "ab".repeat(32);
+  const fundingLock: ChainScript = { code_hash: "0x" + "11".repeat(32), hash_type: "type", args: "0x" + "22".repeat(20) };
+  // Fiber's packed out point: the funding hash, then index 1 as 4 bytes little-endian.
+  const outpoint = FUNDING + "01000000";
+  const chainWith = (spent: boolean): CkbRpc => async (method, params) => {
+    if (method === "get_transaction" && params[0] === FUNDING) {
+      return { transaction: { inputs: [], outputs: [{ capacity: "0x1", lock: HUB_PAYOUT, type: null }, { capacity: "0x1", lock: fundingLock, type: null }], outputs_data: ["0x", "0x"] }, tx_status: { status: "committed" } };
+    }
+    if (method === "get_transaction" && params[0] === COMMITMENT) return { ...fixture.transactions[COMMITMENT], transaction: { ...fixture.transactions[COMMITMENT]!.transaction, inputs: [{ previous_output: { tx_hash: FUNDING, index: "0x1" } }] } };
+    if (method === "get_transaction" && params[0] === "0xother") return { transaction: { inputs: [{ previous_output: { tx_hash: FUNDING, index: "0x0" } }], outputs: [], outputs_data: [] }, tx_status: { status: "committed" } };
+    if (method === "get_transactions") return { objects: [{ tx_hash: FUNDING, io_type: "output", io_index: "0x1" }, { tx_hash: "0xother", io_type: "input", io_index: "0x0" }, ...(spent ? [{ tx_hash: COMMITMENT, io_type: "input", io_index: "0x0" }] : [])], last_cursor: "0x" };
+    return null;
+  };
+  it("names the transaction that spent the funding cell, and nothing while it is unspent", async () => {
+    expect(await closingTransaction(chainWith(true), outpoint)).toBe(COMMITMENT);
+    expect(await closingTransaction(chainWith(false), outpoint)).toBeNull();
+    expect(await closingTransaction(chainWith(true), "0x1234")).toBeNull();
   });
 });

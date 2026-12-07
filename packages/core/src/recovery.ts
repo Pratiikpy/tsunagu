@@ -118,6 +118,31 @@ export async function settlementOf(rpc: CkbRpc, commitmentTxHash: string, destin
   return { complete: false, arrived, steps: MAX_SETTLEMENT_STEPS };
 }
 
+/**
+ * The committed transaction that spent a channel's funding cell: its commitment transaction after
+ * a force close, or the closing transaction of a mutual close. Null while the funding cell is
+ * unspent (or the spender isn't indexed yet). `channelOutpoint` is Fiber's packed out point (the
+ * funding transaction's hash, then its output index as 4 bytes little-endian), as `list_channels`
+ * gives it. Read from the chain, so it holds even when a pocket's own view of the channel is stale.
+ */
+export async function closingTransaction(rpc: CkbRpc, channelOutpoint: string): Promise<string | null> {
+  const hex = channelOutpoint.replace(/^0x/, "").toLowerCase();
+  if (!/^[0-9a-f]{72}$/.test(hex)) return null;
+  const fundingHash = `0x${hex.slice(0, 64)}`;
+  const index = Number.parseInt(hex.slice(70, 72) + hex.slice(68, 70) + hex.slice(66, 68) + hex.slice(64, 66), 16);
+  const funding = (await rpc("get_transaction", [fundingHash])) as TxWithStatus;
+  const lock = funding?.transaction?.outputs[index]?.lock;
+  if (!lock || funding?.tx_status.status !== "committed") return null;
+  const res = (await rpc("get_transactions", [{ script: lock, script_type: "lock" }, "asc", "0x64"])) as { objects: Array<{ tx_hash: string; io_type: string }> } | null;
+  for (const o of res?.objects ?? []) {
+    if (o.io_type !== "input") continue;
+    const spender = (await rpc("get_transaction", [o.tx_hash])) as TxWithStatus;
+    if (spender?.tx_status.status !== "committed") continue;
+    if (spender.transaction?.inputs.some((i) => i.previous_output.tx_hash.toLowerCase() === fundingHash && Number(i.previous_output.index) === index)) return o.tx_hash;
+  }
+  return null;
+}
+
 export interface RecoveryOutcome {
   /** Nothing more can come from this channel: its settlement on chain is over. */
   readonly finished: boolean;

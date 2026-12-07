@@ -27,14 +27,6 @@ export function supporterLevel(totalShannons: bigint): SupporterLevel {
   return SUPPORTER_LEVELS.find((l) => total >= l.min) as SupporterLevel;
 }
 
-/** How much more reaches the next level, or null at the top. */
-export function toNextLevel(totalShannons: bigint): { next: SupporterLevel; remaining: bigint } | null {
-  const current = supporterLevel(totalShannons);
-  const i = SUPPORTER_LEVELS.indexOf(current);
-  const next = i > 0 ? SUPPORTER_LEVELS[i - 1] : undefined;
-  return next ? { next, remaining: next.min - totalShannons } : null;
-}
-
 /** Scale for turning a floating rate into an integer before dividing amounts by it. */
 const RATE_SCALE = 1_000_000_000_000n;
 

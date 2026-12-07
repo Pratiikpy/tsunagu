@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import pg from "pg";
-import { addTipJar, env, hubChannel, person, startMining } from "./helpers";
+import { addTipJar, creatorBlocks, env, hubChannel, person, startMining } from "./helpers";
 
 /** Shared state "not enough": a treat bigger than the pocket says how much is missing and sends nothing. */
 test("a treat bigger than the pocket asks for more money and sends nothing", async ({ browser }, info) => {
@@ -30,7 +30,7 @@ test("a treat bigger than the pocket asks for more money and sends nothing", asy
 
   // More than the creator's pocket can take in one payment: refused before anything is charged,
   // with the limit named (a new pocket receives what the hub put on its side: ~400 CKB dev, ~200 testnet).
-  const { blocks } = (await (await creator.page.request.get("/api/blocks")).json()) as { blocks: Array<{ id: string }> };
+  const blocks = await creatorBlocks(creator.handle);
   const big = await fan.page.request.post("/api/payment-requests", {
     headers: { "idempotency-key": `big-${Date.now()}` },
     data: { handle: creator.handle, blockId: blocks[0]?.id, price: "100000000000" },

@@ -30,12 +30,9 @@ export const users = pgTable("users", {
   handle: text("handle"),
   displayName: text("display_name").notNull().default(""),
   bio: text("bio").notNull().default(""),
-  avatarUrl: text("avatar_url"),
   /** The character the creator picked as their picture (AVATARS in @tsunagu/core). */
   avatar: text("avatar").notNull().default("bunny"),
   theme: text("theme").notNull().default("washi"),
-  displayCurrency: text("display_currency").notNull().default("USD"),
-  locale: text("locale").notNull().default("en"),
   /** Notification preferences (Settings → Notifications): groups turned off, quiet hours, time zone. */
   notifyPrefs: jsonb("notify_prefs"),
   ...stamps,
@@ -133,27 +130,6 @@ export const pocketKits = pgTable("pocket_kits", {
   ciphertext: text("ciphertext").notNull(),
   ...stamps,
 }, (t) => [check("pocket_kits_version_nonnegative", sql`${t.version} >= 0`)]);
-
-export const pocketChannels = pgTable("pocket_channels", {
-  id: id(),
-  pocketId: uuid("pocket_id").notNull().references(() => pockets.id, { onDelete: "cascade" }),
-  assetId: text("asset_id").notNull(),
-  channelId: text("channel_id").notNull(),
-  state: text("state").notNull(),
-  localBalance: amount("local_balance").notNull(),
-  remoteBalance: amount("remote_balance").notNull(),
-  syncedAt: timestamp("synced_at", { withTimezone: true }).notNull(),
-  ...stamps,
-}, (t) => [uniqueIndex("pocket_channels_channel_key").on(t.channelId)]);
-
-export const devices = pgTable("devices", {
-  id: id(),
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  label: text("label").notNull().default(""),
-  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
-  pushSubscription: jsonb("push_subscription"),
-  ...stamps,
-});
 
 // ---- 3.2 Pages and blocks ----
 

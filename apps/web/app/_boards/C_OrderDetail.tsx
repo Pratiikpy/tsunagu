@@ -1,4 +1,4 @@
-/* Generated from design/screens/C_OrderDetail.dc.html by scripts/board-to-tsx.py. Wire data by hand. */
+/* Icons from design/screens/C_OrderDetail.dc.html, by scripts/board-to-tsx.py --icons-only. The screen is built by hand from the board. */
 export const ICONS = [
   '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0"><path d="M15 5l-7 7 7 7"/></svg>',
   '<svg role="img" aria-label="23 of 30 joined" width="300" height="40" viewBox="0 0 300 40" style="display: block; flex-shrink: 0"> <defs> <pattern id="od-prog-on" width="80" height="20" patternUnits="userSpaceOnUse"><g stroke="#2E2430" stroke-width="2"><circle cx="10" cy="10" r="8.0" fill="#F4B6C2"/><circle cx="30" cy="10" r="8.0" fill="#F6D98A"/><circle cx="50" cy="10" r="8.0" fill="#BCDDB7"/><circle cx="70" cy="10" r="8.0" fill="#CBC3EC"/></g><g fill="#2E2430"><circle cx="7.4" cy="10" r="1.16"/><circle cx="12.6" cy="10" r="1.16"/><circle cx="27.4" cy="10" r="1.16"/><circle cx="32.6" cy="10" r="1.16"/><circle cx="47.4" cy="10" r="1.16"/><circle cx="52.6" cy="10" r="1.16"/><circle cx="67.4" cy="10" r="1.16"/><circle cx="72.6" cy="10" r="1.16"/></g></pattern> <pattern id="od-prog-off" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="10" cy="10" r="7.6" fill="none" stroke="#6E5A68" stroke-width="1.5" stroke-dasharray="3 3"/></pattern> </defs> <g stroke="#D9434E" stroke-width="3" stroke-linecap="round" fill="none"><path d="M10 10h280"/><path d="M10 30h140"/></g> <rect x="0" y="0" width="300" height="20" fill="url(#od-prog-on)"/><rect x="0" y="20" width="160" height="20" fill="url(#od-prog-on)"/><rect x="160" y="20" width="140" height="20" fill="url(#od-prog-off)"/> </svg>',
@@ -12,55 +12,3 @@ export const ICONS = [
   '<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0"><path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 20a2 2 0 004 0"/></svg>',
   '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0"><path d="M9 7L4 12l5 5"/><path d="M4 12h10a6 6 0 010 12"/></svg>'
 ] as const;
-
-function Icon({ svg }: { svg: string }) {
-  return <span style={{ display: "inline-flex", lineHeight: 0 }} dangerouslySetInnerHTML={{ __html: svg }} />;
-}
-
-export function BoardCOrderDetail() {
-  return (
-    <>
-
-<div style={{ width: '390px', height: '844px', boxSizing: 'border-box', background: '#FBF6EE', color: '#2E2430', fontFamily: "'Zen Maru Gothic', system-ui, sans-serif", fontWeight: '500', position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-<header style={{ height: '152px', borderBottom: '2px solid #2E2430', position: 'relative', flexShrink: '0' }}>
-<img src="/art/boardcorderdetail-1.svg" alt="" width={390} height={152} style={{ position: 'absolute', left: '0', top: '0' }} />
-<div style={{ position: 'absolute', left: '20px', top: '14px' }}><a href="#" aria-label={'Back'} className={'tg-press'} style={{ width: '44px', height: '44px', borderRadius: '50%', background: '#FFFFFF', border: '2px solid #2E2430', boxShadow: '0 3px 0 #2E2430', display: 'flex', alignItems: 'center', justifyContent: 'center', boxSizing: 'border-box', flexShrink: '0' }}><Icon svg={ICONS[0]} /></a></div>
-<div style={{ position: 'absolute', right: '20px', top: '14px' }}><span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '50px', height: '50px', borderRadius: '50%', border: '2px solid #B8323C', boxShadow: 'inset 0 0 0 2px #FFFFFF, inset 0 0 0 3.5px #B8323C', background: '#FFFFFF', color: '#B8323C', fontFamily: "'Mochiy Pop One', sans-serif", fontSize: '11.5px', lineHeight: '1', transform: 'rotate(8deg)', flexShrink: '0', boxSizing: 'border-box' }}>Open</span></div>
-<div style={{ position: 'absolute', left: '20px', bottom: '16px', width: '230px', display: 'flex', flexDirection: 'column', gap: '2px' }}>
-<h1 style={{ margin: '0', fontFamily: "'Mochiy Pop One', sans-serif", fontWeight: '400', fontSize: '20px', lineHeight: '1.25' }}>Sticker sheet set,<br />batch 3</h1>
-<span lang={'ja'} style={{ fontSize: '12px', fontWeight: '900', color: '#6E5A68' }}>みんなで買う</span>
-</div>
-</header>
-<main style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '14px 20px 0', flexGrow: '1' }}>
-<div style={{ background: '#FFFFFF', border: '2px solid #2E2430', borderRadius: '24px', boxShadow: '0 4px 0 #2E2430', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '8px' }}><Icon svg={ICONS[1]} />
-<div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px' }}><span style={{ fontFamily: "'Mochiy Pop One', sans-serif", fontSize: '20px', lineHeight: '1.15' }}>23 of 30</span><span style={{ fontWeight: '900', fontSize: '14px' }}>₱8,050 held</span></div>
-<span style={{ fontSize: '12.5px', fontWeight: '700', color: '#6E5A68', lineHeight: '1.35' }}>Closes in 4 days, Tue 8 Dec at 8 pm. Not full by then? Everyone is refunded.</span></div>
-<div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px' }}>
-<a href="#" className={'tg-press'} style={{ height: '44px', padding: '0 12px', borderRadius: '14px', background: '#E6F2E3', border: '2px solid #2E2430', boxShadow: '0 3px 0 #2E2430', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontFamily: "'Zen Maru Gothic', sans-serif", fontWeight: '900', fontSize: '13px', color: '#2E2430', cursor: 'pointer', textDecoration: 'none', boxSizing: 'border-box', flexShrink: '0', whiteSpace: 'nowrap' }}><Icon svg={ICONS[2]} />Share</a><a href="#" className={'tg-press'} style={{ height: '44px', padding: '0 12px', borderRadius: '14px', background: '#FFFFFF', border: '2px solid #2E2430', boxShadow: '0 3px 0 #2E2430', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontFamily: "'Zen Maru Gothic', sans-serif", fontWeight: '900', fontSize: '13px', color: '#2E2430', cursor: 'pointer', textDecoration: 'none', boxSizing: 'border-box', flexShrink: '0', whiteSpace: 'nowrap' }}><Icon svg={ICONS[3]} />Edit</a>
-</div>
-<section aria-labelledby={'od-joiners'} style={{ background: '#FFFFFF', border: '2px solid #2E2430', borderRadius: '24px', boxShadow: '0 4px 0 #2E2430', padding: '10px 14px 4px' }}>
-<h2 id={'od-joiners'} style={{ margin: '0', fontSize: '13.5px', fontWeight: '900', color: '#6E5A68' }}>Joiners · money held, not sent</h2>
-<ul style={{ listStyle: 'none', margin: '4px 0 0', padding: '0' }}>
-<li style={{ display: 'flex', alignItems: 'center', gap: '10px', minHeight: '50px' }}><Icon svg={ICONS[4]} />
-<span style={{ flexGrow: '1', display: 'flex', flexDirection: 'column', minWidth: '0' }}><span style={{ fontWeight: '900', fontSize: '14px' }}>aiko</span><span style={{ fontSize: '12px', fontWeight: '700', color: '#6E5A68' }}>joined 12 min ago</span></span>
-<span style={{ fontWeight: '900', fontSize: '14px' }}>₱350</span><span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '42px', height: '42px', borderRadius: '50%', border: '2px solid #B8323C', boxShadow: 'inset 0 0 0 2px #FFFFFF, inset 0 0 0 3.5px #B8323C', background: '#FFFFFF', color: '#B8323C', fontFamily: "'Mochiy Pop One', sans-serif", fontSize: '10px', lineHeight: '1', transform: 'rotate(-8deg)', flexShrink: '0', boxSizing: 'border-box' }}>Held</span></li><li style={{ display: 'flex', alignItems: 'center', gap: '10px', minHeight: '50px' }}><Icon svg={ICONS[5]} />
-<span style={{ flexGrow: '1', display: 'flex', flexDirection: 'column', minWidth: '0' }}><span style={{ fontWeight: '900', fontSize: '14px' }}>ren</span><span style={{ fontSize: '12px', fontWeight: '700', color: '#6E5A68' }}>joined yesterday</span></span>
-<span style={{ fontWeight: '900', fontSize: '14px' }}>₱350</span><span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '42px', height: '42px', borderRadius: '50%', border: '2px solid #B8323C', boxShadow: 'inset 0 0 0 2px #FFFFFF, inset 0 0 0 3.5px #B8323C', background: '#FFFFFF', color: '#B8323C', fontFamily: "'Mochiy Pop One', sans-serif", fontSize: '10px', lineHeight: '1', transform: 'rotate(8deg)', flexShrink: '0', boxSizing: 'border-box' }}>Held</span></li><li style={{ display: 'flex', alignItems: 'center', gap: '10px', minHeight: '50px' }}><Icon svg={ICONS[6]} />
-<span style={{ flexGrow: '1', display: 'flex', flexDirection: 'column', minWidth: '0' }}><span style={{ fontWeight: '900', fontSize: '14px' }}>mika</span><span style={{ fontSize: '12px', fontWeight: '700', color: '#6E5A68' }}>joined 2 days ago</span></span>
-<span style={{ fontWeight: '900', fontSize: '14px' }}>₱350</span><span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '42px', height: '42px', borderRadius: '50%', border: '2px solid #B8323C', boxShadow: 'inset 0 0 0 2px #FFFFFF, inset 0 0 0 3.5px #B8323C', background: '#FFFFFF', color: '#B8323C', fontFamily: "'Mochiy Pop One', sans-serif", fontSize: '10px', lineHeight: '1', transform: 'rotate(-8deg)', flexShrink: '0', boxSizing: 'border-box' }}>Held</span></li><li style={{ display: 'flex', alignItems: 'center', gap: '10px', minHeight: '50px' }}><Icon svg={ICONS[7]} />
-<span style={{ flexGrow: '1', display: 'flex', flexDirection: 'column', minWidth: '0' }}><span style={{ fontWeight: '900', fontSize: '14px' }}>sora</span><span style={{ fontSize: '12px', fontWeight: '700', color: '#6E5A68' }}>joined 3 days ago</span></span>
-<span style={{ fontWeight: '900', fontSize: '14px' }}>₱350</span><span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '42px', height: '42px', borderRadius: '50%', border: '2px solid #B8323C', boxShadow: 'inset 0 0 0 2px #FFFFFF, inset 0 0 0 3.5px #B8323C', background: '#FFFFFF', color: '#B8323C', fontFamily: "'Mochiy Pop One', sans-serif", fontSize: '10px', lineHeight: '1', transform: 'rotate(8deg)', flexShrink: '0', boxSizing: 'border-box' }}>Held</span></li>
-</ul>
-<a href="#" style={{ minHeight: '44px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: '900', textDecoration: 'none', borderTop: '2px dashed #CBC3EC' }}>See all 23 joiners<Icon svg={ICONS[8]} /></a>
-</section>
-<div style={{ background: '#FCF0CC', border: '2px solid #2E2430', borderRadius: '20px', padding: '10px 14px', display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
-<Icon svg={ICONS[9]} />
-<p style={{ margin: '0', fontSize: '12.5px', fontWeight: '700', lineHeight: '1.45' }}>When it fills, you confirm with one tap and all 30 are charged together.</p>
-</div>
-<div style={{ marginTop: 'auto', paddingBottom: '18px' }}><a href="#" className={'tg-press'} style={{ height: '56px', borderRadius: '22px', background: '#FFFFFF', border: '2px solid #2E2430', boxShadow: '0 5px 0 #2E2430', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', fontFamily: "'Mochiy Pop One', sans-serif", fontSize: '15px', color: '#B8323C', textDecoration: 'none', boxSizing: 'border-box', flexShrink: '0', whiteSpace: 'nowrap' }}><Icon svg={ICONS[10]} />Close early and refund everyone</a></div>
-</main>
-</div>
-
-    </>
-  );
-}

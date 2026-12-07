@@ -1,4 +1,5 @@
 import { expect, type BrowserContext, type Page } from "@playwright/test";
+import pg from "pg";
 import { readFileSync } from "node:fs";
 
 /**
@@ -101,4 +102,15 @@ export async function signUp(context: BrowserContext, label: string, errors: str
   await page.getByRole("button", { name: `Use ${look}` }).click();
   await expect(page).toHaveURL(/\/home$/, { timeout: 30_000 });
   return { page, handle };
+}
+
+/** A creator's blocks in page order, read from the database (the app has no list endpoint for them). */
+export async function creatorBlocks(handle: string): Promise<Array<{ id: string; type: string }>> {
+  const db = new pg.Client({ connectionString: env.DATABASE_URL });
+  await db.connect();
+  try {
+    return (await db.query<{ id: string; type: string }>("select b.id, b.type::text as type from blocks b join users u on u.id = b.user_id where u.handle = $1 order by b.position, b.created_at", [handle])).rows;
+  } finally {
+    await db.end();
+  }
 }

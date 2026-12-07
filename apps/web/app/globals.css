@@ -286,6 +286,7 @@ a.row-title { text-underline-offset: 3px; }
 .creator-nav { position: sticky; bottom: 0; flex-shrink: 0; height: 78px; background: var(--white); border-top: var(--outline); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 8px 12px 12px; box-sizing: border-box; gap: 6px; margin-top: 14px; }
 .creator-nav a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 16px; text-decoration: none; font-size: 11.5px; font-weight: 900; border: 2px solid transparent; }
 .creator-nav a[aria-current="page"] { background: var(--sakura-light); border-color: var(--ink); }
+.creator-nav .nav-logo { display: none; }
 
 /* ---- Add a block (V3AddBlock) and the tip jar editor (C_EditTip) ---- */
 .add-scene, .edit-scene { position: relative; flex-shrink: 0; overflow: hidden; border-bottom: var(--outline); background: var(--matcha-light); }
@@ -471,13 +472,18 @@ html:has(.overlay-root), body:has(.overlay-root) { background: transparent !impo
  * card in the middle of the screen, as public link pages do on desktop.
  */
 @media (min-width: 1100px) {
-  .phone.wide { max-width: 1120px; display: grid; grid-template-columns: 208px minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: start; }
+  .phone.wide { max-width: 1120px; display: grid; grid-template-columns: 96px minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: start; }
   .phone.wide > :not(.creator-nav) { grid-column: 2; }
+  /* The tab bar becomes the desk boards' rail (S_DeskMoney, S_DeskBuilder): the logo, then each tab with its icon over its name. */
   .phone.wide > .creator-nav {
     grid-column: 1; grid-row: 1 / span 2; order: -1; position: sticky; top: 0; align-self: stretch; height: auto; min-height: 100%;
-    margin: 0; border-top: 0; border-right: var(--outline); display: flex; flex-direction: column; justify-content: flex-start; gap: 8px; padding: 24px 14px;
+    margin: 0; border-top: 0; border-right: var(--outline); display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 8px; padding: 20px 0;
   }
-  .phone.wide > .creator-nav a { flex-direction: row; justify-content: flex-start; gap: 10px; padding: 12px 14px; font-size: 14px; }
+  .phone.wide > .creator-nav a { width: 72px; height: 64px; flex: none; border-radius: 18px; gap: 3px; font-size: 12px; color: var(--sub); }
+  .phone.wide > .creator-nav a[aria-current="page"] { color: var(--ink); }
+  .phone.wide > .creator-nav .nav-logo { display: flex; width: 60px; height: 44px; border-radius: 999px; background: var(--washi); border: var(--outline); box-shadow: var(--s1); color: var(--ink); font-family: var(--font-display); font-size: 11px; margin-bottom: 14px; }
+  /* The money screen and the page builder use the whole window, like their boards. */
+  .phone.wide.money-page, .phone.wide.has-builder { max-width: none; margin: 0; min-height: 100dvh; border: 0; border-radius: 0; box-shadow: none; }
   /* Home is a two-column dashboard; lists and records (Money, Stats, Invoices, Orders) read as one column. */
   .phone.wide .pocket-body { width: 100%; max-width: 880px; box-sizing: border-box; padding: 28px 32px 40px; }
   .phone.wide .pocket-body.dash { max-width: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; }

@@ -2,12 +2,11 @@
 
 import { formatAmount, tipConfigFromJson, validateBlockTitle, validateTipConfig, type LocalPricing, ASSET_INFO } from "@tsunagu/core";
 import type { AssetId } from "@tsunagu/core";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ICONS as EDIT } from "../../../_boards/C_EditTip";
 import { AssetChoice } from "../../../_ui/AssetChoice";
 import { Svg } from "../../../_ui/Svg";
+import { EditorShell, useEditorExit } from "./EditorShell";
 import { usePriceUnit } from "../../../_ui/PriceUnit";
 
 interface Draft { title: string; amounts: string[]; anyAmount: boolean; messages: boolean; thankYou: string }
@@ -17,7 +16,7 @@ const SLOTS = 4;
 
 /** Edit a tip jar (design board C_EditTip), with a live preview of what fans see. */
 export function TipEditor({ id, status, name, initial, local, asset: initialAsset, rusdAvailable }: Props) {
-  const router = useRouter();
+  const exit = useEditorExit();
   const [asset, setAsset] = useState<AssetId>(initialAsset);
   const pu = usePriceUnit(local, { noun: "Amounts", ckbExample: "5 or 2.5" }, asset);
   const [title, setTitle] = useState(initial.title);
@@ -47,26 +46,18 @@ export function TipEditor({ id, status, name, initial, local, asset: initialAsse
     }).catch(() => null);
     const j = (await r?.json().catch(() => ({}))) as { error?: string };
     if (!r?.ok) { setBusy(false); setError(j.error ?? "That didn't save. Check your connection and try again."); return; }
-    router.push("/home");
-    router.refresh();
+    exit("saved");
   }
 
   async function handleRemove() {
     setBusy(true);
     const r = await fetch(`/api/blocks/${id}`, { method: "DELETE" }).catch(() => null);
     if (!r?.ok) { setBusy(false); setError("That didn't work. Try again."); return; }
-    router.push("/home");
-    router.refresh();
+    exit("removed");
   }
 
   return (
-    <div className="phone">
-      <header className="edit-scene">
-        <img src="/art/boardcedittip-1.svg" alt="" />
-        <Link href="/home" aria-label="Back" className="round-btn press top-left"><Svg svg={EDIT[0]} /></Link>
-        <div className="edit-title"><h1 className="display">Tip jar</h1><span lang="ja">おひねり</span></div>
-      </header>
-      <main className="pocket-body" style={{ borderTop: 0, gap: 14 }}>
+    <EditorShell art="/art/boardcedittip-1.svg" title="Tip jar" jp="おひねり" backIcon={EDIT[0]}>
         <label className="form-field">
           <span>Block title</span>
           <input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} />
@@ -112,7 +103,6 @@ export function TipEditor({ id, status, name, initial, local, asset: initialAsse
           <button type="button" className="btn second plain" disabled={busy} onClick={handleRemove} style={{ gridColumn: status === "live" ? undefined : "1 / -1" }}>Remove</button>
         </div>
         <p className="hint">{name}&apos;s past tips and receipts stay, whatever you change here.</p>
-      </main>
-    </div>
+    </EditorShell>
   );
 }

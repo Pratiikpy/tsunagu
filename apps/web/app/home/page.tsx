@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { and, eq, sum } from "drizzle-orm";
-import { formatAmount, formatCkb, formatTotals, isZeroTotals, sumByAsset, themeOf } from "@tsunagu/core";
+import { avatarOf, formatAmount, formatCkb, formatTotals, isZeroTotals, sumByAsset, themeOf } from "@tsunagu/core";
 import { paymentRequests, users } from "@tsunagu/db";
 import { listBlocks } from "@/lib/blocks";
 import { openAsksFor } from "@/lib/asks";
@@ -14,12 +14,19 @@ import { listMembershipBlocks, memberCount } from "@/lib/memberships";
 import { listMeteredBlocks } from "@/lib/metered";
 import { listApiBlocks } from "@/lib/api-access";
 import { campaignView, liveCampaignIds } from "@/lib/campaigns";
+import { builderBlocks } from "@/lib/page-blocks";
 import { activePocket } from "@/lib/payments";
+import { currentSplit } from "@/lib/splits";
 import { currentUser, db } from "@/lib/server";
 import { ICONS as HOME } from "../_boards/C_EmptyHome";
+import { avatarArt } from "../_ui/CreatorAvatar";
 import { CreatorNav } from "../_ui/CreatorNav";
 import { Svg } from "../_ui/Svg";
 import { BlockList } from "./BlockList";
+import { DeskBuilder } from "./DeskBuilder";
+import { OrderPane } from "./OrderPane";
+import { editorFor } from "./blocks/[id]/editorFor";
+import "./builder.css";
 import { CopyLink } from "./CopyLink";
 import { OverlayLink } from "./OverlayLink";
 import { NotifyCard } from "../_ui/NotifyCard";
@@ -29,17 +36,36 @@ export const metadata: Metadata = { title: "Your page" };
 
 const LOOK_NAME = { sticker: "Sticker", mochi: "Mochi", notebook: "Notebook" } as const;
 
-/** The creator's home: a welcome with three steps (C_EmptyHome), then their blocks (V3Builder). */
-export default async function HomePage() {
+/**
+ * The block being edited in the desktop builder: the one asked for, else the first. A running
+ * group order or goal shows its fixed terms; every other block its own editor.
+ */
+async function builderEditor(user: { id: string; handle: string | null; displayName: string }, blocks: Awaited<ReturnType<typeof builderBlocks>>, asked: string | undefined) {
+  const selected = blocks.find((b) => b.id === asked) ?? blocks[0] ?? null;
+  if (!selected) return { selected: null, editor: null };
+  if (selected.campaign) {
+    const [order, split] = await Promise.all([campaignView(selected.campaign.id), currentSplit(user.id)]);
+    const shares = split.blockIds.includes(selected.id) ? split.recipients : [];
+    const rest = 100 - shares.reduce((s, r) => s + r.percent, 0);
+    const people = shares.length ? [{ handle: user.handle ?? "you", percent: Math.round(rest * 100) / 100 }, ...shares] : [];
+    return { selected, editor: order ? <OrderPane order={order} split={people} /> : null };
+  }
+  return { selected, editor: await editorFor(user, selected.id) };
+}
+
+/** The creator's home: a welcome with three steps (C_EmptyHome), then their blocks (V3Builder); on a desktop, the page builder (S_DeskBuilder). */
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ block?: string }> }) {
   const user = await currentUser();
   if (!user) redirect("/signin");
   if (!user.handle) redirect("/start");
-  const [blocks, pocket, earnedRows, [profile]] = await Promise.all([
+  const [blocks, pocket, earnedRows, [profile], deskBlocks] = await Promise.all([
     listBlocks(user.id, { liveOnly: false }),
     activePocket(user.id),
     db.select({ assetId: paymentRequests.assetId, total: sum(paymentRequests.assetAmount) }).from(paymentRequests).where(and(eq(paymentRequests.payeeUserId, user.id), eq(paymentRequests.status, "paid"))).groupBy(paymentRequests.assetId),
-    db.select({ theme: users.theme }).from(users).where(eq(users.id, user.id)),
+    db.select({ theme: users.theme, avatar: users.avatar }).from(users).where(eq(users.id, user.id)),
+    builderBlocks(user.id),
   ]);
+  const desk = deskBlocks.length > 0 ? await builderEditor(user, deskBlocks, (await searchParams).block) : null;
   const orders = (await Promise.all((await liveCampaignIds(user.id)).map((id) => campaignView(id)))).filter((o): o is NonNullable<typeof o> => o !== null && o.kind !== "ask");
   const [askBlocks, unlocks, shop, shopOrders, questions] = await Promise.all([listAskBlocks(user.id, { liveOnly: false }), listUnlockBlocks(user.id, { liveOnly: false }), listShopBlocks(user.id, { liveOnly: false }), ordersToSend(user.id), openAsksFor(user.id)]);
   const toSend = shopOrders.filter((o) => o.status === "new").length;
@@ -54,7 +80,7 @@ export default async function HomePage() {
     { done: Boolean(pocket), title: "Set up your pocket", detail: "Where your money arrives, straight to you", href: "/pocket", icon: HOME[6] },
   ];
   return (
-    <div className="phone wide">
+    <div className={`phone wide${desk ? " has-builder" : ""}`}>
       <header className="home-scene">
         <img src="/art/boardcemptyhome-1.svg" alt="" />
         <Link href={`/${user.handle}`} aria-label="つなぐ, Tsunagu home" className="home-pill press top-left"><span lang="ja">つなぐ</span></Link>
@@ -62,7 +88,15 @@ export default async function HomePage() {
         <span lang="ja" aria-hidden="true" className="scene-tate">ようこそ</span>
       </header>
       <main className="pocket-body dash" style={{ borderTop: 0 }}>
-        <div>
+        {desk && (
+          // The desktop builder mounts here at 1100 px and wider; until it does, its frame holds the space.
+          <div className="desk-slot">
+            <div className="desk-skeleton" aria-hidden="true"><span /><span /><span /></div>
+            <DeskBuilder handle={user.handle} lookName={LOOK_NAME[themeOf(profile?.theme)]} avatarSvg={avatarArt(avatarOf(profile?.avatar))}
+              blocks={deskBlocks} selectedId={desk.selected?.id ?? null} editor={desk.editor} />
+          </div>
+        )}
+        <div className="home-title">
           <h1 className="display" style={{ margin: 0, fontSize: 24, lineHeight: 1.25 }}>{blocks.length || orders.length || askBlocks.length || unlocks.length || shop.length || clubs.length || stories.length ? "My page" : `Welcome, ${name}!`}</h1>
           <p className="sub" style={{ margin: 0, fontSize: 13.5 }}>
             Your page is live at <Link href={`/${user.handle}`} data-testid="my-link">tsunagu/{user.handle}</Link> · {LOOK_NAME[themeOf(profile?.theme)]} look
@@ -99,7 +133,7 @@ export default async function HomePage() {
           </section>
         )}
         {orders.length > 0 && (
-          <section className="block-list" aria-labelledby="orders-title">
+          <section className="block-list home-blocks" aria-labelledby="orders-title">
             <h2 id="orders-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Group orders and goals</h2>
             <ol>{orders.map((o) => (
               <li key={o.id}><Link href={`/home/orders/${o.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="home-order">
@@ -109,9 +143,9 @@ export default async function HomePage() {
             ))}</ol>
           </section>
         )}
-        {blocks.length > 0 && <BlockList blocks={blocks.map((b) => ({ id: b.id, title: b.title, status: b.status, from: b.config.amounts[0]?.toString() ?? null }))} />}
+        {blocks.length > 0 && <div className="home-blocks"><BlockList blocks={blocks.map((b) => ({ id: b.id, title: b.title, status: b.status, from: b.config.amounts[0]?.toString() ?? null }))} /></div>}
         {apis.length > 0 && (
-          <section className="block-list" aria-labelledby="apis-title">
+          <section className="block-list home-blocks" aria-labelledby="apis-title">
             <h2 id="apis-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Access for apps</h2>
             <ol>{apis.map((b) => (
               <li key={b.id}><Link href={`/home/blocks/${b.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="home-api-block">
@@ -122,7 +156,7 @@ export default async function HomePage() {
           </section>
         )}
         {stories.length > 0 && (
-          <section className="block-list" aria-labelledby="stories-title">
+          <section className="block-list home-blocks" aria-labelledby="stories-title">
             <h2 id="stories-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Pay as you go</h2>
             <ol>{stories.map((b) => (
               <li key={b.id}><Link href={`/home/blocks/${b.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="home-story-block">
@@ -133,7 +167,7 @@ export default async function HomePage() {
           </section>
         )}
         {clubs.length > 0 && (
-          <section className="block-list" aria-labelledby="clubs-title">
+          <section className="block-list home-blocks" aria-labelledby="clubs-title">
             <h2 id="clubs-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Memberships</h2>
             <ol>{clubs.map((b) => (
               <li key={b.id}><Link href={`/home/blocks/${b.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="home-club-block">
@@ -144,7 +178,7 @@ export default async function HomePage() {
           </section>
         )}
         {shop.length > 0 && (
-          <section className="block-list" aria-labelledby="shop-title">
+          <section className="block-list home-blocks" aria-labelledby="shop-title">
             <div className="kv"><h2 id="shop-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Shop</h2>
               <Link href="/home/shop-orders" className="see-all" data-testid="orders-to-send">Orders to send{toSend ? ` · ${toSend}` : ""}</Link></div>
             <ol>{shop.map((b) => (
@@ -156,7 +190,7 @@ export default async function HomePage() {
           </section>
         )}
         {unlocks.length > 0 && (
-          <section className="block-list" aria-labelledby="unlocks-title">
+          <section className="block-list home-blocks" aria-labelledby="unlocks-title">
             <h2 id="unlocks-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Unlocks</h2>
             <ol>{unlocks.map((b) => (
               <li key={b.id}><Link href={`/home/blocks/${b.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="home-unlock-block">
@@ -167,7 +201,7 @@ export default async function HomePage() {
           </section>
         )}
         {askBlocks.length > 0 && (
-          <section className="block-list" aria-labelledby="asks-title">
+          <section className="block-list home-blocks" aria-labelledby="asks-title">
             <h2 id="asks-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Reply or refund</h2>
             <ol>{askBlocks.map((b) => (
               <li key={b.id}><Link href={`/home/blocks/${b.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="home-ask-block">
@@ -180,6 +214,7 @@ export default async function HomePage() {
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
           <Link href="/home/split" className="btn second plain" data-testid="split-link">Split earnings</Link>
           <Link href="/helper" className="btn second plain" data-testid="helper-link">Helper</Link>
+          {desk && shop.length > 0 && <Link href="/home/shop-orders" className="btn second plain desk-only">Orders to send{toSend ? ` · ${toSend}` : ""}</Link>}
         </div>
         <CopyLink handle={user.handle} icon={HOME[4]} />
         <NotifyCard />

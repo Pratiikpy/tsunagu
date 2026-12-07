@@ -1,0 +1,116 @@
+/* The page builder on a desktop (board S_DeskBuilder): blocks | editor | live preview, at 1100 px and wider. */
+
+.desk-slot, .desk-only { display: none; }
+
+/* The terms of a running group order or goal, shown in the builder's middle pane. */
+.pane-form { display: flex; flex-direction: column; gap: 14px; }
+.pane-value { min-height: 48px; border-radius: 16px; background: var(--white); border: var(--outline); padding: 10px 14px; font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; box-sizing: border-box; overflow-wrap: anywhere; }
+.pane-unit { margin-left: auto; font-size: 13px; color: var(--sub); }
+.pane-hint { font-size: 12px; font-weight: 700; color: var(--sub); padding-left: 4px; }
+.form-field > .pane-hint { margin: 0; font-weight: 700; font-size: 12px; }
+.pane-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pane-thread { display: block; max-width: 300px; }
+.pane-thread svg { width: 100%; height: auto; display: block; }
+.pane-note { display: flex; gap: 12px; align-items: flex-start; background: var(--matcha-light); border: var(--outline); border-radius: 20px; padding: 14px 16px; }
+.pane-note-icon { width: 34px; height: 34px; border-radius: 50%; border: var(--outline); background: var(--white); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.pane-note strong { display: block; font-size: 14.5px; font-weight: 900; }
+.pane-note span:not(.pane-note-icon) { display: block; font-size: 13px; font-weight: 700; line-height: 1.45; margin-top: 2px; }
+.pane-split { display: flex; align-items: center; gap: 10px; border: 2px dashed var(--ink); border-radius: 18px; padding: 8px 12px; font-weight: 900; font-size: 14px; }
+.pane-split .sub { margin-left: auto; }
+.pane-split svg { width: 30px; height: 30px; }
+.pane-actions { display: flex; gap: 10px; }
+
+@media (min-width: 1100px) {
+  .desk-only { display: inline-flex; }
+  .phone.wide.has-builder { max-width: none; }
+  .has-builder > .home-scene, .has-builder .home-title, .has-builder .home-blocks { display: none; }
+  .has-builder .pocket-body.dash { max-width: none; padding-top: 0; }
+  .desk-slot { display: block; grid-column: 1 / -1; }
+  .desk-slot:has(.desk-builder) .desk-skeleton { display: none; }
+  .desk-skeleton { display: grid; grid-template-columns: minmax(280px, 1.2fr) minmax(320px, 1.1fr) minmax(250px, .85fr); gap: 26px; padding-top: 112px; min-height: 640px; }
+  .desk-skeleton span { border: 2px dashed color-mix(in srgb, var(--ink) 18%, transparent); border-radius: 28px; }
+
+  .desk-builder { display: grid; grid-template-columns: minmax(280px, 1.2fr) minmax(320px, 1.1fr) minmax(250px, .85fr);
+    grid-template-areas: "head head head" "error error error" "blocks editor preview"; gap: 0 26px; align-items: start; }
+
+  .db-head { grid-area: head; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 0 -32px 24px; padding: 18px 32px; border-bottom: var(--outline); background: var(--washi); }
+  .db-head h1 { margin: 0; font-size: 32px; line-height: 1.2; }
+  .db-handle { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 6px; border: var(--outline); border-radius: 999px; background: var(--white); box-shadow: var(--s1); font-weight: 900; font-size: 14px; text-decoration: none; color: var(--ink); }
+  .db-handle svg { width: 28px; height: 28px; }
+  .db-handle:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  .db-saved { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border: var(--outline); border-radius: 999px; font-size: 12.5px; font-weight: 900; background: var(--matcha-light); }
+  .db-saved svg { width: 14px; height: 14px; }
+  .db-saved.saving { background: var(--yuzu-light); } .db-saved.error { background: var(--sakura); }
+  .db-head-actions { margin-left: auto; display: flex; gap: 12px; flex-wrap: wrap; }
+  .btn.db-btn { width: auto; height: 48px; padding: 0 18px; border-radius: 18px; font-size: 15px; gap: 8px; }
+  .btn.db-btn svg { width: 19px; height: 19px; }
+  .btn.db-share { font-family: var(--font-display); font-weight: 400; font-size: 17px; box-shadow: var(--s2); }
+  .db-error { grid-area: error; margin-bottom: 16px; }
+
+  .db-pane h2.display { margin: 0; font-size: 22px; font-weight: 400; }
+  .db-blocks { grid-area: blocks; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .db-blocks-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .db-blocks-head .sub { font-size: 12.5px; font-weight: 700; color: var(--sub); }
+  .db-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+  .db-row { display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 4px; background: var(--white); border: var(--outline); border-radius: 22px; box-shadow: var(--s2); min-width: 0; }
+  .db-row.active { background: var(--sakura-light); outline: 3px dashed var(--akane); outline-offset: 4px; }
+  .db-row.dragging { opacity: .55; }
+  .db-row.off .db-name strong, .db-row.off .db-tile { opacity: .55; }
+  .db-drag { width: 26px; height: 40px; border: 0; background: transparent; cursor: grab; display: flex; align-items: center; justify-content: center; border-radius: 8px; padding: 0; flex-shrink: 0; }
+  .db-drag:active { cursor: grabbing; }
+  .db-drag:focus-visible { outline: 3px solid var(--ink); outline-offset: 1px; }
+  .db-tile { width: 42px; height: 42px; border-radius: 13px; border: var(--outline); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .db-tile svg { width: 20px; height: 20px; }
+  .db-tile.big { width: 48px; height: 48px; border-radius: 15px; }
+  .db-tile.big svg { width: 24px; height: 24px; }
+  .db-name { flex-grow: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; border: 0; background: transparent; padding: 4px; text-align: left; font: inherit; color: var(--ink); cursor: pointer; border-radius: 10px; }
+  .db-name strong { font-size: 14.5px; font-weight: 900; line-height: 1.25; overflow-wrap: anywhere; }
+  .db-name .sub { font-size: 12.5px; font-weight: 700; color: var(--sub); }
+  .db-name:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .db-seal { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 46px; height: 46px; border-radius: 50%; flex-shrink: 0; box-sizing: border-box;
+    border: 2px solid var(--seal); box-shadow: inset 0 0 0 2px var(--white), inset 0 0 0 3.5px var(--seal); background: var(--white); color: var(--seal); transform: rotate(-10deg); line-height: 1.05; }
+  .db-seal .display { font-size: 11px; } .db-seal.long .display { font-size: 8.5px; }
+  .db-seal.big { width: 62px; height: 62px; } .db-seal.big .display { font-size: 14px; } .db-seal.big.long .display { font-size: 11px; }
+  .db-seal [lang] { font-size: 9px; font-weight: 900; letter-spacing: .06em; }
+  .db-icon-btn { width: 40px; height: 40px; border-radius: 14px; border: var(--outline); background: var(--white); box-shadow: var(--s1); display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; flex-shrink: 0; }
+  .db-icon-btn svg { width: 18px; height: 18px; }
+  .db-icon-btn:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .db-edit.on { background: var(--ink); }
+  .db-edit.on svg path, .db-edit.on svg line, .db-edit.on svg circle { stroke: var(--white); }
+  .db-add { height: 58px; border-radius: 20px; font-size: 19px; margin-top: 4px; }
+  .db-add svg { width: 20px; height: 20px; }
+
+  .db-editor { grid-area: editor; background: var(--white); border: var(--outline); border-radius: 32px; box-shadow: var(--s3); padding: 22px 22px 18px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .db-editor-head { display: flex; align-items: center; gap: 12px; }
+  .db-editor-head .grow { flex-grow: 1; display: flex; flex-direction: column; min-width: 0; }
+  .db-editor-head .sub { font-size: 13px; font-weight: 700; color: var(--sub); }
+  .db-editor-body .pane-form > .btn, .db-editor-body .pane-form .btn { box-shadow: var(--s2); }
+  .db-editor .hint { margin-top: -4px; }
+
+  .db-preview { grid-area: preview; position: sticky; top: 16px; display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
+  .db-preview-title { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 900; }
+  .db-live-dot { width: 12px; height: 12px; border-radius: 50%; border: var(--outline); background: var(--matcha); }
+  @media (prefers-reduced-motion: no-preference) { .db-live-dot { animation: db-pulse 2.4s ease-in-out infinite; } }
+  @keyframes db-pulse { 50% { background: var(--matcha-light); } }
+  .db-phone { width: 100%; max-width: 364px; box-sizing: border-box; padding: 14px; border-radius: 46px; background: var(--ink); box-shadow: 0 6px 0 color-mix(in srgb, var(--ink) 55%, transparent); display: flex; justify-content: center; }
+  .db-screen { border-radius: 32px; overflow: hidden; background: var(--washi); position: relative; }
+  .db-screen iframe { border: 0; transform-origin: 0 0; display: block; background: var(--washi); }
+  .db-preview-note { margin: 0; max-width: 340px; text-align: center; font-size: 13px; font-weight: 700; background: var(--yuzu-light); border: var(--outline); border-radius: 16px; padding: 8px 12px; }
+}
+
+/* A laptop just over the breakpoint: tighter rows so a title keeps its words together. */
+@media (min-width: 1100px) and (max-width: 1279px) {
+  .has-builder .pocket-body.dash { padding-left: 22px; padding-right: 22px; }
+  .db-head { margin: 0 -22px 20px; padding: 16px 22px; }
+  .desk-builder, .desk-skeleton { gap: 0 16px; grid-template-columns: minmax(300px, 1.15fr) minmax(300px, 1fr) 236px; }
+  .db-head h1 { font-size: 26px; }
+  .btn.db-btn { padding: 0 12px; font-size: 14px; }
+  .db-row { gap: 6px; padding: 8px 8px 8px 2px; }
+  .db-tile { width: 34px; height: 34px; border-radius: 11px; }
+  .db-tile svg { width: 17px; height: 17px; }
+  .db-seal { width: 40px; height: 40px; } .db-seal .display { font-size: 9.5px; } .db-seal.long .display { font-size: 7.5px; }
+  .db-icon-btn { width: 34px; height: 34px; border-radius: 12px; }
+  .db-icon-btn svg { width: 16px; height: 16px; }
+  .db-name strong { font-size: 14px; }
+  .db-editor { padding: 18px 16px 14px; border-radius: 28px; }
+}

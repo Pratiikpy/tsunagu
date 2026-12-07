@@ -14,6 +14,8 @@ export function CreatorNav({ current, handle }: { current: Tab; handle: string }
   ];
   return (
     <nav aria-label="Main" className="creator-nav">
+      {/* Shown on the desktop rail only (globals.css): the boards' logo at the top. */}
+      <Link href="/home" aria-label="つなぐ, Tsunagu home" className="nav-logo press"><span lang="ja">つなぐ</span></Link>
       {tabs.map((t) => (
         <Link key={t.id} href={t.href} aria-current={t.id === current ? "page" : undefined}><Svg svg={t.icon} />{t.label}</Link>
       ))}

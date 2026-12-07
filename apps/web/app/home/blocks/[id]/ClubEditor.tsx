@@ -2,20 +2,19 @@
 
 import { MEMBERSHIP_MAX_PERKS, validateBlockTitle, validateMembershipConfig, ASSET_INFO } from "@tsunagu/core";
 import type { LocalPricing } from "@tsunagu/core";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { AssetId } from "@tsunagu/core";
 import { AssetChoice } from "../../../_ui/AssetChoice";
 import { ICONS as EDIT } from "../../../_boards/C_EditTip";
 import { Svg } from "../../../_ui/Svg";
+import { EditorShell, useEditorExit } from "./EditorShell";
 import { usePriceUnit } from "../../../_ui/PriceUnit";
 
 type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; title: string; price: string; perks: string[]; description: string; members: number; asset: AssetId; rusdAvailable: boolean };
 
 /** Set up a membership (design board C_EditClub). */
 export function ClubEditor({ asset: initialAsset, rusdAvailable, id, local, status, title: initialTitle, price: initialPrice, perks: initialPerks, description: initialDescription, members }: Props) {
-  const router = useRouter();
+  const exit = useEditorExit();
   const [title, setTitle] = useState(initialTitle);
   const [asset, setAsset] = useState<AssetId>(initialAsset);
   const pu = usePriceUnit(local, { ckbExample: "10" }, asset);
@@ -39,25 +38,17 @@ export function ClubEditor({ asset: initialAsset, rusdAvailable, id, local, stat
     }).catch(() => null);
     const j = (await r?.json().catch(() => ({}))) as { error?: string };
     if (!r?.ok) { setBusy(false); setError(j.error ?? "That didn't save. Try again."); return; }
-    router.push("/home");
-    router.refresh();
+    exit("saved");
   }
   async function handleRemove() {
     setBusy(true);
     const r = await fetch(`/api/blocks/${id}`, { method: "DELETE" }).catch(() => null);
     if (!r?.ok) { setBusy(false); setError("That didn't work. Try again."); return; }
-    router.push("/home");
-    router.refresh();
+    exit("removed");
   }
 
   return (
-    <div className="phone">
-      <header className="edit-scene">
-        <img src="/art/boardceditclub-1.svg" alt="" />
-        <Link href="/home" aria-label="Back" className="round-btn press top-left"><Svg svg={EDIT[0]} /></Link>
-        <div className="edit-title"><h1 className="display">Membership</h1><span lang="ja">なかま</span></div>
-      </header>
-      <main className="pocket-body" style={{ borderTop: 0, gap: 14 }}>
+    <EditorShell art="/art/boardceditclub-1.svg" title="Membership" jp="なかま" backIcon={EDIT[0]}>
         <label className="form-field"><span>Club name</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
         {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} legend="Members pay in" />}
         {pu.select}
@@ -87,7 +78,6 @@ export function ClubEditor({ asset: initialAsset, rusdAvailable, id, local, stat
           {status === "live" && <button type="button" className="btn second plain" disabled={busy} onClick={() => handleSave("hidden")}>Hide from page</button>}
           <button type="button" className="btn second plain" disabled={busy} onClick={handleRemove} style={{ gridColumn: status === "live" ? undefined : "1 / -1" }}>Remove</button>
         </div>
-      </main>
-    </div>
+    </EditorShell>
   );
 }

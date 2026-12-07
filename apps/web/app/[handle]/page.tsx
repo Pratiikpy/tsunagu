@@ -2,14 +2,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
+import { and, asc, eq } from "drizzle-orm";
 import { formatAmount, formatCkb, type Theme } from "@tsunagu/core";
+import { blocks as blockTable } from "@tsunagu/db";
 import { listAskBlocks, listBlocks } from "@/lib/blocks";
 import { listUnlockBlocks } from "@/lib/unlocks";
 import { listShopBlocks } from "@/lib/shop";
 import { listMembershipBlocks } from "@/lib/memberships";
 import { listMeteredBlocks } from "@/lib/metered";
 import { campaignView, liveCampaignIds } from "@/lib/campaigns";
-import { currentUser } from "@/lib/server";
+import { currentUser, db } from "@/lib/server";
 import { countVisit } from "@/lib/visits";
 import { AmountBar } from "../_ui/AmountBar";
 import { CreatorAvatar } from "../_ui/CreatorAvatar";
@@ -20,6 +23,9 @@ import { findCreator, wallPage, wallTeaser } from "./data";
 import { ShareButton } from "./ShareButton";
 
 type Props = { params: Promise<{ handle: string }> };
+
+/** One block on the page, with its id so the blocks keep the creator's order. */
+type Placed = { id: string; node: ReactNode };
 
 /** Notes shown in the desktop wall column (board S_DeskPage); the phone shows the latest one. */
 const DESK_WALL_NOTES = 5;
@@ -52,7 +58,10 @@ export default async function CreatorPage({ params }: Props) {
   // Counted for the creator's stats: the day and the referring site only.
   void countVisit(c.id, (await currentUser())?.id ?? null, await headers());
   const [blocks, askBlocks, unlocks, shop, clubs, wall, orderIds] = await Promise.all([listBlocks(c.id, { liveOnly: true }), listAskBlocks(c.id, { liveOnly: true }), listUnlockBlocks(c.id, { liveOnly: true }), listShopBlocks(c.id, { liveOnly: true }), listMembershipBlocks(c.id, { liveOnly: true }), wallTeaser(c.id), liveCampaignIds(c.id)]);
-  const [stories, recentNotes] = await Promise.all([listMeteredBlocks(c.id, { liveOnly: true }), wallPage(c.id, null)]);
+  const [stories, recentNotes, order] = await Promise.all([listMeteredBlocks(c.id, { liveOnly: true }), wallPage(c.id, null),
+    db.select({ id: blockTable.id }).from(blockTable).where(and(eq(blockTable.userId, c.id), eq(blockTable.status, "live"))).orderBy(asc(blockTable.position), asc(blockTable.createdAt))]);
+  // Every block in the one order the creator set in her builder, whatever its kind.
+  const rank = new Map(order.map((b, i) => [b.id, i]));
   const deskNotes = recentNotes.slice(0, DESK_WALL_NOTES);
   // Each question is its own one-person hold; those are private, not cards on the page.
   const orders = (await Promise.all(orderIds.map((id) => campaignView(id)))).filter((o): o is NonNullable<typeof o> => o !== null && o.kind !== "ask");
@@ -105,14 +114,14 @@ export default async function CreatorPage({ params }: Props) {
             <p className="sub" style={{ margin: 0, textAlign: "center" }}>{c.name} hasn&apos;t added anything to buy or support. New pages usually fill up within a few days.</p>
           </div>
         ) : (
-          <>
-          {orders.map((o) => {
+          [
+          ...orders.map((o): Placed => {
             const left = Math.max(0, Math.ceil((Date.parse(o.deadline) - Date.now()) / 86_400_000));
             if (o.kind === "goal" && o.targetAmount) {
               const held = BigInt(o.heldAmount);
               const goal = BigInt(o.targetAmount);
-              return (
-                <Link key={o.id} href={`/${c.handle}/order/${o.id}`} className="order-card press" data-testid="goal-card">
+              return { id: o.blockId, node: (
+                <Link key={o.id} href={`/${c.handle}/order/${o.id}`} className="order-card press" data-testid="goal-card" data-block-id={o.blockId}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                     <span className="pill" style={{ background: "var(--fuji-light)" }}>Goal <span lang="ja">目標</span></span>
                     <span className="sub">{o.status === "filled" ? "Reached!" : `${left} day${left === 1 ? "" : "s"} left`}</span>
@@ -123,10 +132,10 @@ export default async function CreatorPage({ params }: Props) {
                   <span className="cta">Hold a share from {formatAmount(BigInt(o.unitPrice), o.assetId)}</span>
                   <span className="sub" style={{ textAlign: "center" }}>Not reached? Every bit comes back by itself.</span>
                 </Link>
-              );
+              ) };
             }
-            return (
-              <Link key={o.id} href={`/${c.handle}/order/${o.id}`} className="order-card press" data-testid="order-card">
+            return { id: o.blockId, node: (
+              <Link key={o.id} href={`/${c.handle}/order/${o.id}`} className="order-card press" data-testid="order-card" data-block-id={o.blockId}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                   <span className="pill" style={{ background: "var(--yuzu-light)" }}>Group order <span lang="ja">みんなで</span></span>
                   <span className="sub">{o.status === "filled" ? "Full!" : `${left} day${left === 1 ? "" : "s"} left`}</span>
@@ -140,60 +149,60 @@ export default async function CreatorPage({ params }: Props) {
                 <span className="cta">Join for {formatAmount(BigInt(o.unitPrice), o.assetId)}</span>
                 <span className="sub" style={{ textAlign: "center" }}>Held, not sent. Not enough people? It comes back by itself.</span>
               </Link>
-            );
-          })}
-          {stories.map((b) => (
-            <Link key={b.id} href={`/${c.handle}/listen?b=${b.id}`} className="block-row press" data-testid="story-block">
+            ) };
+          }),
+          ...stories.map((b): Placed => ({ id: b.id, node: (
+            <Link key={b.id} href={`/${c.handle}/listen?b=${b.id}`} className="block-row press" data-testid="story-block" data-block-id={b.id}>
               <span className="tile" style={{ background: "var(--sakura-light)" }}><Svg svg={PAGE[6]} /></span>
               <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.chapters.length} chapters{b.config.firstFree ? " · first one free" : ""} · stop any time</span></span>
               <span className="display" style={{ fontSize: 14 }}>{formatAmount(b.config.pricePerChapter, b.asset)}/ch</span>
             </Link>
-          ))}
-          {clubs.map((b) => (
-            <Link key={b.id} href={`/${c.handle}/club?b=${b.id}`} className="block-row press" data-testid="club-block">
+          ) })),
+          ...clubs.map((b): Placed => ({ id: b.id, node: (
+            <Link key={b.id} href={`/${c.handle}/club?b=${b.id}`} className="block-row press" data-testid="club-block" data-block-id={b.id}>
               <span className="tile" style={{ background: "var(--fuji-light)" }}><Svg svg={PAGE[6]} /></span>
               <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.perks[0]}</span></span>
               <span className="display" style={{ fontSize: 14 }}>{formatAmount(b.config.price, b.asset)}/mo</span>
             </Link>
-          ))}
-          {shop.map((b) => (
-            <Link key={b.id} href={`/${c.handle}/shop?b=${b.id}`} className="block-row press" data-testid="shop-block">
+          ) })),
+          ...shop.map((b): Placed => ({ id: b.id, node: (
+            <Link key={b.id} href={`/${c.handle}/shop?b=${b.id}`} className="block-row press" data-testid="shop-block" data-block-id={b.id}>
               {b.config.photo
                 ? <img className="tile photo" src={`/api/images/${b.config.photo}`} alt="" width={40} height={40} />
                 : <span className="tile" style={{ background: "var(--yuzu-light)" }}><Svg svg={PAGE[6]} /></span>}
               <span className="grow">{b.title}{b.config.description && <span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.description}</span>}</span>
               <span className="display" style={{ fontSize: 14 }}>{formatAmount(b.config.price, b.asset)}</span>
             </Link>
-          ))}
-          {unlocks.map((b) => (
-            <Link key={b.id} href={`/${c.handle}/unlock?b=${b.id}`} className="block-row press" data-testid="unlock-block">
+          ) })),
+          ...unlocks.map((b): Placed => ({ id: b.id, node: (
+            <Link key={b.id} href={`/${c.handle}/unlock?b=${b.id}`} className="block-row press" data-testid="unlock-block" data-block-id={b.id}>
               {b.config.cover
                 ? <img className="tile photo" src={`/api/images/${b.config.cover}`} alt="" width={40} height={40} />
                 : <span className="tile" style={{ background: "var(--sakura-light)" }}><Svg svg={PAGE[6]} /></span>}
               <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.kind === "video" ? "Video" : b.config.kind === "audio" ? "Audio" : b.config.kind === "image" ? "Photo" : "File"} · opens the moment it&apos;s paid</span></span>
               <span className="display" style={{ fontSize: 14 }}>{formatAmount(b.config.price, b.asset)}</span>
             </Link>
-          ))}
-          {askBlocks.map((b) => (
-            <Link key={b.id} href={`/${c.handle}/ask?b=${b.id}`} className="block-row press" data-testid="ask-block">
+          ) })),
+          ...askBlocks.map((b): Placed => ({ id: b.id, node: (
+            <Link key={b.id} href={`/${c.handle}/ask?b=${b.id}`} className="block-row press" data-testid="ask-block" data-block-id={b.id}>
               <span className="tile" style={{ background: "var(--fuji-light)" }}><Svg svg={PAGE[6]} /></span>
               <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.kind === "booking"
                 ? "Book a time · paid once it happens"
                 : `${b.config.kind === "commission" ? "Delivered" : "Answered"} in ${b.config.daysToAnswer} day${b.config.daysToAnswer === 1 ? "" : "s"} or your money back`}</span></span>
               <span className="display" style={{ fontSize: 14 }}>{formatAmount(b.config.price, b.asset)}</span>
             </Link>
-          ))}
-          {blocks.map((b) => {
+          ) })),
+          ...blocks.map((b): Placed => {
             const from = b.config.amounts[0];
-            return (
-              <Link key={b.id} href={`/${c.handle}/treat?b=${b.id}`} className="block-row press">
+            return { id: b.id, node: (
+              <Link key={b.id} href={`/${c.handle}/treat?b=${b.id}`} className="block-row press" data-block-id={b.id}>
                 <span className="tile" style={{ background: "var(--sakura-light)" }}><Svg svg={PAGE[6]} /></span>
                 <span className="grow">{b.title}</span>
                 <span className="display" style={{ fontSize: 14 }}>{from !== undefined ? `from ${formatAmount(from, b.asset)}` : "any amount"}</span>
               </Link>
-            );
-          })}
-          </>
+            ) };
+          }),
+          ].sort((x, y) => (rank.get(x.id) ?? 0) - (rank.get(y.id) ?? 0)).map((x) => x.node)
         )}
       </main>
       <aside className="page-wall" aria-label="Thank-you wall">

@@ -2,14 +2,13 @@
 
 import { validateAskConfig, validateBlockTitle, type RequestKind, ASSET_INFO } from "@tsunagu/core";
 import type { LocalPricing } from "@tsunagu/core";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { formatAmount, type AssetId } from "@tsunagu/core";
 import { AssetChoice } from "../../../_ui/AssetChoice";
 import { ICONS as EDIT } from "../../../_boards/C_EditTip";
 import { LocalTime } from "../../../_ui/LocalTime";
 import { Svg } from "../../../_ui/Svg";
+import { EditorShell, useEditorExit } from "./EditorShell";
 import { usePriceUnit } from "../../../_ui/PriceUnit";
 
 interface Draft {
@@ -29,7 +28,7 @@ const KIND: Record<RequestKind, { label: string; unit: string; deliver: string; 
 
 /** Set up reply or refund (design board C_EditAsk), with a preview of what fans see. */
 export function AskEditor({ asset: initialAsset, rusdAvailable, id, local, status, name, initial }: Props) {
-  const router = useRouter();
+  const exit = useEditorExit();
   const [title, setTitle] = useState(initial.title);
   const [asset, setAsset] = useState<AssetId>(initialAsset);
   const fmt = (v: bigint) => formatAmount(v, asset);
@@ -73,25 +72,17 @@ export function AskEditor({ asset: initialAsset, rusdAvailable, id, local, statu
     }).catch(() => null);
     const j = (await r?.json().catch(() => ({}))) as { error?: string };
     if (!r?.ok) { setBusy(false); setError(j.error ?? "That didn't save. Check your connection and try again."); return; }
-    router.push("/home");
-    router.refresh();
+    exit("saved");
   }
   async function handleRemove() {
     setBusy(true);
     const r = await fetch(`/api/blocks/${id}`, { method: "DELETE" }).catch(() => null);
     if (!r?.ok) { setBusy(false); setError("That didn't work. Try again."); return; }
-    router.push("/home");
-    router.refresh();
+    exit("removed");
   }
 
   return (
-    <div className="phone">
-      <header className="edit-scene">
-        <img src="/art/boardceditask-1.svg" alt="" />
-        <Link href="/home" aria-label="Back" className="round-btn press top-left"><Svg svg={EDIT[0]} /></Link>
-        <div className="edit-title"><h1 className="display">Paid on delivery</h1><span lang="ja">こたえる</span></div>
-      </header>
-      <main className="pocket-body" style={{ borderTop: 0, gap: 14 }}>
+    <EditorShell art="/art/boardceditask-1.svg" title="Paid on delivery" jp="こたえる" backIcon={EDIT[0]}>
         <fieldset className="form-field">
           <legend>What fans ask for</legend>
           <div className="amount-grid three" role="group" aria-label="What fans ask for">
@@ -166,7 +157,6 @@ export function AskEditor({ asset: initialAsset, rusdAvailable, id, local, statu
           <button type="button" className="btn second plain" disabled={busy} onClick={handleRemove} style={{ gridColumn: status === "live" ? undefined : "1 / -1" }}>Remove</button>
         </div>
         <p className="hint">{name}&apos;s open requests keep their deadlines and times, whatever you change here.</p>
-      </main>
-    </div>
+    </EditorShell>
   );
 }

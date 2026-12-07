@@ -18,6 +18,9 @@ const nextConfig: NextConfig = {
       { source: "/((?!embed/).*)", headers: [...common, { key: "X-Frame-Options", value: "DENY" }] },
       // The page's Content Security Policy (and its frame-ancestors) comes from proxy.ts.
       { source: "/embed/:path*", headers: common },
+      // A creator's public page opened as the builder's live preview may be framed by Tsunagu
+      // itself, never by another site (proxy.ts sets frame-ancestors 'self' for the same request).
+      { source: "/:handle", has: [{ type: "query", key: "preview", value: "1" }], headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }] },
     ];
   },
 };

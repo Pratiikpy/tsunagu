@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { bookableSlots } from "@tsunagu/core";
 import { asks, campaigns } from "@tsunagu/db";
@@ -32,7 +32,14 @@ export default async function AskPage({ params, searchParams }: Props) {
   const c = await findCreator((await params).handle);
   if (!c) notFound();
   const { b } = await searchParams;
-  const block = (await listAskBlocks(c.id, { liveOnly: true })).find((x) => x.id === b);
+  const live = await listAskBlocks(c.id, { liveOnly: true });
+  // A link without a block (tsunagu/name/ask) opens her question block, else her first request block.
+  if (!b) {
+    const first = live.find((x) => x.config.kind === "question") ?? live[0];
+    if (first) redirect(`/${c.handle}/ask?b=${first.id}`);
+    notFound();
+  }
+  const block = live.find((x) => x.id === b);
   if (!block) notFound();
   const user = await currentUser();
   const slots = block.config.kind === "booking" ? await freeSlots(block.id, bookableSlots(block.config, Date.now())) : [];

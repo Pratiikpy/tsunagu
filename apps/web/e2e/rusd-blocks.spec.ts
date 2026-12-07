@@ -51,7 +51,10 @@ test.describe("RUSD beyond tip jars (dev chain)", () => {
     const anon = await (await browser.newContext(info.project.use)).newPage();
     await anon.goto(`/${creator.handle}`);
     await expect(anon.getByTestId("order-card")).toContainText("2 of 2 linked");
-    await expect(anon.getByTestId("order-card")).toContainText("Join for 2 RUSD");
+    // Full: the card names its price but offers no join.
+    await expect(anon.getByTestId("order-card")).toContainText("2 RUSD");
+    await expect(anon.getByTestId("order-card")).toContainText("Full · no places left");
+    await expect(anon.getByTestId("order-card")).not.toContainText("Join for");
     await creator.page.goto(`/home/orders/${id}`);
     await expect(creator.page.getByTestId("order-filled")).toBeVisible({ timeout: 60_000 });
     await expect(creator.page.getByText("3.96 RUSD")).toBeVisible();

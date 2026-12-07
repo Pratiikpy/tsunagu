@@ -11,6 +11,7 @@ import { LocalTime } from "../../_ui/LocalTime";
 import { LocalPrice } from "../../_ui/LocalPrice";
 import { Scene } from "../../_ui/Scene";
 import { Svg } from "../../_ui/Svg";
+import { friendlyError, PersonError } from "@/lib/person-error";
 
 const STAR = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.4" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>';
 const BELL = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 20a2 2 0 004 0"/></svg>';
@@ -53,13 +54,13 @@ export function ClubView({ asset, handle, name, blockId, title, price, perks, de
     try {
       setStep("Unlocking your pocket…");
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
-      if (!pocket?.channelId || (await pocket.isClosed())) throw new Error("Open your pocket and add money first.");
+      if (!pocket?.channelId || (await pocket.isClosed())) throw new PersonError("Open your pocket and add money first.");
       const have = await spendable(pocket, asset);
-      if (have < BigInt(price)) throw new Error(`Your pocket has ${formatAmount(have, asset)} ready; this needs ${formatAmount(BigInt(price), asset)}. ${asset === "ckb" ? "Add money" : "Add RUSD"} first.`);
+      if (have < BigInt(price)) throw new PersonError(`Your pocket has ${formatAmount(have, asset)} ready; this needs ${formatAmount(BigInt(price), asset)}. ${asset === "ckb" ? "Add money" : "Add RUSD"} first.`);
       setStep(`Paying ${cost}…`);
       const r = await fetch(`/api/memberships/${blockId}/pay`, { method: "POST" });
       const j = (await r.json().catch(() => ({}))) as { invoice?: string; paymentHash?: string; price?: string; payAsset?: string; error?: string };
-      if (!r.ok || !j.invoice || !j.paymentHash || !j.price) throw new Error(j.error ?? "That couldn't start. Nothing was charged.");
+      if (!r.ok || !j.invoice || !j.paymentHash || !j.price) throw new PersonError(j.error ?? "That couldn't start. Nothing was charged.");
       const status = await payRequest(pocket, { invoice: j.invoice, paymentHash: j.paymentHash, price: j.price, payAsset: j.payAsset });
       if (status === "Failed") { setStep(null); setFailed({ pocketNow: await pocketNow(pocket, asset) }); return; }
       setStep(null);
@@ -67,7 +68,7 @@ export function ClubView({ asset, handle, name, blockId, title, price, perks, de
       router.refresh();
     } catch (e) {
       setStep(null);
-      setError(e instanceof Error ? e.message : "That didn't work. Try again.");
+      setError(friendlyError(e, "That didn't work. Try again."));
     }
   }
 

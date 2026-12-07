@@ -16,8 +16,10 @@ export default async function ShopOrdersPage() {
   if (!user) redirect("/signin");
   if (!user.handle) redirect("/start");
   const orders = await ordersToSend(user.id);
+  // Each order sits in the one group its state says: to send, sent (waiting for the buyer), received.
   const toSend = orders.filter((o) => o.status === "new");
-  const sent = orders.filter((o) => o.status !== "new");
+  const sent = orders.filter((o) => o.status === "sent");
+  const received = orders.filter((o) => o.status === "received");
   const row = (o: (typeof orders)[number]) => (
     <li key={o.id}><Link href={`/shop-orders/${o.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid={o.status === "new" ? "order-to-send" : "order-sent"}>
       <span className="grow"><strong>{o.buyerName} · {o.title}{o.quantity > 1 ? ` × ${o.quantity}` : ""}</strong>
@@ -31,7 +33,8 @@ export default async function ShopOrdersPage() {
       <main className="pocket-body" style={{ gap: 14, borderTop: 0 }}>
         {orders.length === 0 && <p className="hint">Paid orders appear here with the buyer&apos;s delivery choice.</p>}
         {toSend.length > 0 && <section className="block-list" aria-label="To send"><span className="sub">To send · {toSend.length}</span><ol>{toSend.map(row)}</ol></section>}
-        {sent.length > 0 && <section className="block-list" aria-label="Sent"><span className="sub">Sent · {sent.length}</span><ol>{sent.map(row)}</ol></section>}
+        {sent.length > 0 && <section className="block-list" aria-label="Sent"><span className="sub">Sent, waiting for the buyer · {sent.length}</span><ol>{sent.map(row)}</ol></section>}
+        {received.length > 0 && <section className="block-list" aria-label="Received"><span className="sub">Received · {received.length}</span><ol>{received.map(row)}</ol></section>}
         <p className="hint">Buyers see Sent, with your note, the moment you mark it.</p>
       </main>
       <CreatorNav current="home" handle={user.handle} />

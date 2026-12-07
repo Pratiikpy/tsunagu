@@ -72,6 +72,7 @@ ul.points li { display: flex; align-items: center; gap: 12px; font-size: 14.5px;
 .page-scene .top-right { top: 12px; }
 .page-head { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: -46px; position: relative; padding: 0 20px; }
 .page-name { margin: 6px 0 0; font-family: var(--font-display); font-weight: 400; font-size: 23px; line-height: 1.1; text-align: center; overflow-wrap: anywhere; }
+.page-link { margin: -2px 0 0; font-size: 13px; font-weight: 900; color: var(--sub); text-align: center; overflow-wrap: anywhere; }
 .page-bio { margin: 0; font-size: 13.5px; font-weight: 700; text-align: center; padding: 0 10px; line-height: 1.4; }
 .page-blocks { display: flex; flex-direction: column; gap: 12px; padding: 16px 20px 28px; }
 .block-row { min-height: 54px; border-radius: 20px; background: var(--white); border: var(--outline); box-shadow: var(--s1); display: flex; align-items: center; gap: 12px; padding: 8px 16px 8px 12px; text-decoration: none; font-weight: 900; font-size: 15px; box-sizing: border-box; }
@@ -87,7 +88,11 @@ ul.points li { display: flex; align-items: center; gap: 12px; font-size: 14.5px;
 .sheet-avatar { display: flex; justify-content: center; margin-top: -46px; }
 .sheet-close { position: absolute; right: 18px; top: 10px; }
 .sheet-title { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; margin-top: -4px; }
-.sheet-title h1 { margin: 0; font-size: 22px; overflow-wrap: anywhere; }
+.sheet-title h1 { margin: 0; font-size: 22px; overflow-wrap: anywhere; text-wrap: balance; }
+/* A sheet at its own height on the bottom edge, the scene above it at least 150 px tall (V3Join). */
+.sheet-page.fit-sheet { padding-top: 150px; box-sizing: border-box; }
+.sheet-page.fit-sheet > .sheet { margin-top: auto; flex-grow: 0; }
+.sheet-page.fit-sheet .sheet-title h1 { font-size: 21px; line-height: 1.15; }
 .sheet-title p { margin: 0; font-size: 13px; font-weight: 700; color: var(--sub); line-height: 1.45; }
 .amount-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .amount { height: 52px; border-radius: 18px; background: var(--white); border: var(--outline); box-shadow: var(--s1); font-family: var(--font-display); font-size: 14px; color: var(--ink); cursor: pointer; padding: 0; }
@@ -219,7 +224,8 @@ a.row-title { text-underline-offset: 3px; }
 .field-row { height: 52px; border-radius: 18px; background: var(--white); border: var(--outline); box-shadow: var(--s1); display: flex; align-items: center; padding: 0 14px; gap: 8px; }
 .own-amount.on .field-row { background: var(--sakura-light); }
 .field-row input { flex-grow: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-family: var(--font-display); font-size: 16px; color: var(--ink); }
-.field-row:focus-within { outline: 3px solid var(--ink); outline-offset: 3px; }
+/* Typing here is plain to see: an ink ring with a sakura band inside it, not just a second border. */
+.field-row:focus-within { outline: 3px solid var(--ink); outline-offset: 5px; box-shadow: var(--s1), 0 0 0 5px var(--sakura); }
 .field-row span { font-family: var(--font-display); font-size: 14px; color: var(--sub); }
 .thank-you { margin: 6px 0 0; font-size: 14px; font-weight: 700; color: var(--ink); }
 .thank-you span { color: var(--sub); white-space: nowrap; }
@@ -266,7 +272,11 @@ a.row-title { text-underline-offset: 3px; }
 .home-scene { height: 262px; border-bottom: var(--outline); position: relative; flex-shrink: 0; overflow: hidden; background: var(--matcha-light); }
 .home-scene > img { position: absolute; left: 50%; top: 0; width: 390px; height: 262px; transform: translateX(-50%); }
 .home-scene .scene-tate { top: 76px; left: 26px; }
-.earned { background: var(--white); border: var(--outline); border-radius: 24px; box-shadow: var(--s1); padding: 10px 14px; display: flex; align-items: center; gap: 12px; }
+.earned { background: var(--white); border: var(--outline); border-radius: 24px; box-shadow: var(--s1); padding: 10px 14px; display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
+/* The words keep a readable width; a long total (CKB and RUSD) drops to its own line instead. */
+.earned > .grow { flex: 1 1 150px; }
+.earned > .display.earned-total { margin-left: auto; text-align: right; white-space: normal; }
+.nowrap { white-space: nowrap; }
 .earned .grow, .step .grow, .builder-row .grow { display: flex; flex-direction: column; min-width: 0; }
 .earned .display { font-size: 22px; white-space: nowrap; }
 .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 9px; }
@@ -279,6 +289,10 @@ a.row-title { text-underline-offset: 3px; }
 .block-list ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .builder-row { background: var(--white); border: var(--outline); border-radius: 20px; box-shadow: var(--s1); display: flex; align-items: center; gap: 10px; padding: 8px 10px; }
 .mover { display: flex; flex-direction: column; gap: 2px; }
+/* The phone builder's row: movers outside, the rest one link to the block's editor. */
+.builder-row-body { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; border-radius: 14px; }
+.builder-row-body .tile svg, .block-row span.tile svg { width: 20px; height: 20px; }
+.builder-row-body .edit-chevron { display: grid; place-items: center; width: 28px; flex-shrink: 0; }
 .mover button { width: 28px; height: 22px; border: 0; background: transparent; cursor: pointer; font-size: 12px; color: var(--ink); border-radius: 6px; }
 .mover button:disabled { opacity: .25; cursor: default; }
 .mover button:focus-visible { outline: 3px solid var(--ink); }
@@ -324,6 +338,8 @@ a.row-title { text-underline-offset: 3px; }
 .order-card h2 { margin: 0; flex-grow: 1; font-family: var(--font-display); font-weight: 400; font-size: 16.5px; line-height: 1.25; overflow-wrap: anywhere; }
 .order-card .cta { height: 56px; border-radius: 22px; background: var(--sakura); border: var(--outline); box-shadow: var(--s2); display: flex; align-items: center; justify-content: center; font-family: var(--font-display); font-size: 18px; }
 .theme-mochi .order-card, .theme-mochi .order-card .cta { border-color: transparent; border-radius: 32px; }
+/* A full order or reached goal: a closed sign, not a button to press. */
+.order-card .cta.done { background: var(--matcha-light); box-shadow: none; border-style: dashed; font-size: 16px; }
 .theme-notebook .order-card { border-radius: 6px; background: #FFFBEA; transform: rotate(-0.6deg); }
 
 /* ---- Money (V3Money) ---- */
@@ -357,6 +373,10 @@ a.row-title { text-underline-offset: 3px; }
 .check-row input[type="checkbox"], .choice input[type="checkbox"] { width: 22px; height: 22px; flex: none; accent-color: var(--seal); margin: 0; }
 
 .local-price { font-family: var(--font-zen, inherit); font-weight: 700; font-size: .82em; color: var(--sub); margin-left: 6px; white-space: nowrap; }
+.stat-total { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; row-gap: 2px; }
+.stat-total-part { display: inline-flex; align-items: baseline; white-space: nowrap; }
+.stat-total-part .local-price { font-size: 13px; }
+.stat-total .sep { color: var(--sub); margin-left: 10px; }
 .currency-picker { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--sub); }
 .currency-picker select { height: 32px; border-radius: 10px; border: var(--outline); background: var(--white); font: inherit; font-weight: 900; padding: 0 8px; color: var(--ink); }
 
@@ -528,6 +548,9 @@ html:has(.overlay-root), body:has(.overlay-root) { background: transparent !impo
 .image-picker:has(input:focus-visible) label.btn { outline: 3px solid var(--ink); outline-offset: 2px; }
 .item-photo { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border: var(--outline); border-radius: 20px; box-shadow: var(--s1); background: var(--white); }
 .block-row img.tile.photo { object-fit: cover; padding: 0; }
+/* A price is one unit of meaning: "10 CKB", "3 CKB/mo" never break; the title wraps instead. */
+.block-row > .display { white-space: nowrap; flex-shrink: 0; }
+.block-row > .grow { min-width: 0; overflow-wrap: anywhere; }
 .asset-choice { border: 0; padding: 0; margin: 0; }
 .asset-choice legend { font-weight: 900; font-size: 14px; margin-bottom: 6px; padding: 0; }
 .segmented { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; border: var(--outline); border-radius: 16px; background: var(--white); }
@@ -535,6 +558,9 @@ html:has(.overlay-root), body:has(.overlay-root) { background: transparent !impo
 .segmented label.on { background: var(--sakura-light); box-shadow: inset 0 0 0 2px var(--ink); }
 .segmented label:has(input:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; }
 .segmented input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.asset-choice:disabled .segmented { background: var(--cream, #FBF6EE); }
+.asset-choice:disabled .segmented label { cursor: not-allowed; }
+.asset-choice:disabled .segmented label:not(.on) { color: var(--sub); }
 
 /* ---- Scenes on status and block screens (V3Held, V3Filled, V3Refund, F_AskHeld, F_ClubJoined, C_Edit*) ---- */
 .scene-head { position: relative; flex-shrink: 0; overflow: hidden; border-bottom: var(--outline); }

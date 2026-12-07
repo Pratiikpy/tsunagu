@@ -5,10 +5,11 @@ import { builderBlocks } from "@/lib/page-blocks";
 import { db, jsonError, requireUser } from "@/lib/server";
 
 /**
- * Set the page order. `scope: "page"` (the desktop builder) names every block on the creator's
- * page, in their new order. Without a scope (the phone's tip-jar list) the list names exactly the
- * creator's tip jars, and they swap among the places tip jars already hold, so the other blocks
- * keep theirs. Either way a list that doesn't match what is stored is refused: the page changed.
+ * Set the page order. `scope: "page"` (the phone's block list and the desktop builder) names every
+ * block on the creator's page, in their new order. Without a scope (clients from before the phone
+ * listed every block) the list names exactly the creator's tip jars, and they swap among the places
+ * tip jars already hold, so the other blocks keep theirs. Either way a list that doesn't match what
+ * is stored is refused: the page changed.
  */
 export async function POST(request: Request) {
   const { user, error } = await requireUser();

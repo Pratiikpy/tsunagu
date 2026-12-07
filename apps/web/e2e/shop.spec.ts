@@ -78,6 +78,12 @@ test("a shop item sells out, is paid exactly, and moves from paid to sent to rec
   const orderId = orderUrl.split("/").pop()!;
   expect((await late.page.request.patch(`/api/shop/orders/${orderId}`, { data: { action: "send" } })).status()).toBe(404);
   expect((await fan.page.request.patch(`/api/shop/orders/${orderId}`, { data: { action: "send" } })).status()).toBe(409);
+  // Before it is sent, the buyer has nothing to confirm: no "I got it", and the API refuses it too.
+  await expect(fan.page.getByTestId("shop-wait-send")).toBeVisible();
+  await expect(fan.page.getByRole("button", { name: "I got it" })).toHaveCount(0);
+  const early = await fan.page.request.patch(`/api/shop/orders/${orderId}`, { data: { action: "receive" } });
+  expect(early.status()).toBe(409);
+  expect(((await early.json()) as { error: string }).error).toContain("hasn't sent it yet");
 
   // The creator sends it with a tracking note; the buyer sees it and confirms receipt.
   await creator.page.goto("/home/shop-orders");
@@ -91,6 +97,10 @@ test("a shop item sells out, is paid exactly, and moves from paid to sent to rec
   await fan.page.getByRole("button", { name: "I got it" }).click();
   await expect(fan.page.getByTestId("shop-order")).toHaveAttribute("data-status", "received");
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-49-shop-received.png`, fullPage: true });
+  // The seller's list files it where its state says: received, not still "sent".
+  await creator.page.goto("/home/shop-orders");
+  await expect(creator.page.getByRole("region", { name: "Received" })).toContainText("Received · 1");
+  await expect(creator.page.getByRole("region", { name: "Sent" })).toHaveCount(0);
   await stop();
   expect(errors).toEqual([]);
 });

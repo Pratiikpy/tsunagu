@@ -1,6 +1,7 @@
 import { ccc } from "@ckb-ccc/core";
 import { JsonRpcTransformers, type JsonRpcTransaction } from "@ckb-ccc/core/advanced";
 import { JoyId } from "@ckb-ccc/joy-id";
+import { PersonError } from "./person-error";
 
 /**
  * The person's own CKB wallet, which funds their pocket (T-8).
@@ -56,12 +57,12 @@ export async function connectWallet(kind: WalletKind, network: WalletNetwork): P
   const client = clientFor(network);
   let signer: ccc.Signer;
   if (kind === "joyid") {
-    if (network === "dev") throw new Error("JoyID works on the CKB testnet and mainnet, not on the development chain.");
+    if (network === "dev") throw new PersonError("JoyID works on the CKB testnet and mainnet, not on the development chain.");
     signer = new JoyId.CkbSigner(client, "Tsunagu", `${window.location.origin}/icon.svg`);
   } else {
-    if (network === "mainnet") throw new Error("Test wallets don't exist on mainnet.");
+    if (network === "mainnet") throw new PersonError("Test wallets don't exist on mainnet.");
     const r = await fetch("/api/dev/wallet-key");
-    if (!r.ok) throw new Error("No test wallet is set up here");
+    if (!r.ok) throw new PersonError("No test wallet is set up here");
     signer = new ccc.SignerCkbPrivateKey(client, ((await r.json()) as { key: string }).key);
   }
   if (!(await signer.isConnected())) await signer.connect();
@@ -70,7 +71,7 @@ export async function connectWallet(kind: WalletKind, network: WalletNetwork): P
     const identity = JSON.parse(await signer.getIdentity()) as { keyType?: string };
     if (identity.keyType === "sub_key") {
       await signer.disconnect().catch(() => undefined);
-      throw new Error("This JoyID account signs with a sub key, which can't fill a pocket yet. Sign in to JoyID with its main passkey.");
+      throw new PersonError("This JoyID account signs with a sub key, which can't fill a pocket yet. Sign in to JoyID with its main passkey.");
     }
   }
   const [address, balance] = await Promise.all([signer.getRecommendedAddress(), signer.getBalance()]);
@@ -88,7 +89,7 @@ async function lockCellDeps(client: ccc.Client, lock: ccc.Script): Promise<unkno
       return deps.map((d) => JsonRpcTransformers.cellDepFrom(d));
     }
   }
-  throw new Error("This wallet's address type can't fund a pocket yet. Use a JoyID wallet.");
+  throw new PersonError("This wallet's address type can't fund a pocket yet. Use a JoyID wallet.");
 }
 
 /**
@@ -104,11 +105,11 @@ async function signFunding(wallet: ConnectedWallet, unsigned: unknown): Promise<
     const cell = await input.getCell(wallet.signer.client);
     if (cell?.cellOutput.lock.eq(lock)) ours++;
   }
-  if (ours === 0) throw new Error("The funding transaction spends nothing from your wallet, so it was not signed.");
+  if (ours === 0) throw new PersonError("The funding transaction spends nothing from your wallet, so it was not signed.");
   const signed = await wallet.signer.signOnlyTransaction(tx);
   const before = JSON.stringify({ ...JsonRpcTransformers.transactionFrom(tx), witnesses: [] });
   const after = JSON.stringify({ ...JsonRpcTransformers.transactionFrom(signed), witnesses: [] });
-  if (before !== after) throw new Error("Your wallet changed the funding transaction instead of only signing it, so it was not sent.");
+  if (before !== after) throw new PersonError("Your wallet changed the funding transaction instead of only signing it, so it was not sent.");
   return { signed_funding_tx: { ...original, witnesses: signed.witnesses.map((w) => ccc.hexFrom(w)) } };
 }
 

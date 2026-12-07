@@ -11,6 +11,7 @@ import { LocalPrice } from "../../_ui/LocalPrice";
 import { LocalTime } from "../../_ui/LocalTime";
 import { Svg } from "../../_ui/Svg";
 import { ICONS as JOIN } from "../../_boards/V3Join";
+import { friendlyError, PersonError } from "@/lib/person-error";
 
 const CLOSE = JOIN[2];
 /** Held, paid when answered, comes back: the lock, check and return icons of the join sheet. */
@@ -58,17 +59,17 @@ export function AskForm({ handle, name, blockId, title, price, asset, days, kind
     try {
       setStep("Unlocking your pocket…");
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
-      if (!pocket?.channelId || (await pocket.isClosed())) throw new Error("Open your pocket and add money first.");
+      if (!pocket?.channelId || (await pocket.isClosed())) throw new PersonError("Open your pocket and add money first.");
       // Held from the pocket's channel in the block's asset, which must have enough in it.
       const channel = payingChannel(pocket, asset);
       const have = (await pocket.channel(channel))?.state?.state_name === "ChannelReady" ? ((await pocket.balance(channel))?.spendable ?? 0n) : 0n;
-      if (have < BigInt(price)) throw new Error(`Your pocket has ${formatAmount(have, asset)}; this needs ${cost}. ${asset === "ckb" ? "Add money" : "Add RUSD"} first.`);
+      if (have < BigInt(price)) throw new PersonError(`Your pocket has ${formatAmount(have, asset)}; this needs ${cost}. ${asset === "ckb" ? "Add money" : "Add RUSD"} first.`);
       let request = retrying;
       if (!request) {
         setStep(words.sending);
         const r = await fetch("/api/asks", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ handle, blockId, question, ...(slotAt ? { slotAt } : {}) }) });
         const j = (await r.json().catch(() => ({}))) as { askId?: string; campaignId?: string; error?: string };
-        if (!r.ok || !j.askId || !j.campaignId) throw new Error(j.error ?? "Your request couldn't be sent. Nothing was taken.");
+        if (!r.ok || !j.askId || !j.campaignId) throw new PersonError(j.error ?? "Your request couldn't be sent. Nothing was taken.");
         request = { askId: j.askId, campaignId: j.campaignId, question, slotAt };
         saved.current = request;
       }
@@ -83,7 +84,7 @@ export function AskForm({ handle, name, blockId, title, price, asset, days, kind
       router.push(`/asks/${request.askId}`);
     } catch (e) {
       setStep(null);
-      setError(e instanceof Error ? e.message : "That didn't work. Try again.");
+      setError(friendlyError(e, "That didn't work. Try again."));
     }
   }
 

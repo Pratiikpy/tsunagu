@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { and, asc, eq } from "drizzle-orm";
-import { formatAmount, formatCkb, type Theme } from "@tsunagu/core";
+import { formatAmount, formatCkb, isFull, type Theme } from "@tsunagu/core";
 import { blocks as blockTable } from "@tsunagu/db";
 import { listAskBlocks, listBlocks } from "@/lib/blocks";
 import { listUnlockBlocks } from "@/lib/unlocks";
@@ -19,6 +19,7 @@ import { CreatorAvatar } from "../_ui/CreatorAvatar";
 import { Thread } from "../_ui/Thread";
 import { ICONS as PAGE } from "../_boards/V3Page";
 import { Svg } from "../_ui/Svg";
+import { BLOCK_ICON } from "../_ui/kindIcons";
 import { findCreator, wallPage, wallTeaser } from "./data";
 import { ShareButton } from "./ShareButton";
 
@@ -101,9 +102,11 @@ export default async function CreatorPage({ params }: Props) {
       <section className="page-head">
         <CreatorAvatar avatar={c.avatar} label={`${c.name}'s picture`} />
         <div className="page-name-row">
-          <h1 className="page-name">tsunagu/{c.handle}</h1>
+          {/* The name she chose; the link stays the handle (no separate line when they're the same). */}
+          <h1 className="page-name">{c.name === c.handle ? `tsunagu/${c.handle}` : c.name}</h1>
           {empty && <span className="pill ok">New page</span>}
         </div>
+        {c.name !== c.handle && <p className="page-link" data-testid="page-link">tsunagu/{c.handle}</p>}
         {c.bio && <p className="page-bio">{c.bio}</p>}
       </section>
       <main className="page-blocks">
@@ -124,13 +127,18 @@ export default async function CreatorPage({ params }: Props) {
                 <Link key={o.id} href={`/${c.handle}/order/${o.id}`} className="order-card press" data-testid="goal-card" data-block-id={o.blockId}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                     <span className="pill" style={{ background: "var(--fuji-light)" }}>Goal <span lang="ja">目標</span></span>
-                    <span className="sub">{o.status === "filled" ? "Reached!" : `${left} day${left === 1 ? "" : "s"} left`}</span>
+                    <span className="sub">{isFull(o) ? "Reached!" : `${left} day${left === 1 ? "" : "s"} left`}</span>
                   </div>
                   <h2>{o.title}</h2>
                   <AmountBar held={held} target={goal} />
                   <div className="kv" style={{ fontSize: 13.5 }}><strong>{formatCkb(held)} of {formatAmount(goal, o.assetId)}</strong><span className="sub">{o.joined} supporter{o.joined === 1 ? "" : "s"}</span></div>
-                  <span className="cta">Hold a share from {formatAmount(BigInt(o.unitPrice), o.assetId)}</span>
-                  <span className="sub" style={{ textAlign: "center" }}>Not reached? Every bit comes back by itself.</span>
+                  {isFull(o) ? <>
+                    <span className="cta done" data-testid="goal-reached">Reached · thank you!</span>
+                    <span className="sub" style={{ textAlign: "center" }}>{c.name} is confirming it; it takes no more supporters.</span>
+                  </> : <>
+                    <span className="cta">Hold a share from {formatAmount(BigInt(o.unitPrice), o.assetId)}</span>
+                    <span className="sub" style={{ textAlign: "center" }}>Not reached? Every bit comes back by itself.</span>
+                  </>}
                 </Link>
               ) };
             }
@@ -138,29 +146,34 @@ export default async function CreatorPage({ params }: Props) {
               <Link key={o.id} href={`/${c.handle}/order/${o.id}`} className="order-card press" data-testid="order-card" data-block-id={o.blockId}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                   <span className="pill" style={{ background: "var(--yuzu-light)" }}>Group order <span lang="ja">みんなで</span></span>
-                  <span className="sub">{o.status === "filled" ? "Full!" : `${left} day${left === 1 ? "" : "s"} left`}</span>
+                  <span className="sub">{isFull(o) ? "Full!" : `${left} day${left === 1 ? "" : "s"} left`}</span>
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                   <h2>{o.title}</h2>
                   <span className="display" style={{ fontSize: 17, whiteSpace: "nowrap" }}>{formatAmount(BigInt(o.unitPrice), o.assetId)}</span>
                 </div>
                 <Thread joined={o.joined} target={o.target} />
-                <div className="kv" style={{ fontSize: 13.5 }}><strong>{o.joined} of {o.target} linked</strong><span className="sub">{o.status === "filled" ? "It's happening" : `${Math.max(0, o.target - o.joined)} more and it happens`}</span></div>
-                <span className="cta">Join for {formatAmount(BigInt(o.unitPrice), o.assetId)}</span>
-                <span className="sub" style={{ textAlign: "center" }}>Held, not sent. Not enough people? It comes back by itself.</span>
+                <div className="kv" style={{ fontSize: 13.5 }}><strong>{o.joined} of {o.target} linked</strong><span className="sub">{isFull(o) ? "It's happening" : `${Math.max(0, o.target - o.joined)} more and it happens`}</span></div>
+                {isFull(o) ? <>
+                  <span className="cta done" data-testid="order-full-card">Full · no places left</span>
+                  <span className="sub" style={{ textAlign: "center" }}>{c.name} is confirming it now.</span>
+                </> : <>
+                  <span className="cta">Join for {formatAmount(BigInt(o.unitPrice), o.assetId)}</span>
+                  <span className="sub" style={{ textAlign: "center" }}>Held, not sent. Not enough people? It comes back by itself.</span>
+                </>}
               </Link>
             ) };
           }),
           ...stories.map((b): Placed => ({ id: b.id, node: (
             <Link key={b.id} href={`/${c.handle}/listen?b=${b.id}`} className="block-row press" data-testid="story-block" data-block-id={b.id}>
-              <span className="tile" style={{ background: "var(--sakura-light)" }}><Svg svg={PAGE[6]} /></span>
+              <span className="tile" style={{ background: "var(--sakura-light)" }}><Svg svg={BLOCK_ICON.metered} /></span>
               <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.chapters.length} chapters{b.config.firstFree ? " · first one free" : ""} · stop any time</span></span>
               <span className="display" style={{ fontSize: 14 }}>{formatAmount(b.config.pricePerChapter, b.asset)}/ch</span>
             </Link>
           ) })),
           ...clubs.map((b): Placed => ({ id: b.id, node: (
             <Link key={b.id} href={`/${c.handle}/club?b=${b.id}`} className="block-row press" data-testid="club-block" data-block-id={b.id}>
-              <span className="tile" style={{ background: "var(--fuji-light)" }}><Svg svg={PAGE[6]} /></span>
+              <span className="tile" style={{ background: "var(--fuji-light)" }}><Svg svg={BLOCK_ICON.membership} /></span>
               <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.perks[0]}</span></span>
               <span className="display" style={{ fontSize: 14 }}>{formatAmount(b.config.price, b.asset)}/mo</span>
             </Link>
@@ -169,7 +182,7 @@ export default async function CreatorPage({ params }: Props) {
             <Link key={b.id} href={`/${c.handle}/shop?b=${b.id}`} className="block-row press" data-testid="shop-block" data-block-id={b.id}>
               {b.config.photo
                 ? <img className="tile photo" src={`/api/images/${b.config.photo}`} alt="" width={40} height={40} />
-                : <span className="tile" style={{ background: "var(--yuzu-light)" }}><Svg svg={PAGE[6]} /></span>}
+                : <span className="tile" style={{ background: "var(--yuzu-light)" }}><Svg svg={BLOCK_ICON.shop_item} /></span>}
               <span className="grow">{b.title}{b.config.description && <span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.description}</span>}</span>
               <span className="display" style={{ fontSize: 14 }}>{formatAmount(b.config.price, b.asset)}</span>
             </Link>
@@ -178,14 +191,14 @@ export default async function CreatorPage({ params }: Props) {
             <Link key={b.id} href={`/${c.handle}/unlock?b=${b.id}`} className="block-row press" data-testid="unlock-block" data-block-id={b.id}>
               {b.config.cover
                 ? <img className="tile photo" src={`/api/images/${b.config.cover}`} alt="" width={40} height={40} />
-                : <span className="tile" style={{ background: "var(--sakura-light)" }}><Svg svg={PAGE[6]} /></span>}
+                : <span className="tile" style={{ background: "var(--sakura-light)" }}><Svg svg={BLOCK_ICON.unlock} /></span>}
               <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.kind === "video" ? "Video" : b.config.kind === "audio" ? "Audio" : b.config.kind === "image" ? "Photo" : "File"} · opens the moment it&apos;s paid</span></span>
               <span className="display" style={{ fontSize: 14 }}>{formatAmount(b.config.price, b.asset)}</span>
             </Link>
           ) })),
           ...askBlocks.map((b): Placed => ({ id: b.id, node: (
             <Link key={b.id} href={`/${c.handle}/ask?b=${b.id}`} className="block-row press" data-testid="ask-block" data-block-id={b.id}>
-              <span className="tile" style={{ background: "var(--fuji-light)" }}><Svg svg={PAGE[6]} /></span>
+              <span className="tile" style={{ background: "var(--fuji-light)" }}><Svg svg={BLOCK_ICON.ask} /></span>
               <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.kind === "booking"
                 ? "Book a time · paid once it happens"
                 : `${b.config.kind === "commission" ? "Delivered" : "Answered"} in ${b.config.daysToAnswer} day${b.config.daysToAnswer === 1 ? "" : "s"} or your money back`}</span></span>
@@ -196,7 +209,7 @@ export default async function CreatorPage({ params }: Props) {
             const from = b.config.amounts[0];
             return { id: b.id, node: (
               <Link key={b.id} href={`/${c.handle}/treat?b=${b.id}`} className="block-row press" data-block-id={b.id}>
-                <span className="tile" style={{ background: "var(--sakura-light)" }}><Svg svg={PAGE[6]} /></span>
+                <span className="tile" style={{ background: "var(--sakura-light)" }}><Svg svg={BLOCK_ICON.tip} /></span>
                 <span className="grow">{b.title}</span>
                 <span className="display" style={{ fontSize: 14 }}>{from !== undefined ? `from ${formatAmount(from, b.asset)}` : "any amount"}</span>
               </Link>

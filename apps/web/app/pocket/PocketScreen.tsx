@@ -1,6 +1,6 @@
 "use client";
 
-import { formatAmount, formatCkb, formatTotals, totalsFromStrings, type AssetId } from "@tsunagu/core";
+import { formatAmount, formatBalance, formatCkb, formatTotals, totalsFromStrings, type AssetId } from "@tsunagu/core";
 import type { DisplayedBalance, Pocket, PocketBalances } from "@tsunagu/pocket";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -17,6 +17,7 @@ import { ICONS as POCKET } from "../_boards/F_Pocket";
 import { Svg } from "../_ui/Svg";
 import type { ActivityRow } from "./activity";
 import { CurrencyPicker, LocalPrice } from "../_ui/LocalPrice";
+import { PersonError } from "@/lib/person-error";
 
 type Phase = "locked" | "working" | "ready" | "closed" | "elsewhere" | "error";
 
@@ -101,7 +102,7 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
         }
         // Pay from the channel in the sale's asset: a RUSD sale's share goes out in RUSD.
         const outcome = await payRequest(pocket, { invoice: p.invoice, paymentHash: p.paymentHash, price: p.price, payAsset: p.payAsset })
-          .catch((e: unknown) => { setDutyNote(`A split share couldn't be sent: ${e instanceof Error ? e.message : "unknown error"}. It is tried again shortly.`); return null; });
+          .catch((e: unknown) => { setDutyNote(`A split share couldn't be sent this time. ${friendlyError(e, "The network didn't take it.")} It is tried again shortly.`); return null; });
         if (outcome === "Failed") setDutyNote("A split share couldn't be sent. It is tried again shortly.");
         else if (outcome === "Success") setDutyNote(null);
         await fetch(`/api/payment-requests/${p.id}`).catch(() => undefined);
@@ -144,7 +145,7 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
         }
       }
       const pocket = await getPocket(settings, kitKey, true);
-      if (!pocket) throw new Error("Could not open your pocket");
+      if (!pocket) throw new PersonError("Could not open your pocket");
       const closed = pocket.channelId ? await pocket.isClosed() : false;
       if (closed && !reopen) {
         pocketRef.current = pocket;
@@ -156,7 +157,7 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
       }
       if (!pocket.channelId || closed) {
         const wallet = fromWallet ? await funding.source() : undefined;
-        if (fromWallet && !wallet) throw new Error("Connect your CKB wallet first. It fills your pocket.");
+        if (fromWallet && !wallet) throw new PersonError("Connect your CKB wallet first. It fills your pocket.");
         await openFunded(pocket, settings, wallet ? amount : DEV_FUNDING, setStep, wallet);
       }
       await pocket.fillHashPool();
@@ -182,15 +183,15 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
         {ready ? (
           <>
             <div className="pocket-total" data-testid="balance" data-channel-id={channelId ?? undefined}>
-              <h1><span className="kicker">Your Tsunagu pocket</span><span className="display">{formatCkb(balance.spendable)} CKB</span><LocalPrice shannons={balance.spendable} /></h1>
+              <h1><span className="kicker">Your Tsunagu pocket</span><span className="display" title={`Exactly ${formatCkb(balance.spendable)} CKB`} data-shannons={balance.spendable.toString()}>{formatBalance(balance.spendable, "ckb")}</span><LocalPrice shannons={balance.spendable} /></h1>
               <span className="sub">ready to spend</span>
             </div>
             {(balance.held > 0n || balance.onTheWay > 0n) && (
               <div className="held-row">
                 <span className="dot"><Svg svg={POCKET[1]} /></span>
                 <span className="grow">
-                  {balance.held > 0n && <strong>Waiting for you: {formatCkb(balance.held)} CKB</strong>}
-                  {balance.onTheWay > 0n && <span className="sub">On its way: {formatCkb(balance.onTheWay)} CKB</span>}
+                  {balance.held > 0n && <strong>Waiting for you: {formatBalance(balance.held, "ckb")}</strong>}
+                  {balance.onTheWay > 0n && <span className="sub">On its way: {formatBalance(balance.onTheWay, "ckb")}</span>}
                 </span>
               </div>
             )}

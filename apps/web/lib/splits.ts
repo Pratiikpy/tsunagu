@@ -5,17 +5,18 @@ import { assetOf, type AssetId } from "@tsunagu/core";
 import { blocks, paymentRequests, splitPayouts, splitRules, users } from "@tsunagu/db";
 import { db } from "./server";
 
-export interface SplitSetup { recipients: Array<{ handle: string; percent: number }>; blockIds: string[] }
+/** A recipient by handle (what the split editor types) and by the name their page shows. */
+export interface SplitSetup { recipients: Array<{ handle: string; name: string; percent: number }>; blockIds: string[] }
 
 /** The creator's split: who shares, and on which blocks. One set of shares, applied to chosen blocks. */
 export async function currentSplit(userId: string): Promise<SplitSetup> {
   const rules = await db.select({ blockId: splitRules.blockId, recipients: splitRules.recipients }).from(splitRules)
     .where(and(eq(splitRules.userId, userId), isNotNull(splitRules.blockId)));
   const first = rules[0]?.recipients ?? [];
-  const people = first.length ? await db.select({ id: users.id, handle: users.handle }).from(users).where(inArray(users.id, first.map((r) => r.user_id))) : [];
-  const handleOf = new Map(people.map((p) => [p.id, p.handle ?? ""]));
+  const people = first.length ? await db.select({ id: users.id, handle: users.handle, name: users.displayName }).from(users).where(inArray(users.id, first.map((r) => r.user_id))) : [];
+  const byId = new Map(people.map((p) => [p.id, { handle: p.handle ?? "", name: p.name || p.handle || "" }]));
   return {
-    recipients: first.map((r) => ({ handle: handleOf.get(r.user_id) ?? "", percent: r.basis_points / 100 })),
+    recipients: first.map((r) => ({ handle: byId.get(r.user_id)?.handle ?? "", name: byId.get(r.user_id)?.name ?? "", percent: r.basis_points / 100 })),
     blockIds: rules.map((r) => r.blockId as string),
   };
 }

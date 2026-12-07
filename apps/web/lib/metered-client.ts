@@ -3,10 +3,11 @@
 import { decryptFile, encryptFile, newContentKey, unlockKeyFromSecret, unwrapKey, wrapForCreator } from "@tsunagu/core";
 import type { Pocket } from "@tsunagu/pocket";
 import { payRequest } from "./pocket-client";
+import { PersonError } from "./person-error";
 
 async function json<T>(r: Response): Promise<T> {
   const j = (await r.json().catch(() => ({}))) as T & { error?: string };
-  if (!r.ok) throw new Error(j.error ?? `Request failed (${r.status})`);
+  if (!r.ok) throw new PersonError(j.error ?? "That didn't work. Try again.");
   return j;
 }
 
@@ -45,24 +46,28 @@ export async function uploadChapter(blockId: string, file: File, title: string, 
 }
 
 /** Pay for one chapter from this pocket. */
-export async function buyChapter(pocket: Pocket, blockId: string, index: number): Promise<string> {
+export async function buyChapter(pocket: Pocket, blockId: string, index: number): Promise<{ status: string; paymentHash: string }> {
   const j = await json<{ invoice: string; paymentHash: string; price: string; payAsset?: string }>(await fetch(`/api/metered/${blockId}/chapters/${index}/buy`, {
     method: "POST", headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() }, body: "{}",
   }));
-  return payRequest(pocket, j);
+  return { status: await payRequest(pocket, j), paymentHash: j.paymentHash };
 }
 
 /** Open a chapter into a playable URL: the free one with its open key, a paid one with the payment's secret. */
-export async function openChapter(blockId: string, index: number, pocket: Pocket | null): Promise<string> {
-  const k = await json<{ assetId: string; mime: string; free: boolean; key?: string; paymentHash?: string; wrap?: string }>(await fetch(`/api/metered/${blockId}/chapters/${index}/key`));
+export async function openChapter(blockId: string, index: number, pocket: Pocket | null, justBought?: string): Promise<string> {
+  // Just bought: the pocket's own record has the secret, which proves the payment, so the chapter
+  // opens without waiting for the hub's record of it.
+  let secret: string | null = justBought && pocket ? await pocket.paymentSecret(justBought) : null;
+  const proof: Record<string, string> = secret ? { "x-payment-secret": secret } : {};
+  const k = await json<{ assetId: string; mime: string; free: boolean; key?: string; paymentHash?: string; wrap?: string }>(await fetch(`/api/metered/${blockId}/chapters/${index}/key`, { headers: proof }));
   let key: Uint8Array;
   if (k.free && k.key) key = fromB64url(k.key);
   else {
-    const secret = pocket && k.paymentHash ? await pocket.paymentSecret(k.paymentHash) : null;
-    if (!secret || !k.wrap || !k.paymentHash) throw new Error("Open your pocket on the device you paid with to play this.");
+    if (!secret && pocket && k.paymentHash) secret = await pocket.paymentSecret(k.paymentHash);
+    if (!secret || !k.wrap || !k.paymentHash) throw new PersonError("Open your pocket on the device you paid with to play this.");
     key = await unwrapKey(await unlockKeyFromSecret(secret, k.paymentHash, k.assetId), k.wrap);
   }
-  const file = await fetch(`/api/unlocks/asset/${k.assetId}`);
-  if (!file.ok) throw new Error("The chapter couldn't be fetched. Try again.");
+  const file = await fetch(`/api/unlocks/asset/${k.assetId}`, { headers: proof });
+  if (!file.ok) throw new PersonError("The chapter couldn't be fetched. Try again.");
   return URL.createObjectURL(new Blob([new Uint8Array(await decryptFile(new Uint8Array(await file.arrayBuffer()), key))], { type: k.mime }));
 }

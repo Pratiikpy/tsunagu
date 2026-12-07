@@ -8,6 +8,7 @@ import { assetChoice, getPocket, pocketNow, requestStatus, tip, unlockKitKey, ty
 import { PaymentFailed } from "../../_ui/PaymentFailed";
 import { Svg } from "../../_ui/Svg";
 import { LocalPrice } from "../../_ui/LocalPrice";
+import { friendlyError } from "@/lib/person-error";
 
 type State =
   | { kind: "idle" }
@@ -88,7 +89,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
       setState({ kind: "working", step: "Confirming…" });
       await followUntilFinal(pocket, id, paymentHash, asset);
     } catch (e) {
-      const message = e instanceof Error ? e.message : "Something went wrong.";
+      const message = friendlyError(e, "Something went wrong.");
       setState({ kind: "error", message, needsPocket: /sign in/i.test(message) });
     }
   }

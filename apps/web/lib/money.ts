@@ -1,9 +1,9 @@
 import "server-only";
 import { alias } from "drizzle-orm/pg-core";
 import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
-import { assetOf, earningKind, sumByAsset, type AssetId, type AssetTotals, type EarningKind } from "@tsunagu/core";
+import { asEarnings, assetOf, earningKind, returnedAmount, sumByAsset, type AssetId, type AssetTotals, type EarningKind } from "@tsunagu/core";
 import { avatarOf, type Avatar } from "@tsunagu/core";
-import { blocks, campaignParticipants, campaigns, messages, paymentRequests, receipts, users } from "@tsunagu/db";
+import { blocks, campaignParticipants, campaigns, messages, paymentRequests, receipts, splitPayouts, users } from "@tsunagu/db";
 import { db } from "./server";
 
 /** Payments to a creator that the money screens show, in and waiting (open and failed never reached her). */
@@ -71,26 +71,43 @@ export async function incomingPayments(userId: string, limit: number): Promise<I
   }));
 }
 
-/** Paid to a creator between two moments, with what each was for and when (the paid time is the row's last change). */
-export async function paidBetween(userId: string, from: Date, to: Date) {
-  const rows = await db.select({ purpose: paymentRequests.purpose, assetId: paymentRequests.assetId, amount: paymentRequests.assetAmount, at: paymentRequests.updatedAt })
-    .from(paymentRequests)
-    .where(and(eq(paymentRequests.payeeUserId, userId), eq(paymentRequests.status, "paid"), gte(paymentRequests.updatedAt, from), lt(paymentRequests.updatedAt, to)));
-  return rows;
+/** Split shares recorded on each payment, by the payment they came from. */
+function sharesBySource() {
+  return db.select({ source: splitPayouts.sourceRequestId, total: sql<string>`sum(${splitPayouts.assetAmount})`.as("shared_total") })
+    .from(splitPayouts).groupBy(splitPayouts.sourceRequestId).as("shares");
+}
+
+/** One payment as earned: `amount` is what she kept; `sharedOut` what went (or goes) to collaborators. */
+export interface EarningAt { purpose: string; assetId: string; amount: bigint; sharedOut: bigint; at: Date }
+
+/**
+ * What a creator earned between two moments (all time when left out), one row per payment: what
+ * reached her less the split shares she owes collaborators on it (`earnedFrom` in @tsunagu/core).
+ * Home, Money and Stats all read their earnings here. The paid time is the row's last change.
+ */
+export async function earningsBetween(userId: string, from?: Date, to?: Date): Promise<EarningAt[]> {
+  const shares = sharesBySource();
+  const rows = await db.select({ purpose: paymentRequests.purpose, assetId: paymentRequests.assetId, amount: paymentRequests.assetAmount, at: paymentRequests.updatedAt,
+    sharedOut: sql<string>`coalesce(${shares.total}, 0)::text` })
+    .from(paymentRequests).leftJoin(shares, eq(shares.source, paymentRequests.id))
+    .where(and(eq(paymentRequests.payeeUserId, userId), eq(paymentRequests.status, "paid"),
+      from ? gte(paymentRequests.updatedAt, from) : undefined, to ? lt(paymentRequests.updatedAt, to) : undefined));
+  return asEarnings(rows.map((r) => ({ purpose: r.purpose, assetId: r.assetId, amount: r.amount, at: r.at, sharedOut: BigInt(r.sharedOut) })));
 }
 
 export interface WaitingSummary {
   count: number;
   totals: AssetTotals;
-  /** When the first of them goes back to its payer, if none is accepted. */
-  firstExpiry: string | null;
   /** Up to three of the people waiting, for the faces on the banner. */
   payers: Array<{ name: string; avatar: Avatar }>;
   /** How many different people are waiting. */
   people: number;
 }
 
-/** Payments waiting for the creator to open her pocket (she was away when they were sent). */
+/**
+ * Payments waiting for the creator to open her pocket (she was away when they were sent). When each
+ * goes back is the hub's own deadline for it (lib/waiting.ts), not this record's.
+ */
 export async function waitingFor(userId: string): Promise<WaitingSummary> {
   const payer = alias(users, "payer");
   const rows = await db.select({ assetId: paymentRequests.assetId, amount: paymentRequests.assetAmount, expiresAt: paymentRequests.expiresAt,
@@ -107,7 +124,6 @@ export async function waitingFor(userId: string): Promise<WaitingSummary> {
   return {
     count: rows.length,
     totals: sumByAsset(rows),
-    firstExpiry: rows[0]?.expiresAt.toISOString() ?? null,
     payers: people.slice(0, 3),
     people: people.length,
   };
@@ -120,12 +136,19 @@ export async function heldFor(userId: string): Promise<AssetTotals> {
   return sumByAsset(rows);
 }
 
-/** Held money that went back to fans, in full, between two moments (orders that didn't fill, questions not answered). */
-export async function returnedBetween(userId: string, from: Date, to: Date): Promise<AssetTotals> {
-  const rows = await db.select({ assetId: paymentRequests.assetId, amount: sql<bigint>`${paymentRequests.assetAmount} + ${paymentRequests.platformFee}`.mapWith(BigInt) }).from(paymentRequests)
+/**
+ * Held money that went back to fans, in full (`returnedAmount`: what they put in, fee included),
+ * between two moments or all time (orders that didn't fill, questions not answered), and how many
+ * people it went back to. Money and Stats both read it here.
+ */
+export async function returnedBetween(userId: string, from?: Date, to?: Date): Promise<{ totals: AssetTotals; people: number }> {
+  const rows = await db.select({ assetId: paymentRequests.assetId, amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee, payer: paymentRequests.payerUserId }).from(paymentRequests)
     .where(and(eq(paymentRequests.payeeUserId, userId), eq(paymentRequests.status, "refunded"), eq(paymentRequests.kind, "hold"),
-      gte(paymentRequests.updatedAt, from), lt(paymentRequests.updatedAt, to)));
-  return sumByAsset(rows);
+      from ? gte(paymentRequests.updatedAt, from) : undefined, to ? lt(paymentRequests.updatedAt, to) : undefined));
+  return {
+    totals: sumByAsset(rows.map((r) => ({ assetId: r.assetId, amount: returnedAmount(r) }))),
+    people: new Set(rows.map((r) => r.payer).filter((p): p is string => p !== null)).size,
+  };
 }
 
 export type OrderPhase = "open" | "full" | "settling" | "paid" | "refunding" | "refunded";
@@ -174,10 +197,13 @@ export async function moneyOrders(userId: string, limit: number): Promise<{ orde
     .orderBy(sql`case when ${campaigns.status} in ('open', 'filled', 'settling', 'partial', 'closing') then 0 else 1 end`, desc(campaigns.updatedAt));
   const shown = rows.slice(0, limit);
   if (shown.length === 0) return { orders: [], total: rows.length };
+  const shares = sharesBySource();
+  // `net` is what she kept: what reached her less collaborators' split shares, as everywhere else.
   const people = await db.select({ campaignId: campaignParticipants.campaignId, status: campaignParticipants.status,
-    n: sql<number>`count(*)::int`, net: sql<string>`coalesce(sum(${paymentRequests.assetAmount}), 0)::text`,
+    n: sql<number>`count(*)::int`, net: sql<string>`coalesce(sum(greatest(${paymentRequests.assetAmount} - coalesce(${shares.total}, 0), 0)), 0)::text`,
     gross: sql<string>`coalesce(sum(${paymentRequests.assetAmount} + ${paymentRequests.platformFee}), 0)::text` })
     .from(campaignParticipants).innerJoin(paymentRequests, eq(campaignParticipants.paymentRequestId, paymentRequests.id))
+    .leftJoin(shares, eq(shares.source, paymentRequests.id))
     .where(inArray(campaignParticipants.campaignId, shown.map((r) => r.id)))
     .groupBy(campaignParticipants.campaignId, campaignParticipants.status);
   const of = (id: string, status: string) => people.find((p) => p.campaignId === id && p.status === status);

@@ -66,8 +66,12 @@ export function OrderStatus({ view, role }: { view: ShopOrderView; role: "buyer"
           <button type="button" className="btn" disabled={busy} onClick={() => act("send")}>Mark as sent</button>
         </>
       )}
-      {role === "buyer" && view.paid === "paid" && view.status !== "received" && (
-        <button type="button" className={view.status === "sent" ? "btn" : "btn second plain"} disabled={busy} onClick={() => act("receive")}>I got it</button>
+      {/* "I got it" only once it has left the seller: nothing can arrive before it's sent. */}
+      {role === "buyer" && view.paid === "paid" && view.status === "sent" && (
+        <button type="button" className="btn" disabled={busy} onClick={() => act("receive")}>I got it</button>
+      )}
+      {role === "buyer" && view.paid === "paid" && view.status === "new" && (
+        <p className="hint" data-testid="shop-wait-send">{view.creatorName} gets it ready next and marks it sent, with a note. You&apos;ll confirm it here when it arrives.</p>
       )}
     </main>
     </>

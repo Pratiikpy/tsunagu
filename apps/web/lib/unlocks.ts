@@ -1,4 +1,5 @@
 import "server-only";
+import { ccc } from "@ckb-ccc/core";
 import { assetOf, type AssetId, type LocalPricing } from "@tsunagu/core";
 import { localOf, todayPrices } from "./local-pricing";
 import { and, asc, eq, ne } from "drizzle-orm";
@@ -37,4 +38,17 @@ export async function paidUnlock(userId: string, blockId: string) {
   const [r] = await db.select({ id: paymentRequests.id, paymentHash: paymentRequests.paymentHash, status: paymentRequests.status }).from(paymentRequests)
     .where(and(eq(paymentRequests.payerUserId, userId), eq(paymentRequests.blockId, blockId), eq(paymentRequests.purpose, "unlock"), eq(paymentRequests.status, "paid")));
   return r ?? null;
+}
+
+/**
+ * The payer's own unlock request whose hash the secret opens, or null. Holding the secret is proof
+ * of payment: the creator's pocket reveals it only when the payment settles (ADR-20, as the apps
+ * API's proof, ADR-22).
+ */
+export async function provenUnlock(userId: string, blockId: string, secret: string | null) {
+  if (!secret || !/^0x[0-9a-f]{64}$/i.test(secret)) return null;
+  const hash = ccc.hashCkb(secret.toLowerCase());
+  const [r] = await db.select({ id: paymentRequests.id, paymentHash: paymentRequests.paymentHash, status: paymentRequests.status }).from(paymentRequests)
+    .where(and(eq(paymentRequests.payerUserId, userId), eq(paymentRequests.blockId, blockId), eq(paymentRequests.purpose, "unlock"), eq(paymentRequests.paymentHash, hash)));
+  return r && !["failed", "refunded", "expired"].includes(r.status) ? r : null;
 }

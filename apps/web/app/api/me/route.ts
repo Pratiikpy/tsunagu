@@ -1,6 +1,6 @@
-import { eq } from "drizzle-orm";
-import { AVATARS, NOTIFY_GROUPS, THEMES, validTimeZone } from "@tsunagu/core";
-import { users } from "@tsunagu/db";
+import { and, eq, inArray, ne } from "drizzle-orm";
+import { AVATARS, NOTIFY_GROUPS, renamedBlockTitle, THEMES, validTimeZone } from "@tsunagu/core";
+import { blocks, users } from "@tsunagu/db";
 import { db, jsonError, requireUser } from "@/lib/server";
 import { rememberTimeZone } from "@/lib/time-zone";
 
@@ -44,6 +44,20 @@ export async function PATCH(request: Request) {
     if (Object.keys(patch).length === 0) return Response.json({ ok: true });
   }
   if (Object.keys(patch).length === 0) return jsonError(400, "Nothing to change");
-  await db.update(users).set(patch).where(eq(users.id, user.id));
+  await db.transaction(async (tx) => {
+    await tx.update(users).set(patch).where(eq(users.id, user.id));
+    // A new name on her page: blocks still titled as they started ("Send <old name> a treat") follow
+    // it, so the page never names her two ways. Titles she wrote herself stay as they are.
+    if (patch.displayName !== undefined && patch.displayName !== user.displayName) {
+      const newName = patch.displayName || user.handle || "";
+      const earlier = [user.displayName, user.handle ?? ""];
+      const named = await tx.select({ id: blocks.id, type: blocks.type, title: blocks.title }).from(blocks)
+        .where(and(eq(blocks.userId, user.id), inArray(blocks.type, ["tip", "ask", "membership"]), ne(blocks.status, "archived")));
+      for (const b of named) {
+        const title = newName ? renamedBlockTitle(b.title, b.type, earlier, newName) : null;
+        if (title) await tx.update(blocks).set({ title }).where(eq(blocks.id, b.id));
+      }
+    }
+  });
   return Response.json({ ok: true });
 }

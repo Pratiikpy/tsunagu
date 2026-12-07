@@ -13,7 +13,7 @@ const LOOKS: Array<{ id: Theme; name: string; desc: string; art: string }> = [
   { id: "notebook", name: "Notebook", desc: "Lined paper, tape and doodles. Feels like a handmade zine.", art: LOOK[4] },
 ];
 
-export function LookPicker({ current }: { current: Theme }) {
+export function LookPicker({ current, onboarding, returnTo }: { current: Theme; onboarding: boolean; returnTo: "/home" | "/home/settings" }) {
   const router = useRouter();
   const [picked, setPicked] = useState<Theme>(current);
   const [busy, setBusy] = useState(false);
@@ -28,15 +28,15 @@ export function LookPicker({ current }: { current: Theme }) {
       setError("That didn't save. Check your connection and try again.");
       return;
     }
-    router.push("/home");
+    router.push(returnTo);
   }
 
   return (
     <div className="phone">
       <header className="look-scene">
         <img src="/art/boardv3themes-1.svg" alt="" />
-        <Link href="/home" aria-label="Back" className="round-btn press top-left"><Svg svg={LOOK[0]} /></Link>
-        <div className="chip top-right"><Svg svg={LOOK[1]} />Step 3 of 3</div>
+        <Link href={returnTo} aria-label={returnTo === "/home/settings" ? "Back to settings" : "Back"} className="round-btn press top-left"><Svg svg={LOOK[0]} /></Link>
+        {onboarding && <div className="chip top-right" data-testid="look-step"><Svg svg={LOOK[1]} />Step 3 of 3</div>}
         <div className="look-title">
           <span lang="ja" className="pill wait">きせかえ</span>
           <h1 className="display">Pick a look<br />for your page</h1>

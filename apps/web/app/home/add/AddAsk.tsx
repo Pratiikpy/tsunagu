@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { Svg } from "../../_ui/Svg";
+import { friendlyError, PersonError } from "@/lib/person-error";
 
 /**
  * Creates a draft reply-or-refund block. Each question's money is held with the creator's pledge
@@ -18,16 +19,16 @@ export function AddAsk({ icon, plus, settings, rpId }: { icon: string; plus: str
     try {
       setStep("Unlocking your pocket…");
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
-      if (!pocket?.channelId || (await pocket.isClosed())) throw new Error("Set up your pocket first: that is where question money is held.");
+      if (!pocket?.channelId || (await pocket.isClosed())) throw new PersonError("Set up your pocket first: that is where question money is held.");
       const creatorPledgeKey = await pocket.pledgePublicKey();
       setStep("Adding…");
       const r = await fetch("/api/blocks", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "ask", creatorPledgeKey }) });
       const j = (await r.json().catch(() => ({}))) as { id?: string; error?: string };
-      if (!r.ok || !j.id) throw new Error(j.error ?? "That didn't work. Try again.");
+      if (!r.ok || !j.id) throw new PersonError(j.error ?? "That didn't work. Try again.");
       router.push(`/home/blocks/${j.id}`);
     } catch (e) {
       setStep(null);
-      setError(e instanceof Error ? e.message : "That didn't work. Try again.");
+      setError(friendlyError(e, "That didn't work. Try again."));
     }
   }
   return (

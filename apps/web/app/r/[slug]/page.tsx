@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, eq, ne } from "drizzle-orm";
 import { assetOf, formatAmount } from "@tsunagu/core";
-import { campaignParticipants, campaigns, messages, paymentRequests, receipts } from "@tsunagu/db";
+import { campaignParticipants, campaigns, messages, paymentRequests, receipts, users } from "@tsunagu/db";
 import { db } from "@/lib/server";
 import { payoutsFor } from "@/lib/splits";
 import { LocalPrice, type Rates } from "../../_ui/LocalPrice";
@@ -34,6 +34,9 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
   const [order] = await db.select({ campaignId: campaigns.id, attestation: campaigns.attestation }).from(campaignParticipants)
     .innerJoin(campaigns, eq(campaignParticipants.campaignId, campaigns.id))
     .where(and(eq(campaignParticipants.paymentRequestId, r.paymentRequestId), ne(campaigns.kind, "ask")));
+  // The person paid is named as their page names them now; the handle is only their link.
+  const [payee] = await db.select({ name: users.displayName }).from(users).where(eq(users.handle, r.payeeHandle));
+  const payeeName = payee?.name || r.payeeHandle;
   const quote = (q?.quote ?? null) as Rates | null;
   const asset = assetOf(q?.assetId);
   const total = BigInt(s.amount) + BigInt(s.fee);
@@ -42,7 +45,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
     ["Paid", formatAmount(total, asset)],
     ["Tsunagu fee", formatAmount(BigInt(s.fee), asset)],
     ["From", r.payerLabel],
-    ["To", `tsunagu/${r.payeeHandle}`],
+    ["To", payeeName],
     ["Time", TIME.format(new Date(s.paidAt))],
     ["Receipt no.", slug],
   ];
@@ -50,7 +53,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
     <div className="phone receipt-page">
       <Svg svg={fillPattern(RECEIPT[0])} />
       <header className="receipt-top">
-        <Link href={`/${r.payeeHandle}`} aria-label={`Back to ${r.payeeHandle}'s page`} className="round-btn press"><Svg svg={RECEIPT[1]} /></Link>
+        <Link href={`/${r.payeeHandle}`} aria-label={`Back to ${payeeName}'s page`} className="round-btn press"><Svg svg={RECEIPT[1]} /></Link>
         <span style={{ fontWeight: 900, fontSize: 15 }}>Receipt</span>
       </header>
       <article className="ticket">
@@ -58,23 +61,26 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
         <div className="ticket-body">
           <div className="hanko" aria-label="Paid"><span className="display">Paid</span><span lang="ja">支払済</span></div>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}><Svg svg={RECEIPT[3]} /><span className="ticket-kicker">Tsunagu receipt <span lang="ja">領収書</span></span></div>
-          <p className="ticket-sub">{r.payeeHandle} received</p>
+          <p className="ticket-sub">{payeeName} received</p>
           <h1 className="display ticket-amount" data-testid="receipt-amount">{formatAmount(BigInt(s.amount), asset)}</h1>
-          {quote && <p className="ticket-sub" data-testid="receipt-local"><LocalPrice shannons={BigInt(s.amount)} rates={quote} asset={asset} prefix="Worth " /> when paid, at {quote.source}&apos;s rate</p>}
+          {/* CKB's worth moves, so its rate at the time is named; RUSD is pegged to the dollar. */}
+          {quote && (asset === "rusd"
+            ? <p className="ticket-sub" data-testid="receipt-local"><LocalPrice shannons={BigInt(s.amount)} rates={quote} asset={asset} prefix="Worth " suffix="." /> One RUSD is pegged to one US dollar.</p>
+            : <p className="ticket-sub" data-testid="receipt-local"><LocalPrice shannons={BigInt(s.amount)} rates={quote} asset={asset} prefix="Worth " /> when paid, at {quote.source}&apos;s rate</p>)}
           <hr />
           {rows.map(([k, v]) => <div key={k} className="ticket-row"><span>{k}</span><strong>{v}</strong></div>)}
           {payouts.length > 0 && (
             <div data-testid="receipt-split" style={{ display: "grid", gap: 6 }}>
               <hr />
               <span className="ticket-kicker">Split between {payouts.length + 1}</span>
-              <div className="ticket-row"><span>{r.payeeHandle} keeps</span><strong>{formatAmount(BigInt(s.amount) - payouts.reduce((t, p) => t + BigInt(p.amount), 0n), asset)}</strong></div>
+              <div className="ticket-row"><span>{payeeName} keeps</span><strong>{formatAmount(BigInt(s.amount) - payouts.reduce((t, p) => t + BigInt(p.amount), 0n), asset)}</strong></div>
               {payouts.map((p) => (
                 <div key={p.id} className="ticket-row" data-testid="receipt-share" data-status={p.status}>
-                  <span>{p.handle} · {p.basisPoints / 100}%</span>
+                  <span>{p.name} · {p.basisPoints / 100}%</span>
                   <strong>{formatAmount(BigInt(p.amount), p.assetId)} · {p.status === "paid" ? "Paid" : p.inFlight ? "On its way" : "Waiting to send"}</strong>
                 </div>
               ))}
-              <span style={{ fontSize: 12, color: "var(--sub)" }}>Each share is sent on its own and arrives less the 1% network fee.</span>
+              <span style={{ fontSize: 12, color: "var(--sub)" }}>Each share is sent on its own and arrives less Tsunagu's 1% fee.</span>
             </div>
           )}
         </div>
@@ -83,14 +89,14 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
         {note?.public && (
           <>
             <div className="ticket-tear" aria-hidden="true"><span /><span /><i /></div>
-            <div className="ticket-note"><span className="ticket-kicker">Their note</span><p>{note.body}</p>{note.reply && <p className="wall-reply" data-testid="receipt-reply"><span className="who">{r.payeeHandle} replied</span>{note.reply}</p>}</div>
+            <div className="ticket-note"><span className="ticket-kicker">Their note</span><p>{note.body}</p>{note.reply && <p className="wall-reply" data-testid="receipt-reply"><span className="who">{payeeName} replied</span>{note.reply}</p>}</div>
           </>
         )}
         <Svg svg={RECEIPT[5]} />
       </article>
       <img src="/art/boardv3receipt-1.svg" alt="" className="receipt-art" />
       <div className="receipt-actions">
-        <ShareButton name={`Receipt for tsunagu/${r.payeeHandle}`} icon={RECEIPT[6]} label="Share receipt" wide />
+        <ShareButton name={`Receipt for ${payeeName}`} icon={RECEIPT[6]} label="Share receipt" wide />
         <Link href={`/${r.payeeHandle}`} className="btn second">Done</Link>
       </div>
     </div>

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { friendlyError, getPocket, openFunded, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { useWalletFunding, WalletPanel } from "../_ui/WalletFunding";
 import { sealUnlockKeys } from "@/lib/unlock-client";
+import { PersonError } from "@/lib/person-error";
 
 const DEV_FUNDING = 300n * 100_000_000n;
 /** The helper's pocket filled from the person's wallet: 100 CKB reserve plus a little. */
@@ -60,12 +61,12 @@ export function HelperScreen({ hasMain, hasHelper, name, settings, rpId }: Props
       kit.current = await unlockKitKey(rpId);
       setStep(hasHelper ? "Opening the helper…" : "Setting up the helper on this computer…");
       const p = await getPocket(settings, kit.current, true, "helper");
-      if (!p) throw new Error("The helper couldn't open");
+      if (!p) throw new PersonError("The helper couldn't open");
       if (!p.channelId || (await p.isClosed())) {
         // Off the dev chain the helper's channel is filled from the person's wallet: it only
         // receives, so the smallest pocket will do (most of it is the reserve, returned on close).
         const wallet = settings.devChain ? undefined : await funding.source();
-        if (!settings.devChain && !wallet) throw new Error("Connect your CKB wallet first. It sets up the helper's pocket.");
+        if (!settings.devChain && !wallet) throw new PersonError("Connect your CKB wallet first. It sets up the helper's pocket.");
         await openFunded(p, settings, wallet ? HELPER_WALLET_FUNDING : DEV_FUNDING, setStep, wallet);
       }
       await p.fillHashPool();

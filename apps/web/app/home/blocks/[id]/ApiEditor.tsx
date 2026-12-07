@@ -17,10 +17,10 @@ const SCOPE: Record<ApiScope, [string, string]> = {
   group_orders: ["Group order progress", "How many joined, time left"],
 };
 
-type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; title: string; price: string; scopes: ApiScope[]; description: string; address: string; month: { calls: number; /** Earned this month, per asset, ready to show ("12 CKB · 3 RUSD"). */ earned: string }; asset: AssetId; rusdAvailable: boolean };
+type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; title: string; price: string; scopes: ApiScope[]; description: string; address: string; month: { calls: number; /** Earned this month, per asset, ready to show ("12 CKB · 3 RUSD"). */ earned: string }; asset: AssetId; rusdAvailable: boolean; /** Why the asset can no longer change (the block has taken money), or null. */ assetLocked?: string | null };
 
 /** Access for apps and AI agents (design board C_EditApi). */
-export function ApiEditor({ asset: initialAsset, rusdAvailable, id, local, status, title: initialTitle, price: initialPrice, scopes: initialScopes, description, address, month }: Props) {
+export function ApiEditor({ asset: initialAsset, rusdAvailable, assetLocked = null, id, local, status, title: initialTitle, price: initialPrice, scopes: initialScopes, description, address, month }: Props) {
   const exit = useEditorExit();
   const [title, setTitle] = useState(initialTitle);
   const [asset, setAsset] = useState<AssetId>(initialAsset);
@@ -48,7 +48,7 @@ export function ApiEditor({ asset: initialAsset, rusdAvailable, id, local, statu
     <EditorShell art="/art/boardceditapi-1.svg" title="Access for apps" jp="つかうたびに" backIcon={EDIT[0]}>
         <p className="sub" style={{ margin: 0 }}>Apps and AI agents pay a tiny amount for each request, from their own Fiber node.</p>
         <label className="form-field"><span>Title</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
-        {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} legend="Apps pay in" />}
+        {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} lockedReason={assetLocked} legend="Apps pay in" />}
         {pu.select}
         <label className="form-field"><span>Price per request ({pu.label})</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
         {pu.today(price) && <p className="hint">{pu.today(price)}</p>}

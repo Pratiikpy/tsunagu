@@ -82,7 +82,7 @@ test("T-4 and T-5: held money when the creator never returns, and when the fan i
   // T-5: the creator answers and settles while that fan is offline.
   await creator.page.goto(t5.askPath);
   await creator.page.getByLabel("Your answer").fill("Answered while you were away.");
-  await creator.page.getByRole("button", { name: "Send answer and get paid 10 CKB" }).click();
+  await creator.page.getByRole("button", { name: "Send answer and get paid 9.9 CKB" }).click();
   await expect(creator.page.getByTestId("ask-paid")).toBeVisible({ timeout: 600_000 });
 
   // T-4: the creator's browser profile is gone for good.

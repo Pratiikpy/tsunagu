@@ -1,5 +1,6 @@
 "use client";
 
+import { suggestHandle } from "@tsunagu/core";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ICONS as LD } from "../_boards/V3Landing";
@@ -9,13 +10,16 @@ type Check = { name: string; available: boolean; reason?: string };
 
 /**
  * "Claim your link" (board V3Landing): the name is checked as it is typed, the same check the
- * sign-up uses, and Claim hands it to the sign-up flow, which asks for a passkey.
+ * sign-up uses, and Claim hands it to the sign-up flow, which asks for a passkey. What a link can't
+ * carry (spaces, capitals, symbols) is turned into the name it becomes, and the hint says so.
  */
 export function ClaimLink({ id }: { id: string }) {
   const router = useRouter();
   const [handle, setHandle] = useState("");
   const [check, setCheck] = useState<Check | null>(null);
-  const clean = handle.trim().toLowerCase().replace(/^tsunagu\//, "");
+  const typed = handle.trim().replace(/^tsunagu\//i, "");
+  const clean = suggestHandle(handle);
+  const changed = typed !== "" && clean !== typed;
   const valid = /^[a-z0-9_]{3,30}$/.test(clean);
 
   useEffect(() => {
@@ -31,13 +35,22 @@ export function ClaimLink({ id }: { id: string }) {
   }, [clean, valid]);
 
   const known = valid && check?.name === clean ? check : null;
-  const hint = handle && !valid ? "3 to 30 letters, numbers or _"
-    : known && !known.available ? (known.reason ?? "Someone already has this name. Try another.")
-    : known ? `tsunagu/${known.name} is free to claim. Setting up takes a passkey and one top-up.`
-    : "Free to claim. Setting up takes a passkey and one top-up.";
+  const becomes = changed && clean ? `Links use only a–z, 0–9 and _, so this becomes tsunagu/${clean}. ` : "";
+  const hint = handle && !valid ? (becomes ? `${becomes}A link needs 3 to 30 of them.` : "3 to 30 letters, numbers or _")
+    : known && !known.available ? `${becomes}${known.reason ?? "Someone already has this name. Try another."}`
+    : known ? `${becomes}${becomes ? "It's" : `tsunagu/${known.name} is`} free to claim. Setting up takes a passkey and one top-up.`
+    : becomes || "Free to claim. Setting up takes a passkey and one top-up.";
+
+  function handleSubmit() {
+    const q = new URLSearchParams();
+    if (clean) q.set("h", clean);
+    if (changed) q.set("typed", typed.slice(0, 40));
+    const s = q.toString();
+    router.push(s ? `/start?${s}` : "/start");
+  }
 
   return (
-    <form className="ld-claim" onSubmit={(e) => { e.preventDefault(); router.push(valid ? `/start?h=${encodeURIComponent(clean)}` : "/start"); }}>
+    <form className="ld-claim" onSubmit={(e) => { e.preventDefault(); handleSubmit(); }}>
       <label htmlFor={id} className="ld-claim-label">Claim your link</label>
       <div className="ld-claim-row">
         <div className="ld-claim-field">
@@ -47,7 +60,7 @@ export function ClaimLink({ id }: { id: string }) {
         </div>
         <button type="submit" className="btn ld-claim-btn">Claim it<Svg svg={LD[14]} /></button>
       </div>
-      <span id={`${id}-hint`} className={`ld-claim-hint${known && !known.available ? " taken" : ""}`} aria-live="polite">
+      <span id={`${id}-hint`} className={`ld-claim-hint${known && !known.available ? " taken" : ""}`} aria-live="polite" data-testid="claim-hint">
         {hint}
       </span>
     </form>

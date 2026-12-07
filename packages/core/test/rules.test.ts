@@ -1,5 +1,11 @@
+import { mkdirSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { holdFinalExpiryDelta, lockTimes, MAX_HOLD_DEADLINE_MS, MAX_TLC_EXPIRY_LIMIT_MS, TRAMPOLINE_MARGIN_MS, validateGroupOrder, validateHandle, validateMessage, MAX_OPEN_HOLDS_PER_CREATOR } from "../src/rules.js";
+// @ts-expect-error -- a plain Node script with no types; the test only calls its exported functions.
+import { appRouteSegments } from "../../../scripts/app-routes.mjs";
+import { APP_ROUTE_SEGMENTS } from "../src/app-routes.js";
+import { holdFinalExpiryDelta, lockTimes, MAX_HOLD_DEADLINE_MS, MAX_TLC_EXPIRY_LIMIT_MS, RESERVED_HANDLES, suggestHandle, TRAMPOLINE_MARGIN_MS, validateGroupOrder, validateHandle, validateMessage, MAX_OPEN_HOLDS_PER_CREATOR } from "../src/rules.js";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -15,6 +21,47 @@ describe("handle", () => {
     expect(validateHandle("admin").ok).toBe(false);
     expect(validateHandle("api").ok).toBe(false);
     for (const route of ["start", "signin", "home", "pocket", "r"]) expect(validateHandle(route).ok).toBe(false);
+  });
+  test("the audit's claimable app pages are reserved", () => {
+    for (const route of ["money", "look", "clubs", "helper", "settle", "bill", "asks", "embed", "overlay", "shop_orders"]) {
+      expect(validateHandle(route)).toEqual({ ok: false, field: "handle", reason: "This name belongs to a Tsunagu page. Try another" });
+    }
+  });
+});
+
+describe("a typed name made into a link", () => {
+  test("spaces and symbols are turned into a name a link can carry", () => {
+    expect(suggestHandle("hana shop!")).toBe("hana_shop");
+    expect(suggestHandle("  Hana's Sticker-Shop  ")).toBe("hanas_sticker_shop");
+    expect(suggestHandle("tsunagu/mika.draws")).toBe("mika_draws");
+    expect(suggestHandle("__a  b__")).toBe("a_b");
+  });
+  test("a valid name is left as it is, a long one is cut to 30", () => {
+    expect(suggestHandle("mika_draws")).toBe("mika_draws");
+    expect(suggestHandle("a".repeat(40))).toBe("a".repeat(30));
+    expect(suggestHandle(`${"a".repeat(29)} b`)).toBe("a".repeat(29));
+  });
+  test("nothing usable is an empty name", () => {
+    expect(suggestHandle("!!! ")).toBe("");
+    expect(suggestHandle("ハナ")).toBe("");
+  });
+});
+
+describe("the app's own routes are reserved, read from the route folders", () => {
+  test("the generated list matches apps/web/app and apps/web/public today (run `node scripts/app-routes.mjs` if not)", () => {
+    expect([...APP_ROUTE_SEGMENTS]).toEqual(appRouteSegments());
+  });
+  test("every top-level route a handle could spell is refused", () => {
+    const routes = appRouteSegments() as string[];
+    expect(routes.length).toBeGreaterThan(10);
+    for (const route of routes) expect(RESERVED_HANDLES.has(route), route).toBe(true);
+  });
+  test("a new route folder is picked up, private and dynamic folders are not", () => {
+    const app = mkdtempSync(join(tmpdir(), "routes-app-"));
+    const pub = mkdtempSync(join(tmpdir(), "routes-public-"));
+    for (const dir of ["gifts", "shop-orders", "_ui", "[handle]", "(group)", "@slot"]) mkdirSync(join(app, dir));
+    mkdirSync(join(pub, "art"));
+    expect(appRouteSegments(app, pub)).toEqual(["art", "gifts", "shop_orders"]);
   });
 });
 

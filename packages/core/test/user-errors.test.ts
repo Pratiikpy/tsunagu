@@ -1,0 +1,30 @@
+import { describe, expect, test } from "vitest";
+import { explainOutsideError } from "../src/user-errors.js";
+
+describe("outside failures become plain sentences with a next step", () => {
+  test("a device without the passkey (the audit's Firefox words) says so and where to go", () => {
+    const say = explainOutsideError("NotAllowedError", "Resident credentials or empty 'allowCredentials' lists are not supported at this time.");
+    expect(say).toMatch(/doesn't have your Tsunagu passkey/);
+    expect(say).toMatch(/New phone and helper/);
+    expect(explainOutsideError("NotSupportedError", "")).toBe(say);
+  });
+  test("a closed or timed-out passkey prompt", () => {
+    expect(explainOutsideError("NotAllowedError", "The operation either timed out or was not allowed. See: https://www.w3.org/TR/webauthn-2/#sctn-privacy-considerations-client.")).toMatch(/closed or timed out, so nothing changed/);
+  });
+  test("the pocket refusing a step (the audit's signer words) is never shown raw", () => {
+    const say = explainOutsideError("Error", "balances do not match authorized TLC transitions");
+    expect(say).toMatch(/Your pocket stopped this payment/);
+    expect(say).not.toMatch(/TLC/);
+  });
+  test("the hub short of coins for a new pocket", () => {
+    expect(explainOutsideError("Error", "JsValue(\"capacity not enough\")")).toMatch(/its side of the network is busy/);
+  });
+  test("no connection", () => {
+    expect(explainOutsideError("TypeError", "Failed to fetch")).toMatch(/couldn't be reached/);
+    expect(explainOutsideError("TypeError", "NetworkError when attempting to fetch resource.")).toMatch(/couldn't be reached/);
+  });
+  test("anything unknown is left to the caller's fallback", () => {
+    expect(explainOutsideError("Error", "Unexpected token < in JSON at position 0")).toBeNull();
+    expect(explainOutsideError("", "")).toBeNull();
+  });
+});

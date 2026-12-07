@@ -12,8 +12,9 @@ import { ImagePicker } from "../../../_ui/ImagePicker";
 import { Svg } from "../../../_ui/Svg";
 import { EditorShell, useEditorExit } from "./EditorShell";
 import { usePriceUnit } from "../../../_ui/PriceUnit";
+import { friendlyError, PersonError } from "@/lib/person-error";
 
-type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; title: string; config: Omit<UnlockConfig, "price"> & { price: string }; settings: PocketSettings; rpId: string; asset: AssetId; rusdAvailable: boolean };
+type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; title: string; config: Omit<UnlockConfig, "price"> & { price: string }; settings: PocketSettings; rpId: string; asset: AssetId; rusdAvailable: boolean; /** Why the asset can no longer change (the block has taken money), or null. */ assetLocked?: string | null };
 
 const sizeLabel = (n: number) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
@@ -21,7 +22,7 @@ const sizeLabel = (n: number) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} 
  * Set up an unlock (design board C_EditUnlock). The file is encrypted in this browser before it is
  * uploaded; Tsunagu stores only ciphertext and cannot open it.
  */
-export function UnlockEditor({ asset: initialAsset, rusdAvailable, id, local, status, title: initialTitle, config, settings, rpId }: Props) {
+export function UnlockEditor({ asset: initialAsset, rusdAvailable, assetLocked = null, id, local, status, title: initialTitle, config, settings, rpId }: Props) {
   const exit = useEditorExit();
   const [title, setTitle] = useState(initialTitle);
   const [asset, setAsset] = useState<AssetId>(initialAsset);
@@ -47,7 +48,7 @@ export function UnlockEditor({ asset: initialAsset, rusdAvailable, id, local, st
         setStep("Unlocking your key…");
         const kitKey = await unlockKitKey(rpId);
         const pocket = await getPocket(settings, kitKey, false);
-        if (!pocket?.channelId) throw new Error("Set up your pocket first: that is where unlocks are paid.");
+        if (!pocket?.channelId) throw new PersonError("Set up your pocket first: that is where unlocks are paid.");
         setStep(`Encrypting ${file.name} on this device…`);
         await uploadUnlockFile(id, file, kitKey);
         setStep("Getting it ready to sell…");
@@ -60,11 +61,11 @@ export function UnlockEditor({ asset: initialAsset, rusdAvailable, id, local, st
         body: JSON.stringify({ title, asset, config: { price: shannons.toString(), description, cover, local: pu.local({ price }) }, status: nextStatus }),
       });
       const j = (await r.json().catch(() => ({}))) as { error?: string };
-      if (!r.ok) throw new Error(j.error ?? "That didn't save. Try again.");
+      if (!r.ok) throw new PersonError(j.error ?? "That didn't save. Try again.");
       exit("saved");
     } catch (e) {
       setStep(null);
-      setError(e instanceof Error ? e.message : "That didn't work. Try again.");
+      setError(friendlyError(e, "That didn't work. Try again."));
     }
   }
 
@@ -86,7 +87,7 @@ export function UnlockEditor({ asset: initialAsset, rusdAvailable, id, local, st
           </span>
         </label>
         <label className="form-field"><span>Title</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
-        {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} legend="Buyers pay in" />}
+        {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} lockedReason={assetLocked} legend="Buyers pay in" />}
         {pu.select}
         <label className="form-field"><span>Price ({pu.label})</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
         {pu.today(price) && <p className="hint">{pu.today(price)}</p>}

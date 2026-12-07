@@ -26,6 +26,43 @@ export function earningKind(purpose: string): EarningKind {
   return PURPOSE_KIND[purpose] ?? "other";
 }
 
+/**
+ * One payment that reached a creator, as the money screens read it: what reached her pocket (after
+ * Tsunagu's fee) and the split shares recorded on it for collaborators (ADR-21).
+ */
+export interface PaidToCreator {
+  readonly purpose: string;
+  readonly assetId: string | null | undefined;
+  /** What reached her: the payment's amount after Tsunagu's fee. */
+  readonly amount: bigint;
+  /** Split shares owed to collaborators from this payment, sent or still to send. */
+  readonly sharedOut: bigint;
+}
+
+/**
+ * What a creator earned from one payment: what reached her less the collaborators' split shares on
+ * it. The owner keeps the remainder (ADR-21), so a share is never hers, sent yet or not. This is the
+ * one definition Home, Money and Stats use, so their figures agree with each other and, once the
+ * shares are sent, with the pocket's own balance at the hub.
+ */
+export function earnedFrom(row: PaidToCreator): bigint {
+  const kept = row.amount - row.sharedOut;
+  return kept > 0n ? kept : 0n;
+}
+
+/**
+ * Each payment as the earning it is: `amount` becomes what she kept (net of split shares), every
+ * other field as it was. Feed the result to `splitByKind`, `earningsByMonth` or `sumByAsset`.
+ */
+export function asEarnings<T extends PaidToCreator>(rows: Iterable<T>): T[] {
+  return [...rows].map((row) => ({ ...row, amount: earnedFrom(row) }));
+}
+
+/** What went back to the people who paid, per payment: everything they put in, Tsunagu's fee included. */
+export function returnedAmount(row: { readonly amount: bigint; readonly fee: bigint }): bigint {
+  return row.amount + row.fee;
+}
+
 export interface KindPart { readonly kind: EarningKind; readonly amount: bigint }
 /** One asset's earnings, with the parts per kind in the fixed kind order (kinds with nothing left out). */
 export interface KindSplit { readonly asset: AssetId; readonly total: bigint; readonly parts: readonly KindPart[] }

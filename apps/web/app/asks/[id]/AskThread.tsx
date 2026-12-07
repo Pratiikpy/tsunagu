@@ -1,6 +1,6 @@
 "use client";
 
-import { ANSWER_MAX, formatAmount, UNLOCK_MAX_BYTES, validateAnswer } from "@tsunagu/core";
+import { ANSWER_MAX, formatAmount, platformFee, UNLOCK_MAX_BYTES, validateAnswer } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -13,6 +13,7 @@ import { PaymentFailed } from "../../_ui/PaymentFailed";
 import { Scene, TitleScene } from "../../_ui/Scene";
 import { Svg } from "../../_ui/Svg";
 import { Countdown } from "./Countdown";
+import { PersonError } from "@/lib/person-error";
 
 const HOW = {
   paid: '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>',
@@ -47,6 +48,8 @@ export function AskThread({ view, role, hasTreat, settings, rpId }: { view: AskV
   const [error, setError] = useState<string | null>(null);
   const [opened, setOpened] = useState<{ url: string; fileName: string } | null>(null);
   const price = formatAmount(BigInt(view.price), view.assetId);
+  // What reaches the creator: the price less Tsunagu's fee, as on every other payment.
+  const received = BigInt(view.price) > 0n ? formatAmount(platformFee(BigInt(view.price), settings.platformFeeBasisPoints).payeeAmount, view.assetId) : price;
   const w = WORDS[view.kind];
   const other = role === "creator" ? view.askerName : view.creatorName;
   // A booking's note is optional; a question or commission needs words.
@@ -57,7 +60,7 @@ export function AskThread({ view, role, hasTreat, settings, rpId }: { view: AskV
   async function unlockedPocket() {
     const kitKey = await unlockKitKey(rpId);
     const pocket = await getPocket(settings, kitKey, false);
-    if (!pocket) throw new Error("Open your pocket on this device first.");
+    if (!pocket) throw new PersonError("Open your pocket on this device first.");
     return { pocket, kitKey };
   }
 
@@ -72,7 +75,7 @@ export function AskThread({ view, role, hasTreat, settings, rpId }: { view: AskV
         setStep(`Receiving ${price} from ${other}…`);
         const requestId = view.paymentRequestId;
         const held = await pocket.settle(async () => ["held", "paid"].includes((await requestStatus(requestId).catch(() => null))?.status ?? ""), RECEIVE_LIMIT_MS);
-        if (!held) throw new Error(`${other}'s payment hasn't arrived yet. Keep this page open a little longer, or try again.`);
+        if (!held) throw new PersonError(`${other}'s payment hasn't arrived yet. Keep this page open a little longer, or try again.`);
       }
       // A commission's piece: encrypted here, uploaded once; its key reaches the asker only with payment.
       let piece: { assetId: string; contentKey: Uint8Array } | null = null;
@@ -84,14 +87,14 @@ export function AskThread({ view, role, hasTreat, settings, rpId }: { view: AskV
         setStep(view.kind === "booking" ? "Marking the session done…" : "Sending…");
         const r = await fetch(`/api/asks/${view.id}/answer`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ answer }) });
         const j = (await r.json().catch(() => ({}))) as { error?: string };
-        if (!r.ok) throw new Error(j.error ?? "That couldn't be sent. Try again.");
+        if (!r.ok) throw new PersonError(j.error ?? "That couldn't be sent. Try again.");
       }
       setStep(`Getting paid ${price}… keep this page open.`);
       const beforeCollect = piece
         ? (hash: string, secret: string) => wrapForAsker(view.id, (piece as { assetId: string }).assetId, (piece as { contentKey: Uint8Array }).contentKey, hash, secret)
         : undefined;
       const out = await confirmGroupOrder(pocket, view.campaignId, beforeCollect);
-      if (out.some((o) => o.outcome !== "settled")) throw new Error("Your delivery is saved, but the payment didn't finish. Open this page again to retry.");
+      if (out.some((o) => o.outcome !== "settled")) throw new PersonError("Your delivery is saved, but the payment didn't finish. Open this page again to retry.");
       router.refresh();
       setStep(null);
     } catch (e) {
@@ -106,7 +109,7 @@ export function AskThread({ view, role, hasTreat, settings, rpId }: { view: AskV
       setStep("Giving the money back…");
       const { pocket } = await unlockedPocket();
       const r = await fetch(`/api/asks/${view.id}/decline`, { method: "POST" });
-      if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "That didn't work. Try again.");
+      if (!r.ok) throw new PersonError(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "That didn't work. Try again.");
       await closeGroupOrder(pocket, view.campaignId).catch(() => 0);
       router.refresh();
       setStep(null);
@@ -122,9 +125,9 @@ export function AskThread({ view, role, hasTreat, settings, rpId }: { view: AskV
     try {
       setStep("Unlocking your pocket…");
       const { pocket } = await unlockedPocket();
-      if (!pocket.channelId || (await pocket.isClosed())) throw new Error("Open your pocket and add money first.");
+      if (!pocket.channelId || (await pocket.isClosed())) throw new PersonError("Open your pocket and add money first.");
       const have = await spendable(pocket, view.assetId);
-      if (have < BigInt(view.price)) throw new Error(`Your pocket has ${formatAmount(have, view.assetId)}; this needs ${price}. ${view.assetId === "ckb" ? "Add money" : "Add RUSD"} first.`);
+      if (have < BigInt(view.price)) throw new PersonError(`Your pocket has ${formatAmount(have, view.assetId)}; this needs ${price}. ${view.assetId === "ckb" ? "Add money" : "Add RUSD"} first.`);
       setStep(`Holding ${price} for ${view.creatorName}…`);
       await joinGroupOrder(pocket, view.campaignId);
       setStep(null);
@@ -204,7 +207,7 @@ export function AskThread({ view, role, hasTreat, settings, rpId }: { view: AskV
       {view.state === "refunded" && role === "asker" && <div className="info-row dashed" data-testid="ask-refunded"><span className="dot-icon matcha"><Svg svg={HOW.back} /></span><p><strong className="display" style={{ fontWeight: 400, fontSize: 16 }}>{price} back in your pocket</strong><br /><span className="sub">It came back by itself. Nothing to claim.</span></p></div>}
       {view.state === "refunded" && role === "creator" && <p className="hint" data-testid="ask-refunded">{view.declined ? `${other}'s ${price} went back.` : `Not ${w.delivered} by ${new Date(view.deadline).toLocaleDateString()}, so ${other}'s ${price} went back.`}</p>}
       {view.state === "failed" && role === "creator" && <p className="hint" data-testid="ask-not-held">{other}&apos;s money didn&apos;t reach you, so nothing is held and there is nothing to answer yet. If {other} holds it again, it shows on your home.</p>}
-      {view.state === "answered" && <p className="hint" data-testid="ask-paid">{role === "creator" ? `${price} paid to you on delivery.` : `${price} paid to ${view.creatorName} on delivery.`}</p>}
+      {view.state === "answered" && <p className="hint" data-testid="ask-paid">{role === "creator" ? `${received} paid to you on delivery (${price} less Tsunagu's ${settings.platformFeeBasisPoints / 100}% fee).` : `${price} paid to ${view.creatorName} on delivery.`}</p>}
       {role === "creator" && open && (
         <>
           {view.kind === "commission" && !view.delivery && !view.answer && (
@@ -224,7 +227,7 @@ export function AskThread({ view, role, hasTreat, settings, rpId }: { view: AskV
           {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
           {error && <div className="alert" role="alert">{error}</div>}
           <button type="button" className="btn" disabled={Boolean(step) || (!view.answer && !check.ok) || !sessionStarted} onClick={handleDeliver}>
-            {view.answer ? `Finish getting paid ${price}` : `${w.deliverVerb} and get paid ${price}`}
+            {view.answer ? `Finish getting paid ${received}` : `${w.deliverVerb} and get paid ${received}`}
           </button>
           {!view.answer && <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={handleDecline}>Can&apos;t do it: give the money back</button>}
         </>

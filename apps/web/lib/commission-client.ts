@@ -2,6 +2,7 @@
 
 import { decryptFile, encryptFile, newContentKey, UNLOCK_MAX_BYTES, unlockKeyFromSecret, unwrapForCreator, unwrapKey, wrapForCreator, wrapKey } from "@tsunagu/core";
 import type { Pocket } from "@tsunagu/pocket";
+import { PersonError } from "./person-error";
 
 /**
  * A commission's file, end to end encrypted (the unlock design, LLD §6.5). The creator's device
@@ -11,14 +12,14 @@ import type { Pocket } from "@tsunagu/pocket";
  */
 async function json<T>(r: Response): Promise<T> {
   const j = (await r.json().catch(() => ({}))) as T & { error?: string };
-  if (!r.ok) throw new Error(j.error ?? "That didn't work. Try again.");
+  if (!r.ok) throw new PersonError(j.error ?? "That didn't work. Try again.");
   return j;
 }
 
 /** Encrypt and upload the piece; returns its asset id and content key (kept in memory). */
 export async function uploadDelivery(askId: string, file: File, kitKey: CryptoKey): Promise<{ assetId: string; contentKey: Uint8Array }> {
-  if (file.size > UNLOCK_MAX_BYTES) throw new Error("Files can be up to 100 MB");
-  if (file.size === 0) throw new Error("That file is empty");
+  if (file.size > UNLOCK_MAX_BYTES) throw new PersonError("Files can be up to 100 MB");
+  if (file.size === 0) throw new PersonError("That file is empty");
   const contentKey = newContentKey();
   const sealed = await encryptFile(new Uint8Array(await file.arrayBuffer()), contentKey);
   const r = await fetch(`/api/asks/${askId}/delivery`, {
@@ -49,10 +50,10 @@ export async function openDelivery(
 ): Promise<{ url: string; fileName: string }> {
   const p = await pocket();
   const secret = p ? await p.paymentSecret(paymentHash) : null;
-  if (!secret) throw new Error("Open your pocket on the device you paid with to open this.");
+  if (!secret) throw new PersonError("Open your pocket on the device you paid with to open this.");
   const contentKey = await unwrapKey(await unlockKeyFromSecret(secret, paymentHash, d.assetId), wrap);
   const file = await fetch(`/api/asks/${askId}/delivery`);
-  if (!file.ok) throw new Error("The file couldn't be fetched. Try again.");
+  if (!file.ok) throw new PersonError("The file couldn't be fetched. Try again.");
   const plain = await decryptFile(new Uint8Array(await file.arrayBuffer()), contentKey);
   return { url: URL.createObjectURL(new Blob([new Uint8Array(plain)], { type: d.mime })), fileName: d.fileName };
 }

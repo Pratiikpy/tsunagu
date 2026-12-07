@@ -151,6 +151,10 @@ describe("shop item", () => {
     expect(nextFulfilment("sent", "receive", "creator")).toBeNull();
     expect(nextFulfilment("received", "send", "creator")).toBeNull();
   });
+  test("the buyer confirms only what the seller has sent: nothing can arrive before it leaves", () => {
+    expect(nextFulfilment("new", "receive", "buyer")).toBeNull();
+    expect(nextFulfilment("received", "receive", "buyer")).toBeNull();
+  });
 });
 
 describe("invoices", () => {

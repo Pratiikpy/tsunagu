@@ -27,7 +27,7 @@ export default async function SettingsPage() {
   const name = me?.name || user.handle;
   const rows: Array<{ href: string; icon: number; tint: string; title: string; sub: string; testid?: string }> = [
     { href: `/${user.handle}`, icon: 2, tint: "var(--sakura-light)", title: "Your link", sub: `tsunagu/${user.handle}` },
-    { href: "/look", icon: 4, tint: "var(--yuzu-light)", title: "Page look", sub: LOOK_NAME[me?.theme ?? "sticker"] ?? "Sticker" },
+    { href: "/look?from=settings", icon: 4, tint: "var(--yuzu-light)", title: "Page look", sub: LOOK_NAME[me?.theme ?? "sticker"] ?? "Sticker" },
     { href: "/home/settings/notifications", icon: 6, tint: "var(--yuzu-light)", title: "Notifications", sub: prefs.off.length ? `${6 - prefs.off.length} of 6 kinds on` : "Waiting money, filled orders, deadlines", testid: "settings-notifications" },
     { href: "/home/settings/backup", icon: 8, tint: "var(--sakura-light)", title: "If you lose this phone", sub: "Backed up to your passkey" },
     { href: "/home/settings/devices", icon: 10, tint: "var(--fuji-light)", title: "New phone and helper", sub: helper ? "Helper on" : "Helper not set up" },

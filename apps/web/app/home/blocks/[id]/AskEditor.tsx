@@ -15,7 +15,7 @@ interface Draft {
   title: string; price: string; daysToAnswer: number; maxOpen: number; creatorPledgeKey: string;
   kind: RequestKind; sessionMinutes: number; slots: string[];
 }
-type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; name: string; initial: Draft; asset: AssetId; rusdAvailable: boolean };
+type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; name: string; initial: Draft; asset: AssetId; rusdAvailable: boolean; /** Why the asset can no longer change (the block has taken money), or null. */ assetLocked?: string | null };
 
 const DAYS = [1, 3, 7, 12];
 const SESSION_MINUTES = [15, 30, 60, 90];
@@ -27,7 +27,7 @@ const KIND: Record<RequestKind, { label: string; unit: string; deliver: string; 
 };
 
 /** Set up reply or refund (design board C_EditAsk), with a preview of what fans see. */
-export function AskEditor({ asset: initialAsset, rusdAvailable, id, local, status, name, initial }: Props) {
+export function AskEditor({ asset: initialAsset, rusdAvailable, assetLocked = null, id, local, status, name, initial }: Props) {
   const exit = useEditorExit();
   const [title, setTitle] = useState(initial.title);
   const [asset, setAsset] = useState<AssetId>(initialAsset);
@@ -92,7 +92,7 @@ export function AskEditor({ asset: initialAsset, rusdAvailable, id, local, statu
           </div>
         </fieldset>
         <label className="form-field"><span>Block title</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
-        {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} legend="People pay in" />}
+        {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} lockedReason={assetLocked} legend="People pay in" />}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
         {pu.select}
         <label className="form-field"><span>Price per {k.unit} ({pu.label})</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>

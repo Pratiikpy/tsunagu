@@ -52,7 +52,7 @@ test("a commission is held, delivered with an encrypted file, paid, and opens fo
   await creator.page.getByLabel("Your piece", { exact: true }).setInputFiles({ name: "mochi-sticker.png", mimeType: "image/png", buffer: piece });
   await creator.page.getByLabel("A message with your piece").fill("Here is Mochi! Print at 5 cm for the best look.");
   await creator.page.screenshot({ path: `e2e-shots/${info.project.name}-80-commission-deliver.png`, fullPage: true });
-  await creator.page.getByRole("button", { name: "Deliver and get paid 25 CKB" }).click();
+  await creator.page.getByRole("button", { name: "Deliver and get paid 24.75 CKB" }).click();
   await expect(creator.page.getByTestId("ask-paid").or(creator.page.locator(".alert"))).toBeVisible({ timeout: 300_000 });
   await expect(creator.page.locator(".alert")).toHaveCount(0);
   await expect.poll(async () => BigInt((await hubChannel(creatorChannel))!.remote_balance) - before, { timeout: 120_000 }).toBe(2_475_000_000n);
@@ -138,11 +138,11 @@ test("a booking holds one time, is paid when the session is marked done, and a d
   const before = BigInt((await hubChannel(creatorChannel))!.remote_balance);
   await creator.page.goto(bookingPath);
   await expect(creator.page.getByTestId("ask-not-yet")).toBeVisible();
-  await expect(creator.page.getByRole("button", { name: "Mark session done and get paid 40 CKB" })).toBeDisabled();
+  await expect(creator.page.getByRole("button", { name: "Mark session done and get paid 39.6 CKB" })).toBeDisabled();
   // Once it has started, she marks it done and is paid exactly.
   await expect.poll(async () => Date.now() >= Date.parse(new Date(soon).toISOString()), { timeout: 300_000, intervals: [5000] }).toBe(true);
   await creator.page.reload();
-  await creator.page.getByRole("button", { name: "Mark session done and get paid 40 CKB" }).click();
+  await creator.page.getByRole("button", { name: "Mark session done and get paid 39.6 CKB" }).click();
   await expect(creator.page.getByTestId("ask-paid").or(creator.page.locator(".alert"))).toBeVisible({ timeout: 300_000 });
   await expect(creator.page.locator(".alert")).toHaveCount(0);
   await expect.poll(async () => BigInt((await hubChannel(creatorChannel))!.remote_balance) - before, { timeout: 120_000 }).toBe(3_960_000_000n);

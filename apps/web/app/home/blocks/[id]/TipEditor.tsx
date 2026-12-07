@@ -10,12 +10,12 @@ import { EditorShell, useEditorExit } from "./EditorShell";
 import { usePriceUnit } from "../../../_ui/PriceUnit";
 
 interface Draft { title: string; amounts: string[]; anyAmount: boolean; messages: boolean; thankYou: string }
-type Props = { id: string; status: "draft" | "live" | "hidden"; name: string; initial: Draft; local?: LocalPricing | null; asset: AssetId; rusdAvailable: boolean };
+type Props = { id: string; status: "draft" | "live" | "hidden"; name: string; initial: Draft; local?: LocalPricing | null; asset: AssetId; rusdAvailable: boolean; /** Why the asset can no longer change (the block has taken money), or null. */ assetLocked?: string | null };
 
 const SLOTS = 4;
 
 /** Edit a tip jar (design board C_EditTip), with a live preview of what fans see. */
-export function TipEditor({ id, status, name, initial, local, asset: initialAsset, rusdAvailable }: Props) {
+export function TipEditor({ id, status, name, initial, local, asset: initialAsset, rusdAvailable, assetLocked = null }: Props) {
   const exit = useEditorExit();
   const [asset, setAsset] = useState<AssetId>(initialAsset);
   const pu = usePriceUnit(local, { noun: "Amounts", ckbExample: "5 or 2.5" }, asset);
@@ -62,7 +62,7 @@ export function TipEditor({ id, status, name, initial, local, asset: initialAsse
           <span>Block title</span>
           <input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} />
         </label>
-        {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} />}
+        {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} lockedReason={assetLocked} />}
         {pu.select}
         <fieldset className="form-field">
           <legend>Amounts to offer ({pu.label})</legend>

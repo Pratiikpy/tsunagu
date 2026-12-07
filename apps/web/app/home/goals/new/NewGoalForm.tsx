@@ -9,6 +9,7 @@ import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-clien
 import { ICONS as NEW } from "../../../_boards/V3NewOrder";
 import { AssetChoice } from "../../../_ui/AssetChoice";
 import { Svg } from "../../../_ui/Svg";
+import { friendlyError, PersonError } from "@/lib/person-error";
 
 const DAYS = [3, 7, 10, 12];
 const DAY_MS = 86_400_000;
@@ -38,14 +39,14 @@ export function NewGoalForm({ settings, rpId }: { settings: PocketSettings; rpId
     try {
       setStep("Unlocking your pocket…");
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
-      if (!pocket?.channelId || (await pocket.isClosed())) throw new Error("Set up your pocket first: that is where the goal's money is held.");
+      if (!pocket?.channelId || (await pocket.isClosed())) throw new PersonError("Set up your pocket first: that is where the goal's money is held.");
       setStep("Publishing…");
-      if (asset !== "ckb" && !pocket.tokenAsset) throw new Error("Add RUSD to your pocket first: that is where the goal's RUSD is held.");
+      if (asset !== "ckb" && !pocket.tokenAsset) throw new PersonError("Add RUSD to your pocket first: that is where the goal's RUSD is held.");
       const { id } = await startGoal(pocket, { title: title.trim(), description: description.trim(), targetAmount, minShare: min, deadlineMs, asset });
       router.push(`/home/orders/${id}/share`);
     } catch (e) {
       setStep(null);
-      setError(e instanceof Error ? e.message : "That didn't work. Try again.");
+      setError(friendlyError(e, "That didn't work. Try again."));
     }
   }
 

@@ -6,6 +6,7 @@
 import type { Pocket, SettleOutcome } from "@tsunagu/pocket";
 import type { AssetId } from "@tsunagu/core";
 import { loadWasm, payingChannel, requestStatus } from "./pocket-client";
+import { PersonError } from "./person-error";
 
 export { payingChannel };
 
@@ -20,7 +21,7 @@ const JOIN_LIMIT_MS = 60_000;
 async function post<T>(path: string, body: unknown, headers: Record<string, string> = {}): Promise<T> {
   const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
   const j = (await r.json().catch(() => ({}))) as T & { error?: string };
-  if (!r.ok) throw new Error(j.error ?? `Request failed (${r.status})`);
+  if (!r.ok) throw new PersonError(j.error ?? "That didn't work. Try again.");
   return j;
 }
 
@@ -46,7 +47,7 @@ export async function startGroupOrder(pocket: Pocket, order: NewOrder): Promise<
  */
 export async function joinGroupOrder(pocket: Pocket, campaignId: string, honest = true, amount?: bigint): Promise<{ id: string; status: string }> {
   const view = (await (await fetch(`/api/campaigns/${campaignId}`)).json()) as { terms?: unknown; error?: string };
-  if (!view.terms) throw new Error(view.error ?? "This order can't be joined right now");
+  if (!view.terms) throw new PersonError(view.error ?? "This order can't be joined right now");
   const wasm = await loadWasm();
   // `honest = false` exists only for the dev-chain test of the blame path: it seals a decoy, so the
   // creator's pocket cannot open it and must refund it with a proof (the adversary simulation).

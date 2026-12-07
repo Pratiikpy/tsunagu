@@ -1,5 +1,6 @@
 "use client";
 
+import { formatLocalMoney } from "@tsunagu/core";
 import { useEffect, useState } from "react";
 
 export type Rates = { source: string; at: string; perCkb: Record<string, number> };
@@ -32,19 +33,16 @@ export function setViewerCurrency(c: string): void {
   window.dispatchEvent(new Event("tsunagu-currency"));
 }
 
-function format(amountCkb: number, currency: string): string {
-  const big = Math.abs(amountCkb) >= 1 || ["jpy", "krw", "idr", "vnd"].includes(currency);
-  return new Intl.NumberFormat(undefined, {
-    style: "currency", currency: currency.toUpperCase(),
-    maximumFractionDigits: ["jpy", "krw", "idr", "vnd"].includes(currency) ? 0 : big ? 2 : 4,
-  }).format(amountCkb);
+/** Everyday precision for the viewer's money: "$0.71", "< $0.01", "¥731" (formatLocalMoney in @tsunagu/core). */
+function format(amount: number, currency: string): string {
+  return formatLocalMoney(amount, currency);
 }
 
 /**
  * "≈ ₱12.34" next to a CKB or RUSD amount, in the viewer's own money (ADR-9). Rendered only in the browser,
  * where the viewer's region is known; it shows nothing when no trustworthy rate is available.
  */
-export function LocalPrice({ shannons, prefix = "≈ ", rates, asset = "ckb" }: { shannons: bigint | string | number; prefix?: string; rates?: Rates | null; asset?: "ckb" | "rusd" }) {
+export function LocalPrice({ shannons, prefix = "≈ ", suffix = "", rates, asset = "ckb" }: { shannons: bigint | string | number; prefix?: string; suffix?: string; rates?: Rates | null; asset?: "ckb" | "rusd" }) {
   const [text, setText] = useState<string | null>(null);
   const value = typeof shannons === "bigint" ? Number(shannons) : Number(shannons);
   useEffect(() => {
@@ -54,12 +52,16 @@ export function LocalPrice({ shannons, prefix = "≈ ", rates, asset = "ckb" }: 
       const c = viewerCurrency();
       // RUSD is worth one dollar; other currencies get there through the dollar's CKB price.
       const rate = asset === "ckb" ? r.perCkb[c] : c === "usd" ? 1 : r.perCkb[c] && r.perCkb.usd ? r.perCkb[c] / r.perCkb.usd : undefined;
-      setText(rate ? `${prefix}${format((value / SHANNONS) * rate, c)}` : null);
+      if (!rate) { setText(null); return; }
+      const money = format((value / SHANNONS) * rate, c);
+      // Under the smallest coin: "< $0.01" beside an amount, "Worth less than $0.01" in a sentence.
+      const tiny = money.startsWith("< ");
+      setText(`${tiny ? (prefix === "≈ " ? money : `${prefix}less than ${money.slice(2)}`) : `${prefix}${money}`}${suffix}`);
     });
     update();
     window.addEventListener("tsunagu-currency", update);
     return () => { live = false; window.removeEventListener("tsunagu-currency", update); };
-  }, [value, prefix, rates, asset]);
+  }, [value, prefix, suffix, rates, asset]);
   return text ? <span className="local-price" data-testid="local-price">{text}</span> : null;
 }
 

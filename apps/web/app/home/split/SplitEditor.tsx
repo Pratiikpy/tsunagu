@@ -65,7 +65,7 @@ export function SplitEditor({ me, initial, blocks }: Props) {
             </label>
           ))}
         </fieldset>
-        <p className="hint">Each share is sent from your pocket as its own payment the next time it&apos;s open, so one can land while another is still waiting. Each arrives less the 1% network fee. Receipts show every share.</p>
+        <p className="hint">Each share is sent from your pocket as its own payment the next time it&apos;s open, so one can land while another is still waiting. Each arrives less Tsunagu's 1% fee. Receipts show every share.</p>
         {error && <div className="alert" role="alert">{error}</div>}
         {saved && <p className="hint" role="status" data-testid="split-saved">Saved. New sales on the chosen blocks are split this way.</p>}
         <button type="button" className="btn" disabled={busy} onClick={handleSave}>Save split</button>

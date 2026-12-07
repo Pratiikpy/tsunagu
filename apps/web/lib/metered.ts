@@ -1,4 +1,5 @@
 import "server-only";
+import { ccc } from "@ckb-ccc/core";
 import { assetOf, type AssetId, type LocalPricing } from "@tsunagu/core";
 import { localOf, todayPrices } from "./local-pricing";
 import { and, asc, eq, inArray, ne } from "drizzle-orm";
@@ -43,4 +44,18 @@ export async function paidChapters(userId: string, assetIds: string[]): Promise<
     else if (["open", "waiting", "held"].includes(status) && r.expiresAt > new Date()) pending.add(r.assetId);
   }
   return { paid, pending };
+}
+
+/**
+ * The listener's purchase of this chapter whose hash the secret opens, or null. Holding the secret
+ * proves the payment settled (the creator's pocket reveals it only then), so a chapter just bought
+ * opens without waiting for the hub's record of it.
+ */
+export async function provenChapter(userId: string, assetId: string, secret: string | null): Promise<{ requestId: string; paymentHash: string; status: string } | null> {
+  if (!secret || !/^0x[0-9a-f]{64}$/i.test(secret)) return null;
+  const hash = ccc.hashCkb(secret.toLowerCase());
+  const [r] = await db.select({ requestId: paymentRequests.id, paymentHash: paymentRequests.paymentHash, status: paymentRequests.status })
+    .from(chapterPurchases).innerJoin(paymentRequests, eq(chapterPurchases.paymentRequestId, paymentRequests.id))
+    .where(and(eq(chapterPurchases.buyerUserId, userId), eq(chapterPurchases.mediaAssetId, assetId), eq(paymentRequests.paymentHash, hash)));
+  return r && !["failed", "refunded", "expired"].includes(r.status) ? r : null;
 }

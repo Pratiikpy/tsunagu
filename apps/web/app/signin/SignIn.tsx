@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { browserTimeZone } from "@/lib/browser-time-zone";
 import { Art } from "../Art";
+import { friendlyError, PersonError } from "@/lib/person-error";
 
 export function SignIn() {
   const router = useRouter();
@@ -20,10 +21,10 @@ export function SignIn() {
       const response = await startAuthentication({ optionsJSON });
       const v = await fetch("/api/auth/login/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ response, timeZone: browserTimeZone() }) });
       const j = (await v.json().catch(() => ({}))) as { error?: string };
-      if (!v.ok) throw new Error(j.error ?? "Sign-in failed. Please try again.");
+      if (!v.ok) throw new PersonError(j.error ?? "Sign-in failed. Please try again.");
       router.push("/home");
     } catch (e) {
-      setError(e instanceof Error && e.name === "NotAllowedError" ? "You closed the prompt. Try again when you're ready." : e instanceof Error ? e.message : "Sign-in failed.");
+      setError(e instanceof Error && e.name === "NotAllowedError" ? "You closed the prompt. Try again when you're ready." : friendlyError(e, "Sign-in didn't finish. Please try again."));
       setBusy(false);
     }
   }

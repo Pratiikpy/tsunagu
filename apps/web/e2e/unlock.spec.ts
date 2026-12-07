@@ -61,9 +61,18 @@ test("an unlock is encrypted on the device, sold, and opens byte for byte for th
   await fan.page.getByTestId("unlock-block").click();
   await expect(fan.page.getByTestId("unlock-cover-view")).toContainText("Locked");
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-46-unlock-cover.png`, fullPage: true });
+  // Requests the fan's page waits long on, so a slow open says where the time went.
+  const slow: string[] = [];
+  fan.page.on("requestfinished", (r) => { const ms = r.timing().responseEnd; if (ms > 1500) slow.push(`${Math.round(ms)} ms ${r.method()} ${new URL(r.url()).pathname}`); });
   await fan.page.getByRole("button", { name: "Unlock for 3 CKB" }).click();
-  await expect(fan.page.getByTestId("unlock-opened").or(fan.page.locator(".alert"))).toBeVisible({ timeout: 300_000 });
+  // Once paid, it opens at once: the audit saw "Opening…" for over 30 s on the first open.
+  await expect(fan.page.getByText("Opening…").or(fan.page.getByTestId("unlock-opened")).or(fan.page.locator(".alert"))).toBeVisible({ timeout: 300_000 });
+  const openingAt = Date.now();
+  await expect(fan.page.getByTestId("unlock-opened").or(fan.page.locator(".alert"))).toBeVisible({ timeout: 120_000 });
+  const openMs = Date.now() - openingAt;
+  info.annotations.push({ type: "unlock-open-ms", description: `${openMs} ms; slow requests: ${slow.join(" | ") || "none"}` });
   await expect(fan.page.locator(".alert")).toHaveCount(0);
+  expect(openMs, `opening took ${openMs} ms; slow requests: ${slow.join(" | ")}`).toBeLessThan(5_000);
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-47-unlock-opened.png`, fullPage: true });
   // The opened file is exactly the original.
   const href = (await fan.page.getByTestId("unlock-download").getAttribute("href"))!;
@@ -75,7 +84,16 @@ test("an unlock is encrypted on the device, sold, and opens byte for byte for th
   // Reopening later on the same device works without paying again.
   await fan.page.reload();
   await fan.page.getByRole("button", { name: "Open it" }).click();
-  await expect(fan.page.getByTestId("unlock-opened")).toBeVisible({ timeout: 120_000 });
+  await expect(fan.page.getByTestId("unlock-opened")).toBeVisible({ timeout: 10_000 });
+  // Without the key remembered on this device, the pocket reads the payment's secret again, quickly too.
+  await fan.page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("tsunagu-unlock:")) localStorage.removeItem(k); });
+  await fan.page.reload();
+  const again = Date.now();
+  await fan.page.getByRole("button", { name: "Open it" }).click();
+  await expect(fan.page.getByTestId("unlock-opened").or(fan.page.locator(".alert"))).toBeVisible({ timeout: 120_000 });
+  await expect(fan.page.locator(".alert")).toHaveCount(0);
+  info.annotations.push({ type: "unlock-reopen-from-pocket-ms", description: String(Date.now() - again) });
+  expect(Date.now() - again).toBeLessThan(15_000);
 
   // A stranger gets neither the sealed key nor the file.
   const other = await person(await browser.newContext(info.project.use), "w", errors);

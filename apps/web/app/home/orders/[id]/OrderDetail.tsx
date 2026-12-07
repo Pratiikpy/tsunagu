@@ -12,6 +12,7 @@ import { Svg } from "../../../_ui/Svg";
 import { AmountBar } from "../../../_ui/AmountBar";
 import { LocalTime } from "../../../_ui/LocalTime";
 import { Thread } from "../../../_ui/Thread";
+import { friendlyError, PersonError } from "@/lib/person-error";
 
 interface Joiner { name: string; status: string; at: string; blamed: boolean; amount: string | null }
 type Props = { view: CampaignView; joiners: Joiner[]; settings: PocketSettings; rpId: string };
@@ -54,14 +55,14 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
     try {
       setStep("Unlocking your pocket…");
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
-      if (!pocket?.channelId) throw new Error("Open your pocket on this device first.");
+      if (!pocket?.channelId) throw new PersonError("Open your pocket on this device first.");
       setStep(label);
       await action(pocket);
       setStep(null);
       router.refresh();
     } catch (e) {
       setStep(null);
-      setError(e instanceof Error ? e.message : "That didn't work. Try again.");
+      setError(friendlyError(e, "That didn't work. Try again."));
     }
   }
 

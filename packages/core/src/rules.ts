@@ -1,4 +1,5 @@
 /** Validation and protocol limits (LLD §9), each traced to the test that set it. */
+import { APP_ROUTE_SEGMENTS } from "./app-routes.js";
 
 export type Check = { readonly ok: true } | { readonly ok: false; readonly field: string; readonly reason: string };
 const ok: Check = { ok: true };
@@ -7,18 +8,34 @@ const fail = (field: string, reason: string): Check => ({ ok: false, field, reas
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
-const RESERVED_HANDLES = new Set([
-  "admin", "api", "app", "about", "help", "login", "logout", "settings", "pocket", "pay", "receipt",
-  "receipts", "support", "terms", "privacy", "tsunagu", "www", "static", "assets", "new", "explore",
-  // App routes that share the root with public pages.
-  "start", "signin", "home", "r", "p", "_next", "favicon_ico",
+/**
+ * Names no creator may take: the app's own top-level paths (APP_ROUTE_SEGMENTS, generated from the
+ * route folders, so a new route is reserved the moment it exists), plus words that would read as
+ * Tsunagu itself or as a page it may add.
+ */
+export const RESERVED_HANDLES: ReadonlySet<string> = new Set([
+  ...APP_ROUTE_SEGMENTS,
+  "admin", "app", "about", "help", "login", "logout", "settings", "pay", "receipt", "receipts",
+  "support", "terms", "privacy", "tsunagu", "www", "static", "assets", "new", "explore", "p", "_next",
+  "favicon_ico", "stats", "supporters", "shop", "orders", "invoices", "split", "notifications",
 ]);
 
 export function validateHandle(handle: string): Check {
   if (!/^[a-z0-9_]{3,30}$/.test(handle)) {
     return fail("handle", "3 to 30 characters: lowercase letters, digits and underscores");
   }
-  return RESERVED_HANDLES.has(handle) ? fail("handle", "This name is reserved") : ok;
+  return RESERVED_HANDLES.has(handle) ? fail("handle", "This name belongs to a Tsunagu page. Try another") : ok;
+}
+
+/**
+ * What someone typed, made into a name a link can carry: lowercase, the "tsunagu/" prefix dropped,
+ * spaces, dots and hyphens become underscores, anything else that a link can't hold is left out,
+ * at most 30 characters. "Hana shop!" becomes "hana_shop". It may still be too short or reserved;
+ * `validateHandle` says so.
+ */
+export function suggestHandle(typed: string): string {
+  return typed.trim().toLowerCase().replace(/^(https?:\/\/)?[^/]*tsunagu[^/]*\//, "")
+    .replace(/[\s.-]+/g, "_").replace(/[^a-z0-9_]/g, "").replace(/_+/g, "_").replace(/^_+|_+$/g, "").slice(0, 30).replace(/_+$/, "");
 }
 
 /** The hub accepts 64 pending deliveries per tenant by default; we keep headroom (T-6). */

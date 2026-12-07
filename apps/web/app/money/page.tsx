@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { EARNING_KINDS, earningsByMonth, formatTotals, isZeroTotals, lastMonths, monthKey, monthRange, splitByKind } from "@tsunagu/core";
-import { heldFor, incomingPayments, moneyOrders, paidBetween, returnedBetween, waitingFor } from "@/lib/money";
+import { earningsBetween, heldFor, incomingPayments, moneyOrders, returnedBetween, waitingFor } from "@/lib/money";
+import { waitingFor as hubWaiting } from "@/lib/waiting";
 import { currentUser } from "@/lib/server";
 import { ICONS as MONEY } from "../_boards/V3Money";
 import { ICONS as DM } from "../_boards/S_DeskMoney";
@@ -10,6 +11,7 @@ import { avatarArt } from "../_ui/CreatorAvatar";
 import { CreatorNav } from "../_ui/CreatorNav";
 import { KIND_ICON } from "../_ui/kindIcons";
 import { Svg } from "../_ui/Svg";
+import { TotalsText } from "../_ui/TotalsText";
 import { WaitingAlert } from "../_ui/WaitingAlert";
 import { Donut, KindLegend, LatestList, longMonth, MonthChart, OrderCards, OrdersTable, SplitBars } from "./MoneyParts";
 import { MonthPicker } from "./MonthPicker";
@@ -67,14 +69,19 @@ export default async function MoneyPage({ searchParams }: { searchParams: Search
   const allLatest = q.latest === "all";
   const allOrders = q.orders === "all";
 
-  const [paid, waiting, held, back, latest, orders] = await Promise.all([
-    paidBetween(user.id, chartFrom, range.end),
+  const [paid, waiting, atHub, held, { totals: back }, latest, orders] = await Promise.all([
+    // What she earned: what reached her less collaborators' split shares, as on Home and Stats.
+    earningsBetween(user.id, chartFrom, range.end),
     waitingFor(user.id),
+    // When each waiting payment goes back is the hub's own deadline for it, as on the accept screen.
+    hubWaiting(user.id, { reconcile: false }),
     heldFor(user.id),
     returnedBetween(user.id, range.start, range.end),
     incomingPayments(user.id, allLatest ? LATEST_ALL : LATEST_SHORT + 1),
     moneyOrders(user.id, allOrders ? ORDERS_ALL : ORDERS_SHORT),
   ]);
+  const returns = atHub.map((w) => w.returnsAt).filter((t): t is string => t !== null).sort();
+  const firstReturn = returns[0] ?? null;
   const inMonth = paid.filter((r) => r.at >= range.start && r.at < range.end);
   const splits = splitByKind(inMonth);
   const earned = Object.fromEntries(splits.map((s) => [s.asset, s.total]));
@@ -115,7 +122,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: Search
             <span className="m-bell"><Svg svg={DM[6]} /></span>
             <div className="m-waiting-text">
               <h2 id="waiting-title">{waiting.count} {waiting.count === 1 ? "payment is" : "payments are"} waiting for you</h2>
-              <p>Accept {waiting.firstExpiry ? within(waiting.firstExpiry) : "soon"} or {waiting.count === 1 ? "it goes" : "they go"} back to {names(waiting.payers, waiting.people)}. Opening your pocket accepts {waiting.count === 1 ? "it" : waiting.count === 2 ? "both" : "them all"} at once.</p>
+              <p>{firstReturn ? `Accept ${within(firstReturn)}` : "Accept before the network's time runs out"} or {waiting.count === 1 ? "it goes" : "they go"} back to {names(waiting.payers, waiting.people)}. Opening your pocket accepts {waiting.count === 1 ? "it" : waiting.count === 2 ? "both" : "them all"} at once.</p>
             </div>
             <span className="m-faces" aria-hidden="true">{waiting.payers.map((p, i) => <span key={i} className={`m-face avatar-${p.avatar}`}><Svg svg={avatarArt(p.avatar)} /></span>)}</span>
             <Link href="/money/waiting" className="btn m-accept press"><Svg svg={DM[10]} />Accept {formatTotals(waiting.totals)}</Link>
@@ -155,10 +162,10 @@ export default async function MoneyPage({ searchParams }: { searchParams: Search
               )}
             </div>
             <dl className="m-figures">
-              <div className="paid"><dt>Paid to you</dt><dd className="display">{formatTotals(earned)}</dd></div>
-              <div className="held"><dt>Held right now</dt><dd className="display">{formatTotals(held)}</dd></div>
-              <div className="wait"><dt>Waiting for you</dt><dd className="display">{formatTotals(waiting.totals)}</dd></div>
-              <div><dt>Came back to fans in {shortName}</dt><dd className="display">{formatTotals(back)}</dd></div>
+              <div className="paid"><dt>Paid to you</dt><dd className="display"><TotalsText totals={earned} /></dd></div>
+              <div className="held"><dt>Held right now</dt><dd className="display"><TotalsText totals={held} /></dd></div>
+              <div className="wait"><dt>Waiting for you</dt><dd className="display"><TotalsText totals={waiting.totals} /></dd></div>
+              <div><dt>Came back to fans in {shortName}</dt><dd className="display"><TotalsText totals={back} /></dd></div>
             </dl>
           </div>
         </section>

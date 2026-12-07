@@ -1,6 +1,7 @@
 import { and, eq, ne } from "drizzle-orm";
 import { localPricingFromJson, apiAccessConfigFromJson, apiAccessConfigToJson, validateApiAccessConfig, meteredConfigFromJson, meteredConfigToJson, validateMeteredConfig, membershipConfigFromJson, membershipConfigToJson, validateMembershipConfig, shopConfigFromJson, shopConfigToJson, validateShopConfig, askConfigFromJson, askConfigToJson, tipConfigFromJson, tipConfigToJson, unlockConfigFromJson, unlockConfigToJson, validateAskConfig, validateBlockTitle, validateTipConfig, validateUnlockConfig, imageIdOf } from "@tsunagu/core";
-import { blocks, campaigns, images, memberships, paymentRequests, shopOrders } from "@tsunagu/db";
+import { blocks, images } from "@tsunagu/db";
+import { assetLockReason } from "@/lib/blocks";
 import { db, jsonError, pocketSettings, requireUser } from "@/lib/server";
 
 /**
@@ -10,17 +11,6 @@ import { db, jsonError, pocketSettings, requireUser } from "@/lib/server";
 const RUSD_BLOCK_TYPES = ["tip", "shop_item", "unlock", "membership", "metered", "api_access", "ask"] as const;
 
 type Params = { params: Promise<{ id: string }> };
-
-/** Whether anyone has started paying through this block: requests, members, orders or questions. */
-async function hasPaymentHistory(blockId: string): Promise<boolean> {
-  const found = await Promise.all([
-    db.select({ id: paymentRequests.id }).from(paymentRequests).where(eq(paymentRequests.blockId, blockId)).limit(1),
-    db.select({ id: memberships.id }).from(memberships).where(eq(memberships.blockId, blockId)).limit(1),
-    db.select({ id: campaigns.id }).from(campaigns).where(eq(campaigns.blockId, blockId)).limit(1),
-    db.select({ id: shopOrders.id }).from(shopOrders).where(eq(shopOrders.blockId, blockId)).limit(1),
-  ]);
-  return found.some((rows) => rows.length > 0);
-}
 
 /** A picture may only be put on a block by the creator who uploaded it. */
 async function ownImage(userId: string, imageId: string | null): Promise<boolean> {
@@ -61,12 +51,22 @@ export async function PATCH(request: Request, { params }: Params) {
       patch.config = apiAccessConfigToJson(config);
     } else if (block.type === "metered") {
       // Chapters are added by uploading them; the editor changes the price, the free first chapter
-      // (only before any chapter exists) and the description.
+      // and the description. Making chapter 1 free once it exists publishes its key, which only the
+      // creator's device can open (`freeKey`, from her own sealed copy); making it paid again
+      // withdraws the key, and her pocket then seals chapter 1 for buyers like any other chapter.
       const current = meteredConfigFromJson(block.config);
-      const sent = body.config as { pricePerChapter?: unknown; firstFree?: unknown; description?: unknown };
+      const sent = body.config as { pricePerChapter?: unknown; firstFree?: unknown; description?: unknown; freeKey?: unknown };
       if (!current || typeof sent.pricePerChapter !== "string" || !/^\d{1,30}$/.test(sent.pricePerChapter) || typeof sent.description !== "string" || typeof sent.firstFree !== "boolean") return jsonError(400, "Those settings could not be read");
-      if (current.chapters.length > 0 && sent.firstFree !== current.firstFree) return jsonError(400, "Choose the free first chapter before adding chapters");
-      const config = { ...current, pricePerChapter: BigInt(sent.pricePerChapter), firstFree: sent.firstFree, description: sent.description.trim() };
+      let freeKey = current.freeKey;
+      if (current.chapters.length > 0 && sent.firstFree !== current.firstFree) {
+        if (sent.firstFree) {
+          if (typeof sent.freeKey !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(sent.freeKey)) return jsonError(400, "Open this on your own device to make chapter 1 free");
+          freeKey = sent.freeKey;
+        } else {
+          freeKey = null;
+        }
+      }
+      const config = { ...current, pricePerChapter: BigInt(sent.pricePerChapter), firstFree: sent.firstFree, freeKey: sent.firstFree ? freeKey : null, description: sent.description.trim() };
       const check = validateMeteredConfig(config, { requireChapters: body.status === "live" || block.status === "live" }, sym);
       if (!check.ok) return jsonError(400, check.reason);
       patch.config = meteredConfigToJson(config);
@@ -131,9 +131,9 @@ export async function PATCH(request: Request, { params }: Params) {
     if (body.asset === "rusd" && (!pocketSettings.rusd || !(RUSD_BLOCK_TYPES as readonly string[]).includes(block.type))) return jsonError(400, "This can't take RUSD yet");
     // A block that has taken money keeps its asset: its payments, members and receipts are in it.
     const current = block.currency === "rusd" ? "rusd" : "ckb";
-    if (body.asset !== current && (await hasPaymentHistory(block.id))) {
-      const [was, wants] = [current === "rusd" ? "RUSD" : "CKB", body.asset === "rusd" ? "RUSD" : "CKB"];
-      return jsonError(409, `This already has payments in ${was}, so it stays in ${was}. To take ${wants}, add a new block.`);
+    if (body.asset !== current) {
+      const locked = await assetLockReason(block.id, block.currency);
+      if (locked) return jsonError(409, locked);
     }
     patch.currency = body.asset;
   }

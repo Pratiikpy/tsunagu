@@ -36,13 +36,20 @@ test("a story plays chapter by chapter, buying ahead within the listener's cap",
   await expect(creator.page).toHaveURL(/\/home\/blocks\/[0-9a-f-]{36}$/, { timeout: 60_000 });
   await creator.page.getByLabel("Title", { exact: true }).fill("Shop walk in Osaka");
   await creator.page.getByLabel("Price per chapter (CKB)").fill("2");
-  for (const [i, name] of ["Leaving Tenjinbashi", "The little paper shop", "Choosing the pearl sheets", "Home to pack"].entries()) {
+  for (const [i, name] of ["Leaving Tenjinbashi", "The little paper shop", "Choosing the pearl sheets"].entries()) {
     await creator.page.getByLabel(`Chapter ${i + 1} title`).fill(name);
     await creator.page.getByLabel(`Chapter ${i + 1} file`).setInputFiles({ name: `ch${i + 1}.wav`, mimeType: "audio/wav", buffer: wav(2, 330 + i * 110) });
     await creator.page.getByRole("button", { name: "Add chapter" }).click();
     await expect(creator.page.getByTestId("chapter-list").locator("li")).toHaveCount(i + 1, { timeout: 60_000 });
   }
   await expect(creator.page.getByTestId("chapter-list")).toContainText("free");
+  // The free first chapter stays the creator's choice after chapters exist.
+  await expect(creator.page.getByRole("checkbox", { name: /First chapter free/ })).toBeEnabled();
+  // Chapter 4 is filled in but not added: Save adds it too (the audit lost it), so the story has all four.
+  await creator.page.getByLabel("Chapter 4 title").fill("Home to pack");
+  await creator.page.getByLabel("Chapter 4 file").setInputFiles({ name: "ch4.wav", mimeType: "audio/wav", buffer: wav(2, 660) });
+  await expect(creator.page.getByTestId("pending-chapter")).toBeVisible();
+  await creator.page.screenshot({ path: `e2e-shots/${info.project.name}-53b-chapter-pending.png`, fullPage: true });
   await creator.page.getByRole("button", { name: "Save and put it on my page" }).click();
   await expect(creator.page.getByTestId("home-story-block")).toContainText("Live", { timeout: 60_000 });
   await serve(creator.page);
@@ -80,6 +87,23 @@ test("a story plays chapter by chapter, buying ahead within the listener's cap",
   // Two buys of one chapter sent at the same moment: one payment, the other refused.
   const buys = await Promise.all([1, 2].map(() => other.page.request.post(`/api/metered/${blockId}/chapters/1/buy`, { data: {} })));
   expect(buys.map((r) => r.status()).sort()).toEqual([200, 409]);
+
+  // She can change her mind: chapter 1 paid from now on, then free again with the same key.
+  const freeKey = ((await (await other.page.request.get(`/api/metered/${blockId}/chapters/0/key`)).json()) as { key: string }).key;
+  const editor = `/home/blocks/${blockId}`;
+  const setFree = async (on: boolean) => {
+    await creator.page.goto(editor);
+    const box = creator.page.getByRole("checkbox", { name: /First chapter free/ });
+    if (on) await box.check(); else await box.uncheck();
+    await creator.page.getByRole("button", { name: "Save pay as you go" }).click();
+    await expect(creator.page).toHaveURL(/\/home(\?.*)?$/, { timeout: 120_000 });
+  };
+  await setFree(false);
+  expect((await other.page.request.get(`/api/metered/${blockId}/chapters/0/key`)).status()).toBe(403);
+  expect((await other.page.request.post(`/api/metered/${blockId}/chapters/0/buy`, { data: {} })).status()).toBe(200);
+  await setFree(true);
+  const back = (await (await other.page.request.get(`/api/metered/${blockId}/chapters/0/key`)).json()) as { free: boolean; key: string };
+  expect(back).toMatchObject({ free: true, key: freeKey });
   await stop();
   expect(errors).toEqual([]);
 });

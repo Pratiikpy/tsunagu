@@ -144,8 +144,8 @@ test.describe("RUSD in every block (dev chain)", () => {
     await creator.page.goto("/home");
     await creator.page.getByTestId("home-question").click();
     await creator.page.getByLabel("Your answer").fill("180 gsm pearl sticker paper, from the shop behind Tenjinbashi-suji.");
-    await expect(creator.page.getByRole("button", { name: "Send answer and get paid 4 RUSD" })).toBeVisible();
-    await creator.page.getByRole("button", { name: "Send answer and get paid 4 RUSD" }).click();
+    await expect(creator.page.getByRole("button", { name: "Send answer and get paid 3.96 RUSD" })).toBeVisible();
+    await creator.page.getByRole("button", { name: "Send answer and get paid 3.96 RUSD" }).click();
     await expect(creator.page.getByTestId("ask-paid").or(creator.page.locator(".alert"))).toBeVisible({ timeout: 300_000 });
     await expect(creator.page.locator(".alert")).toHaveCount(0);
     await creator.page.screenshot({ path: `e2e-shots/${info.project.name}-rusd-50-ask-paid.png`, fullPage: true });

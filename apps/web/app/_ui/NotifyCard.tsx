@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { friendlyError, PersonError } from "@/lib/person-error";
 
 type State = "checking" | "unsupported" | "ios-install" | "off" | "on" | "denied" | "unavailable";
 
@@ -45,15 +46,15 @@ export function NotifyCard() {
     try {
       if ((await Notification.requestPermission()) !== "granted") { setState("denied"); return; }
       const { publicKey } = (await (await fetch("/api/push/subscribe")).json()) as { publicKey: string | null };
-      if (!publicKey) throw new Error("Notifications aren't set up on this server");
+      if (!publicKey) throw new PersonError("Notifications aren't set up on this server");
       const reg = await navigator.serviceWorker.register("/sw.js");
       await navigator.serviceWorker.ready;
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) });
       const r = await fetch("/api/push/subscribe", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(sub.toJSON()) });
-      if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "That didn't work");
+      if (!r.ok) throw new PersonError(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "That didn't work");
       setState("on");
     } catch (e) {
-      setNote(e instanceof Error ? e.message : "Notifications couldn't be turned on here.");
+      setNote(friendlyError(e, "Notifications couldn't be turned on here."));
     } finally {
       setBusy(false);
     }

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { browserTimeZone } from "@/lib/browser-time-zone";
 import { Art } from "../Art";
+import { friendlyError, PersonError } from "@/lib/person-error";
 
 type Availability = { state: "idle" | "checking" } | { state: "ok" } | { state: "no"; reason: string };
 
@@ -13,21 +14,31 @@ type Availability = { state: "idle" | "checking" } | { state: "ok" } | { state: 
 function explain(e: unknown): string {
   if (e instanceof WebAuthnError && e.code === "ERROR_CEREMONY_ABORTED") return "You closed the prompt. Your link is still free, so try again when you're ready.";
   if (e instanceof Error && e.name === "NotAllowedError") return "You closed the prompt. Your link is still free, so try again when you're ready.";
-  if (e instanceof Error && e.message) return e.message;
-  return "Something went wrong. Please try again.";
+  return friendlyError(e, "Something went wrong. Your link is still free; please try again.");
 }
 
 async function post<T>(url: string, body: unknown): Promise<T> {
   const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const j = (await r.json().catch(() => ({}))) as { error?: string };
-  if (!r.ok) throw new Error(j.error ?? "Something went wrong. Please try again.");
+  if (!r.ok) throw new PersonError(j.error ?? "Something went wrong. Please try again.");
   return j as T;
 }
 
-export function StartFlow({ initialHandle = "" }: { initialHandle?: string }) {
+/** Each keystroke as a link can carry it: spaces, dots and hyphens become _, other symbols are left out. */
+function linkSafe(raw: string): string {
+  return raw.toLowerCase().replace(/[\s.-]/g, "_").replace(/[^a-z0-9_]/g, "");
+}
+
+/**
+ * Step 1 (claim the link) and step 2 (make the key). `typed` is what someone typed on the landing
+ * page before it was made link-safe, so this screen can say what it became and why.
+ */
+export function StartFlow({ initialHandle = "", typed = "" }: { initialHandle?: string; typed?: string }) {
   const router = useRouter();
   const [step, setStep] = useState<1 | 2>(1);
   const [handle, setHandle] = useState(initialHandle);
+  const [changedNote, setChangedNote] = useState<string | null>(typed && typed !== initialHandle
+    ? `“${typed}” became ${initialHandle ? `tsunagu/${initialHandle}` : "nothing usable"}: links use only lowercase letters, numbers and _.` : null);
   const [avail, setAvail] = useState<Availability>({ state: "idle" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -107,7 +118,12 @@ export function StartFlow({ initialHandle = "" }: { initialHandle?: string }) {
           <div className="field">
             <span className="prefix">tsunagu/</span>
             <input id="claim-handle" type="text" autoComplete="off" spellCheck={false} autoCapitalize="none" maxLength={30}
-              value={handle} onChange={(e) => setHandle(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))}
+              value={handle} onChange={(e) => {
+                const raw = e.target.value;
+                const safe = linkSafe(raw).slice(0, 30);
+                setChangedNote(safe !== raw.toLowerCase() ? "Links use only lowercase letters, numbers and _, so spaces and symbols are changed or left out." : null);
+                setHandle(safe);
+              }}
               aria-describedby="claim-status" placeholder="yourname" />
             <span aria-hidden="true">
               {avail.state === "ok" && <span className="pill ok"><Art name="tick" />Available</span>}
@@ -119,6 +135,7 @@ export function StartFlow({ initialHandle = "" }: { initialHandle?: string }) {
           <p id="claim-status" className="field-note" aria-live="polite">
             {avail.state === "ok" ? <span className="sr-only">Available</span> : avail.state === "no" ? avail.reason : avail.state === "checking" ? <span className="sr-only">Checking…</span> : "Letters, numbers and underscores."}
           </p>
+          {changedNote && <p className="field-note" data-testid="claim-changed">{changedNote}</p>}
         </div>
         <ul className="points">
           <li><span className="tile"><Art name="listPage" /></span>Tips, unlocks, group orders and more on one page.</li>

@@ -51,7 +51,8 @@
 .m-seal { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%; flex-shrink: 0; box-sizing: border-box;
   border: 2px solid var(--seal); box-shadow: inset 0 0 0 2px var(--white), inset 0 0 0 3.5px var(--seal); background: var(--white); color: var(--seal); line-height: 1.05; }
 .m-seal .display { font-size: 11px; } .m-seal [lang] { font-size: 8px; font-weight: 900; letter-spacing: .06em; }
-.m-seal.long .display { font-size: 9px; }
+/* Long words ("Refunded", "Returning") must sit inside the ring: the display face is wide. */
+.m-seal.long .display { font-size: 8px; letter-spacing: -.02em; }
 .m-empty { margin: 0; font-size: 13.5px; font-weight: 700; color: var(--sub); line-height: 1.45; }
 
 /* Latest */
@@ -150,6 +151,8 @@
   .m-cell-money .sub, .m-cell-joined .sub { font-size: 12px; }
   .m-table .m-seal { width: 56px; height: 56px; }
   .m-table .m-seal .display { font-size: 12px; }
+  /* "Refunded" and "Returning" are long for a 56 px seal: smaller, so they sit inside its ring. */
+  .m-table .m-seal.long .display { font-size: 8.5px; letter-spacing: -.02em; }
 
   .m-latest-card { grid-area: latest; align-self: start; background: var(--white); border: var(--outline); border-radius: 28px; box-shadow: var(--s2); padding: 18px 24px; gap: 6px; }
   .m-latest-card h2 { font-family: var(--font-display); font-weight: 400; color: var(--ink); font-size: 22px; }

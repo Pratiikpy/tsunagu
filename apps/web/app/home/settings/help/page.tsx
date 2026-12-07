@@ -20,8 +20,8 @@ export default function HelpPage() {
         </section>
         <section className="card" id="fees" aria-labelledby="fees-title" style={{ gap: 8 }}>
           <h2 id="fees-title" className="label" style={{ margin: 0 }}>Fees</h2>
-          <p className="lead" style={{ margin: 0 }}>1% of each payment you receive: tips, unlocks, shop items, memberships and filled orders. Held money that goes back costs nothing.</p>
-          <p className="sub" style={{ margin: 0 }}>The network adds a tiny fee (well under 0.01 CKB) when your pocket opens or closes on chain.</p>
+          <p className="lead" style={{ margin: 0 }}><strong>Tsunagu fee: 1%</strong> of each payment that reaches you, taken as it crosses Tsunagu: treats, unlocks, shop items, memberships, answers and filled orders. Split shares and settle-up payments carry it too. Held money that goes back costs nothing.</p>
+          <p className="sub" style={{ margin: 0 }}><strong>Network fee:</strong> the CKB network adds a tiny fee of its own (well under 0.01 CKB) when your pocket opens, takes money out or closes on chain. Payments between pockets have none.</p>
         </section>
       </main>
     </div>

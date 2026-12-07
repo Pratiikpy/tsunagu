@@ -9,6 +9,7 @@ import { Scene } from "../../../../_ui/Scene";
 import { embedCode, qrSvg, useCopy } from "../../../../_ui/ShareTools";
 import { Svg } from "../../../../_ui/Svg";
 import { Thread } from "../../../../_ui/Thread";
+import { friendlyError, PersonError } from "@/lib/person-error";
 
 const LINK = SHARE[2];
 const COPY = SHARE[3];
@@ -38,13 +39,13 @@ async function saveQrPng(svg: string, fileName: string): Promise<void> {
     const canvas = document.createElement("canvas");
     canvas.width = QR_PNG; canvas.height = QR_PNG;
     const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("This browser can't save images");
+    if (!ctx) throw new PersonError("This browser can't save images");
     ctx.fillStyle = "#FFFFFF";
     ctx.fillRect(0, 0, QR_PNG, QR_PNG);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(image, 0, 0, QR_PNG, QR_PNG);
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-    if (!blob) throw new Error("The QR code couldn't be saved");
+    if (!blob) throw new PersonError("The QR code couldn't be saved");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = fileName;
@@ -83,7 +84,7 @@ export function ShareOrder({ id, kind, title, status, joined, target, targetAmou
       await saveQrPng(svg, `tsunagu-${isGoal ? "goal" : "order"}-qr.png`);
       setNote("QR code saved. Print it or show it at your stall.");
     } catch (e) {
-      setNote(e instanceof Error ? e.message : "The QR code couldn't be saved");
+      setNote(friendlyError(e, "The QR code couldn't be saved"));
     }
   }
 

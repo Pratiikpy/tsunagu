@@ -1,6 +1,6 @@
 "use client";
 
-import { formatAmount, type Avatar } from "@tsunagu/core";
+import { formatAmount, isFull, type Avatar } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -20,6 +20,7 @@ import { Scene } from "../../../_ui/Scene";
 import { Thread } from "../../../_ui/Thread";
 import { LocalPrice } from "../../../_ui/LocalPrice";
 import { ShareButton } from "../../ShareButton";
+import { friendlyError, PersonError } from "@/lib/person-error";
 
 type Props = {
   view: CampaignView; avatar: Avatar; hasTreat: boolean; place: { status: string; position: number } | null; signedIn: boolean; isCreator: boolean; settings: PocketSettings; rpId: string;
@@ -51,9 +52,12 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
   const price = isGoal ? share : minShare;
   const closes = <LocalTime iso={view.deadline} style="weekdayDateTime" />;
   const open = (view.status === "open" || view.status === "filled") && Date.parse(view.deadline) > Date.now();
-  // A group order takes no one past its target (ADR-34); a goal takes support until it is confirmed.
-  const full = view.kind === "group_order" && (view.status === "filled" || view.joined >= view.target);
+  // A group order takes no one past its target (ADR-34); a goal keeps taking support until the
+  // creator confirms it, as going past a goal's amount is normal.
+  const full = view.kind === "group_order" && isFull(view);
   const mine = place?.status;
+  /** This person's bead is on the thread: their money is held and counted. */
+  const onThread = mine === "held" && Boolean(place?.position) && (place?.position ?? 0) <= view.joined;
   const pageHref = `/${view.handle}`;
   const backTo = { href: pageHref, label: `Back to ${view.creatorName}'s page` };
 
@@ -75,12 +79,12 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
     try {
       setStep("Unlocking your pocket…");
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
-      if (!pocket?.channelId || (await pocket.isClosed())) throw new Error("Set up your pocket first, then come back to join.");
+      if (!pocket?.channelId || (await pocket.isClosed())) throw new PersonError("Set up your pocket first, then come back to join.");
       // Held from the channel in the order's asset: RUSD from the pocket's RUSD.
       const channel = payingChannel(pocket, view.assetId);
       const ready = channel === "ckb" || (await pocket.channel(channel))?.state?.state_name === "ChannelReady";
       const have = ready ? ((await pocket.balance(channel))?.spendable ?? 0n) : 0n;
-      if (have < price) throw new Error(`Your pocket has ${fmt(have)}; this needs ${fmt(price)}. ${view.assetId === "ckb" ? "Add money" : "Add RUSD"} first.`);
+      if (have < price) throw new PersonError(`Your pocket has ${fmt(have)}; this needs ${fmt(price)}. ${view.assetId === "ckb" ? "Add money" : "Add RUSD"} first.`);
       setStep("Holding your money…");
       const joined = await joinGroupOrder(pocket, view.id, honest, isGoal ? share : undefined);
       // The hub read the hold as failed: it is over, so nothing is held and a new try can't pay twice.
@@ -94,7 +98,7 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
       router.refresh();
     } catch (e) {
       setStep(null);
-      setError(e instanceof Error ? e.message : "That didn't work. Nothing was taken; try again.");
+      setError(friendlyError(e, "That didn't work. Nothing was taken; try again."));
     }
   }
 
@@ -120,11 +124,17 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
     const kind = mine === "paid" ? "paid" : mine === "refunded" || heldButClosed ? "back" : "held";
     const s = AFTER[kind];
     const isBack = heldButClosed ? "is on its way back" : "is back";
+    // Set aside but not yet reached the creator (she is away): it doesn't count until it lands.
+    const onItsWay = mine === "joining";
     const title: ReactNode = kind === "paid" ? <>It filled!<br />Your order is on.</>
+      : kind === "held" && onItsWay ? <>Almost in!<br />Your {fmt(price)} is set aside.</>
+      : kind === "held" && full ? <>{isGoal ? "It's reached!" : "It's full!"}<br />Your {fmt(price)} is safe.</>
       : kind === "held" ? <>You&apos;re in!<br />Your {fmt(price)} is safe.</>
       : closed?.facts.reason === "closed_early" ? <>{view.creatorName} closed it early,<br />so your {fmt(price)} {isBack}.</>
       : closed?.facts.reason === "filled" ? <>Your {fmt(price)} couldn&apos;t<br />be taken, so it&apos;s back.</>
       : <>It didn&apos;t {isGoal ? "reach its goal" : "fill"},<br />so your {fmt(price)} {isBack}.</>;
+    const heldLine = onItsWay ? `${view.joined} of ${view.target} linked · yours joins when ${view.creatorName} next opens Tsunagu`
+      : `${view.joined} of ${view.target} linked${onThread ? " · you're the red circle" : ""}`;
     return (
       <>
         <Scene {...s} back={backTo} seal={mine === "joining" || heldButClosed ? undefined : s.seal} />
@@ -136,26 +146,28 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
             <strong>{view.title}</strong>
             {goalProgress ?? <>
               <Thread joined={view.joined} target={view.target} ending={kind === "paid" ? "tied" : kind === "back" ? "cut" : undefined}
-                {...(kind === "held" ? { you: place?.position } : {})} />
-              <div className="kv">
+                {...(kind === "held" && onThread ? { you: place?.position } : {})} />
+              <div className="kv" data-testid="order-held-line">
                 <span>{kind === "paid" ? `${view.joined} of ${view.target} linked · everyone was charged together`
                   : kind === "back" ? `${view.joined} of ${view.target} when it closed`
-                  : `${view.joined} of ${view.target} linked${place?.position ? " · you're the red circle" : ""}`}</span>
-                {kind === "held" && <span className="sub">{Math.max(0, view.target - view.joined)} to go</span>}
+                  : heldLine}</span>
+                {kind === "held" && <span className="sub">{full ? "Full" : `${Math.max(0, view.target - view.joined)} to go`}</span>}
               </div>
             </>}
-            {kind === "held" && <><hr className="rule" /><span className="sub">Closes {closes}</span></>}
+            {kind === "held" && <><hr className="rule" /><span className="sub">{full ? `${view.creatorName} is confirming it now` : <>Closes {closes}</>}</span></>}
           </div>
           {mine === "joining" && (
             <div className="info-row yuzu" data-testid="order-on-its-way">
               <p>Your money is set aside and on its way to {view.creatorName}. It counts as soon as {view.creatorName} next opens Tsunagu; if it can&apos;t reach {view.creatorName} in time, it comes back by itself.</p>
             </div>
           )}
-          {kind === "held" && <p className="hint">If {isGoal ? "the goal is reached" : `${view.target} people join`}, everyone is charged together. If not, your {fmt(price)} comes back by itself.</p>}
+          {kind === "held" && <p className="hint">{full
+            ? `${isGoal ? "The goal is reached" : `All ${view.target} places are taken`}. When ${view.creatorName} confirms, everyone is charged together. If ${view.creatorName} doesn't, your ${fmt(price)} comes back by itself.`
+            : `If ${isGoal ? "the goal is reached" : `${view.target} people join`}, everyone is charged together. If not, your ${fmt(price)} comes back by itself.`}</p>}
           {kind === "paid" && (
             <div className="breakdown">
               <div className="kv"><span>{view.title}</span><strong>1 × {fmt(price)}</strong></div>
-              <div className="kv"><span>Paid to</span><strong>tsunagu/{view.handle}</strong></div>
+              <div className="kv"><span>Paid to</span><strong>{view.creatorName}</strong></div>
               <p className="sub" style={{ margin: 0 }}>Everyone was charged together. {view.creatorName} has your payment.</p>
             </div>
           )}
@@ -169,7 +181,7 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
             </div>
           )}
           <div className="status-actions">
-            {kind === "held" && <ShareButton name={view.creatorName} icon={HELD[3]} label="Share to fill it faster" wide />}
+            {kind === "held" && !full && <ShareButton name={view.creatorName} icon={HELD[3]} label="Share to fill it faster" wide />}
             {kind === "paid" && hasTreat && <Link href={`/${view.handle}/treat`} className="btn"><Svg svg={FILLED[2]} />Send a thank-you treat</Link>}
             <Link href={pageHref} className="btn second plain">Back to {view.creatorName}&apos;s page</Link>
           </div>
@@ -187,7 +199,8 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
   const action = isCreator ? <p className="hint">This is your order. Manage it from your home.</p>
     // Its deadline passed while this page was open: the next load shows why it closed (F_Expired).
     : !open ? <div className="alert" role="status">This order has just closed. Reload to see how it ended.</div>
-    : full ? <p className="hint" role="status" data-testid="order-full"><strong>This order is full.</strong> All {view.target} places are taken, so it can&apos;t take anyone else. Nothing was taken from you.</p>
+    // Every place is taken: nobody else can join, so there is nothing to press.
+    : full ? <div className="info-row yuzu" data-testid="order-full"><p><strong>{isGoal ? "This goal is reached." : "This order is full."}</strong> {view.creatorName} is confirming it now, so it takes no more {isGoal ? "supporters" : "people"}. <Link href={pageHref}>See what else {view.creatorName} offers</Link></p></div>
     : !signedIn ? <Link href={`/start`} className="btn">Get a Tsunagu pocket to join</Link>
     : <button type="button" className="btn" disabled={Boolean(step)} onClick={() => handleJoin()}><Svg svg={JOIN[9]} />{isGoal ? `Hold ${fmt(price)} for the goal` : `Hold ${fmt(price)} and join`}</button>;
 
@@ -241,19 +254,21 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
 
   // A group order (V3Join): a sheet over the scene.
   return (
-    <div className="sheet-page" style={{ background: "var(--fuji-light)", flexGrow: 1, display: "flex", flexDirection: "column" }}>
+    // As the design draws it (V3Join): the sheet sits on the bottom edge at its own height and the
+    // scene fills what is left above, so the Hold button is on screen on a phone.
+    <div className="sheet-page fit-sheet" style={{ background: "var(--fuji-light)", flexGrow: 1, display: "flex", flexDirection: "column" }}>
       <div className="sheet-backdrop">
         <span className="scene-pattern" style={{ backgroundImage: "url(/art/boardv3join-bg.svg)", opacity: 0.55 }} />
         <img src="/art/boardv3join-1.svg" alt="" />
       </div>
-      <section className="sheet" style={{ marginTop: 280 }}>
+      <section className="sheet" data-testid="join-sheet">
         <div className="sheet-avatar"><CreatorAvatar avatar={avatar} label={`${view.creatorName}'s picture`} /></div>
         <Link href={pageHref} aria-label={backTo.label} className="round-btn press sheet-close"><Svg svg={JOIN[2]} /></Link>
         <div className="sheet-title">
           <h1 className="display">Join {view.creatorName}&apos;s group order</h1>
           <div className="sheet-chips">
             <span className="pill ok"><Svg svg={JOIN[3]} />{view.joined} of {view.target} linked</span>
-            <span className="pill wait">{Math.max(0, view.target - view.joined)} more and it happens</span>
+            <span className="pill wait">{full ? "Full" : `${Math.max(0, view.target - view.joined)} more and it happens`}</span>
           </div>
         </div>
         <div className="item-row">

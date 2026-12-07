@@ -108,7 +108,7 @@ function Builder({ handle, lookName, avatarSvg, blocks, selectedId, editor }: Pr
           {save === "saved" ? <><Svg svg={DB[6]} />Saved</> : save === "saving" ? "Saving…" : "Not saved"}
         </span>
         <span className="db-head-actions">
-          <Link href="/look" className="btn second plain db-btn press"><Svg svg={DB[7]} />Look: {lookName}</Link>
+          <Link href="/look?from=home" className="btn second plain db-btn press"><Svg svg={DB[7]} />Look: {lookName}</Link>
           <Link href={`/${handle}`} className="btn second plain db-btn press"><Svg svg={DB[8]} />See my page</Link>
           <button type="button" className="btn db-btn db-share press" onClick={handleShare}><Svg svg={DB[9]} />{shared ? "Link copied" : "Share my link"}</button>
         </span>

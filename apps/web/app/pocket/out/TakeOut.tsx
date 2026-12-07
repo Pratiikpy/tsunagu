@@ -7,6 +7,7 @@ import { useState } from "react";
 import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { ICONS as OUT } from "../../_boards/F_PocketOutReady";
 import { Svg } from "../../_ui/Svg";
+import { friendlyError } from "@/lib/person-error";
 
 type View =
   | { kind: "locked" }
@@ -51,7 +52,7 @@ export function TakeOut({ settings, rpId, role = "main" }: { settings: PocketSet
       const moving = Boolean(ckbChannel?.pending_tlcs?.length || tokenChannel?.pending_tlcs?.length);
       setView({ kind: moving ? "blocked" : "ready", amount, rusd, destination });
     } catch (e) {
-      setView({ kind: "error", message: e instanceof Error ? e.message : "Something went wrong" });
+      setView({ kind: "error", message: friendlyError(e, "Something went wrong") });
     }
   }
 
@@ -75,7 +76,7 @@ export function TakeOut({ settings, rpId, role = "main" }: { settings: PocketSet
       setView({ kind: "done", amount, fee, rusd, reserveBack });
     } catch (e) {
       if (e instanceof TakeOutBlocked) { await handleCheck(); return; }
-      setView({ kind: "error", message: e instanceof Error ? e.message : "Something went wrong" });
+      setView({ kind: "error", message: friendlyError(e, "Something went wrong") });
     }
   }
 

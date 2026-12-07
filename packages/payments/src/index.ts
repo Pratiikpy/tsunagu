@@ -89,10 +89,18 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
       if (!updated.length) return; // another reader already moved it
       await tx.insert(auditLog).values({ actor: "reconciler", action: "payment_status", subject: `payment_request:${req.id}`,
         before: { status: req.status }, after: { status: next }, hubEvidence: { invoice, payment, delivery } });
-      // A share's own payment: it lands, or the share waits to be sent again (LLD §6.6).
+      // A share's own payment: it lands, or, once it can no longer land (failed, returned, expired),
+      // the share waits to be sent again (LLD §6.6). While it is on its way (waiting for an away
+      // collaborator, or held) the share stays tied to it: releasing it then let the owner's pocket
+      // pay the same share again every half minute (final audit, 7 Dec).
       if (req.purpose === "split_payout") {
-        await tx.update(splitPayouts).set(next === "paid" ? { status: "paid" } : { status: "pending", paymentRequestId: null, paymentHash: null })
-          .where(and(eq(splitPayouts.paymentRequestId, req.id), eq(splitPayouts.status, "pending")));
+        if (next === "paid") {
+          await tx.update(splitPayouts).set({ status: "paid" })
+            .where(and(eq(splitPayouts.paymentRequestId, req.id), eq(splitPayouts.status, "pending")));
+        } else if (next === "failed" || next === "refunded" || next === "expired") {
+          await tx.update(splitPayouts).set({ status: "pending", paymentRequestId: null, paymentHash: null })
+            .where(and(eq(splitPayouts.paymentRequestId, req.id), eq(splitPayouts.status, "pending")));
+        }
       }
       if (next !== "paid") return;
       // A sale on a block with a split: record each collaborator's share of what reached the owner.

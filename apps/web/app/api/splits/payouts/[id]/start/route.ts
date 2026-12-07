@@ -29,7 +29,10 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
       if (!locked || locked.status !== "pending") return { refuse: "This share is already sent" } as const;
       if (locked.paymentRequestId) {
         const [prev] = await tx.select().from(paymentRequests).where(eq(paymentRequests.id, locked.paymentRequestId));
-        if (prev && ["open", "waiting", "held"].includes(prev.status) && prev.expiresAt > new Date()) return { req: prev };
+        // Already paid and on its way (waiting for the collaborator, or held): never charge again,
+        // whatever the invoice's expiry says. An unpaid one is reused while it can still be paid.
+        if (prev && (prev.status === "waiting" || prev.status === "held")) return { req: prev };
+        if (prev && prev.status === "open" && prev.expiresAt > new Date()) return { req: prev };
       }
       const req = await createInstantCharge(tx, {
         payeeUserId: row.p.recipientUserId, payeePocket: recipientPocket, payerUserId: user.id, blockId: null, purpose: "split_payout", price: locked.assetAmount,

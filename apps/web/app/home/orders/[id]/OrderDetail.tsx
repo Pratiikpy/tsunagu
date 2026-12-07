@@ -16,6 +16,17 @@ import { Thread } from "../../../_ui/Thread";
 interface Joiner { name: string; status: string; at: string; blamed: boolean; amount: string | null }
 type Props = { view: CampaignView; joiners: Joiner[]; settings: PocketSettings; rpId: string };
 
+/** The close-early sheet (C_CloseEarly): money back, no fee, link closed, final. */
+const CLOSE_ICONS = {
+  back: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11"/></svg>',
+  cash: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>',
+  link: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7"/></svg>',
+  lock: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>',
+};
+
+/** Joiners listed before "See all" (C_OrderDetail shows the first few). */
+const JOINERS_SHOWN = 4;
+
 const STAMP: Record<string, string> = { joining: "Joining", held: "Held", paid: "Paid", refunded: "Returned", failed: "Failed" };
 const WHEN = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true });
 
@@ -25,6 +36,8 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
+  const [allJoiners, setAllJoiners] = useState(false);
+  const shownJoiners = allJoiners || joiners.length <= JOINERS_SHOWN + 1 ? joiners : joiners.slice(0, JOINERS_SHOWN);
   const price = BigInt(view.unitPrice);
   const isGoal = view.kind === "goal" && view.targetAmount !== null;
   const held = isGoal ? BigInt(view.heldAmount) : price * BigInt(view.joined);
@@ -57,16 +70,31 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
 
   return (
     <div className="phone">
-      <header className="edit-scene" style={{ height: 152, background: "var(--matcha-light)" }}>
-        <img src="/art/boardcorderdetail-1.svg" alt="" />
-        <Link href="/home" aria-label="Back" className="round-btn press top-left"><Svg svg={DETAIL[0]} /></Link>
-      </header>
+      {s === "filled" || s === "complete" || s === "partial" ? (
+        <header className="edit-scene" style={{ background: s === "filled" ? "var(--sakura-light)" : "var(--matcha-light)" }}>
+          <img src={s === "filled" ? "/art/boardcfilled-1.svg" : "/art/boardcfilleddone-1.svg"} alt="" />
+          <Link href="/home" aria-label="Back" className="round-btn press top-left"><Svg svg={DETAIL[0]} /></Link>
+          {s === "filled" && <span lang="ja" aria-hidden="true" className="scene-tate" style={{ left: "auto", right: 26, top: 18, fontSize: 15 }}>まんいん</span>}
+        </header>
+      ) : (
+        <header className="edit-scene" style={{ background: "var(--sakura-light)" }}>
+          <img src="/art/boardcorderdetail-1.svg" alt="" />
+          <Link href="/home" aria-label="Back" className="round-btn press top-left"><Svg svg={DETAIL[0]} /></Link>
+          <div className="hanko scene-hanko" aria-hidden="true"><span className="display">{STATUS[s]}</span></div>
+          <div className="edit-title"><h1 className="display" style={{ overflowWrap: "anywhere" }}>{view.title}</h1><span lang="ja">みんなで買う</span></div>
+        </header>
+      )}
       <main className="pocket-body" style={{ borderTop: 0, gap: 14 }}>
-        <div>
-          <span className={`pill ${s === "complete" ? "ok" : s === "refunded" || s === "closing" ? "no" : "wait"}`} data-testid="order-status">{STATUS[s]}</span>
-          <h1 className="display" style={{ margin: "6px 0 0", fontSize: 21, lineHeight: 1.25, overflowWrap: "anywhere" }}>{view.title}</h1>
-          <span lang="ja" className="sub">みんなで買う</span>
-        </div>
+        {s === "filled" || s === "complete" || s === "partial" ? (
+          <div className="status-head" {...(s === "complete" || s === "partial" ? { "data-testid": "order-done" } : {})}>
+            <div>
+              <h1 className="display" style={{ margin: 0, fontSize: 26, lineHeight: 1.2, overflowWrap: "anywhere" }}>{s === "filled" ? (isGoal ? "Goal reached!" : `${view.title} is full!`) : s === "complete" ? "Everyone's charged!" : "Charged, with some returned"}</h1>
+              <span className="sub">{s === "filled" ? `${view.joined} of ${view.target} joined` : `${view.title} · ${view.joined} paid together`}</span>
+            </div>
+            <div className="hanko inline" aria-hidden="true"><span className="display">{s === "filled" ? "Held" : "Paid"}</span></div>
+            <span className="sr-only" data-testid="order-status">{STATUS[s]}</span>
+          </div>
+        ) : <span className="sr-only" data-testid="order-status">{STATUS[s]}</span>}
         <div className="card" style={{ gap: 10 }}>
           {isGoal ? <AmountBar held={held} target={BigInt(view.targetAmount as string)} /> : <Thread joined={view.joined} target={view.target} />}
           <div className="kv"><strong data-testid="order-count">{isGoal ? `${formatCkb(held)} of ${fmt(BigInt(view.targetAmount as string))}` : `${view.joined} of ${view.target}`}</strong><span>{fmt(held)} {s === "complete" || s === "partial" ? "paid" : "held"}</span></div>
@@ -83,35 +111,45 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
           </div>
         )}
         {(s === "complete" || s === "partial") && (
-          <div className="card" style={{ background: "var(--matcha-light)" }} data-testid="order-done">
-            <strong className="display" style={{ fontSize: 17 }}>{s === "complete" ? "Everyone's charged! おめでとう" : "Charged, with some returned"}</strong>
-            <span className="sub">The money is in your pocket. Each joiner has a receipt.</span>
-          </div>
+          <div className="info-row matcha"><p>The money is in your pocket. Each joiner has a receipt.</p></div>
         )}
         {s === "refunded" && <div className="card" data-testid="order-refunded"><strong>Closed. Everyone got their money back.</strong><span className="sub">Nobody was charged and you paid no fee.</span></div>}
         <section className="activity" aria-labelledby="joiners-title">
           <h2 id="joiners-title">Joiners{s === "open" || s === "filled" ? " · money held, not sent" : ""}</h2>
           {joiners.length === 0 ? <p className="sub">No one yet. Share your page to fill it.</p> : (
-            <ul>{joiners.map((j, i) => (
+            <ul>{shownJoiners.map((j, i) => (
               <li key={`${j.at}${i}`}><span className="grow"><span className="row-title">{j.name}</span><span className="sub">joined <LocalTime iso={j.at} style="date" />{j.blamed ? " · pledge didn't open, refunded" : ""}</span></span>
                 <span className="display act-amount">{fmt(j.amount === null ? price : BigInt(j.amount))}</span><span className="stamp">{STAMP[j.status] ?? j.status}</span></li>
             ))}</ul>
           )}
+          {shownJoiners.length < joiners.length && <button type="button" className="see-all" style={{ background: "none", border: 0, padding: 0, cursor: "pointer", font: "inherit", fontWeight: 900, textDecoration: "underline" }} onClick={() => setAllJoiners(true)}>See all {joiners.length} {isGoal ? "supporters" : "joiners"}</button>}
         </section>
+        {s === "open" && <div className="info-row yuzu"><p>When it {isGoal ? "reaches its goal" : "fills"}, you confirm with one tap and {isGoal ? "every supporter is" : `all ${view.target} are`} charged together.</p></div>}
         {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
         {error && <div className="alert" role="alert">{error}</div>}
         {s === "filled" && <button type="button" className="btn" disabled={Boolean(step)} onClick={handleConfirm}>Confirm and charge everyone</button>}
         {s === "settling" && <button type="button" className="btn" disabled={Boolean(step)} onClick={handleConfirm}>Finish charging</button>}
         {s === "closing" && <button type="button" className="btn" disabled={Boolean(step)} onClick={handleClose}>Give everyone&apos;s money back now</button>}
-        {(s === "open" || s === "filled") && !confirmClose && <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={() => setConfirmClose(true)}>Close early and refund everyone</button>}
+        {(s === "open" || s === "filled") && !confirmClose && <button type="button" className="btn second danger" disabled={Boolean(step)} onClick={() => setConfirmClose(true)}><Svg svg={CLOSE_ICONS.back} />Close early and refund everyone</button>}
         {confirmClose && (s === "open" || s === "filled") && (
-          <div className="card" style={{ gap: 10 }} data-testid="close-early">
-            <strong className="display" style={{ fontSize: 17 }}>Close it early?</strong>
-            <span className="sub">{isGoal ? `All ${view.joined} supporters get their share back, ${fmt(held)} in all.` : `All ${view.joined} joiners get ${fmt(price)} back.`} Nobody is charged, you pay no fee, and it can&apos;t be reopened.</span>
-            <button type="button" className="btn" disabled={Boolean(step)} onClick={handleClose}>Close and refund everyone</button>
-            <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={() => setConfirmClose(false)}>Keep it open</button>
+          <div className="sheet-overlay" onClick={() => !step && setConfirmClose(false)}>
+            <div className="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="close-title" data-testid="close-early" onClick={(e) => e.stopPropagation()}>
+              <span className="sheet-grip" aria-hidden="true" />
+              <h2 id="close-title" className="display">Close {view.title} early?</h2>
+              <p className="sub" style={{ margin: 0 }}>{isGoal ? `It hasn't reached its goal: ${view.joined} supporters so far.` : `It hasn't filled yet: ${view.joined} of ${view.target} joined.`} Closing now means:</p>
+              <ul className="close-list">
+                <li><span className="dot-icon matcha"><Svg svg={CLOSE_ICONS.back} /></span><span>{isGoal ? `All ${view.joined} supporters get their share back, ${fmt(held)} in all.` : `All ${view.joined} joiners get ${fmt(price)} back. ${fmt(held)} in total goes back by itself.`}</span></li>
+                <li><span className="dot-icon yuzu"><Svg svg={CLOSE_ICONS.cash} /></span><span>Nobody is charged, and you pay no fee.</span></li>
+                <li><span className="dot-icon fuji"><Svg svg={CLOSE_ICONS.link} /></span><span>The order link stops taking new joins.</span></li>
+                <li><span className="dot-icon sakura"><Svg svg={CLOSE_ICONS.lock} /></span><span>It can&apos;t be reopened. You can start a new one any time.</span></li>
+              </ul>
+              {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
+              <button type="button" className="btn" disabled={Boolean(step)} onClick={handleClose}><Svg svg={CLOSE_ICONS.back} />Close and refund everyone</button>
+              <button type="button" className="btn second" disabled={Boolean(step)} onClick={() => setConfirmClose(false)}>Keep it open</button>
+            </div>
           </div>
         )}
+        {(s === "complete" || s === "partial") && <Link href="/money" className="btn">Go to my money</Link>}
         <Link href={`/${view.handle}`} className="hint">See it on your page</Link>
       </main>
     </div>

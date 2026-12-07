@@ -8,6 +8,18 @@ import type { MemberView } from "@/lib/memberships";
 import { getPocket, payRequest, spendable, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { LocalTime } from "../../_ui/LocalTime";
 import { LocalPrice } from "../../_ui/LocalPrice";
+import { Scene } from "../../_ui/Scene";
+import { Svg } from "../../_ui/Svg";
+
+const STAR = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.4" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>';
+const BELL = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 20a2 2 0 004 0"/></svg>';
+
+/** The club's scenes: join (F_Club), member (F_ClubJoined), renew (F_ClubRenew). */
+const CLUB_SCENES = {
+  join: { height: 300, bg: "var(--sakura-light)", patternArt: "/art/boardfclub-1.svg", art: "/art/boardfclub-2.svg", tate: "会員" },
+  joined: { height: 270, bg: "var(--sakura-light)", patternArt: "/art/boardfclubjoined-1.svg", art: "/art/boardfclubjoined-2.svg", tate: "入会", seal: { en: "Paid", ja: "支払済" } },
+  renew: { height: 300, bg: "var(--yuzu-light)", patternArt: "/art/boardfclubrenew-1.svg", art: "/art/boardfclubrenew-2.svg", tate: "更新" },
+} as const;
 
 type Props = {
   handle: string; name: string; blockId: string; title: string; price: string; perks: string[]; description: string; members: number;
@@ -69,30 +81,32 @@ export function ClubView({ asset, handle, name, blockId, title, price, perks, de
   const due = state === "renew_due" || state === "grace";
   const heading = state === "joining" || state === "lapsed" ? `Join ${title}` : due ? `Stay in ${title}?` : state === "cancelled" ? `${title}: you've stopped` : `You're in ${title}!`;
   return (
-    <main className="pocket-body" style={{ gap: 14 }} data-testid="club" data-state={state}>
-      <Link href={`/${handle}`} className="see-all">← {name}&apos;s page</Link>
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 8 }}>
-        <span className={`pill ${member?.perks ? "ok" : due ? "wait" : ""}`}>{member?.perks ? (due ? "Renew 更新" : "Member 会員") : "Club 会員"}</span>
-        <h1 className="display" style={{ margin: 0, fontSize: 22 }}>{heading}</h1>
-        <span className="sub">{cost} a month<LocalPrice shannons={price} asset={asset} /> · {members} member{members === 1 ? "" : "s"}</span>
+    <>
+    <Scene {...(member?.perks && !due && state !== "cancelled" ? CLUB_SCENES.joined : due || state === "cancelled" ? CLUB_SCENES.renew : CLUB_SCENES.join)}
+      back={{ href: `/${handle}`, label: `Back to ${name}'s page` }} />
+    <main className="status-body" data-testid="club" data-state={state}>
+      <div>
+        <h1 className={`display status-title${member?.perks && !due && state !== "cancelled" ? " beside-seal" : ""}`}>{heading}</h1>
+        <p className="status-sub" style={{ marginTop: 4 }}>{cost} a month<LocalPrice shannons={price} asset={asset} /> · {members} member{members === 1 ? "" : "s"}</p>
       </div>
       {description && <p style={{ margin: 0 }}>{description}</p>}
-      <div className="card" style={{ gap: 6 }}>
-        <strong>{member?.perks ? "What you get" : "Members get"}</strong>
-        <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 4 }}>{perks.map((p) => <li key={p}>{p}</li>)}</ul>
+      <div className="card perk-card">
+        <span className="sub">{member?.perks ? "What you get" : "Members get"}</span>
+        <ul>{perks.map((p) => <li key={p}><span className="dot-icon yuzu"><Svg svg={STAR} /></span>{p}</li>)}</ul>
       </div>
       {member?.perks && end && (
-        <p className="hint" data-testid="club-period">
+        <div className="info-row yuzu" data-testid="club-period"><span className="dot-icon"><Svg svg={BELL} /></span><p>
           {state === "cancelled" ? <>You&apos;ve stopped renewing. Your perks last until <LocalTime iso={end} style="date" />.</>
             : state === "grace" ? <>Your month ended <LocalTime iso={end} style="date" />. Approve within three days to keep your perks.</>
             : due ? <>This month ends <LocalTime iso={end} style="date" />. Nothing is taken unless you approve.</>
             : <>Paid through <LocalTime iso={end} style="date" />. Renewal opens <LocalTime iso={renewOpens as string} style="date" /> and waits for your approval in My clubs, from your pocket. Nothing is taken automatically.</>}
-        </p>
+        </p></div>
       )}
-      {(state === "joining" || state === "lapsed") && !watching && <p className="hint">You approve each month with one tap. Nothing is taken automatically.</p>}
+      {(state === "joining" || state === "lapsed") && !watching && <div className="info-row yuzu"><span className="dot-icon"><Svg svg={BELL} /></span><p><strong>You approve each month with one tap.</strong> Nothing is taken automatically.</p></div>}
       {watching && <p className="hint" role="status">Your payment is on its way. This page updates when it lands.</p>}
       {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
       {error && <div className="alert" role="alert">{error}</div>}
+      <div className="status-actions">
       {isCreator ? <p className="hint">This is your own club.</p>
         : !signedIn ? <Link href="/start" className="btn">Get a Tsunagu pocket to join</Link>
         : watching ? null
@@ -103,6 +117,8 @@ export function ClubView({ asset, handle, name, blockId, title, price, perks, de
             {due && <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={handleStop}>Not this month</button>}
           </>
         ) : <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={handleStop}>Stop renewing</button>}
+      </div>
     </main>
+    </>
   );
 }

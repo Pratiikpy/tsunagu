@@ -1,23 +1,35 @@
 "use client";
 
-import { formatAmount, formatCkb } from "@tsunagu/core";
+import { formatAmount, type Avatar } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { CampaignView } from "@/lib/campaigns";
 import { joinGroupOrder, payingChannel } from "@/lib/group-order-client";
 import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { ICONS as JOIN } from "../../../_boards/V3Join";
+import { ICONS as HELD } from "../../../_boards/V3Held";
+import { ICONS as FILLED } from "../../../_boards/V3Filled";
 import { Svg } from "../../../_ui/Svg";
 import { AmountBar } from "../../../_ui/AmountBar";
+import { CreatorAvatar } from "../../../_ui/CreatorAvatar";
 import { LocalTime } from "../../../_ui/LocalTime";
+import { Scene } from "../../../_ui/Scene";
 import { Thread } from "../../../_ui/Thread";
 import { LocalPrice } from "../../../_ui/LocalPrice";
+import { ShareButton } from "../../ShareButton";
 
-type Props = { view: CampaignView; place: { status: string; position: number } | null; signedIn: boolean; isCreator: boolean; settings: PocketSettings; rpId: string };
+type Props = { view: CampaignView; avatar: Avatar; hasTreat: boolean; place: { status: string; position: number } | null; signedIn: boolean; isCreator: boolean; settings: PocketSettings; rpId: string };
 const POLL_MS = 3000;
 
-export function JoinOrder({ view, place, signedIn, isCreator, settings, rpId }: Props) {
+/** The status screens after joining: held (V3Held), paid (V3Filled) and returned (V3Refund). */
+const AFTER = {
+  held: { bg: "var(--matcha-light)", patternArt: "/art/boardv3held-1.svg", art: "/art/boardv3held-2.svg", height: 330, tate: "預かり中", seal: { en: "Held", ja: "預かり" } },
+  paid: { bg: "var(--yuzu-light)", patternArt: "/art/boardv3filled-1.svg", art: "/art/boardv3filled-2.svg", height: 266, tate: "成立", seal: { en: "Paid", ja: "支払済" } },
+  back: { bg: "var(--fuji-light)", pattern: "/art/boardv3refund-bg.svg", art: "/art/boardv3refund-1.svg", height: 318, tate: "返金", seal: { en: "Refunded", ja: "返金済" } },
+} as const;
+
+export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, settings, rpId }: Props) {
   const router = useRouter();
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -27,12 +39,11 @@ export function JoinOrder({ view, place, signedIn, isCreator, settings, rpId }: 
   const shares = isGoal ? [1n, 2n, 5n, 10n].map((m) => minShare * m) : [minShare];
   const [share, setShare] = useState(shares[1] ?? minShare);
   const price = isGoal ? share : minShare;
-  const progress = isGoal
-    ? <><AmountBar held={BigInt(view.heldAmount)} target={BigInt(view.targetAmount as string)} /><div className="kv"><span>{formatCkb(BigInt(view.heldAmount))} of {fmt(BigInt(view.targetAmount as string))}</span><span className="sub">{view.joined} supporter{view.joined === 1 ? "" : "s"}</span></div></>
-    : null;
   const closes = <LocalTime iso={view.deadline} style="weekdayDateTime" />;
   const open = (view.status === "open" || view.status === "filled") && Date.parse(view.deadline) > Date.now();
   const mine = place?.status;
+  const pageHref = `/${view.handle}`;
+  const backTo = { href: pageHref, label: `Back to ${view.creatorName}'s page` };
 
   // While this person's money is on its way or held, keep the page current.
   useEffect(() => {
@@ -68,80 +79,160 @@ export function JoinOrder({ view, place, signedIn, isCreator, settings, rpId }: 
     }
   }
 
-  const header = (
-    <header className="sheet-backdrop-static">
-      <img src="/art/boardv3join-1.svg" alt="" />
-      <Link href={`/${view.handle}`} aria-label={`Back to ${view.creatorName}'s page`} className="round-btn press top-left"><Svg svg={JOIN[2]} /></Link>
-    </header>
-  );
+  const goalProgress = isGoal ? (
+    <>
+      <div className="kv"><span className="display" style={{ fontSize: 22 }}>{fmt(BigInt(view.heldAmount))}</span><span className="sub">of {fmt(BigInt(view.targetAmount as string))}</span></div>
+      <AmountBar held={BigInt(view.heldAmount)} target={BigInt(view.targetAmount as string)} />
+      <div className="kv"><span className="sub">{view.joined} supporter{view.joined === 1 ? "" : "s"}</span><span className="sub">Ends {closes}</span></div>
+    </>
+  ) : null;
 
   if (mine === "held" || mine === "joining" || mine === "paid" || mine === "refunded" || mine === "failed") {
-    const paid = mine === "paid";
-    const back = mine === "refunded" || mine === "failed";
+    const kind = mine === "paid" ? "paid" : mine === "refunded" || mine === "failed" ? "back" : "held";
+    const s = AFTER[kind];
+    const title: ReactNode = kind === "paid" ? <>It filled!<br />Your order is on.</>
+      : kind === "back" ? <>It didn&apos;t fill,<br />so your {fmt(price)} is back.</>
+      : <>You&apos;re in!<br />Your {fmt(price)} is safe.</>;
     return (
       <>
-        {header}
-        <main className="pocket-body" style={{ gap: 14 }}>
-          <div data-testid={`order-${paid ? "paid" : back ? "returned" : "held"}`}>
-            <span className={`pill ${paid ? "ok" : back ? "no" : "wait"}`}>{paid ? "Paid 支払済" : back ? "Returned" : mine === "joining" ? "On its way" : "Held 預かり"}</span>
-            <h1 className="display" style={{ margin: "6px 0 0", fontSize: 22 }}>
-              {paid ? "It filled! Your order is on." : back ? "It didn't happen, so your money came back" : "You're in! Your money is safe."}
-            </h1>
+        <Scene {...s} back={backTo} seal={mine === "joining" ? undefined : s.seal} />
+        <main className="status-body">
+          <div data-testid={`order-${kind === "paid" ? "paid" : kind === "back" ? "returned" : "held"}`}>
+            <h1 className="display status-title">{title}</h1>
           </div>
-          <div className="card" style={{ gap: 10 }}>
+          <div className="card thread-card" style={{ gap: 10 }}>
             <strong>{view.title}</strong>
-            {progress ?? <><Thread joined={view.joined} target={view.target} {...(paid || back ? {} : { you: place?.position })} />
-            <div className="kv"><span>{view.joined} of {view.target} linked</span><strong>{fmt(price)}</strong></div></>}
-            {mine === "joining" && <span className="sub" data-testid="order-on-its-way">Your money is set aside and on its way to {view.creatorName}. It counts as soon as {view.creatorName} next opens Tsunagu; if it can&apos;t reach {view.creatorName} in time, it comes back by itself.</span>}
-            {!paid && !back && <span className="sub">Closes {closes}. If {isGoal ? "the goal is reached" : `${view.target} people join`}, everyone is charged together. If not, your money comes back by itself.</span>}
-            {paid && <span className="sub">Everyone was charged together. {view.creatorName} has your payment.</span>}
-            {back && <span className="sub">Nobody was charged. Your {fmt(price)} goes back to your pocket; it shows there as soon as you next open it.</span>}
+            {goalProgress ?? <>
+              <Thread joined={view.joined} target={view.target} ending={kind === "paid" ? "tied" : kind === "back" ? "cut" : undefined}
+                {...(kind === "held" ? { you: place?.position } : {})} />
+              <div className="kv">
+                <span>{kind === "paid" ? `${view.joined} of ${view.target} linked · everyone was charged together`
+                  : kind === "back" ? `${view.joined} of ${view.target} when it closed`
+                  : `${view.joined} of ${view.target} linked${place?.position ? " · you're the red circle" : ""}`}</span>
+                {kind === "held" && <span className="sub">{Math.max(0, view.target - view.joined)} to go</span>}
+              </div>
+            </>}
+            {kind === "held" && <><hr className="rule" /><span className="sub">Closes {closes}</span></>}
           </div>
-          <Link href={`/${view.handle}`} className="btn second plain">Back to {view.creatorName}&apos;s page</Link>
+          {mine === "joining" && (
+            <div className="info-row yuzu" data-testid="order-on-its-way">
+              <p>Your money is set aside and on its way to {view.creatorName}. It counts as soon as {view.creatorName} next opens Tsunagu; if it can&apos;t reach {view.creatorName} in time, it comes back by itself.</p>
+            </div>
+          )}
+          {kind === "held" && <p className="hint">If {isGoal ? "the goal is reached" : `${view.target} people join`}, everyone is charged together. If not, your {fmt(price)} comes back by itself.</p>}
+          {kind === "paid" && (
+            <div className="breakdown">
+              <div className="kv"><span>{view.title}</span><strong>1 × {fmt(price)}</strong></div>
+              <div className="kv"><span>Paid to</span><strong>tsunagu/{view.handle}</strong></div>
+              <p className="sub" style={{ margin: 0 }}>Everyone was charged together. {view.creatorName} has your payment.</p>
+            </div>
+          )}
+          {kind === "back" && (
+            <div className="info-row dashed">
+              <span className="dot-icon matcha"><Svg svg={JOIN[7]} /></span>
+              <p><strong className="display" style={{ fontWeight: 400, fontSize: 16 }}>{fmt(price)} back in your pocket</strong><br />
+                <span className="sub">Nobody was charged. It shows there as soon as you next open your pocket.</span></p>
+            </div>
+          )}
+          <div className="status-actions">
+            {kind === "held" && <ShareButton name={view.creatorName} icon={HELD[3]} label="Share to fill it faster" wide />}
+            {kind === "paid" && hasTreat && <Link href={`/${view.handle}/treat`} className="btn"><Svg svg={FILLED[2]} />Send a thank-you treat</Link>}
+            <Link href={pageHref} className="btn second plain">Back to {view.creatorName}&apos;s page</Link>
+          </div>
         </main>
       </>
     );
   }
 
-  return (
-    <>
-      {header}
-      <main className="pocket-body" style={{ gap: 14 }}>
-        <div>
-          <h1 className="display" style={{ margin: 0, fontSize: 22 }}>{isGoal ? `Help ${view.creatorName} reach a goal` : `Join ${view.creatorName}'s group order`}</h1>
-          <span className="sub">Closes {closes}</span>
-        </div>
-        <div className="card" style={{ gap: 10 }}>
-          <div className="kv"><strong style={{ fontSize: 16, textAlign: "left" }}>{view.title}</strong><span className="display">{fmt(price)}<LocalPrice shannons={price} asset={view.assetId} /></span></div>
-          {view.description && <p className="sub" style={{ margin: 0 }}>{view.description}</p>}
-          {progress ?? <><Thread joined={view.joined} target={view.target} />
-          <div className="kv"><span>{view.joined} of {view.target} linked</span><span className="sub">{Math.max(0, view.target - view.joined)} more and it happens</span></div></>}
-        </div>
-        {isGoal && (
+  const action = isCreator ? <p className="hint">This is your order. Manage it from your home.</p>
+    : !open ? (
+      view.status === "complete" || view.status === "settling" || view.status === "partial"
+        ? <div className="note-row" data-testid="order-done-public"><p><strong>Done: it filled and everyone who joined was charged.</strong></p></div>
+        : view.status === "refunded" || view.status === "closing"
+          ? <div className="note-row" data-testid="order-returned-public"><p><strong>It didn&apos;t fill, so everyone&apos;s money went back by itself.</strong></p></div>
+          : <div className="alert">This order has closed.</div>
+    )
+    : !signedIn ? <Link href={`/start`} className="btn">Get a Tsunagu pocket to join</Link>
+    : <button type="button" className="btn" disabled={Boolean(step)} onClick={() => handleJoin()}><Svg svg={JOIN[9]} />Hold {fmt(price)} and join</button>;
+
+  const howMoney = (
+    <div className="how-list">
+      <h2>What happens to your money</h2>
+      <ol>
+        <li><span className="dot-icon yuzu"><Svg svg={JOIN[5]} /></span><span><strong>Held now.</strong> Set aside, not sent to {view.creatorName}.</span></li>
+        <li><span className="dot-icon matcha"><Svg svg={JOIN[6]} /></span><span><strong>{isGoal ? `${fmt(BigInt(view.targetAmount as string))} reached,` : `${view.target} people join,`}</strong> everyone is charged together.</span></li>
+        <li><span className="dot-icon fuji"><Svg svg={JOIN[7]} /></span><span><strong>Not enough by {closes},</strong> it comes back by itself.</span></li>
+      </ol>
+    </div>
+  );
+
+  const payingFrom = signedIn && open && !isCreator && (
+    <div className="paying-from">
+      <Svg svg={JOIN[8]} /><span>Paying from: <strong>your Tsunagu pocket</strong></span>
+      <Link href={view.assetId === "ckb" ? "/pocket/add" : "/pocket"}>{view.assetId === "ckb" ? "Add money" : "Add RUSD"}</Link>
+    </div>
+  );
+
+  const feedback = <>
+    {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
+    {error && <div className="alert" role="alert">{error}{/Add money|Add RUSD/.test(error) && <> <Link href={view.assetId === "ckb" ? "/pocket/add" : "/pocket"}>{view.assetId === "ckb" ? "Add money" : "Add RUSD"}</Link></>}</div>}
+  </>;
+
+  // A goal (F_Goal): a scene, the progress, and the share to hold.
+  if (isGoal) {
+    return (
+      <>
+        <Scene height={232} bg="var(--fuji-light)" pattern="/art/boardfgoal-bg.svg" art="/art/boardfgoal-1.svg" back={backTo} tate="目標" />
+        <main className="status-body">
+          <h1 className="display status-title" style={{ paddingRight: 0, fontSize: 22 }}>Help {view.creatorName}: {view.title}</h1>
+          {view.description && <p className="status-sub">{view.description}</p>}
+          <div className="card" style={{ gap: 8 }}>{goalProgress}</div>
+          {howMoney}
+          <span className="label">Your share</span>
           <div role="group" aria-label="Your share" className="amount-grid">
             {shares.map((a) => <button key={a.toString()} type="button" className="amount press" aria-pressed={share === a} onClick={() => setShare(a)}>{fmt(a)}</button>)}
           </div>
-        )}
-        <div className="card how-money" style={{ gap: 8 }}>
-          <strong>What happens to your money</strong>
-          <span><Svg svg={JOIN[5]} /> <b>Held now.</b> Set aside, not sent to {view.creatorName}.</span>
-          <span><Svg svg={JOIN[6]} /> {isGoal ? `${fmt(BigInt(view.targetAmount as string))} reached` : `${view.target} people join`}: everyone is charged together.</span>
-          <span><Svg svg={JOIN[7]} /> Not enough by {closes}: it comes back by itself.</span>
+          {feedback}
+          <div className="status-actions">
+            {payingFrom}
+            {action}
+            <p className="hint">{view.creatorName} is paid only if the goal is reached.</p>
+          </div>
+        </main>
+      </>
+    );
+  }
+
+  // A group order (V3Join): a sheet over the scene.
+  return (
+    <div className="sheet-page" style={{ background: "var(--fuji-light)", flexGrow: 1, display: "flex", flexDirection: "column" }}>
+      <div className="sheet-backdrop">
+        <span className="scene-pattern" style={{ backgroundImage: "url(/art/boardv3join-bg.svg)", opacity: 0.55 }} />
+        <img src="/art/boardv3join-1.svg" alt="" />
+      </div>
+      <section className="sheet" style={{ marginTop: 280 }}>
+        <div className="sheet-avatar"><CreatorAvatar avatar={avatar} label={`${view.creatorName}'s picture`} /></div>
+        <Link href={pageHref} aria-label={backTo.label} className="round-btn press sheet-close"><Svg svg={JOIN[2]} /></Link>
+        <div className="sheet-title">
+          <h1 className="display">Join {view.creatorName}&apos;s group order</h1>
+          <div className="sheet-chips">
+            <span className="pill ok"><Svg svg={JOIN[3]} />{view.joined} of {view.target} linked</span>
+            <span className="pill wait">{Math.max(0, view.target - view.joined)} more and it happens</span>
+          </div>
         </div>
-        {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
-        {error && <div className="alert" role="alert">{error}{/Add money|Add RUSD/.test(error) && <> <Link href={view.assetId === "ckb" ? "/pocket/add" : "/pocket"}>{view.assetId === "ckb" ? "Add money" : "Add RUSD"}</Link></>}</div>}
-        {isCreator ? <p className="hint">This is your order. Manage it from your home.</p>
-          : !open ? (
-            view.status === "complete" || view.status === "settling" || view.status === "partial"
-              ? <div className="note-row" data-testid="order-done-public"><p><strong>Done: it filled and everyone who joined was charged.</strong></p></div>
-              : view.status === "refunded" || view.status === "closing"
-                ? <div className="note-row" data-testid="order-returned-public"><p><strong>It didn&apos;t fill, so everyone&apos;s money went back by itself.</strong></p></div>
-                : <div className="alert">This order has closed.</div>
-          )
-          : !signedIn ? <Link href={`/start`} className="btn">Get a Tsunagu pocket to join</Link>
-          : <button type="button" className="btn" disabled={Boolean(step)} onClick={() => handleJoin()}><Svg svg={JOIN[9]} />Hold {fmt(price)} and join</button>}
-        <p className="hint">{view.creatorName} is paid only if {isGoal ? "the goal is reached" : `${view.target} people join`}.</p>
-      </main>
-    </>
+        <div className="item-row">
+          <Svg svg={JOIN[4]} />
+          <div className="grow"><strong>{view.title}</strong><span className="sub">Closes {closes}</span></div>
+          <span className="price">1 × {fmt(price)}<LocalPrice shannons={price} asset={view.assetId} /></span>
+        </div>
+        {view.description && <p className="hint" style={{ textAlign: "left" }}>{view.description}</p>}
+        {howMoney}
+        {payingFrom}
+        {feedback}
+        {action}
+        <p className="hint">Total 1 × {fmt(price)} = {fmt(price)}. {view.creatorName} is paid only if {view.target} people join.</p>
+      </section>
+    </div>
   );
 }
+

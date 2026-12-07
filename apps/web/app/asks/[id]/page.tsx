@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { askView, askViewFor } from "@/lib/asks";
 import { currentUser, pocketSettings, rp } from "@/lib/server";
 import { AskThread } from "./AskThread";
+import { listBlocks } from "@/lib/blocks";
 
 export const metadata: Metadata = { title: "Request" };
 
@@ -16,5 +17,6 @@ export default async function AskPage({ params }: { params: Promise<{ id: string
   const view = await askView((await params).id);
   if (!view || (user.id !== view.askerId && user.id !== view.creatorId)) notFound();
   const role = user.id === view.creatorId ? "creator" : "asker";
-  return <div className="phone"><AskThread view={askViewFor(view, role)} role={role} settings={pocketSettings} rpId={rp.id} /></div>;
+  const hasTreat = role === "asker" && (await listBlocks(view.creatorId, { liveOnly: true })).length > 0;
+  return <div className="phone"><AskThread view={askViewFor(view, role)} role={role} hasTreat={hasTreat} settings={pocketSettings} rpId={rp.id} /></div>;
 }

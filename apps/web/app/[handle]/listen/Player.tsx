@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { buyChapter, openChapter } from "@/lib/metered-client";
 import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { Scene } from "../../_ui/Scene";
 import { LocalPrice } from "../../_ui/LocalPrice";
 
 type Chapter = { title: string; durationMs: number; owned: boolean };
@@ -142,9 +143,11 @@ export function Player({ asset, handle, name, blockId, title, kind, price, first
   if (done) {
     const paidCount = Number(spent / unit);
     return (
-      <main className="pocket-body" style={{ gap: 14 }} data-testid="player-done" data-spent={spent.toString()}>
-        <span className="pill ok" style={{ alignSelf: "flex-start" }}>Paid 支払済</span>
-        <h1 className="display" style={{ margin: 0, fontSize: 22 }}>Thanks for listening!</h1>
+      <>
+      <Scene height={252} bg="var(--matcha-light)" patternArt="/art/boardfplayerdone-1.svg" art="/art/boardfplayerdone-2.svg" tate="おわり"
+        back={{ href: `/${handle}`, label: `Back to ${name}'s page` }} seal={{ en: "Paid", ja: "支払済" }} />
+      <main className="status-body" data-testid="player-done" data-spent={spent.toString()}>
+        <h1 className="display status-title beside-seal">Thanks for listening!</h1>
         <p style={{ margin: 0 }}>{fmt(spent)} paid this time.</p>
         <div className="card" style={{ gap: 6 }}>
           <div className="kv"><span>Chapters heard</span><strong>{Math.max(heard, 1)} of {chapters.length}</strong></div>
@@ -162,15 +165,17 @@ export function Player({ asset, handle, name, blockId, title, kind, price, first
         )}
         <Link href={`/${handle}`} className="btn second plain">{name}&apos;s page</Link>
       </main>
+      </>
     );
   }
 
   return (
-    <main className="pocket-body" style={{ gap: 14 }} data-testid="player" data-spent={spent.toString()}>
-      <Link href={`/${handle}`} className="see-all">← {name}&apos;s page</Link>
+    <>
+    <Scene height={kind === "video" ? 124 : 298} bg="var(--fuji-light)" patternArt="/art/boardfplayer-1.svg" {...(kind === "video" ? {} : { art: "/art/boardfplayer-2.svg" })}
+      tate={playing ? "再生中" : "少しずつ"} back={{ href: `/${handle}`, label: `Back to ${name}'s page` }} />
+    <main className="status-body" data-testid="player" data-spent={spent.toString()}>
       <div>
-        <span className="pill" style={{ background: "var(--sakura-light)" }}>{playing ? "Playing 再生中" : "Pay as you go"}</span>
-        <h1 className="display" style={{ margin: "6px 0 0", fontSize: 22 }}>{title}</h1>
+        <h1 className="display status-title">{title}</h1>
         <span className="sub">{kind === "video" ? "Video" : "Audio"} by {name} · {chapters.length} chapters · {clock(total / 1000)}</span>
       </div>
       {kind === "video"
@@ -196,5 +201,6 @@ export function Player({ asset, handle, name, blockId, title, kind, price, first
         : playing ? <button type="button" className="btn second plain" onClick={handleStop}>Pause · stop paying</button>
         : <button type="button" className="btn" disabled={Boolean(step)} onClick={() => void handleStart()}>{owned[current] ? "Play" : `Play · ${fmt(unit)}`}</button>}
     </main>
+    </>
   );
 }

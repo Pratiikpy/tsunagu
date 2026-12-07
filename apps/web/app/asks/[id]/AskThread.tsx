@@ -9,6 +9,21 @@ import { creatorContentKey, openDelivery, uploadDelivery, wrapForAsker } from "@
 import { closeGroupOrder, confirmGroupOrder } from "@/lib/group-order-client";
 import { friendlyError, getPocket, requestStatus, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { LocalTime } from "../../_ui/LocalTime";
+import { Scene, TitleScene } from "../../_ui/Scene";
+import { Svg } from "../../_ui/Svg";
+import { Countdown } from "./Countdown";
+
+const HOW = {
+  paid: '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>',
+  back: '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11"/></svg>',
+};
+
+/** The asker's scenes: held (F_AskHeld), answered (F_AskAnswered), money back (F_AskRefunded). */
+const SCENES = {
+  held: { height: 262, bg: "var(--yuzu-light)", patternArt: "/art/boardfaskheld-1.svg", art: "/art/boardfaskheld-2.svg", tate: "回答待ち", seal: { en: "Held", ja: "預かり" } },
+  answered: { height: 238, bg: "var(--sakura-light)", patternArt: "/art/boardfaskanswered-1.svg", art: "/art/boardfaskanswered-2.svg", tate: "回答", seal: { en: "Paid", ja: "支払済" } },
+  refunded: { height: 258, bg: "var(--fuji-light)", pattern: "/art/boardfaskrefunded-bg.svg", art: "/art/boardfaskrefunded-1.svg", tate: "返金", seal: { en: "Refunded", ja: "返金済" } },
+} as const;
 
 /** How long the creator's open pocket waits for money that was on its way to arrive. */
 const RECEIVE_LIMIT_MS = 120_000;
@@ -23,7 +38,7 @@ const WORDS = {
 } as const;
 
 /** The request and its money state; the creator delivers here and is paid in the same step. */
-export function AskThread({ view, role, settings, rpId }: { view: AskView; role: "asker" | "creator"; settings: PocketSettings; rpId: string }) {
+export function AskThread({ view, role, hasTreat, settings, rpId }: { view: AskView; role: "asker" | "creator"; hasTreat: boolean; settings: PocketSettings; rpId: string }) {
   const router = useRouter();
   const [answer, setAnswer] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -120,19 +135,22 @@ export function AskThread({ view, role, settings, rpId }: { view: AskView; role:
     : role === "creator" ? `${other} ${w.asked} you`
     : view.state === "waiting" ? `Your ${w.thing} is on its way` : `Your ${w.thing} is held`;
   return (
-    <main className="pocket-body" style={{ gap: 14 }} data-testid="ask-thread" data-state={view.state} data-kind={view.kind} data-campaign-id={view.campaignId}>
-      <Link href={role === "creator" ? "/money" : `/${view.creatorHandle}`} className="see-all">← {role === "creator" ? "Money" : `${view.creatorName}'s page`}</Link>
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 8 }}>
-        <span className={`pill ${badge[2]}`}>{badge[0]} <span lang="ja">{badge[1]}</span></span>
-        <h1 className="display" style={{ margin: 0, fontSize: 21 }}>{heading}</h1>
-      </div>
+    <>
+    {role === "creator"
+      ? <TitleScene title={view.state === "answered" || view.state === "refunded" ? heading : `${other} ${w.asked} you`} jp="しつもん" height={166} bg="var(--matcha-light)" art="/art/boardcanswerask-1.svg"
+          back={{ href: "/money", label: "Back to Money" }} />
+      : <Scene {...SCENES[view.state === "answered" ? "answered" : view.state === "refunded" ? "refunded" : "held"]} back={{ href: `/${view.creatorHandle}`, label: `Back to ${view.creatorName}'s page` }}
+          {...(view.state === "waiting" ? { seal: undefined } : {})} />}
+    <main className="status-body" data-testid="ask-thread" data-state={view.state} data-kind={view.kind} data-campaign-id={view.campaignId}>
+      {role === "asker" && <h1 className={`display status-title${view.state === "waiting" ? "" : " beside-seal"}`}>{heading}</h1>}
+      {role === "creator" && (view.state === "held" || view.state === "waiting") && <span className={`pill ${badge[2]}`} style={{ alignSelf: "flex-start" }}>{badge[0]} <span lang="ja">{badge[1]}</span></span>}
       <div className="card" style={{ gap: 6 }}>
         <span className="sub">{role === "creator" ? other : "You"} {w.asked} · {when(view.askedAt)} · {price}</span>
         {view.kind === "booking" && view.slotAt && <strong data-testid="ask-slot">Session: <LocalTime iso={view.slotAt} /></strong>}
         {view.question && <p style={{ margin: 0 }}>&ldquo;{view.question}&rdquo;</p>}
       </div>
       {view.answer && (
-        <div className="card" style={{ gap: 6 }} data-testid="ask-answer">
+        <div className="card" style={{ gap: 6, background: "var(--yuzu-light)" }} data-testid="ask-answer">
           <span className="sub">{view.creatorName} · {view.answeredAt ? when(view.answeredAt) : ""}</span>
           <p style={{ margin: 0 }}>&ldquo;{view.answer}&rdquo;</p>
           {view.delivery && (
@@ -145,12 +163,20 @@ export function AskThread({ view, role, settings, rpId }: { view: AskView; role:
           ? <a href={opened.url} download={opened.fileName} className="btn" data-testid="ask-download">Save {opened.fileName}</a>
           : <button type="button" className="btn" disabled={Boolean(step)} onClick={handleOpenPiece}>Open your piece</button>
       )}
-      {view.state === "held" && role === "asker" && (view.kind === "booking"
-        ? <p className="hint">{view.creatorName} marks the session done after it starts: then your {price} is paid. If it doesn&apos;t happen, it comes back by itself by {when(view.deadline)}.</p>
-        : <p className="hint">{view.creatorName} has until {when(view.deadline)}: then your {price} is paid. Nothing by then: it comes back by itself.</p>
+      {view.state === "held" && role === "asker" && (
+        <>
+          <Countdown deadline={view.deadline} who={view.creatorName} verb={view.kind === "booking" ? "marks it done" : view.kind === "commission" ? "delivers" : "answers"} />
+          <div className="how-list">
+            <ol>
+              <li><span className="dot-icon matcha"><Svg svg={HOW.paid} /></span><span>{view.kind === "booking" ? `The session happens: your ${price} is paid to ${view.creatorName}.` : `${view.creatorName} ${w.delivered}: your ${price} is paid.`}</span></li>
+              <li><span className="dot-icon fuji"><Svg svg={HOW.back} /></span><span>Nothing by {when(view.deadline)}: it comes back by itself.</span></li>
+            </ol>
+          </div>
+        </>
       )}
       {view.state === "waiting" && role === "asker" && <p className="hint" data-testid="ask-on-its-way">Your {price} is set aside and on its way to {view.creatorName}. It is held for {view.creatorName} as soon as {view.creatorName} next opens Tsunagu. Nothing by {when(view.deadline)}: it comes back by itself.</p>}
-      {view.state === "refunded" && <p className="hint" data-testid="ask-refunded">{role === "asker" ? `Your ${price} is back in your pocket. It came back by itself; nothing to claim.` : view.declined ? `${other}'s ${price} went back.` : `Not ${w.delivered} by ${new Date(view.deadline).toLocaleDateString()}, so ${other}'s ${price} went back.`}</p>}
+      {view.state === "refunded" && role === "asker" && <div className="info-row dashed" data-testid="ask-refunded"><span className="dot-icon matcha"><Svg svg={HOW.back} /></span><p><strong className="display" style={{ fontWeight: 400, fontSize: 16 }}>{price} back in your pocket</strong><br /><span className="sub">It came back by itself. Nothing to claim.</span></p></div>}
+      {view.state === "refunded" && role === "creator" && <p className="hint" data-testid="ask-refunded">{view.declined ? `${other}'s ${price} went back.` : `Not ${w.delivered} by ${new Date(view.deadline).toLocaleDateString()}, so ${other}'s ${price} went back.`}</p>}
       {view.state === "answered" && <p className="hint" data-testid="ask-paid">{role === "creator" ? `${price} paid to you on delivery.` : `${price} paid to ${view.creatorName} on delivery.`}</p>}
       {role === "creator" && open && (
         <>
@@ -178,6 +204,8 @@ export function AskThread({ view, role, settings, rpId }: { view: AskView; role:
       )}
       {role === "asker" && step && <p className="hint" role="status" aria-live="polite">{step}</p>}
       {role === "asker" && error && <div className="alert" role="alert">{error}</div>}
+      {role === "asker" && <div className="status-actions">{view.state === "answered" && hasTreat && <Link href={`/${view.creatorHandle}/treat`} className="btn">Send a thank-you treat</Link>}<Link href={`/${view.creatorHandle}`} className={open ? "btn" : "btn second plain"}>Back to {view.creatorName}&apos;s page</Link>{open && <Link href="/pocket/held" className="btn second plain">See everything that is held</Link>}</div>}
     </main>
+    </>
   );
 }

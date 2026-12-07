@@ -1,10 +1,11 @@
 "use client";
 
-import { DELIVERY_NOTE_MAX, formatAmount, formatCkb, type AssetId } from "@tsunagu/core";
+import { DELIVERY_NOTE_MAX, formatAmount, type AssetId } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { getPocket, payRequest, spendable, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { Scene } from "../../_ui/Scene";
 import { LocalPrice } from "../../_ui/LocalPrice";
 
 type Option = { id: string; kind: "meetup" | "courier"; label: string; fee: string };
@@ -57,12 +58,14 @@ export function ShopCheckout({ asset, handle, name, blockId, title, description,
   }
 
   return (
-    <main className="pocket-body" style={{ gap: 14 }}>
-      <Link href={`/${handle}`} className="see-all">← {name}&apos;s page</Link>
-      {photo && <img src={`/api/images/${photo}`} alt={title} className="item-photo" width={390} height={290} data-testid="shop-photo-view" />}
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 6 }}>
-        <span className="pill" style={{ background: "var(--yuzu-light)" }}>Shop 商品</span>
-        <h1 className="display" style={{ margin: 0, fontSize: 22 }}>{title}</h1>
+    <>
+    <Scene height={300} bg="var(--yuzu-light)" patternArt="/art/boardfshop-1.svg" art={photo ? undefined : "/art/boardfshop-2.svg"}
+      back={{ href: `/${handle}`, label: `Back to ${name}'s page` }} tate="商品">
+      {photo && <img src={`/api/images/${photo}`} alt={title} className="scene-photo" data-testid="shop-photo-view" />}
+    </Scene>
+    <main className="status-body">
+      <div>
+        <h1 className="display status-title">{title}</h1>
         <span className="sub">{fmt(unit)} each{left !== null ? ` · ${left === 0 ? "sold out" : `${left} left`}` : ""}</span>
       </div>
       {description && <p style={{ margin: 0 }}>{description}</p>}
@@ -97,5 +100,6 @@ export function ShopCheckout({ asset, handle, name, blockId, title, description,
         </>
       )}
     </main>
+    </>
   );
 }

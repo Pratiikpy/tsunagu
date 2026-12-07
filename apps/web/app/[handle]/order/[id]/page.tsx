@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { campaignView, myPlace } from "@/lib/campaigns";
 import { currentUser, payments, pocketSettings, rp } from "@/lib/server";
 import { findCreator } from "../../data";
+import { listBlocks } from "@/lib/blocks";
 import { FillProof } from "./FillProof";
 import { JoinOrder } from "./JoinOrder";
 
@@ -23,9 +24,10 @@ export default async function OrderPage({ params }: Props) {
   if (!view || view.creatorId !== c.id) notFound();
   const user = await currentUser();
   const place = user ? await myPlace(id, user.id) : null;
+  const hasTreat = (await listBlocks(c.id, { liveOnly: true })).length > 0;
   return (
     <div className={`phone theme-${c.theme}`}>
-      <JoinOrder view={view} place={place} signedIn={Boolean(user)} isCreator={user?.id === c.id} settings={pocketSettings} rpId={rp.id} />
+      <JoinOrder view={view} avatar={c.avatar} hasTreat={hasTreat} place={place} signedIn={Boolean(user)} isCreator={user?.id === c.id} settings={pocketSettings} rpId={rp.id} />
       {(view.status === "settling" || view.status === "partial" || view.status === "complete") && (
         <div style={{ padding: "0 16px 24px" }}><FillProof campaignId={view.id} asset={view.assetId} /></div>
       )}

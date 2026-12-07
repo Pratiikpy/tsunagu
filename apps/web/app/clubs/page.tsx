@@ -1,10 +1,11 @@
-import { formatAmount, formatCkb } from "@tsunagu/core";
+import { formatAmount } from "@tsunagu/core";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { myMemberships } from "@/lib/memberships";
 import { inArray } from "drizzle-orm";
 import { users } from "@tsunagu/db";
+import { Scene } from "../_ui/Scene";
 import { currentUser, db } from "@/lib/server";
 
 export const metadata: Metadata = { title: "My clubs" };
@@ -22,8 +23,8 @@ export default async function ClubsPage() {
   mine.sort((a, b) => order(a.member.state) - order(b.member.state));
   return (
     <div className="phone">
+      <Scene height={164} bg="var(--sakura-light)" patternArt="/art/boardfclubjoined-1.svg" back={{ href: "/pocket", label: "Back to Pocket" }} tate="会員" />
       <main className="pocket-body" style={{ gap: 14 }}>
-        <Link href="/pocket" className="see-all">← Pocket</Link>
         <h1 className="display" style={{ margin: 0, fontSize: 24 }}>My clubs <span lang="ja" className="sub" style={{ fontSize: 14 }}>会員</span></h1>
         {mine.length === 0 && <p className="hint">Clubs you join show here, with each month&apos;s renewal waiting for your approval.</p>}
         <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }}>

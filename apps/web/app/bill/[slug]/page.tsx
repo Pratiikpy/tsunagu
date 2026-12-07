@@ -16,5 +16,5 @@ export default async function BillPage({ params }: Props) {
   const view = await invoiceBySlug((await params).slug);
   if (!view) notFound();
   const user = await currentUser();
-  return <div className="phone"><PayBill view={view} signedIn={Boolean(user)} isIssuer={user?.id === view.issuerId} settings={pocketSettings} rpId={rp.id} /></div>;
+  return <div className="phone receipt-page" style={{ background: "var(--fuji-light)" }}><PayBill view={view} signedIn={Boolean(user)} isIssuer={user?.id === view.issuerId} settings={pocketSettings} rpId={rp.id} /></div>;
 }

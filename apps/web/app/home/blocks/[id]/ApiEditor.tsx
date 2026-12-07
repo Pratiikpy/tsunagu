@@ -5,7 +5,7 @@ import type { LocalPricing } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { formatAmount, type AssetId } from "@tsunagu/core";
+import type { AssetId } from "@tsunagu/core";
 import { AssetChoice } from "../../../_ui/AssetChoice";
 import { ICONS as EDIT } from "../../../_boards/C_EditTip";
 import { Svg } from "../../../_ui/Svg";
@@ -24,7 +24,6 @@ export function ApiEditor({ asset: initialAsset, rusdAvailable, id, local, statu
   const router = useRouter();
   const [title, setTitle] = useState(initialTitle);
   const [asset, setAsset] = useState<AssetId>(initialAsset);
-  const fmt = (v: bigint) => formatAmount(v, asset);
   const pu = usePriceUnit(local, { ckbExample: "0.1" }, asset);
   const [price, setPrice] = useState(() => pu.initialText(initialPrice, "pricePerRequest"));
   const [scopes, setScopes] = useState<Set<ApiScope>>(new Set(initialScopes));
@@ -49,7 +48,7 @@ export function ApiEditor({ asset: initialAsset, rusdAvailable, id, local, statu
   return (
     <div className="phone">
       <header className="edit-scene">
-        <img src="/art/boardcedittip-1.svg" alt="" />
+        <img src="/art/boardceditapi-1.svg" alt="" />
         <Link href="/home" aria-label="Back" className="round-btn press top-left"><Svg svg={EDIT[0]} /></Link>
         <div className="edit-title"><h1 className="display">Access for apps</h1><span lang="ja">つかうたびに</span></div>
       </header>

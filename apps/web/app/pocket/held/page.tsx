@@ -19,8 +19,9 @@ export default async function HeldPage() {
   const total = sumByAsset(held.map((h) => ({ assetId: h.assetId, amount: BigInt(h.paid) })));
   return (
     <div className="phone pocket-page">
-      <header className="pocket-scene short">
-        <img src="/art/boardfpocket-1.svg" alt="" />
+      <header className="pocket-scene" style={{ height: 226 }}>
+        <img src="/art/boardfheldlist-1.svg" alt="" />
+        <img src="/art/boardfheldlist-2.svg" alt="" />
         <Link href="/pocket" aria-label="Back to your pocket" className="round-btn press top-left"><Svg svg={POCKET[0]} /></Link>
         <span lang="ja" aria-hidden="true" className="tate-tag display">預かり</span>
       </header>

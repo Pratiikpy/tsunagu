@@ -20,12 +20,12 @@ export default async function DevicesPage() {
     .where(and(eq(blocks.userId, user.id), inArray(campaigns.status, ["open", "filled"]), inArray(campaigns.kind, ["group_order", "goal"])));
   return (
     <div className="phone">
-      <SettingsHeader title="New phone" jp="ひっこし" back="/home/settings" art="/art/c_devices-1.svg" />
+      <SettingsHeader title="Move to a new phone" jp="ひっこし" back="/home/settings" art="/art/c_devices-1.svg" overlay />
       <main className="pocket-body" style={{ borderTop: 0, gap: 12 }}>
         <section className="card" aria-labelledby="move-title" style={{ gap: 10 }}>
           <h2 id="move-title" className="label" style={{ margin: 0 }}>Moving to a new phone, with the old one still working</h2>
           <p className="sub" style={{ margin: 0 }}>Your key stays on one phone at a time. Four steps, in this order:</p>
-          <ol className="steps" data-testid="move-steps">
+          <ol className="num-steps" data-testid="move-steps">
             <li><span>Finish or close open orders{open.length > 0 ? <> · <strong>{open.length === 1 ? `${open[0]?.title} is still open` : `${open.length} are still open`}</strong></> : null}</span></li>
             <li><span><Link href="/pocket/out">Take everything out</Link>: it goes to your CKB wallet</span></li>
             <li><span>Sign in on the new phone with your passkey</span></li>

@@ -1,11 +1,11 @@
 "use client";
 
 import { formatAmount, INVOICE_DUE_DAYS, INVOICE_MAX_LINES, invoiceTotal, parseCkb, validateInvoiceDraft } from "@tsunagu/core";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { LocalTime } from "../../../_ui/LocalTime";
 import { AssetChoice } from "../../../_ui/AssetChoice";
+import { EditHeader } from "../../../_ui/Scene";
 import type { AssetId } from "@tsunagu/core";
 
 interface Line { description: string; quantity: string; unitPrice: string }
@@ -46,9 +46,8 @@ export function NewInvoiceForm({ rusdAvailable }: { rusdAvailable: boolean }) {
 
   return (
     <div className="phone">
-      <main className="pocket-body" style={{ gap: 14 }}>
-        <Link href="/home/invoices" className="see-all">← Invoices</Link>
-        <h1 className="display" style={{ margin: 0, fontSize: 24 }}>New invoice <span lang="ja" className="sub" style={{ fontSize: 14 }}>せいきゅう</span></h1>
+      <EditHeader art="/art/boardcnewinvoice-1.svg" bg="var(--yuzu-light)" back={{ href: "/home/invoices", label: "Back to Invoices" }} title="New invoice" jp="せいきゅう" />
+      <main className="pocket-body" style={{ gap: 14, borderTop: 0 }}>
         <label className="form-field"><span>Client</span><input value={client} maxLength={80} placeholder="Kumo Stationery" onChange={(e) => setClient(e.target.value)} /></label>
         <label className="form-field"><span>Client contact (optional, only you see it)</span><input value={contact} maxLength={120} onChange={(e) => setContact(e.target.value)} /></label>
         <label className="form-field"><span>What it&apos;s for</span><input value={title} maxLength={80} placeholder="Spring sticker sheet designs" onChange={(e) => setTitle(e.target.value)} /></label>

@@ -20,7 +20,7 @@ export default async function NotificationsPage() {
   const prefs = notifyPrefsFromJson(me?.prefs);
   return (
     <div className="phone">
-      <SettingsHeader title="Notifications" jp="おしらせ" back="/home/settings" art="/art/c_notifications-1.svg" />
+      <SettingsHeader title="Notifications" jp="おしらせ" back="/home/settings" art="/art/c_notifications-1.svg" overlay />
       <main className="pocket-body" style={{ borderTop: 0, gap: 12 }}>
         <p className="lead" style={{ margin: 0 }}>Waiting money needs you. Payments wait up to a day for your key, then go back to the sender. Keep these on.</p>
         <NotifyCard />

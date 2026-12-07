@@ -1,8 +1,8 @@
 "use client";
 
 import { SPLIT_MAX_COLLABORATORS } from "@tsunagu/core";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { EditHeader } from "../../_ui/Scene";
 import { useState } from "react";
 
 const KIND: Record<string, string> = { tip: "Tip jar", shop_item: "Shop item", unlock: "Unlock", group_order: "Group order", goal: "Goal", ask: "Reply or refund", membership: "Membership" };
@@ -41,9 +41,8 @@ export function SplitEditor({ me, initial, blocks }: Props) {
 
   return (
     <div className="phone">
-      <main className="pocket-body" style={{ gap: 14 }}>
-        <Link href="/home" className="see-all">← My page</Link>
-        <h1 className="display" style={{ margin: 0, fontSize: 24 }}>Split with friends <span lang="ja" className="sub" style={{ fontSize: 14 }}>わける</span></h1>
+      <EditHeader art="/art/boardceditsplit-1.svg" bg="var(--fuji-light)" back={{ href: "/home", label: "Back to My page" }} title="Split with friends" jp="わける" />
+      <main className="pocket-body" style={{ gap: 14, borderTop: 0 }}>
         <div className="card" style={{ gap: 10 }}>
           <div className="kv"><span><strong>{me} (you)</strong><span className="sub" style={{ display: "block" }}>Paid to this pocket</span></span><strong data-testid="split-mine">{mine}%</strong></div>
           {people.map((p, i) => (

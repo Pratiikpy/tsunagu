@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { invoicesFor } from "@/lib/invoices";
 import { currentUser } from "@/lib/server";
 import { CreatorNav } from "../../_ui/CreatorNav";
+import { EditHeader } from "../../_ui/Scene";
 import { LocalTime } from "../../_ui/LocalTime";
 
 export const metadata: Metadata = { title: "Invoices" };
@@ -28,12 +29,11 @@ export default async function InvoicesPage() {
   };
   return (
     <div className="phone wide">
-      <main className="pocket-body" style={{ gap: 14 }}>
-        <Link href="/home" className="see-all">← My page</Link>
-        <h1 className="display" style={{ margin: 0, fontSize: 24 }}>Invoices <span lang="ja" className="sub" style={{ fontSize: 14 }}>せいきゅうしょ</span></h1>
+      <EditHeader art="/art/boardcinvoices-1.svg" bg="var(--yuzu-light)" back={{ href: "/home", label: "Back to My page" }} title="Invoices" jp="せいきゅうしょ" />
+      <main className="pocket-body" style={{ gap: 14, borderTop: 0 }}>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
           <div className="card" style={{ gap: 2 }}><span className="sub">Open</span><strong className="display" data-testid="invoices-open">{sum(open)}</strong><span className="sub">{open.length} invoice{open.length === 1 ? "" : "s"}</span></div>
-          <div className="card" style={{ gap: 2 }}><span className="sub">Paid this month</span><strong className="display" data-testid="invoices-paid">{sum(paidThisMonth)}</strong><span className="sub">{paidThisMonth.length} invoice{paidThisMonth.length === 1 ? "" : "s"}</span></div>
+          <div className="card" style={{ gap: 2, background: "var(--matcha-light)" }}><span className="sub">Paid this month</span><strong className="display" data-testid="invoices-paid">{sum(paidThisMonth)}</strong><span className="sub">{paidThisMonth.length} invoice{paidThisMonth.length === 1 ? "" : "s"}</span></div>
         </div>
         {all.length === 0 && <p className="hint">Bill a client or a brand: they pay from a link, and you&apos;re paid the moment they do.</p>}
         {all.length > 0 && (
@@ -46,7 +46,7 @@ export default async function InvoicesPage() {
             ))}
           </ol>
         )}
-        <Link href="/home/invoices/new" className="btn">New invoice</Link>
+        <Link href="/home/invoices/new" className="btn add-dashed">+ New invoice</Link>
       </main>
       <CreatorNav current="money" handle={user.handle} />
     </div>

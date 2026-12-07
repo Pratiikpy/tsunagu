@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { currentUser } from "@/lib/server";
 import { ordersToSend } from "@/lib/shop";
 import { CreatorNav } from "../../_ui/CreatorNav";
+import { EditHeader } from "../../_ui/Scene";
 import { LocalTime } from "../../_ui/LocalTime";
 
 export const metadata: Metadata = { title: "Orders to send" };
@@ -26,9 +27,8 @@ export default async function ShopOrdersPage() {
   );
   return (
     <div className="phone wide">
-      <main className="pocket-body" style={{ gap: 14 }}>
-        <Link href="/home" className="see-all">← My page</Link>
-        <h1 className="display" style={{ margin: 0, fontSize: 24 }}>Orders to send <span lang="ja" className="sub" style={{ fontSize: 14 }}>おくる</span></h1>
+      <EditHeader art="/art/boardcorders-1.svg" bg="var(--matcha-light)" back={{ href: "/home", label: "Back to My page" }} title="Orders to send" jp="おくる" />
+      <main className="pocket-body" style={{ gap: 14, borderTop: 0 }}>
         {orders.length === 0 && <p className="hint">Paid orders appear here with the buyer&apos;s delivery choice.</p>}
         {toSend.length > 0 && <section className="block-list" aria-label="To send"><span className="sub">To send · {toSend.length}</span><ol>{toSend.map(row)}</ol></section>}
         {sent.length > 0 && <section className="block-list" aria-label="Sent"><span className="sub">Sent · {sent.length}</span><ol>{sent.map(row)}</ol></section>}

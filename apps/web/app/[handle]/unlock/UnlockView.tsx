@@ -6,6 +6,18 @@ import { useEffect, useState } from "react";
 import { getPocket, spendable, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { buyUnlock, openUnlock } from "@/lib/unlock-client";
 import { LocalPrice } from "../../_ui/LocalPrice";
+import { Svg } from "../../_ui/Svg";
+
+const icon = (size: number, d: string, w = 2.4) => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const BACK = icon(19, '<path d="M15 5l-7 7 7 7"/>', 2.8);
+const PLAY = icon(30, '<path d="M8 5l11 7-11 7z"/>', 2.6);
+const PHOTO = icon(30, '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/>', 2.4);
+const FILE_BADGE = icon(30, '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/>', 2.4);
+const PLAY_SMALL = icon(15, '<path d="M8 5l11 7-11 7z"/>');
+const LOCK = icon(18, '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>');
+const HEART = icon(15, '<path d="M12 20s-7-4.5-7-10a4 4 0 017-2.5A4 4 0 0119 10c0 5.5-7 10-7 10z"/>');
+const FILE = icon(40, '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/>', 2);
+const FILE_SMALL = icon(15, '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/>');
 
 type Props = {
   handle: string; name: string; blockId: string; title: string; description: string; cover: string | null; price: string; kind: UnlockKind; fileName: string; bytes: number;
@@ -65,43 +77,59 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
     }
   }
 
+  const media = opened ? (
+    <div className="unlock-frame" data-testid="unlock-opened">
+      {opened.mime.startsWith("video/") && <video src={opened.url} controls playsInline />}
+      {opened.mime.startsWith("audio/") && <><img src={cover ? `/api/images/${cover}` : "/art/boardv3unlock-2.svg"} alt="" /><audio src={opened.url} controls /></>}
+      {opened.mime.startsWith("image/") && <img src={opened.url} alt={title} />}
+      {!/^(video|audio|image)\//.test(opened.mime) && <div className="unlock-file"><Svg svg={FILE} /><strong>{opened.fileName}</strong><span className="sub">{sizeLabel(bytes)}</span></div>}
+    </div>
+  ) : (
+    <div className="unlock-frame" data-testid={cover ? "unlock-cover-view" : undefined}>
+      <img src={cover ? `/api/images/${cover}` : "/art/boardv3unlock-2.svg"} alt="" />
+      <span className="unlock-badge" aria-hidden="true"><Svg svg={kind === "video" || kind === "audio" ? PLAY : kind === "image" ? PHOTO : FILE_BADGE} />{!paid && <span className="unlock-lock"><Svg svg={LOCK} /></span>}</span>
+      <span className="pill unlock-state">{paid ? "Unlocked 開封" : "Locked 限定"}</span>
+    </div>
+  );
+
   return (
-    <main className="pocket-body" style={{ gap: 14 }}>
-      <Link href={`/${handle}`} className="see-all">← {name}&apos;s page</Link>
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 8 }}>
-        <span className={`pill ${paid ? "ok" : ""}`}>{paid ? "Unlocked 開封" : "Unlock 限定"}</span>
-        <h1 className="display" style={{ margin: 0, fontSize: 22 }}>{title}</h1>
-        <span className="sub">{KIND_LABEL[kind]} · {sizeLabel(bytes)} · from tsunagu/{handle}</span>
-        <span><strong>{cost}</strong><LocalPrice shannons={price} asset={asset} /></span>
-      </div>
-      {opened ? (
-        <div className="card unlock-media" data-testid="unlock-opened" style={{ gap: 10 }}>
-          {opened.mime.startsWith("video/") && <video src={opened.url} controls playsInline style={{ width: "100%", borderRadius: 14 }} />}
-          {opened.mime.startsWith("audio/") && <audio src={opened.url} controls style={{ width: "100%" }} />}
-          {opened.mime.startsWith("image/") && <img src={opened.url} alt={title} style={{ width: "100%", borderRadius: 14 }} />}
-          <a href={opened.url} download={opened.fileName} className="btn second plain" data-testid="unlock-download">Save {opened.fileName}</a>
-          <span className="sub">Yours to open again any time on this device.</span>
+    <>
+      <header className="unlock-head">
+        <img className="scene-pattern-art" src="/art/boardv3unlock-1.svg" alt="" />
+        <Link href={`/${handle}`} aria-label={`Back to ${name}'s page`} className="round-btn press top-left"><Svg svg={BACK} /></Link>
+        <span className="unlock-from">from tsunagu/{handle}</span>
+        <span lang="ja" aria-hidden="true" className="tate-tag display">{paid || opened ? "開封" : "限定"}</span>
+      </header>
+      <main className="status-body unlock-body">
+        {media}
+        <div>
+          <h1 className="display status-title" style={{ paddingRight: 0 }}>{title}</h1>
+          <p className="status-sub" style={{ marginTop: 4 }}>{KIND_LABEL[kind]} · {sizeLabel(bytes)} · from tsunagu/{handle}</p>
         </div>
-      ) : (
-        <div className="card" style={{ gap: 8 }}>
-          {cover && (
-            <div className="unlock-cover" data-testid="unlock-cover-view">
-              <img src={`/api/images/${cover}`} alt="" width={390} height={260} />
-              <span className="pill">{paid ? "Unlocked 開封" : "Locked 限定"}</span>
-            </div>
-          )}
-          {description && <p style={{ margin: 0 }}>{description}</p>}
-          <span className="sub">{paid ? "You've unlocked this." : `Opens the moment you pay. Plays right here. Every unlock supports ${name} directly.`}</span>
-          {!paid && <span className="sub">{fileName}</span>}
+        {description && <p style={{ margin: 0, fontWeight: 700, lineHeight: 1.45 }}>{description}</p>}
+        {opened ? (
+          <>
+            <a href={opened.url} download={opened.fileName} className="btn second plain" data-testid="unlock-download">Save {opened.fileName}</a>
+            <p className="hint">Yours to open again any time on this device.</p>
+          </>
+        ) : (
+          <ul className="unlock-points">
+            <li><span className="dot-icon fuji"><Svg svg={PLAY_SMALL} /></span>{paid ? "You've unlocked this. Open it any time on this device." : kind === "video" || kind === "audio" ? "Opens the moment you pay. Plays right here." : "Opens the moment you pay, right here."}</li>
+            <li><span className="dot-icon sakura"><Svg svg={HEART} /></span>Every unlock supports {name} directly</li>
+            {!paid && <li><span className="dot-icon yuzu"><Svg svg={FILE_SMALL} /></span>{fileName}</li>}
+          </ul>
+        )}
+        {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
+        {error && <div className="alert" role="alert">{error}</div>}
+        <div className="status-actions">
+          {!paid && !opened && !isCreator && signedIn && <div className="kv"><span>1 × {cost} from your pocket</span><LocalPrice shannons={price} asset={asset} /></div>}
+          {isCreator ? <p className="hint">This is your own unlock.</p>
+            : !signedIn ? <Link href="/start" className="btn">Get a Tsunagu pocket to unlock</Link>
+            : opened ? null
+            : paid ? <button type="button" className="btn" disabled={Boolean(step)} onClick={handleOpen}><Svg svg={PLAY_SMALL} />Open it</button>
+            : <button type="button" className="btn" disabled={Boolean(step)} onClick={handleBuy}><Svg svg={LOCK} />Unlock for {cost}</button>}
         </div>
-      )}
-      {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
-      {error && <div className="alert" role="alert">{error}</div>}
-      {isCreator ? <p className="hint">This is your own unlock.</p>
-        : !signedIn ? <Link href="/start" className="btn">Get a Tsunagu pocket to unlock</Link>
-        : opened ? null
-        : paid ? <button type="button" className="btn" disabled={Boolean(step)} onClick={handleOpen}>Open it</button>
-        : <button type="button" className="btn" disabled={Boolean(step)} onClick={handleBuy}>Unlock for {cost}</button>}
-    </main>
+      </main>
+    </>
   );
 }

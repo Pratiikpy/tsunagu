@@ -1,10 +1,10 @@
 "use client";
 
 import { DELIVERY_NOTE_MAX, formatAmount } from "@tsunagu/core";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { ShopOrderView } from "@/lib/shop";
+import { Scene } from "../../_ui/Scene";
 import { LocalTime } from "../../_ui/LocalTime";
 
 const POLL_MS = 4000;
@@ -34,11 +34,14 @@ export function OrderStatus({ view, role }: { view: ShopOrderView; role: "buyer"
   const total = formatAmount(BigInt(view.total), view.assetId);
   const where = view.delivery ? `${view.delivery.label}${view.delivery.kind === "courier" ? ` · delivery ${formatAmount(BigInt(view.delivery.fee), view.assetId)}` : ""}` : "";
   return (
-    <main className="pocket-body" style={{ gap: 14 }} data-testid="shop-order" data-paid={view.paid} data-status={view.status}>
-      <Link href={role === "seller" ? "/home/shop-orders" : `/${view.creatorHandle}`} className="see-all">← {role === "seller" ? "Orders to send" : `${view.creatorName}'s page`}</Link>
+    <>
+    <Scene height={278} bg="var(--matcha-light)" patternArt="/art/boardfshoppaid-1.svg" art="/art/boardfshoppaid-2.svg" tate="注文"
+      back={role === "seller" ? { href: "/home/shop-orders", label: "Back to Orders to send" } : { href: `/${view.creatorHandle}`, label: `Back to ${view.creatorName}'s page` }}
+      {...(view.paid === "paid" ? { seal: { en: "Paid", ja: "支払済" } } : {})} />
+    <main className="status-body" data-testid="shop-order" data-paid={view.paid} data-status={view.status}>
       <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 8 }}>
-        <span className={`pill ${view.paid === "paid" ? "ok" : view.paid === "failed" ? "no" : "wait"}`}>{view.paid === "paid" ? "Paid 支払済" : view.paid === "failed" ? "Not paid" : "On its way"}</span>
-        <h1 className="display" style={{ margin: 0, fontSize: 22 }}>
+        {view.paid !== "paid" && <span className={`pill ${view.paid === "failed" ? "no" : "wait"}`}>{view.paid === "failed" ? "Not paid" : "On its way"}</span>}
+        <h1 className="display status-title beside-seal" style={{ margin: 0 }}>
           {view.paid === "failed" ? "This order wasn't paid" : view.paid === "waiting" ? "Your payment is on its way"
             : role === "seller" ? `${view.buyerName} ordered` : view.status === "received" ? "Delivered!" : view.status === "sent" ? `${view.creatorName} sent it!` : "Order placed!"}
         </h1>
@@ -67,5 +70,6 @@ export function OrderStatus({ view, role }: { view: ShopOrderView; role: "buyer"
         <button type="button" className={view.status === "sent" ? "btn" : "btn second plain"} disabled={busy} onClick={() => act("receive")}>I got it</button>
       )}
     </main>
+    </>
   );
 }

@@ -8,19 +8,36 @@ const STEP = 30;
 const ROW = 26;
 /** Very large orders would make a tall wall of beads; past this the thread shows a summary row. */
 const MAX_BEADS = 60;
+const KNOT = 26;
 
-export function Thread({ joined, target, you }: { joined: number; target: number; you?: number }) {
+/** `tied`: the order filled, and the thread is tied in a mizuhiki knot. `cut`: it closed short. */
+export function Thread({ joined, target, you, ending }: { joined: number; target: number; you?: number; ending?: "tied" | "cut" }) {
   const shown = Math.min(target, MAX_BEADS);
   const filled = Math.min(joined, shown);
   const rows = Math.ceil(shown / PER_ROW);
   const width = PER_ROW * STEP;
+  const knot = ending === "tied" ? KNOT : 0;
+  const height = rows * ROW + knot;
+  const lastRowY = (rows - 1) * ROW + 13;
+  const cutFrom = ending === "cut" && filled > 0 && filled < shown ? filled - 1 : -1;
   return (
-    <svg role="img" aria-label={`${joined} of ${target} places linked${you ? `, and you are number ${you}` : ""}`} width={width} height={rows * ROW}
-      viewBox={`0 0 ${width} ${rows * ROW}`} className="thread" style={{ maxWidth: "100%", height: "auto", overflow: "visible", alignSelf: "center" }}>
+    <svg role="img" aria-label={`${joined} of ${target} places linked${you ? `, and you are number ${you}` : ""}`} width={width} height={height}
+      viewBox={`0 0 ${width} ${height}`} className="thread" style={{ maxWidth: "100%", height: "auto", overflow: "visible", alignSelf: "center" }}>
       {Array.from({ length: rows }, (_, r) => {
         const inRow = Math.min(PER_ROW, Math.max(0, filled - r * PER_ROW));
         return inRow > 1 ? <path key={`t${r}`} d={`M15 ${r * ROW + 13}h${(inRow - 1) * STEP}`} stroke="#D9434E" strokeWidth={2.6} strokeLinecap="round" fill="none" /> : null;
       })}
+      {knot > 0 && (
+        <g fill="none" stroke="#D9434E" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
+          <path d={`M15 ${lastRowY + 10}q0 ${KNOT - 4} ${width / 2 - 15} ${KNOT - 4}t${width / 2 - 15} -${KNOT - 4}`} />
+          <path d={`M${width / 2} ${lastRowY + KNOT + 6}c-6 -9 -16 -9 -14 -1s10 5 14 1zM${width / 2} ${lastRowY + KNOT + 6}c6 -9 16 -9 14 -1s-10 5 -14 1z`} fill="#FBF6EE" />
+          <path d={`M${width / 2 - 3} ${lastRowY + KNOT + 8}l-6 10M${width / 2 + 3} ${lastRowY + KNOT + 8}l6 10`} />
+        </g>
+      )}
+      {cutFrom >= 0 && (cutFrom % PER_ROW) < PER_ROW - 1 && (
+        <path d={`M${(cutFrom % PER_ROW) * STEP + 27} ${Math.floor(cutFrom / PER_ROW) * ROW + 13}h${(PER_ROW - 1 - (cutFrom % PER_ROW)) * STEP - 12}`}
+          stroke="#D9434E" strokeWidth={2} strokeDasharray="4 5" strokeLinecap="round" fill="none" opacity={0.7} />
+      )}
       {Array.from({ length: shown }, (_, i) => {
         const cx = (i % PER_ROW) * STEP + 15;
         const cy = Math.floor(i / PER_ROW) * ROW + 13;

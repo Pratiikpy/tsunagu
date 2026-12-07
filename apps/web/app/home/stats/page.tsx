@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Fragment } from "react";
 import { redirect } from "next/navigation";
 import { and, countDistinct, eq, gte, inArray, sql, sum } from "drizzle-orm";
@@ -9,6 +8,7 @@ import { purposeLabel } from "@/lib/purposes";
 import { currentUser, db } from "@/lib/server";
 import { sourceName } from "@/lib/visits";
 import { CreatorNav } from "../../_ui/CreatorNav";
+import { EditHeader } from "../../_ui/Scene";
 import { LocalPrice } from "../../_ui/LocalPrice";
 
 export const metadata: Metadata = { title: "Stats" };
@@ -74,9 +74,8 @@ export default async function StatsPage() {
 
   return (
     <div className="phone wide">
-      <main className="pocket-body" style={{ gap: 14 }} data-testid="stats">
-        <Link href="/money" className="see-all">← Money</Link>
-        <div><h1 className="display" style={{ margin: 0, fontSize: 24 }}>Stats <span lang="ja" className="sub" style={{ fontSize: 14 }}>きろく</span></h1></div>
+      <EditHeader beside art="/art/boardcstats-1.svg" bg="var(--yuzu-light)" back={{ href: "/money", label: "Back to Money" }} title="Stats" jp="きろく" />
+      <main className="pocket-body" style={{ gap: 14, borderTop: 0 }} data-testid="stats">
 
         <section className="card" aria-labelledby="by-block" style={{ gap: 8 }} data-testid="stats-by-block">
           <h2 id="by-block" className="label" style={{ margin: 0 }}>Earned by block</h2>

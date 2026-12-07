@@ -58,10 +58,10 @@ export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpI
 
   return (
     <div className="phone">
-      <header className="edit-scene" style={{ height: 172, background: "var(--yuzu-light)" }}>
+      <header className="edit-scene" style={{ background: "var(--sakura-light)" }}>
         <img src="/art/boardv3neworder-1.svg" alt="" />
         <Link href="/home/add" aria-label="Back" className="round-btn press top-left"><Svg svg={NEW[0]} /></Link>
-        <div className="edit-title" style={{ top: 96 }}><h1 className="display">New group order</h1><span lang="ja">みんなで買う</span></div>
+        <div className="edit-title"><h1 className="display">New group order</h1><span lang="ja">みんなで買う</span></div>
       </header>
       <main className="pocket-body" style={{ borderTop: 0, gap: 14 }}>
         <label className="form-field"><span>What are you ordering?</span>

@@ -7,6 +7,8 @@ import { useEffect, useState } from "react";
 import type { InvoiceView } from "@/lib/invoices";
 import { getPocket, payRequest, spendable, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { Bill } from "../../_ui/Bill";
+import { Svg } from "../../_ui/Svg";
+import { ICONS as RECEIPT } from "../../_boards/V3Receipt";
 
 const POLL_MS = 4000;
 
@@ -51,20 +53,34 @@ export function PayBill({ view, signedIn, isIssuer, settings, rpId }: { view: In
 
   const payable = view.state === "open" || view.state === "overdue";
   return (
-    <main className="pocket-body" style={{ gap: 14 }}>
-      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        <span className="sub">From tsunagu/{view.issuerHandle}</span>
-        <h1 className="display" style={{ margin: 0, fontSize: 22 }}>{view.state === "paid" ? `You paid ${view.issuerName}'s bill` : `Pay ${view.issuerName}'s bill`} <span lang="ja" className="sub" style={{ fontSize: 14 }}>請求</span></h1>
+    <>
+      <span className="scene-pattern" style={{ backgroundImage: "url(/art/boardfinvoicepay-bg.svg)", opacity: 0.5 }} />
+      <header className="receipt-top">
+        <Link href={`/${view.issuerHandle}`} aria-label={`Back to ${view.issuerName}'s page`} className="round-btn press"><Svg svg={RECEIPT[1]} /></Link>
+        <h1 style={{ margin: 0, fontWeight: 900, fontSize: 15, flexGrow: 1 }}>{view.state === "paid" ? `You paid ${view.issuerName}'s bill` : `Pay ${view.issuerName}'s bill`}</h1>
+        <span lang="ja" aria-hidden="true" className="tate-tag display" style={{ position: "static" }}>請求</span>
+      </header>
+      <article className="ticket bill-ticket">
+        <Svg svg={RECEIPT[2]} />
+        <div className="ticket-body"><span className="sub">From tsunagu/{view.issuerHandle}</span><Bill view={view} /></div>
+        <Svg svg={RECEIPT[5]} />
+      </article>
+      <img src="/art/boardv3receipt-1.svg" alt="" className="receipt-art" />
+      <div className="receipt-actions">
+        {view.state === "void" && <p className="hint">{view.issuerName} cancelled this bill. Nothing is owed.</p>}
+        {watching && <p className="hint" role="status">The payment is on its way. This page updates when it lands.</p>}
+        {payable && !paidHere && (
+          <div className="info-row dashed" style={{ position: "relative" }}>
+            <span className="hanko inline" aria-hidden="true" style={{ width: 46, height: 46 }}><span className="display" style={{ fontSize: 11 }}>Paid</span></span>
+            <p>Once you pay, it turns <strong>Paid</strong> for both of you, with a receipt anyone can check.</p>
+          </div>
+        )}
+        {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
+        {error && <div className="alert" role="alert">{error}</div>}
+        {payable && !paidHere && (isIssuer ? <p className="hint">This is your own invoice.</p>
+          : !signedIn ? <Link href="/start" className="btn">Get a Tsunagu pocket to pay</Link>
+          : <button type="button" className="btn" disabled={Boolean(step)} onClick={handlePay}>Pay {total}</button>)}
       </div>
-      <Bill view={view} />
-      {view.state === "void" && <p className="hint">{view.issuerName} cancelled this bill. Nothing is owed.</p>}
-      {watching && <p className="hint" role="status">The payment is on its way. This page updates when it lands.</p>}
-      {payable && !paidHere && <p className="hint">Once you pay, it turns Paid for both of you, with a receipt anyone can check.</p>}
-      {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
-      {error && <div className="alert" role="alert">{error}</div>}
-      {payable && !paidHere && (isIssuer ? <p className="hint">This is your own invoice.</p>
-        : !signedIn ? <Link href="/start" className="btn">Get a Tsunagu pocket to pay</Link>
-        : <button type="button" className="btn" disabled={Boolean(step)} onClick={handlePay}>Pay {total}</button>)}
-    </main>
+    </>
   );
 }

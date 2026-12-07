@@ -5,7 +5,7 @@ import type { LocalPricing } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { formatAmount, type AssetId } from "@tsunagu/core";
+import type { AssetId } from "@tsunagu/core";
 import { AssetChoice } from "../../../_ui/AssetChoice";
 import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { sealUnlockKeys, uploadUnlockFile } from "@/lib/unlock-client";
@@ -26,7 +26,6 @@ export function UnlockEditor({ asset: initialAsset, rusdAvailable, id, local, st
   const router = useRouter();
   const [title, setTitle] = useState(initialTitle);
   const [asset, setAsset] = useState<AssetId>(initialAsset);
-  const fmt = (v: bigint) => formatAmount(v, asset);
   const pu = usePriceUnit(local, { ckbExample: "5" }, asset);
   const [price, setPrice] = useState(() => pu.initialText(config.price, "price"));
   const [description, setDescription] = useState(config.description);
@@ -82,7 +81,7 @@ export function UnlockEditor({ asset: initialAsset, rusdAvailable, id, local, st
   return (
     <div className="phone">
       <header className="edit-scene">
-        <img src="/art/boardcedittip-1.svg" alt="" />
+        <img src="/art/boardceditunlock-1.svg" alt="" />
         <Link href="/home" aria-label="Back" className="round-btn press top-left"><Svg svg={EDIT[0]} /></Link>
         <div className="edit-title"><h1 className="display">Unlock</h1><span lang="ja">ひらく</span></div>
       </header>

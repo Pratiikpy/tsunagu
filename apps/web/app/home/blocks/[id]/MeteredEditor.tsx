@@ -1,6 +1,6 @@
 "use client";
 
-import { formatCkb, validateBlockTitle, validateMeteredConfig, type MeteredConfig, ASSET_INFO } from "@tsunagu/core";
+import { validateBlockTitle, validateMeteredConfig, type MeteredConfig, ASSET_INFO } from "@tsunagu/core";
 import type { LocalPricing } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -81,7 +81,7 @@ export function MeteredEditor({ asset: initialAsset, rusdAvailable, id, local, s
   return (
     <div className="phone">
       <header className="edit-scene">
-        <img src="/art/boardcedittip-1.svg" alt="" />
+        <img src="/art/boardceditmetered-1.svg" alt="" />
         <Link href="/home" aria-label="Back" className="round-btn press top-left"><Svg svg={EDIT[0]} /></Link>
         <div className="edit-title"><h1 className="display">Pay as you go</h1><span lang="ja">すこしずつ</span></div>
       </header>

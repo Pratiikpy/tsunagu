@@ -1,6 +1,6 @@
 "use client";
 
-import { formatCkb, validateAskConfig, validateBlockTitle, type RequestKind, ASSET_INFO } from "@tsunagu/core";
+import { validateAskConfig, validateBlockTitle, type RequestKind, ASSET_INFO } from "@tsunagu/core";
 import type { LocalPricing } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -87,7 +87,7 @@ export function AskEditor({ asset: initialAsset, rusdAvailable, id, local, statu
   return (
     <div className="phone">
       <header className="edit-scene">
-        <img src="/art/boardcedittip-1.svg" alt="" />
+        <img src="/art/boardceditask-1.svg" alt="" />
         <Link href="/home" aria-label="Back" className="round-btn press top-left"><Svg svg={EDIT[0]} /></Link>
         <div className="edit-title"><h1 className="display">Paid on delivery</h1><span lang="ja">こたえる</span></div>
       </header>

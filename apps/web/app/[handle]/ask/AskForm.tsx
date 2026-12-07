@@ -8,6 +8,12 @@ import { joinGroupOrder, payingChannel } from "@/lib/group-order-client";
 import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { LocalPrice } from "../../_ui/LocalPrice";
 import { LocalTime } from "../../_ui/LocalTime";
+import { Svg } from "../../_ui/Svg";
+import { ICONS as JOIN } from "../../_boards/V3Join";
+
+const CLOSE = JOIN[2];
+/** Held, paid when answered, comes back: the lock, check and return icons of the join sheet. */
+const ASK = [JOIN[5], JOIN[6], JOIN[7]] as const;
 
 type Props = {
   handle: string; name: string; blockId: string; title: string; price: string; asset: AssetId; days: number;
@@ -61,10 +67,12 @@ export function AskForm({ handle, name, blockId, title, price, asset, days, kind
   }
 
   return (
-    <main className="pocket-body" style={{ gap: 14 }}>
-      <Link href={`/${handle}`} className="see-all">← {name}&apos;s page</Link>
-      <h1 className="display" style={{ margin: 0, fontSize: 22 }}>{title}</h1>
-      <p className="sub" style={{ margin: 0 }}>{words.lead}<LocalPrice shannons={price} /></p>
+    <>
+      <Link href={`/${handle}`} aria-label={`Close and go back to ${name}'s page`} className="round-btn press sheet-close"><Svg svg={CLOSE} /></Link>
+      <div className="sheet-title">
+        <h1 className="display">{title}</h1>
+        <p>{words.lead}<LocalPrice shannons={price} /></p>
+      </div>
       {kind === "booking" && (
         <fieldset className="form-field">
           <legend>Pick a time (yours)</legend>
@@ -78,20 +86,21 @@ export function AskForm({ handle, name, blockId, title, price, asset, days, kind
         </fieldset>
       )}
       <label className="form-field">
-        <span>{words.field}</span>
-        <textarea rows={kind === "commission" ? 6 : 4} maxLength={max} value={question} onChange={(e) => setQuestion(e.target.value)} />
-        <span className="sub" style={{ textAlign: "right" }}>{[...question].length} / {max}</span>
+        <span className="kv" style={{ paddingRight: 4 }}><span>{words.field}</span><span className="sub">{[...question].length} / {max}</span></span>
+        <textarea className="note" rows={kind === "commission" ? 5 : 3} maxLength={max} value={question} onChange={(e) => setQuestion(e.target.value)} />
       </label>
-      <div className="card how-money" style={{ gap: 6 }}>
-        <strong>Held now. Set aside, not sent to {name}.</strong>
-        <span className="sub">{words.paidWhen}</span>
-        <span className="sub">{words.back}</span>
+      <div className="how-list">
+        <ol>
+          <li><span className="dot-icon yuzu"><Svg svg={ASK[0]} /></span><span>Held now. Set aside, not sent to {name}.</span></li>
+          <li><span className="dot-icon matcha"><Svg svg={ASK[1]} /></span><span>{words.paidWhen}</span></li>
+          <li><span className="dot-icon fuji"><Svg svg={ASK[2]} /></span><span>{words.back}</span></li>
+        </ol>
       </div>
       {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
       {error && <div className="alert" role="alert">{error}</div>}
       {isCreator ? <p className="hint">This is your own page.</p>
         : !signedIn ? <Link href="/start" className="btn">Get a Tsunagu pocket to {kind === "booking" ? "book" : kind === "commission" ? "request" : "ask"}</Link>
-        : <button type="button" className="btn" disabled={Boolean(step) || !ready} onClick={handleAsk}>{words.button}</button>}
-    </main>
+        : <button type="button" className="btn" disabled={Boolean(step) || !ready} onClick={handleAsk}><Svg svg={ASK[0]} />{words.button}</button>}
+    </>
   );
 }

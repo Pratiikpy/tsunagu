@@ -1,12 +1,12 @@
 "use client";
 
 import { formatCkb, grossForNet, parseCkb } from "@tsunagu/core";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { LedgerView } from "@/lib/ledgers";
 import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { ShareTools } from "../../_ui/ShareTools";
+import { Scene } from "../../_ui/Scene";
 import { LocalPrice } from "../../_ui/LocalPrice";
 
 const POLL_MS = 4000;
@@ -63,10 +63,11 @@ export function Tab({ view, me, inviteUrl, settings, rpId }: { view: LedgerView;
   }
 
   return (
-    <main className="pocket-body" style={{ gap: 14 }} data-testid="tab">
-      <Link href="/settle" className="see-all">← Settle up</Link>
+    <>
+    <Scene height={226} bg="var(--matcha-light)" patternArt="/art/boardfsettleup-1.svg" art="/art/boardfsettleup-2.svg" tate="精算" back={{ href: "/settle", label: "Back to Settle up" }} />
+    <main className="status-body" data-testid="tab">
       <div>
-        <h1 className="display" style={{ margin: 0, fontSize: 22 }}>Settle up for {view.title} <span lang="ja" className="sub" style={{ fontSize: 14 }}>精算</span></h1>
+        <h1 className="display status-title" style={{ fontSize: 22 }}>Settle up for {view.title}</h1>
         <span className="sub">{view.members.map((m) => name(m.id)).join(", ")}</span>
       </div>
       <div className="card" style={{ gap: 6 }} data-testid="my-balance" data-balance={mine.toString()}>
@@ -123,5 +124,6 @@ export function Tab({ view, me, inviteUrl, settings, rpId }: { view: LedgerView;
       )}
       <ShareTools url={inviteUrl} title={`Join ${view.title}`} heading="Invite friends" hint="Anyone with this link can join the tab and add expenses." />
     </main>
+    </>
   );
 }

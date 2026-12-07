@@ -7,6 +7,7 @@ import { listAskBlocks } from "@/lib/blocks";
 import { currentUser, db, pocketSettings, rp } from "@/lib/server";
 import { findCreator } from "../data";
 import { AskForm } from "./AskForm";
+import { CreatorAvatar } from "../../_ui/CreatorAvatar";
 
 type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ b?: string }> };
 
@@ -36,10 +37,17 @@ export default async function AskPage({ params, searchParams }: Props) {
   const user = await currentUser();
   const slots = block.config.kind === "booking" ? await freeSlots(block.id, bookableSlots(block.config, Date.now())) : [];
   return (
-    <div className={`phone theme-${c.theme}`}>
-      <AskForm handle={c.handle} name={c.name} blockId={block.id} title={block.title} price={block.config.price.toString()} asset={block.asset} days={block.config.daysToAnswer}
+    <div className={`phone sheet-page theme-${c.theme}`} style={{ background: "var(--yuzu-light)" }}>
+      <div className="sheet-backdrop">
+        <span className="scene-pattern" style={{ backgroundImage: "url(/art/boardfask-bg.svg)", opacity: 0.5 }} />
+        <img src="/art/boardfask-1.svg" alt="" style={{ height: 290 }} />
+      </div>
+      <section className="sheet" style={{ marginTop: 270 }}>
+        <div className="sheet-avatar"><CreatorAvatar avatar={c.avatar} label={`${c.name}'s picture`} /></div>
+        <AskForm handle={c.handle} name={c.name} blockId={block.id} title={block.title} price={block.config.price.toString()} asset={block.asset} days={block.config.daysToAnswer}
         kind={block.config.kind} sessionMinutes={block.config.sessionMinutes} slots={slots}
         signedIn={Boolean(user)} isCreator={user?.id === c.id} settings={pocketSettings} rpId={rp.id} />
+      </section>
     </div>
   );
 }

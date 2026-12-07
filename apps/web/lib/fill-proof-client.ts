@@ -1,4 +1,5 @@
 import { loadWasm } from "./pocket-client";
+import { PersonError } from "./person-error";
 
 export interface FillProof {
   statement: { campaign_id: string; target: number; deadline_ms: number };
@@ -31,7 +32,7 @@ const strip = (h: string) => h.replace(/^0x/, "").toLowerCase();
  */
 export async function checkFillProof(campaignId: string): Promise<FillCheck> {
   const r = await fetch(`/api/campaigns/${campaignId}/proof`);
-  if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "The proof couldn't be fetched");
+  if (!r.ok) throw new PersonError(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "The proof couldn't be fetched");
   const proof = (await r.json()) as FillProof;
   const wasm = await loadWasm();
   const signed = wasm.verifyAttestation(proof.oraclePubkey, JSON.stringify(proof.statement), JSON.stringify(proof.attestation));

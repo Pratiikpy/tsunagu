@@ -4,6 +4,7 @@ import { POCKET_INTEGRITY } from "./pocket-integrity";
 import type { FundingSource, WalletNetwork } from "./wallet";
 import { devTokenAsset, installHost, KIT_PRF_SALT, kitKeyFromPrf, openSignerStore, Pocket, sameScript, TESTNET_RUSD, type AssetChoice, type PayOutcome, type PocketApi, type PocketAsset, type RequestTerms, type Script, type WasmModule } from "@tsunagu/pocket";
 import { formatAmount, type AssetId } from "@tsunagu/core";
+import { PersonError } from "./person-error";
 
 export interface PocketSettings {
   lspNodeId: string; platformFeeBasisPoints: number; devChain: boolean; network: WalletNetwork;
@@ -30,7 +31,7 @@ export function rusdAsset(settings: PocketSettings): PocketAsset | null {
 export function assetChoice(settings: PocketSettings, asset: AssetId): AssetChoice {
   if (asset === "ckb") return "ckb";
   const token = rusdAsset(settings);
-  if (!token) throw new Error("Payments in RUSD aren't available here.");
+  if (!token) throw new PersonError("Payments in RUSD aren't available here.");
   return token;
 }
 
@@ -43,7 +44,7 @@ async function call(path: string, body: unknown, token: string | undefined, role
     body: JSON.stringify(body),
   });
   const j = (await r.json().catch(() => ({}))) as { result?: unknown; error?: string };
-  if (!r.ok) throw new Error(j.error ?? `Request failed (${r.status})`);
+  if (!r.ok) throw r.status === 502 || r.status === 403 || !j.error ? new Error(j.error ?? `Request failed (${r.status})`) : new PersonError(j.error);
   return "result" in j ? j.result : j;
 }
 
@@ -56,7 +57,7 @@ function makeApi(role: PocketRole): PocketApi {
     register: (request) => call("/api/pocket/register", { request }, undefined, role),
     async saveKit(sealed) {
       const r = await fetch("/api/pocket/kit", { method: "PUT", headers, body: JSON.stringify(sealed) });
-      if (!r.ok) throw new Error("Your backup could not be saved, so nothing was signed. Please try again.");
+      if (!r.ok) throw new PersonError("Your backup could not be saved, so nothing was signed. Please try again.");
     },
     async uploadHashes(hashes) {
       await call("/api/pocket/hash-pool", { hashes }, undefined, role);
@@ -83,26 +84,41 @@ function makeApi(role: PocketRole): PocketApi {
  * output never leaves the browser, unlike a sign-in response, which goes to the server.
  */
 export async function unlockKitKey(rpId: string): Promise<CryptoKey> {
+  // Name the person's own passkeys: browsers that can't pick one on their own still find it.
+  const allowCredentials = await myPasskeys();
   const cred = (await navigator.credentials.get({
     publicKey: {
       challenge: crypto.getRandomValues(new Uint8Array(32)),
       rpId,
       userVerification: "required",
+      ...(allowCredentials.length ? { allowCredentials } : {}),
       extensions: { prf: { eval: { first: KIT_PRF_SALT } } } as AuthenticationExtensionsClientInputs,
     },
   })) as PublicKeyCredential | null;
   const prf = (cred?.getClientExtensionResults() as { prf?: { results?: { first?: ArrayBuffer } } } | undefined)?.prf?.results?.first;
-  if (!prf) throw new Error("This passkey can't protect a backup on this device. Try a different browser or device.");
+  if (!prf) throw new PersonError("This passkey can't protect a backup on this device. Try a different browser or device.");
   return kitKeyFromPrf(new Uint8Array(prf));
+}
+
+/** The signed-in person's passkeys, as WebAuthn wants them named; none if they can't be read. */
+async function myPasskeys(): Promise<PublicKeyCredentialDescriptor[]> {
+  const r = await fetch("/api/me/passkeys").catch(() => null);
+  if (!r?.ok) return [];
+  const j = (await r.json().catch(() => null)) as { passkeys?: Array<{ id: string; transports: string[] }> } | null;
+  return (j?.passkeys ?? []).map((p) => ({
+    type: "public-key" as const,
+    id: Uint8Array.from(atob(p.id.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)),
+    ...(p.transports.length ? { transports: p.transports as AuthenticatorTransport[] } : {}),
+  }));
 }
 
 /** Fetch a file and check it against its pinned SHA-256; refuse anything else. */
 async function verifiedBytes(url: string, expected: string): Promise<ArrayBuffer> {
   const res = await fetch(url, { cache: "no-cache" });
-  if (!res.ok) throw new Error("Your pocket couldn't be loaded. Check your connection and try again.");
+  if (!res.ok) throw new PersonError("Your pocket couldn't be loaded. Check your connection and try again.");
   const bytes = await res.arrayBuffer();
   const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
-  if (digest !== expected) throw new Error("Your pocket's code didn't match what this app expects, so it wasn't run. Reload the page; if it persists, don't use Tsunagu on this network.");
+  if (digest !== expected) throw new PersonError("Your pocket's code didn't match what this app expects, so it wasn't run. Reload the page; if it persists, don't use Tsunagu on this network.");
   return bytes;
 }
 
@@ -162,7 +178,7 @@ export async function devSignFunding(unsignedFundingTx: unknown): Promise<unknow
  * development chain Fiber's fixture node funds it; on testnet the user's CKB wallet will (T-8).
  */
 export async function openFunded(pocket: Pocket, settings: PocketSettings, amount: bigint, onStep: (step: string) => void, wallet?: FundingSource): Promise<void> {
-  if (!wallet && !settings.devChain) throw new Error("Connect your CKB wallet first. It pays for your pocket.");
+  if (!wallet && !settings.devChain) throw new PersonError("Connect your CKB wallet first. It pays for your pocket.");
   // The hub can refuse to sign its own side of a funding after the wallet signed (a race in Fiber's
   // hosted LSP, ADR-27: "peer-added input has the local funding source lock args"). Nothing is
   // spent then, so a fresh attempt is safe.
@@ -182,9 +198,9 @@ export async function openFunded(pocket: Pocket, settings: PocketSettings, amoun
       await pocket.fillHashPool();
       return;
     }
-    if (outcome === "slow") throw new Error("The network has not confirmed your pocket yet. Your money is safe; check again in a few minutes.");
+    if (outcome === "slow") throw new PersonError("The network has not confirmed your pocket yet. Your money is safe; check again in a few minutes.");
   }
-  throw new Error("The network didn't accept the setup. Nothing was taken; please try again.");
+  throw new PersonError("The network didn't accept the setup. Nothing was taken; please try again.");
 }
 
 /**
@@ -241,7 +257,7 @@ async function withChainRetriesInner(open: () => Promise<void>, onStep: (step: s
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       if (!CHAIN_HICCUP.test(message)) throw e;
-      if (attempt >= CHAIN_RETRIES) throw new Error("The CKB network didn't answer while setting up your pocket. Nothing was taken; please try again in a minute.", { cause: e });
+      if (attempt >= CHAIN_RETRIES) throw new PersonError("The CKB network didn't answer while setting up your pocket. Nothing was taken; please try again in a minute.", { cause: e });
       onStep("The CKB network was slow to answer. Trying again…");
       await new Promise((r) => setTimeout(r, CHAIN_RETRY_MS * attempt));
     }
@@ -280,7 +296,7 @@ export async function tip(pocket: Pocket, handle: string, blockId: string, price
     body: JSON.stringify({ handle, blockId, price: price.toString(), message, asset: asset === "ckb" ? "ckb" : "rusd" }),
   });
   const j = (await r.json().catch(() => ({}))) as { id?: string; invoice?: string; paymentHash?: string; price?: string; payAsset?: string; error?: string };
-  if (!r.ok || !j.id || !j.invoice || !j.paymentHash || !j.price) throw new Error(j.error ?? "Could not start the payment");
+  if (!r.ok || !j.id || !j.invoice || !j.paymentHash || !j.price) throw new PersonError(j.error ?? "Could not start the payment");
   // Paid in what the server charged in, from that asset's channel, whatever this page assumed.
   const status = await payRequest(pocket, { invoice: j.invoice, paymentHash: j.paymentHash, price: j.price, payAsset: j.payAsset });
   return { id: j.id, paymentHash: j.paymentHash, status };
@@ -292,7 +308,7 @@ export async function tip(pocket: Pocket, handle: string, blockId: string, price
  */
 export function payingChannel(pocket: Pocket, asset: AssetId): AssetChoice {
   if (asset === "ckb") return "ckb";
-  if (!pocket.tokenAsset) throw new Error("This is paid in RUSD. Add RUSD to your pocket first, then come back.");
+  if (!pocket.tokenAsset) throw new PersonError("This is paid in RUSD. Add RUSD to your pocket first, then come back.");
   return pocket.tokenAsset;
 }
 
@@ -325,7 +341,7 @@ export async function payRequest(pocket: Pocket, j: { invoice: string; paymentHa
   const asset: AssetId = j.payAsset === "rusd" ? "rusd" : "ckb";
   if (asset !== "ckb") {
     const have = await spendable(pocket, asset);
-    if (have < BigInt(j.price)) throw new Error(`Your pocket has ${formatAmount(have, asset)} ready; this needs ${formatAmount(BigInt(j.price), asset)}. Add RUSD to your pocket first.`);
+    if (have < BigInt(j.price)) throw new PersonError(`Your pocket has ${formatAmount(have, asset)} ready; this needs ${formatAmount(BigInt(j.price), asset)}. Add RUSD to your pocket first.`);
   }
   return pocket.pay(j.invoice, j.paymentHash, BigInt(j.price), undefined, undefined, payingChannel(pocket, asset));
 }
@@ -342,8 +358,8 @@ export async function devFundReserve(lock: Script, shannons: bigint): Promise<st
  */
 export async function openTokenFunded(pocket: Pocket, settings: PocketSettings, tokenAmount: bigint, onStep: (step: string) => void, wallet?: FundingSource): Promise<void> {
   const asset = rusdAsset(settings);
-  if (!asset) throw new Error("RUSD isn't available on this network.");
-  if (!wallet && !settings.devChain) throw new Error("Connect your CKB wallet first. Your RUSD comes from it.");
+  if (!asset) throw new PersonError("RUSD isn't available on this network.");
+  if (!wallet && !settings.devChain) throw new PersonError("Connect your CKB wallet first. Your RUSD comes from it.");
   // The hub can refuse to sign its side after the wallet signed (ADR-27). Nothing of the person's
   // moves then, and the pocket's own half of that opening never reads Closed, so the hub's record
   // of the failure is what says to try again, replacing the failed opening.
@@ -354,10 +370,10 @@ export async function openTokenFunded(pocket: Pocket, settings: PocketSettings, 
     onStep("Waiting for the network to confirm…");
     const outcome = await waitForChannel(pocket, asset);
     if (outcome === "ready") return;
-    if (outcome === "slow") throw new Error("The network has not confirmed your RUSD pocket yet. Your money is safe; check again in a few minutes.");
+    if (outcome === "slow") throw new PersonError("The network has not confirmed your RUSD pocket yet. Your money is safe; check again in a few minutes.");
     failedOpening = pocket.tokenChannelId ?? undefined;
   }
-  throw new Error("The network didn't accept your RUSD pocket. Nothing was taken; try again in a few minutes.");
+  throw new PersonError("The network didn't accept your RUSD pocket. Nothing was taken; try again in a few minutes.");
 }
 
 async function openTokenOnce(pocket: Pocket, asset: PocketAsset, tokenAmount: bigint, onStep: (step: string) => void, wallet: FundingSource | undefined, replacingFailedOpening: string | undefined): Promise<void> {
@@ -365,7 +381,7 @@ async function openTokenOnce(pocket: Pocket, asset: PocketAsset, tokenAmount: bi
   const replacing = replacingFailedOpening ? { replacingFailedOpening } : {};
   await withChainRetries(async () => {
     if (wallet) {
-      if (!wallet.payTo) throw new Error("This wallet can't set aside the fee reserve.");
+      if (!wallet.payTo) throw new PersonError("This wallet can't set aside the fee reserve.");
       await pocket.openTokenChannel({ asset, tokenAmount, shutdownScript: wallet.shutdownScript as Script, fundingLockScript: wallet.fundingLockScript,
         ...(wallet.fundingLockScriptCellDeps ? { fundingLockScriptCellDeps: wallet.fundingLockScriptCellDeps } : {}),
         ...(wallet.fundingFeeRate ? { fundingFeeRate: wallet.fundingFeeRate } : {}),
@@ -382,26 +398,9 @@ export interface RequestStatus { status: string; receipt: string | null; returns
 
 export async function requestStatus(id: string): Promise<RequestStatus> {
   const r = await fetch(`/api/payment-requests/${id}`);
-  if (!r.ok) throw new Error("Could not check the payment");
+  if (!r.ok) throw new PersonError("Could not check the payment");
   return r.json() as Promise<RequestStatus>;
 }
 
-/**
- * A message fit to show a person. Errors written for people pass through; internal ones (a WASM
- * value, an RPC method name, a stack) become a plain sentence, and the detail goes to the console.
- */
-export function friendlyError(e: unknown, fallback = "Something went wrong. Nothing was taken; please try again."): string {
-  const message = e instanceof Error ? e.message : typeof e === "string" ? e : "";
-  // The hub couldn't add its side of a new pocket (short of coins, or a funding race): nothing of
-  // the person's moved, and it clears once the operator tops the hub up or the coin frees.
-  if (/capacity not enough|TxAbort|AbortFunding|Funding failed/i.test(message)) {
-    // eslint-disable-next-line no-console -- keep the detail for support; the person sees the explanation
-    console.warn("pocket error", message);
-    return "Tsunagu couldn't open your pocket just now because its side of the network is busy. Nothing was taken from your wallet; please try again in a few minutes.";
-  }
-  const technical = !message || /JsValue\(|RPC|rpc|_[a-z]+_[a-z]+|\bat\s+\S+\s*\(|https?:\/\/|0x[0-9a-f]{16}/.test(message);
-  if (!technical) return message;
-  // eslint-disable-next-line no-console -- keep the detail for support; the person sees the fallback
-  console.warn("pocket error", message);
-  return fallback;
-}
+/** A message fit to show a person: only our own sentences pass (lib/person-error.ts). */
+export { friendlyError } from "./person-error";

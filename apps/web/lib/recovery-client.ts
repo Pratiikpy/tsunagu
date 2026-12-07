@@ -2,6 +2,7 @@
 
 import { RecoveryPocket, type RecoveryApi, type RecoveryWasm, type SealedKit } from "@tsunagu/pocket";
 import { loadWasm, type PocketSettings } from "./pocket-client";
+import { PersonError } from "./person-error";
 
 /** Whether this account has a working pocket elsewhere, and whether a recovery is already running. */
 export async function recoveryStatus(): Promise<{ active: boolean; recovering: boolean }> {
@@ -12,7 +13,7 @@ export async function recoveryStatus(): Promise<{ active: boolean; recovering: b
 
 async function json<T>(r: Response, fallback: string): Promise<T> {
   const j = (await r.json().catch(() => ({}))) as T & { error?: string };
-  if (!r.ok) throw new Error(j.error ?? fallback);
+  if (!r.ok) throw new PersonError(j.error ?? fallback);
   return j;
 }
 
@@ -28,7 +29,7 @@ function recoveryApi(): RecoveryApi {
     async contracts() {
       const get = async (n: string) => {
         const r = await fetch(`/api/pocket/contracts/${n}`);
-        if (!r.ok) throw new Error("Recovery isn't available on this network yet.");
+        if (!r.ok) throw new PersonError("Recovery isn't available on this network yet.");
         return new Uint8Array(await r.arrayBuffer());
       };
       const [auth, fundingLock, commitmentLock] = await Promise.all([get("auth"), get("funding-lock"), get("commitment-lock")]);

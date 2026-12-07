@@ -3,10 +3,11 @@
 import { decryptFile, encryptFile, newContentKey, unlockKeyFromSecret, unwrapKey, wrapForCreator } from "@tsunagu/core";
 import type { Pocket } from "@tsunagu/pocket";
 import { payRequest } from "./pocket-client";
+import { PersonError } from "./person-error";
 
 async function json<T>(r: Response): Promise<T> {
   const j = (await r.json().catch(() => ({}))) as T & { error?: string };
-  if (!r.ok) throw new Error(j.error ?? `Request failed (${r.status})`);
+  if (!r.ok) throw new PersonError(j.error ?? "That didn't work. Try again.");
   return j;
 }
 
@@ -59,10 +60,10 @@ export async function openChapter(blockId: string, index: number, pocket: Pocket
   if (k.free && k.key) key = fromB64url(k.key);
   else {
     const secret = pocket && k.paymentHash ? await pocket.paymentSecret(k.paymentHash) : null;
-    if (!secret || !k.wrap || !k.paymentHash) throw new Error("Open your pocket on the device you paid with to play this.");
+    if (!secret || !k.wrap || !k.paymentHash) throw new PersonError("Open your pocket on the device you paid with to play this.");
     key = await unwrapKey(await unlockKeyFromSecret(secret, k.paymentHash, k.assetId), k.wrap);
   }
   const file = await fetch(`/api/unlocks/asset/${k.assetId}`);
-  if (!file.ok) throw new Error("The chapter couldn't be fetched. Try again.");
+  if (!file.ok) throw new PersonError("The chapter couldn't be fetched. Try again.");
   return URL.createObjectURL(new Blob([new Uint8Array(await decryptFile(new Uint8Array(await file.arrayBuffer()), key))], { type: k.mime }));
 }

@@ -6,8 +6,8 @@
  * (docs/TECHNICAL.md, Security model).
  */
 export const POCKET_INTEGRITY = {
-  glue: "608b08017ccd540973e5b2bcb899ad6dc392e2ea2a7a1a1fc64f32db96508559",
-  wasm: "efb9bb3dc70c0305385cd333c1e1fe8d0d910cf895d3453549024cb1851c96b7",
-  glueFile: "pocket/tsunagu_pocket_wasm.608b08017ccd5409.js",
-  wasmFile: "pocket/tsunagu_pocket_wasm_bg.efb9bb3dc70c0305.wasm"
+  glue: "94fc1237d85237a36f918e14a6fe73d0b38f56a4be9d36bb26793c0c9b0c64c1",
+  wasm: "3f2ef2058ee2212b506566be9b920232043aa6d5b8eeb1fc71fc25aa877a9d91",
+  glueFile: "pocket/tsunagu_pocket_wasm.94fc1237d85237a3.js",
+  wasmFile: "pocket/tsunagu_pocket_wasm_bg.3f2ef2058ee2212b.wasm"
 } as const;

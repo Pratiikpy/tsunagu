@@ -1,6 +1,6 @@
 "use client";
 
-import { formatCkb } from "@tsunagu/core";
+import { formatAmount, formatCkb } from "@tsunagu/core";
 import { TakeOutBlocked, type Pocket } from "@tsunagu/pocket";
 import Link from "next/link";
 import { useState } from "react";
@@ -11,9 +11,9 @@ import { Svg } from "../../_ui/Svg";
 type View =
   | { kind: "locked" }
   | { kind: "working"; step: string }
-  | { kind: "ready"; amount: bigint; destination: string }
-  | { kind: "blocked"; amount: bigint; destination: string }
-  | { kind: "done"; amount: bigint; fee: bigint }
+  | { kind: "ready"; amount: bigint | null; rusd: bigint | null; destination: string }
+  | { kind: "blocked"; amount: bigint | null; rusd: bigint | null; destination: string }
+  | { kind: "done"; amount: bigint | null; fee: bigint; rusd: bigint | null; reserveBack: bigint | null }
   | { kind: "error"; message: string };
 
 function shortScript(s: { args: string } | null): string {
@@ -30,16 +30,26 @@ export function TakeOut({ settings, rpId, role = "main" }: { settings: PocketSet
     try {
       setView({ kind: "working", step: "Unlocking your pocket…" });
       const p = await getPocket(settings, await unlockKitKey(rpId), false, role);
-      if (!p?.channelId || (await p.isClosed())) {
+      if (!p?.channelId) {
         setView({ kind: "error", message: "There is no open pocket to take money out of." });
         return;
       }
-      const ch = await p.channel();
-      const b = await p.balance();
+      // Both of the pocket's channels: CKB, and RUSD when it holds some. Taking everything out
+      // closes each one still open (a closed CKB pocket can still hold RUSD).
+      const all = await p.balances();
+      const ckbOpen = Boolean(all.ckb && !all.ckb.closed);
+      const rusdOpen = Boolean(all.token && !all.token.closed);
+      if (!ckbOpen && !rusdOpen) {
+        setView({ kind: "error", message: "There is no open pocket to take money out of." });
+        return;
+      }
+      const [ckbChannel, tokenChannel] = await Promise.all([ckbOpen ? p.channel() : null, rusdOpen && p.tokenAsset ? p.channel(p.tokenAsset) : null]);
       const destination = shortScript(await p.exitScript());
       setPocket(p);
-      const amount = b?.spendable ?? 0n;
-      setView(ch?.pending_tlcs?.length ? { kind: "blocked", amount, destination } : { kind: "ready", amount, destination });
+      const amount = ckbOpen ? all.ckb?.balance.spendable ?? 0n : null;
+      const rusd = rusdOpen ? all.token?.balance.spendable ?? 0n : null;
+      const moving = Boolean(ckbChannel?.pending_tlcs?.length || tokenChannel?.pending_tlcs?.length);
+      setView({ kind: moving ? "blocked" : "ready", amount, rusd, destination });
     } catch (e) {
       setView({ kind: "error", message: e instanceof Error ? e.message : "Something went wrong" });
     }
@@ -47,16 +57,31 @@ export function TakeOut({ settings, rpId, role = "main" }: { settings: PocketSet
 
   async function handleTakeOut() {
     if (!pocket || view.kind !== "ready") return;
-    const amount = view.amount;
+    const { amount, rusd } = view;
     try {
-      setView({ kind: "working", step: "Closing your pocket with the hub…" });
-      const { closeFee } = await pocket.takeOut();
-      setView({ kind: "done", amount, fee: closeFee });
+      let reserveBack: bigint | null = null;
+      if (rusd !== null && pocket.tokenAsset) {
+        // RUSD first, while the CKB pocket is still there to fall back on, then its fee reserve.
+        setView({ kind: "working", step: "Closing your RUSD pocket with the hub…" });
+        await pocket.takeOut(undefined, pocket.tokenAsset);
+        setView({ kind: "working", step: "Sending back the CKB set aside for fees…" });
+        reserveBack = (await pocket.returnFeeReserve().catch(() => null))?.amount ?? null;
+      }
+      let fee = 0n;
+      if (amount !== null) {
+        setView({ kind: "working", step: "Closing your pocket with the hub…" });
+        fee = (await pocket.takeOut()).closeFee;
+      }
+      setView({ kind: "done", amount, fee, rusd, reserveBack });
     } catch (e) {
       if (e instanceof TakeOutBlocked) { await handleCheck(); return; }
       setView({ kind: "error", message: e instanceof Error ? e.message : "Something went wrong" });
     }
   }
+
+  /** What is coming out, in words: "395 CKB", "5 RUSD", or both. */
+  const what = (amount: bigint | null, rusd: bigint | null) =>
+    [amount !== null ? `${formatCkb(amount)} CKB` : null, rusd !== null ? formatAmount(rusd, "rusd") : null].filter(Boolean).join(" and ");
 
   return (
     <div className="phone pocket-page" style={{ background: "var(--matcha-light)" }}>
@@ -79,7 +104,9 @@ export function TakeOut({ settings, rpId, role = "main" }: { settings: PocketSet
               <div className="note-row wait" data-testid="takeout-blocked"><Svg svg={OUT[1]} /><p>A payment is still on its way through your pocket. Taking money out opens once it finishes.</p></div>
             )}
             <div className="card">
-              <div className="kv"><span>Ready in your pocket</span><span className="display" data-testid="takeout-amount">{formatCkb(view.amount)} CKB</span></div>
+              {view.amount !== null && <div className="kv"><span>Ready in your pocket</span><span className="display" data-testid="takeout-amount">{formatCkb(view.amount)} CKB</span></div>}
+              {view.rusd !== null && <div className="kv"><span>RUSD in your pocket</span><span className="display" data-testid="takeout-rusd">{formatAmount(view.rusd, "rusd")}</span></div>}
+              {view.rusd !== null && <p className="sub" style={{ margin: 0 }}>The CKB your RUSD pocket set aside and its fee reserve come back with it.</p>}
               <hr className="rule" />
               <div className="kv"><span>Goes to</span><strong>The wallet you added money from ({view.destination})</strong></div>
               <div className="kv"><span>When</span><strong>A few minutes · small network fee</strong></div>
@@ -90,7 +117,11 @@ export function TakeOut({ settings, rpId, role = "main" }: { settings: PocketSet
         {view.kind === "done" && (
           <div className="card" data-testid="takeout-done">
             <span className="pill ok" style={{ alignSelf: "flex-start" }}>On its way</span>
-            <p className="lead">{formatCkb(view.amount)} CKB is leaving your pocket for your wallet, less a network fee of {formatCkb(view.fee)} CKB. Your pocket is now closed.</p>
+            <p className="lead">
+              {what(view.amount, view.rusd)} {view.amount !== null && view.rusd !== null ? "are" : "is"} leaving your pocket for your wallet
+              {view.amount !== null ? `, less a network fee of ${formatCkb(view.fee)} CKB` : ""}
+              {view.reserveBack !== null ? `, with ${formatCkb(view.reserveBack)} CKB from the fee reserve` : ""}. Your pocket is now closed.
+            </p>
           </div>
         )}
         {view.kind === "working" && <p className="lead" role="status" aria-live="polite">{view.step}</p>}
@@ -99,7 +130,7 @@ export function TakeOut({ settings, rpId, role = "main" }: { settings: PocketSet
         {view.kind === "locked" || view.kind === "error" ? (
           <button type="button" className="btn" onClick={handleCheck}>Check my pocket</button>
         ) : view.kind === "ready" ? (
-          <button type="button" className="btn long" onClick={handleTakeOut}><Svg svg={OUT[8]} />Take out {formatCkb(view.amount)} CKB and close my pocket</button>
+          <button type="button" className="btn long" onClick={handleTakeOut}><Svg svg={OUT[8]} />Take out {what(view.amount, view.rusd)} and close my pocket</button>
         ) : view.kind === "blocked" ? (
           <button type="button" className="btn second" onClick={handleCheck}>Check again</button>
         ) : view.kind === "done" ? (

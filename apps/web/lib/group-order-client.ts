@@ -54,8 +54,15 @@ export async function joinGroupOrder(pocket: Pocket, campaignId: string, honest 
   const made = JSON.parse(make(JSON.stringify(view.terms))) as { payment_hash: string; pledge: unknown };
   const join = await post<{ id: string; invoice: string; paymentHash: string; price: string; deadlineMs: number; finalExpiryDeltaMs: number; assetId?: AssetId }>(
     `/api/campaigns/${campaignId}/join`, { pledge: made.pledge, paymentHash: `0x${made.payment_hash}`, ...(amount ? { amount: amount.toString() } : {}) }, { "idempotency-key": crypto.randomUUID() });
-  await pocket.pay(join.invoice, join.paymentHash, BigInt(join.price), { deadlineMs: join.deadlineMs, hashAlgorithm: "sha256", finalExpiryDeltaMs: join.finalExpiryDeltaMs }, FOLLOW_MS,
-    payingChannel(pocket, join.assetId ?? "ckb"));
+  try {
+    const sent = await pocket.pay(join.invoice, join.paymentHash, BigInt(join.price), { deadlineMs: join.deadlineMs, hashAlgorithm: "sha256", finalExpiryDeltaMs: join.finalExpiryDeltaMs }, FOLLOW_MS,
+      payingChannel(pocket, join.assetId ?? "ckb"));
+    if (sent === "Failed") throw new Error("Your pocket couldn't hold the money for this order. Nothing was taken; try again.");
+  } catch (e) {
+    // Nothing left the pocket: give the place up, so the order counts true and joining again works.
+    await fetch(`/api/campaigns/${campaignId}/join/abandon`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ requestId: join.id }) }).catch(() => undefined);
+    throw e;
+  }
   // Keep signing until the hub holds the money for the creator (or gives it back).
   const until = Date.now() + JOIN_LIMIT_MS;
   while (Date.now() < until) {

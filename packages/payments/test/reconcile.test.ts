@@ -33,16 +33,18 @@ const hash = () => `0x${(++seq).toString(16).padStart(64, "0")}`;
 interface HubState { invoice?: string; payment?: string; delivery?: string }
 function hub() {
   const state = new Map<string, HubState>();
+  const cancelled: string[] = [];
   const gateway = {
     tenant: async (method: string, params: Array<{ payment_hash: string }>) => {
       const s = state.get(params[0]!.payment_hash);
       if (method === "get_invoice") return s?.invoice ? { status: s.invoice } : null;
       if (method === "get_payment") return s?.payment ? { status: s.payment } : null;
+      if (method === "cancel_invoice") { cancelled.push(params[0]!.payment_hash); state.set(params[0]!.payment_hash, { ...s, invoice: "Cancelled" }); return null; }
       return null;
     },
     paymentDelivery: async (h: string) => (state.get(h)?.delivery ? { status: state.get(h)!.delivery } : null),
   } as unknown as Gateway;
-  return { gateway, set: (h: string, s: HubState) => state.set(h, s) };
+  return { gateway, set: (h: string, s: HubState) => state.set(h, s), cancelled };
 }
 
 async function person(handle: string, opts: { away?: boolean } = {}) {
@@ -235,5 +237,65 @@ describe("a split share stays tied to its payment while that payment can still l
     s.h.set(s.shareHash, { invoice: "Expired" });
     expect(await s.payments.reconcile(s.shareId)).toBe("expired");
     expect(await s.payoutRow()).toMatchObject({ status: "pending", paymentRequestId: null });
+  });
+});
+
+describe("a join whose payment never left the fan's pocket can be given up (final audit, 7 Dec)", () => {
+  const place = async (requestId: string) => (await db.select({ s: campaignParticipants.status }).from(campaignParticipants).where(eq(campaignParticipants.paymentRequestId, requestId)))[0]!.s;
+
+  test("nothing was sent: the creator's invoice is cancelled first, the place is freed, the order counts 0", async () => {
+    const h = hub();
+    const payments = createPayments({ db, gateway: h.gateway, tokens });
+    const creator = await person("maker_x");
+    const fan = await person("fan_x");
+    const o = await order(creator, "group_order", 2);
+    const j = await join(o, creator, fan);
+    h.set(j.hash, { invoice: "Open" });
+    expect(await payments.abandonJoin(j.requestId, fan)).toBe("failed");
+    expect(h.cancelled).toEqual([j.hash]);
+    expect(await place(j.requestId)).toBe("failed");
+    expect((await db.select().from(paymentRequests).where(eq(paymentRequests.id, j.requestId)))[0]).toMatchObject({ status: "failed", heldAt: null });
+    expect(await payments.reconcileCampaign(o.campaignId)).toBe("open");
+  });
+
+  test("a payment the hub already reports failed frees the place without touching the invoice", async () => {
+    const h = hub();
+    const payments = createPayments({ db, gateway: h.gateway, tokens });
+    const creator = await person("maker_y");
+    const fan = await person("fan_y");
+    const o = await order(creator, "group_order", 2);
+    const j = await join(o, creator, fan);
+    h.set(j.hash, { payment: "Failed" });
+    expect(await payments.abandonJoin(j.requestId, fan)).toBe("failed");
+    expect(h.cancelled).toEqual([]);
+    expect(await place(j.requestId)).toBe("failed");
+  });
+
+  test("a payment on its way, or already held, is never given up", async () => {
+    const h = hub();
+    const payments = createPayments({ db, gateway: h.gateway, tokens });
+    const creator = await person("maker_z");
+    const fan = await person("fan_z");
+    const o = await order(creator, "group_order", 2);
+    const moving = await join(o, creator, fan);
+    h.set(moving.hash, { payment: "Inflight", invoice: "Open" });
+    expect(await payments.abandonJoin(moving.requestId, fan)).toBe("open");
+    expect(await place(moving.requestId)).toBe("joining");
+    h.set(moving.hash, { payment: "Inflight", invoice: "Received" });
+    expect(await payments.abandonJoin(moving.requestId, fan)).toBe("held");
+    expect(h.cancelled).toEqual([]);
+  });
+
+  test("only the fan who joined can give the place up", async () => {
+    const h = hub();
+    const payments = createPayments({ db, gateway: h.gateway, tokens });
+    const creator = await person("maker_w");
+    const fan = await person("fan_w");
+    const other = await person("other_w");
+    const o = await order(creator, "group_order", 2);
+    const j = await join(o, creator, fan);
+    h.set(j.hash, { invoice: "Open" });
+    expect(await payments.abandonJoin(j.requestId, other)).toBe("not_yours");
+    expect(await place(j.requestId)).toBe("joining");
   });
 });

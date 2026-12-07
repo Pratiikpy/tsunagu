@@ -28,9 +28,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!c) return jsonError(404, "No such order");
   if (c.creatorId === user.id) return jsonError(400, "You can't join your own order");
   if ((c.status !== "open" && c.status !== "filled") || Date.parse(c.deadline) <= Date.now()) return jsonError(409, "This order has closed");
-  const mine = await db.select({ id: campaignParticipants.id }).from(campaignParticipants)
+  const mine = await db.select({ id: campaignParticipants.id, status: campaignParticipants.status, requestId: campaignParticipants.paymentRequestId }).from(campaignParticipants)
     .where(and(eq(campaignParticipants.campaignId, c.id), eq(campaignParticipants.payerUserId, user.id), inArray(campaignParticipants.status, ["joining", "held", "paid"])));
-  if (mine.length) return jsonError(409, "You're already in this order");
+  for (const place of mine) {
+    // A join whose payment never left the fan's pocket is given up, so joining again works; one on
+    // its way, held or paid is kept.
+    if (place.status !== "joining" || !place.requestId || (await payments.abandonJoin(place.requestId, user.id)) !== "failed") {
+      return jsonError(409, place.status === "joining" ? "Your earlier join is still on its way. Give it a minute, then look again." : "You're already in this order");
+    }
+  }
   // A question's hold is for the person who asked it, and no one else.
   if (c.kind === "ask") {
     const [mineAsk] = await db.select({ id: asks.id }).from(asks).where(and(eq(asks.campaignId, c.id), eq(asks.payerUserId, user.id)));

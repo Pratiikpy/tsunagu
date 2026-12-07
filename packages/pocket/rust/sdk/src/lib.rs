@@ -64,3 +64,5 @@ pub use commitment::{
 
 #[cfg(test)]
 mod commitment_tests;
+#[cfg(test)]
+mod interleaved_tests;

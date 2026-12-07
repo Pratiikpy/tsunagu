@@ -3,7 +3,7 @@
 import { BRIEF_MAX, formatAmount, QUESTION_MAX, validateBrief, type AssetId, type RequestKind } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { joinGroupOrder, payingChannel } from "@/lib/group-order-client";
 import { getPocket, pocketNow, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { PaymentFailed } from "../../_ui/PaymentFailed";
@@ -31,11 +31,10 @@ export function AskForm({ handle, name, blockId, title, price, asset, days, kind
   const [question, setQuestion] = useState("");
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /**
-   * The hold didn't reach the creator (the hub read it as failed): the F_Failed screen. The request
-   * is already saved, so trying again holds the money for the same request, not a new one.
-   */
-  const [failed, setFailed] = useState<{ askId: string; campaignId: string; pocketNow: bigint | null } | null>(null);
+  /** The hold didn't reach the creator (the hub read it as failed): the F_Failed screen. */
+  const [failed, setFailed] = useState<{ pocketNow: bigint | null } | null>(null);
+  /** The request this form saved, until money is held for it: trying again holds it, not a new one. */
+  const saved = useRef<{ askId: string; campaignId: string; question: string; slotAt: string | null } | null>(null);
   const cost = formatAmount(BigInt(price), asset);
   const [slotAt, setSlotAt] = useState<string | null>(null);
   const check = validateBrief(kind, question);
@@ -48,7 +47,10 @@ export function AskForm({ handle, name, blockId, title, price, asset, days, kind
       : { field: "Your question", sending: "Sending your question…", lead: `${name} replies in writing. ${cost} a question.`, button: `Hold ${cost} and ask`, paidWhen: `${name} is paid only after answering.`, back: `No answer in ${days} day${days === 1 ? "" : "s"}? It comes back by itself.` };
 
   async function handleAsk() {
-    const retrying = failed;
+    // A request saved by an earlier try whose hold didn't happen is held again, not asked twice;
+    // a changed question or time is a new request.
+    const earlier = saved.current;
+    const retrying = earlier && earlier.question === question && earlier.slotAt === slotAt ? earlier : null;
     if (!retrying && !check.ok) { setError(check.reason); return; }
     if (!retrying && kind === "booking" && !slotAt) { setError("Pick a time"); return; }
     setError(null);
@@ -61,22 +63,24 @@ export function AskForm({ handle, name, blockId, title, price, asset, days, kind
       const channel = payingChannel(pocket, asset);
       const have = (await pocket.channel(channel))?.state?.state_name === "ChannelReady" ? ((await pocket.balance(channel))?.spendable ?? 0n) : 0n;
       if (have < BigInt(price)) throw new Error(`Your pocket has ${formatAmount(have, asset)}; this needs ${cost}. ${asset === "ckb" ? "Add money" : "Add RUSD"} first.`);
-      let saved = retrying ? { askId: retrying.askId, campaignId: retrying.campaignId } : null;
-      if (!saved) {
+      let request = retrying;
+      if (!request) {
         setStep(words.sending);
         const r = await fetch("/api/asks", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ handle, blockId, question, ...(slotAt ? { slotAt } : {}) }) });
         const j = (await r.json().catch(() => ({}))) as { askId?: string; campaignId?: string; error?: string };
         if (!r.ok || !j.askId || !j.campaignId) throw new Error(j.error ?? "Your request couldn't be sent. Nothing was taken.");
-        saved = { askId: j.askId, campaignId: j.campaignId };
+        request = { askId: j.askId, campaignId: j.campaignId, question, slotAt };
+        saved.current = request;
       }
       setStep(`Holding ${cost} for ${name}…`);
-      const held = await joinGroupOrder(pocket, saved.campaignId);
+      const held = await joinGroupOrder(pocket, request.campaignId);
       if (held.status === "failed" || held.status === "refunded" || held.status === "expired") {
         setStep(null);
-        setFailed({ ...saved, pocketNow: await pocketNow(pocket, asset) });
+        setFailed({ pocketNow: await pocketNow(pocket, asset) });
         return;
       }
-      router.push(`/asks/${saved.askId}`);
+      saved.current = null;
+      router.push(`/asks/${request.askId}`);
     } catch (e) {
       setStep(null);
       setError(e instanceof Error ? e.message : "That didn't work. Try again.");

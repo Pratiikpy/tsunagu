@@ -89,7 +89,7 @@ export function AcceptScreen({ items: current, serverNow, settings, rpId }: Prop
         {phase === "opening" && <p className="hint" role="status" aria-live="polite">Opening your pocket…</p>}
         {phase === "done" && (
           <div className="info-row matcha" role="status" data-testid="accept-done">
-            <p><strong>{landed.length === items.length ? `All ${items.length === 1 ? "of it" : items.length} landed in your pocket.` : `${landed.length} of ${items.length} landed.`}</strong> {landed.length < items.length ? "The rest had already gone back to their senders." : "Each sender's screen now shows Paid."}</p>
+            <p><strong>{landed.length === items.length ? `All ${items.length === 1 ? "of it" : items.length} landed in your pocket.` : `${landed.length} of ${items.length} landed.`}</strong> {landed.length < items.length ? "The rest had already gone back to their senders." : "Each sender's payment now reads Paid, with a receipt."}</p>
           </div>
         )}
         {phase === "slow" && <div className="alert" role="status">Some are still on their way. Keep this screen open, or open your pocket: it keeps accepting while it&apos;s open.</div>}

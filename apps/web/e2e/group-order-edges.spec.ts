@@ -78,9 +78,11 @@ test("a full order takes no one else: two fans racing for the last place get one
   const racers = [await person(await browser.newContext(info.project.use), "fq", errors), await person(await browser.newContext(info.project.use), "fr", errors)];
   for (const r of racers) await r.page.goto(`/${creator.handle}/order/${id}`);
   await Promise.all(racers.map((r) => r.page.getByRole("button", { name: /Hold .* CKB and join/ }).click()));
+  // The page's own message box (Next's route announcer is also a role="alert", always empty).
   const outcome = async (p: Page) => {
-    await expect(p.getByTestId("order-held").or(p.getByRole("alert"))).toBeVisible({ timeout: 300_000 });
-    return (await p.getByTestId("order-held").count()) > 0 ? "held" : ((await p.getByRole("alert").textContent()) ?? "");
+    const refusal = p.locator(".alert[role='alert']");
+    await expect(p.getByTestId("order-held").or(refusal)).toBeVisible({ timeout: 300_000 });
+    return (await p.getByTestId("order-held").count()) > 0 ? "held" : ((await refusal.textContent()) ?? "");
   };
   const results = await Promise.all(racers.map((r) => outcome(r.page)));
   expect(results.filter((r) => r === "held")).toHaveLength(1);

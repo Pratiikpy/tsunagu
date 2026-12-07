@@ -77,7 +77,7 @@ describe("recovering a pocket that had RUSD in holds", () => {
           { channelId: "0xt1", balance: "700000000", baseline: "0", held: "300000000", heldUntil: 5_000 },
         ],
       }),
-      finish: async () => false,
+      finish: async () => ({ closed: false, arrived: null, short: false }),
     };
     const pocket = await RecoveryPocket.begin(wasm, api, key, "0x00", "dev");
     const progress = await pocket.step();
@@ -85,5 +85,64 @@ describe("recovering a pocket that had RUSD in holds", () => {
     expect(progress.heldUntil).toBe(5_000);
     expect(progress.channels.find((c) => c.asset)?.held).toBe(300_000_000n);
     expect(progress.channels.find((c) => !c.asset)?.held).toBe(300_000_000n);
+  });
+});
+
+describe("a recovering device keeps signing until the settlement is complete on chain (ADR-35)", () => {
+  /** A CKB-only pocket whose kit is restored; the watchtower and the server answer from `chain`. */
+  async function recovering(chain: { asks: string; closed: boolean; arrived: bigint | null; destinationGrew: bigint }) {
+    const key = await kitKeyFromPrf(crypto.getRandomValues(new Uint8Array(32)));
+    const sealed = await sealKit(JSON.stringify({ v: 2, kit: "{}", exit: { channelId: "0xc1", local: lock } }), key, 1);
+    let signatures = 0;
+    const wallet = {
+      isRecoveryOnly: () => true, tenantId: () => "t", tenantToken: () => "tok", beginRegistration: () => "{}", finishRegistration: () => undefined,
+      signWatchtower: async () => JSON.stringify(chain.asks === "sign" ? { outcome: "submit", params: { step: 1 } }
+        : chain.asks === "fee" ? { outcome: "needs_fee_input", reason: "settlement needs the pocket's CKB reserve: a timed-out payment can only be claimed with a second input" } : { outcome: "idle" }),
+    };
+    const wasm: RecoveryWasm = { TsunaguWallet: { restoreForRecovery: async () => wallet }, configureChain: async () => undefined, configureDeployed: async () => undefined };
+    const api: RecoveryApi = {
+      tenant: async (method) => { if (method === "submit_watchtower_signature") signatures++; return method === "get_watchtower_signing_status" ? { pending: true } : null; },
+      ckb: async () => ({ capacity: `0x${chain.destinationGrew.toString(16)}` }),
+      kit: async () => sealed,
+      contracts: async () => ({ auth: new Uint8Array(), fundingLock: new Uint8Array(), commitmentLock: new Uint8Array() }),
+      start: async () => ({ registration: {}, balance: "0", baseline: "0", closedAt: 1, held: "0", heldUntil: 0 }),
+      finish: async () => ({ closed: chain.closed, arrived: chain.arrived, short: false }),
+    };
+    const pocket = await RecoveryPocket.begin(wasm, api, key, "0x00", "dev");
+    return { pocket, signatures: () => signatures };
+  }
+
+  test("nothing free and the close confirmed: not done while the reserve's step is still to sign", async () => {
+    // (a) The free balance (0) is trivially "there", but the pocket's reserve is still on chain.
+    const chain = { asks: "sign", closed: false, arrived: 0n as bigint | null, destinationGrew: 0n };
+    const r = await recovering(chain);
+    const first = await r.pocket.step();
+    expect(first.done).toBe(false);
+    expect(first.signed).toBe(true);
+    expect(r.signatures()).toBe(1);
+    // The reserve's step lands; the server reads the settlement complete.
+    Object.assign(chain, { asks: "idle", closed: true, arrived: 9_800_000_000n });
+    const done = await r.pocket.step();
+    expect(done.done).toBe(true);
+    expect(done.received).toBe(9_800_000_000n);
+  });
+
+  test("money already at the address does not end it: the device answers every round until the server says complete", async () => {
+    // (b, c) The address grew by more than the balance (a returned hold), but a step is still live.
+    const chain = { asks: "sign", closed: false, arrived: 50_000_000_000n as bigint | null, destinationGrew: 60_000_000_000n };
+    const r = await recovering(chain);
+    for (let i = 0; i < 3; i++) expect((await r.pocket.step()).done).toBe(false);
+    expect(r.signatures()).toBe(3);
+    // What it shows as arrived is the settlement's own payments, not the address's growth.
+    expect((await r.pocket.step()).received).toBe(50_000_000_000n);
+  });
+
+  test("a step the pocket can't pay the fee for is reported, so the person can top up the reserve", async () => {
+    const chain = { asks: "fee", closed: false, arrived: null as bigint | null, destinationGrew: 0n };
+    const r = await recovering(chain);
+    const p = await r.pocket.step();
+    expect(p.done).toBe(false);
+    expect(p.channels[0]?.needsFeeReserve).toMatch(/second input/);
+    expect(r.signatures()).toBe(0);
   });
 });

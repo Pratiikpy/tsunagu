@@ -110,12 +110,14 @@ export const pockets = pgTable("pockets", {
   tenantEvictedAt: timestamp("tenant_evicted_at", { withTimezone: true }),
   /** Lost-phone recovery in progress (ADR-14): the channel closed, its balance and the destination's starting capacity. */
   recovery: jsonb("recovery").$type<{ channelId: string; balance: string; baseline: string; closedAt: number; destination?: { code_hash: string; hash_type: string; args: string }; held?: string; heldUntil?: number;
+    /** Once finished (ADR-35): what the settlement paid the destination, and whether that was less than the free balance. */
+    arrived?: string; short?: boolean;
     /**
      * Every channel being recovered when the pocket also had a token channel: each one's balance and
      * the destination's starting holding in that channel's units (plain CKB only for the CKB channel,
      * so the token payout's cell doesn't count as CKB), and whether its money has arrived.
      */
-    channels?: Array<{ channelId: string; destination: { code_hash: string; hash_type: string; args: string }; udtTypeScript: { code_hash: string; hash_type: string; args: string } | null; balance: string; baseline: string; held?: string; heldUntil?: number; done?: boolean }> }>(),
+    channels?: Array<{ channelId: string; destination: { code_hash: string; hash_type: string; args: string }; udtTypeScript: { code_hash: string; hash_type: string; args: string } | null; balance: string; baseline: string; held?: string; heldUntil?: number; done?: boolean; arrived?: string; short?: boolean }> }>(),
   ...stamps,
 }, (t) => [
   uniqueIndex("pockets_root_key").on(t.rootSignerPubkey), uniqueIndex("pockets_tenant_key").on(t.tenantId),

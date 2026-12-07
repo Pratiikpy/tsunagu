@@ -1,0 +1,139 @@
+{
+ "source": "CKB testnet (https://testnet.ckbapp.dev/), read 7 Dec 2026",
+ "commitment": "0x46e9ae03089b61c4b4721d2b8ddd9cb8d11663efc6d5a17bf73962d9b5e1001c",
+ "destination": {
+  "args": "0x3a6f8293c3704d7960b53739401c7e09102643db",
+  "code_hash": "0x9bd7e06f3ecf4be0f2fcd2188b23f1b9fcc88e5d4b65a8637b17723bbda3cce8",
+  "hash_type": "type"
+ },
+ "transactions": {
+  "0x46e9ae03089b61c4b4721d2b8ddd9cb8d11663efc6d5a17bf73962d9b5e1001c": {
+   "transaction": {
+    "inputs": [
+     {
+      "previous_output": {
+       "index": "0x0",
+       "tx_hash": "0xb7153dd40c59d702c85cfb6a75f95f872df51c19e2f5a2416b46aa7f1172323a"
+      }
+     }
+    ],
+    "outputs": [
+     {
+      "capacity": "0x12a05f1e37",
+      "lock": {
+       "args": "0x523a56b5eaa2c048647e2727c9eb2d7b7a6bb11101000000000100a000000000000000032854afaec138e79318113c27e78802549f44f4550001",
+       "code_hash": "0x740dee83f87c6f309824d8fd3fbdd3c8380ee6fc9acc90b1a748438afcdf81d8",
+       "hash_type": "type"
+      },
+      "type": null
+     }
+    ],
+    "outputs_data": [
+     "0x"
+    ]
+   },
+   "tx_status": {
+    "status": "committed"
+   }
+  },
+  "0x5635feb1e73a3af7a053745ccd0035f37c1106b3e49b34c9496458e9a70ba73e": {
+   "transaction": {
+    "inputs": [
+     {
+      "previous_output": {
+       "index": "0x0",
+       "tx_hash": "0x46e9ae03089b61c4b4721d2b8ddd9cb8d11663efc6d5a17bf73962d9b5e1001c"
+      }
+     },
+     {
+      "previous_output": {
+       "index": "0x2",
+       "tx_hash": "0x438bdf63f1d28079cb5017b5b6511f3beb54e7845bf3ce6d3cb6967d7d12d001"
+      }
+     }
+    ],
+    "outputs": [
+     {
+      "capacity": "0xbc1bc8bf7",
+      "lock": {
+       "args": "0x523a56b5eaa2c048647e2727c9eb2d7b7a6bb11101000000000100a00000000000000003ab144097cf65f263e2c77093cad47c3289b5f1b40101",
+       "code_hash": "0x740dee83f87c6f309824d8fd3fbdd3c8380ee6fc9acc90b1a748438afcdf81d8",
+       "hash_type": "type"
+      },
+      "type": null
+     },
+     {
+      "capacity": "0x932ae6f57",
+      "lock": {
+       "args": "0x3939ceb1fb72559177c9705b28e6fa99ab923fd1",
+       "code_hash": "0x9bd7e06f3ecf4be0f2fcd2188b23f1b9fcc88e5d4b65a8637b17723bbda3cce8",
+       "hash_type": "type"
+      },
+      "type": null
+     }
+    ],
+    "outputs_data": [
+     "0x",
+     "0x"
+    ]
+   },
+   "tx_status": {
+    "status": "committed"
+   }
+  },
+  "0x10e0e9a7aea6732da5a087c4c2067e2841139af02dae61735484b68767706134": {
+   "transaction": {
+    "inputs": [
+     {
+      "previous_output": {
+       "index": "0x0",
+       "tx_hash": "0x5635feb1e73a3af7a053745ccd0035f37c1106b3e49b34c9496458e9a70ba73e"
+      }
+     }
+    ],
+    "outputs": [
+     {
+      "capacity": "0xbc1bc880f",
+      "lock": {
+       "args": "0x3a6f8293c3704d7960b53739401c7e09102643db",
+       "code_hash": "0x9bd7e06f3ecf4be0f2fcd2188b23f1b9fcc88e5d4b65a8637b17723bbda3cce8",
+       "hash_type": "type"
+      },
+      "type": null
+     }
+    ],
+    "outputs_data": [
+     "0x"
+    ]
+   },
+   "tx_status": {
+    "status": "committed"
+   }
+  }
+ },
+ "prefixTransactions": {
+  "objects": [
+   {
+    "tx_hash": "0x46e9ae03089b61c4b4721d2b8ddd9cb8d11663efc6d5a17bf73962d9b5e1001c",
+    "io_type": "output",
+    "io_index": "0x0"
+   },
+   {
+    "tx_hash": "0x5635feb1e73a3af7a053745ccd0035f37c1106b3e49b34c9496458e9a70ba73e",
+    "io_type": "input",
+    "io_index": "0x0"
+   },
+   {
+    "tx_hash": "0x5635feb1e73a3af7a053745ccd0035f37c1106b3e49b34c9496458e9a70ba73e",
+    "io_type": "output",
+    "io_index": "0x0"
+   },
+   {
+    "tx_hash": "0x10e0e9a7aea6732da5a087c4c2067e2841139af02dae61735484b68767706134",
+    "io_type": "input",
+    "io_index": "0x0"
+   }
+  ],
+  "last_cursor": "0x"
+ }
+}

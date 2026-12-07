@@ -38,7 +38,8 @@ function recoveryApi(): RecoveryApi {
     sendTransaction: async (tx) => (await json<{ result: string }>(await post("/api/hub/send-transaction", { tx }), "The network didn't take it")).result,
     async finish(channelId) {
       const r = await post("/api/pocket/recover/done", { channelId });
-      return r.ok && ((await r.json().catch(() => ({}))) as { closed?: boolean }).closed === true;
+      const j = (r.ok ? await r.json().catch(() => ({})) : {}) as { closed?: boolean; arrived?: string | null; short?: boolean };
+      return { closed: j.closed === true, arrived: typeof j.arrived === "string" && /^\d+$/.test(j.arrived) ? BigInt(j.arrived) : null, short: j.short === true };
     },
   };
 }

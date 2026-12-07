@@ -79,8 +79,17 @@ test("a lost phone's pocket money comes back to the owner's wallet from a new de
   expect(BigInt(rec.recovery.balance)).toBe(pocketBalance);
   const now = BigInt(((await rpc(ckb, "get_cells_capacity", [{ script: rec.recovery.destination, script_type: "lock" }])) as { capacity: string }).capacity);
   expect(now - BigInt(rec.recovery.baseline)).toBeGreaterThanOrEqual(pocketBalance - 1_000_000n);
-  const closed = (await rpc(env.HUB_RPC_URL!, "list_channels", [{ include_closed: true }], env.LSP_OPERATOR_TOKEN)) as { channels: Array<{ channel_id: string; state: { state_name: string } }> };
-  expect(closed.channels.find((c) => c.channel_id === channel)?.state.state_name).toBe("Closed");
+  const closed = (await rpc(env.HUB_RPC_URL!, "list_channels", [{ include_closed: true }], env.LSP_OPERATOR_TOKEN)) as { channels: Array<{ channel_id: string; shutdown_transaction_hash?: string; state: { state_name: string } }> };
+  const shut = closed.channels.find((c) => c.channel_id === channel);
+  expect(shut?.state.state_name).toBe("Closed");
+  // Done means Fiber's settlement is over on chain (ADR-35): no cell under the channel's commitment
+  // lock is left, and what the settlement paid the owner (recorded) is the balance and the reserve.
+  const commitment = (await rpc(ckb, "get_transaction", [shut!.shutdown_transaction_hash])) as { transaction: { outputs: Array<{ lock: { code_hash: string; hash_type: string; args: string } }> } };
+  const commitmentLock = commitment.transaction.outputs[0]!.lock;
+  const left = (await rpc(ckb, "get_cells", [{ script: { ...commitmentLock, args: commitmentLock.args.slice(0, 74) }, script_type: "lock", script_search_mode: "prefix" }, "asc", "0x10"])) as { objects: unknown[] };
+  expect(left.objects).toEqual([]);
+  const recorded = BigInt((rec.recovery as { arrived?: string }).arrived ?? "0");
+  expect(recorded).toBeGreaterThan(pocketBalance);
 
   // A new pocket opens on this device.
   await creator.page.getByRole("button", { name: "Set up a new pocket here" }).click();

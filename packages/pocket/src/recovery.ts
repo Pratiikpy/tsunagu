@@ -127,16 +127,25 @@ export interface RecoveryApi {
    * lists every channel in the kit (CKB first), each with its destination and token.
    */
   start(request: { registration: unknown; channelId: string; destination: Script; channels: Array<{ channelId: string; destination: Script; udtTypeScript: Script | null }> }): Promise<RecoveryStart>;
-  /** Tell the server the money arrived; true once it agrees (it checks the chain) and closed the old pocket. */
-  finish(channelId: string): Promise<boolean>;
+  /**
+   * Ask the server where one channel stands, read from the chain (ADR-35). `closed` once Fiber's
+   * settlement of it is complete on chain, so nothing more can need this device's signature;
+   * `arrived` is what that settlement has paid the destination so far (null when the server can't
+   * say); `short` when it finished paying less than the channel's free balance.
+   */
+  finish(channelId: string): Promise<RecoveryFinish>;
   /** Send a fully signed transaction (the fee reserve's return). Optional. */
   sendTransaction?(tx: unknown): Promise<string>;
 }
 
+export interface RecoveryFinish {
+  readonly closed: boolean;
+  readonly arrived: bigint | null;
+  readonly short: boolean;
+}
+
 /** The settlement fee the kit will pay at most, in shannons (0.002 CKB). */
 export const RECOVERY_MAX_FEE = 200_000;
-/** Settlement arrives less its own fee and rounding; anything within this counts as all of it. */
-export const RECOVERY_FEE_ALLOWANCE = 1_000_000n;
 
 export class KitTooOldError extends Error {
   constructor() {
@@ -173,7 +182,10 @@ export interface ChannelProgress {
   /** Arrived at the user's address so far, in the channel's units. */
   readonly received: bigint;
   readonly balance: bigint;
+  /** Its settlement is complete on chain (the server read it): nothing more will come or need signing. */
   readonly done: boolean;
+  /** Done with less than its free balance at the user's address. */
+  readonly short: boolean;
   /**
    * Set when the network asked for a settlement the kit could not pay for: the fee reserve is
    * missing or too small (the reason says which). Topping the reserve up lets the next round sign.
@@ -203,6 +215,9 @@ interface Tracked extends RecoveryChannel {
   readonly baseline: bigint;
   readonly held: bigint;
   finished: boolean;
+  short: boolean;
+  /** What the settlement paid, as the server last read it from the chain. */
+  settled: bigint | null;
 }
 
 export class RecoveryPocket {
@@ -245,10 +260,10 @@ export class RecoveryPocket {
     });
     wallet.finishRegistration(JSON.stringify(start.registration));
     const tracked: Tracked[] = channels.map((c) => {
-      if (!assets.length) return { ...c, balance: BigInt(start.balance), baseline: BigInt(start.baseline), held: BigInt(start.held ?? "0"), finished: false };
+      if (!assets.length) return { ...c, balance: BigInt(start.balance), baseline: BigInt(start.baseline), held: BigInt(start.held ?? "0"), finished: false, short: false, settled: null };
       const s = start.channels?.find((x) => x.channelId === c.channelId);
       if (!s) throw new Error("The server can't recover a token pocket yet. Nothing changed; your money is safe.");
-      return { ...c, balance: BigInt(s.balance), baseline: BigInt(s.baseline), held: BigInt(s.held ?? (c.asset ? "0" : start.held ?? "0")), finished: false };
+      return { ...c, balance: BigInt(s.balance), baseline: BigInt(s.baseline), held: BigInt(s.held ?? (c.asset ? "0" : start.held ?? "0")), finished: false, short: false, settled: null };
     });
     const ckb = tracked.find((t) => !t.asset);
     // Everything is released once the last hold of any channel runs out.
@@ -271,7 +286,12 @@ export class RecoveryPocket {
     return res ? BigInt(res.capacity) : null;
   }
 
+  /**
+   * What has arrived from this channel: the server's read of the settlement's own payments when it
+   * has one (exact), else how much the user's address grew since recovery began.
+   */
   private async arrivedAt(c: Tracked): Promise<bigint> {
+    if (c.settled !== null) return c.settled;
     const now = (await this.holding(c)) ?? c.baseline;
     return now > c.baseline ? now - c.baseline : 0n;
   }
@@ -284,8 +304,10 @@ export class RecoveryPocket {
 
   /**
    * One round: answer the watchtower for each channel if it asks for a settlement signature, then
-   * check the user's address. Safe to call repeatedly; before the safety wait ends the watchtower
-   * is idle.
+   * ask the server where that channel's settlement stands on chain. Safe to call repeatedly; before
+   * the safety wait ends the watchtower is idle. A channel counts as done only when the server reads
+   * its settlement complete (ADR-35): until then a later step (the pocket's reserve, a hold that
+   * came back) may still need this device's signature, so the device keeps answering.
    */
   async step(): Promise<RecoveryProgress> {
     let signed = false;
@@ -302,14 +324,15 @@ export class RecoveryPocket {
             signed = true;
           }
         }
+        const read = await this.api.finish(c.channelId).catch(() => null);
+        if (read) {
+          if (read.arrived !== null) c.settled = read.arrived;
+          c.finished = read.closed;
+          c.short = read.closed && read.short;
+        }
       }
       const received = await this.arrivedAt(c);
-      // A token arrives whole (its fee is paid in CKB); CKB arrives less its fee.
-      const allowance = c.asset ? 0n : RECOVERY_FEE_ALLOWANCE;
-      const arrived = c.balance > 0n ? received + allowance >= c.balance : true;
-      // Done only when the server, reading the chain itself, agrees and has closed the old channel.
-      if (!c.finished && arrived) c.finished = await this.api.finish(c.channelId).catch(() => false);
-      channels.push({ channelId: c.channelId, asset: c.asset, received, balance: c.balance, done: c.finished, needsFeeReserve, held: c.held });
+      channels.push({ channelId: c.channelId, asset: c.asset, received, balance: c.balance, done: c.finished, short: c.short, needsFeeReserve, held: c.held });
     }
     const ckb = channels.find((c) => !c.asset);
     return {

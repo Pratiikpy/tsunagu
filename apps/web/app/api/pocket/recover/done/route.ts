@@ -1,21 +1,21 @@
 import { and, eq, sql } from "drizzle-orm";
 import { pockets } from "@tsunagu/db";
-import { db, decryptToken, gateway, jsonError, requireUser } from "@/lib/server";
-import { recoveryFinished } from "@tsunagu/core";
-import { settledTo } from "@/lib/recovery-server";
+import { recoveryOutcome } from "@tsunagu/core";
+import { db, decryptToken, gateway, jsonError, log, requireUser } from "@/lib/server";
+import { settlement } from "@/lib/recovery-server";
 
 /** Settlement arrives less its own small fee; within this counts as all of it (matches the pocket). */
 const FEE_ALLOWANCE = 1_000_000n;
 
 /**
- * The recovering device saw one channel's money arrive. That channel counts as done when the hub
- * shows it closed on chain and the chain shows the channel's own settlement paying its balance to
- * the destination, in the channel's units (a token arrives whole; CKB less its fee). Only
- * transactions descending from the channel's commitment transaction count, so an unrelated deposit
- * to the same address can't mark it done (lib/recovery-server.ts settledTo). The pocket's
- * "waiting for on-chain settlement" flag matters only when money was held in a payment
- * (@tsunagu/core recoveryFinished): on testnet it stayed set after a full payout (7 Dec). The old
- * pocket is marked closed once every channel is done.
+ * Where one recovered channel stands, read from the chain by the server itself (ADR-35). The
+ * recovering device asks after each round. A channel is finished only when Fiber's settlement of it
+ * is complete on chain: no cell descending from its commitment transaction is still unspent, so no
+ * step can need the device's signature again. Until then the device keeps answering the
+ * watchtower, whatever has arrived (the pocket's reserve and a returning hold come in later steps).
+ * `arrived` is what the settlement's own transactions paid the destination, never an unrelated
+ * deposit; a finished channel that paid less than the free balance is recorded as `short` and the
+ * screen says so. The old pocket is marked closed once every channel is finished.
  */
 export async function POST(request: Request) {
   const { user, error } = await requireUser();
@@ -27,34 +27,31 @@ export async function POST(request: Request) {
     sql`(${pockets.recovery}->>'channelId' = ${channelId} or ${pockets.recovery}->'channels' @> ${JSON.stringify([{ channelId }])}::jsonb)`));
   const recovery = pocket?.recovery;
   if (!pocket?.tokenCiphertext || !recovery?.destination) return jsonError(404, "No recovery in progress");
+  const entry = recovery.channels?.find((c) => c.channelId === channelId);
+  if (recovery.channels && !entry) return jsonError(404, "No recovery in progress");
+  if (entry?.done) return Response.json({ closed: true, complete: true, arrived: entry.arrived ?? null, short: entry.short ?? false });
+
   const view = (await gateway.tenant("list_channels", [{ include_closed: true }], decryptToken(pocket.tokenCiphertext)).catch(() => null)) as
-    { channels: Array<{ channel_id: string; shutdown_transaction_hash?: string | null; state: { state_name: string; state_flags?: string } }> } | null;
+    { channels: Array<{ channel_id: string; shutdown_transaction_hash?: string | null; state: { state_name: string } }> } | null;
   const channel = view?.channels.find((c) => c.channel_id === channelId);
-  if (channel?.state.state_name !== "Closed" || !channel.shutdown_transaction_hash) return Response.json({ closed: false });
-  const sideSettled = !(channel.state.state_flags ?? "").includes("WAITING_ONCHAIN_SETTLEMENT");
-  const now = Date.now();
-  const commitment = channel.shutdown_transaction_hash;
+  if (channel?.state.state_name !== "Closed" || !channel.shutdown_transaction_hash) return Response.json({ closed: false, complete: false, arrived: "0", short: false });
+
+  const destination = entry?.destination ?? recovery.destination;
+  const udt = (entry?.udtTypeScript ?? null) as Parameters<typeof settlement>[2];
+  const s = await settlement(channel.shutdown_transaction_hash, destination, udt);
+  const balance = BigInt(entry?.balance ?? recovery.balance);
+  const outcome = recoveryOutcome(s, balance, udt ? 0n : FEE_ALLOWANCE);
+  const arrived = s.arrived.toString();
+  if (!outcome.finished) return Response.json({ closed: false, complete: false, arrived, short: false });
+  if (outcome.short) log.error("pocket_recovery_short", { pocketId: pocket.id, channelId, balance: balance.toString(), arrived });
 
   if (!recovery.channels) {
-    // A CKB-only pocket (recorded before token channels, or without one): the whole capacity.
-    const arrived = await settledTo(commitment, recovery.destination, null);
-    const finished = recoveryFinished({ arrived, balance: BigInt(recovery.balance), held: BigInt(recovery.held ?? "0"),
-      ...(recovery.heldUntil ? { heldUntil: recovery.heldUntil } : {}), feeAllowance: FEE_ALLOWANCE, sideSettled }, now);
-    if (!finished) return Response.json({ closed: false });
-    await db.update(pockets).set({ status: "closed" }).where(eq(pockets.id, pocket.id));
-    return Response.json({ closed: true });
+    // A CKB-only pocket (recorded before token channels, or without one).
+    await db.update(pockets).set({ status: "closed", recovery: { ...recovery, arrived, short: outcome.short } }).where(eq(pockets.id, pocket.id));
+    return Response.json({ closed: true, complete: true, arrived, short: outcome.short });
   }
-
-  const entry = recovery.channels.find((c) => c.channelId === channelId);
-  if (!entry) return jsonError(404, "No recovery in progress");
-  if (!entry.done) {
-    const arrived = await settledTo(commitment, entry.destination, (entry.udtTypeScript ?? null) as Parameters<typeof settledTo>[2]);
-    const finished = recoveryFinished({ arrived, balance: BigInt(entry.balance), held: BigInt(entry.held ?? "0"),
-      ...(entry.heldUntil ? { heldUntil: entry.heldUntil } : {}), feeAllowance: entry.udtTypeScript ? 0n : FEE_ALLOWANCE, sideSettled }, now);
-    if (!finished) return Response.json({ closed: false });
-    const channels = recovery.channels.map((c) => (c.channelId === channelId ? { ...c, done: true } : c));
-    const allDone = channels.every((c) => c.done);
-    await db.update(pockets).set({ recovery: { ...recovery, channels }, ...(allDone ? { status: "closed" as const } : {}) }).where(eq(pockets.id, pocket.id));
-  }
-  return Response.json({ closed: true });
+  const channels = recovery.channels.map((c) => (c.channelId === channelId ? { ...c, done: true, arrived, short: outcome.short } : c));
+  const allDone = channels.every((c) => c.done);
+  await db.update(pockets).set({ recovery: { ...recovery, channels }, ...(allDone ? { status: "closed" as const } : {}) }).where(eq(pockets.id, pocket.id));
+  return Response.json({ closed: true, complete: true, arrived, short: outcome.short });
 }

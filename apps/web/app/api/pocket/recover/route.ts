@@ -57,8 +57,8 @@ export async function POST(request: Request) {
       // Fiber's local_balance still includes those offered payments until one is paid (fiber-lib
       // v0.11.0-rc2 channel.rs: to_local_amount drops only when an offered TLC is removed as
       // fulfilled), so the free balance is local_balance less what is held. Recorded that way, the
-      // screen never counts held money twice, and a hold that was paid onward can't keep the
-      // recovery from finishing (@tsunagu/core recoveryFinished takes the free balance).
+      // screen never counts held money twice, and a hold that was paid onward is not expected back
+      // (the recovery finishes when the settlement is complete on chain, @tsunagu/core recoveryOutcome).
       const holds = (ch: (typeof view.channels)[number] | undefined) => {
         const outbound = (ch?.pending_tlcs ?? []).filter((t) => t.status.Outbound !== undefined);
         const held = outbound.reduce((sum, t) => sum + BigInt(t.amount), 0n);

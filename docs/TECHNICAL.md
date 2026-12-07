@@ -44,6 +44,7 @@ security model is and what it does not cover, and what has been proven, with the
 | Apps and AI agents | HTTP 402: the endpoint answers with an invoice; a retry with the preimage gets the result (L402 pattern) |
 | Always-open sellers | A helper pocket (a second tenant) on a computer left on receives while the phone is away |
 | Opening a pocket | `open_channel_with_external_funding`: the hub builds the funding transaction from the person's own wallet cells; the wallet signs only the witnesses |
+| RUSD | A second channel per pocket in the xUDT token (`funding_udt_type_script`), beside the CKB channel. Invoices carry `udt_type_script`. Fiber auto-accepts a token channel with nothing on the hub's side, so the hub's RUSD whitelist entry has no auto-accept amount and the app accepts each opening with `accept_channel`, putting `HUB_POCKET_TOKEN_CONTRIBUTION` of the hub's own tokens on the pocket's receiving side (ADR-24) |
 
 ## 3. Money that waits: provable holds
 
@@ -77,6 +78,10 @@ pocket authorize an inbound payment by hash without its preimage. It is carried 
 - **Content.** Unlock, chapter and commission files are encrypted on the creator's device; the
   server stores only ciphertext. The key reaches a buyer wrapped under their own payment secret,
   which their pocket learns only when the payment succeeds.
+- **Receiving room.** The server refuses a payment the payee's pocket could not receive and counts every payment already promised but not yet in the hub's view of the channel, under a per-pocket lock, so two payments cannot be promised the same room (ADR-23, ADR-25; `e2e/not-enough.spec.ts`).
+- **Recovery is proven by the chain.** A lost-phone recovery counts as done only when the hub reports the channel closed and settled and the chain shows the destination paid by transactions descending from the channel's own commitment (ADR-26). Limit: it reads the destination's latest 100 transactions and follows at most 12 settlement steps, so a very busy destination leaves a recovery "not done" rather than falsely done. No test feeds it an unrelated deposit: NOT VERIFIED.
+- **Pictures.** Shop photos and unlock covers are shrunk in the browser (covers blurred before upload, so the stored file cannot reveal the paid content), accepted only as JPEG or WebP by their bytes, at most 1.5 MB, and only on the owner's own blocks. They are stored unencrypted on the `media` volume; unlock files there are ciphertext.
+- **Test wallets.** The funded QA wallet is served only when `QA_WALLET_KEYS` is set, never on mainnet, and on an https origin only when `QA_TEST_WALLETS_PUBLIC=1`. No automated test covers this guard.
 - **Outbound requests.** The worker sends push notifications only to the browsers' own push
   services (no request forgery), and chain reads go through a read-only allowlist.
 - **Pocket code integrity.** The browser checks the pocket's JavaScript and WebAssembly against
@@ -94,11 +99,38 @@ pocket authorize an inbound payment by hash without its preimage. It is carried 
 
 ## 5. Evidence
 
-**Automated tests.** 190 unit tests across the packages (core rules 110, pocket runtime 31,
-gateway 15, payments 9, auth 7, db 6, notify 6, worker 4, oracle 2), the Rust crates' own tests
-(holds 12, plus the SDK's), and 39 end-to-end specs that drive real pockets in Chromium with a
-virtual passkey authenticator, on a Fiber dev chain and on the public testnet, checking every amount
-against the hub or the chain.
+**Automated tests.** 241 unit tests passed when this was last run (7 Dec): core rules 140, pocket
+runtime 49 (3 more are live dev-chain tests that skip without a chain), gateway 15, payments 9, auth
+7, db 6, notify 6, worker 7, oracle 2; the database-backed ones ran against PostgreSQL 17. The Rust
+crates' own tests (holds, the SDK and the chain crate) were not re-run for this count; their last
+recorded results are in BUILD-LOG. There are 46 end-to-end spec files in `apps/web/e2e`. They drive
+real pockets in Chromium with a virtual passkey authenticator, on a Fiber dev chain and on the public
+testnet, and check every amount against the hub or the chain. A spec marked dev-chain-only skips
+itself on testnet.
+
+**Two independent audits** read the whole product against its requirements; their findings were fixed
+and re-tested (commits 525c3cb to a062c3e, then ce14907). Among them: split payouts in RUSD were
+invoiced in RUSD but paid from the owner's CKB channel, with the error hidden; the receiving room
+promised to unpaid requests expired too early (ADR-25); a recovery counted unrelated deposits to its
+destination (ADR-26); one-time purchases could be double-bought by concurrent requests; the QA wallet
+could be served on a public https site. The testing
+around them also found that apps paid only half of Tsunagu's fee, because Fiber's default fee budget
+is 0.5% (the quote now names `maxFeeAmount` and `maxFeeRate`, proven in `e2e/rusd-api.spec.ts`), and
+that a testnet app picked up the dev chain's token as RUSD and crashed the pocket page (commit
+77dbe11).
+
+**RUSD** (dev chain, with the chain's own xUDT standing in for RUSD). Each spec reads the hub's
+channel balances: `e2e/rusd.spec.ts` (fan -5 RUSD, creator +4.95 RUSD exactly, receipt and wall say
+RUSD, 14.95 RUSD arrives on chain at the creator's wallet on take-out, the pocket's CKB channel
+stays open), `e2e/rusd-blocks.spec.ts` (a group order of 2 x 2 RUSD fills and settles; one closed
+early refunds exactly; a shop sale; a split share sent in RUSD; one RUSD channel per pocket and a 1
+RUSD minimum), `e2e/rusd-flows.spec.ts` (goal, question, unlock, club, invoice, chapters) and
+`e2e/rusd-api.spec.ts` (an outside node pays a RUSD quote and gets one answer per payment). **Open
+finding:** in about 2 of 12 dev openings a RUSD pocket stalled at "not confirmed yet". The hub log
+shows the hub aborting the opening after refusing its own funding transaction ("peer-added input has
+the local funding source lock args"); the cause inside Fiber is not understood. The app now retries
+an aborted opening once (commit 82b35eb). After that change all RUSD specs ran twice with 18 of 18
+passing, but no committed test forces the abort, so the retry itself is NOT VERIFIED.
 
 **Public CKB testnet** (Tsunagu's own hub, a release build of Fiber v0.11.0-rc2 with the LSP,
 funded from the Nervos faucet):
@@ -111,10 +143,13 @@ funded from the Nervos faucet):
   +3 × 19.8 CKB and each fan −20 CKB on the hub.
 - An encrypted unlock sold for 3 CKB (opened byte for byte) and a 10 CKB commission held,
   delivered with an encrypted file, paid on delivery and opened by the fan.
-- Every other feature passes on testnet too: questions, goals, bookings, the shop, invoices,
-  memberships, splits, settle-up, chapters, stats, the stream overlay, adding money, a price set in
-  US dollars, the receive limit, and the apps API paid over HTTP 402 by an outside Fiber node with
-  its own channel to the hub.
+- Every other feature in the list passes on testnet too (the specs of the same names, logs in
+  `testnet/results/2026-12-06-*.log`): questions, goals, bookings, the shop, invoices, memberships,
+  splits, settle-up, chapters, stats, the stream overlay, adding money, a price set in US dollars,
+  the receive limit, and the apps API paid over HTTP 402 by an outside Fiber node with its own
+  channel to the hub. **Not run on testnet:** RUSD, push delivery, the 21-payment timing run, and the
+  pledge-refund edge case. The first full testnet run had 12 passed, 5 failed and 1 skipped; each
+  failure was diagnosed and its rerun passed.
 
 **Lost phone.** On the dev chain, a pocket holding 404.95 CKB is "lost" (the browser's pocket
 storage wiped, only the passkey kept): the new device restores the kit recovery-only, the hub
@@ -123,27 +158,35 @@ from the chain. On the public testnet (6 Dec) the old pocket closed on chain and
 received 504.94998543 CKB: the 404.95 balance plus the 100 CKB set-aside, less a 0.0000146 CKB fee.
 
 **Speed.** A treat takes 3–6 s from tap to paid on the dev chain; 21 treats in a row from one pocket
-stay as fast as the first.
+stay as fast as the first (`e2e/timing.spec.ts`).
 
 **Release builds.** Lock times are checked against a release build of Fiber, where the minimum
 forwarding delta is 160 minutes rather than the debug build's ~1 second; hold margins derive from
 Fiber's own trampoline formula (core rules, tested).
 
 **Load.** Ten fans at once: exactly one wins the last unit of an item, nine are refused with
-nothing taken, ten simultaneous treats all land exactly (p95 27 s).
+nothing taken, ten simultaneous treats all land exactly (p95 27 s; `e2e/load.spec.ts`, dev chain,
+run with `TSUNAGU_LOAD=1`). More than ten at once and a sustained load were not tested.
 
-**Speed and accessibility.** First-landing pages paint in under 1.5 s on a throttled mid-range
-phone profile; axe-core finds no serious or critical WCAG 2.2 AA issue on 18 screens.
+**Page speed and accessibility.** First-landing pages are measured on a throttled mid-range phone
+profile (`e2e/speed.spec.ts`); axe-core finds no serious or critical WCAG 2.2 AA issue on the
+screens in `e2e/a11y.spec.ts`, and `e2e/keyboard.spec.ts` claims a link and sends a treat with the
+keyboard alone. No real screen reader was used.
 
 ## 6. What is not done
 
 | Item | Status |
 |---|---|
-| RUSD stablecoin payments | Being built (server side in place; the pocket's token channels in progress), proven on the dev chain's own xUDT because the testnet RUSD faucet is broken; all live amounts are CKB until it lands |
+| RUSD on testnet | **Built, not run.** Proven on the dev chain's own xUDT only. The Stable++ testnet faucet fails for everyone (RUSD type script, error code 26), so no testnet RUSD could be obtained; the organizers confirmed the bug. The testnet RUSD script comes from Fiber's testnet config and has never been exercised. Mainnet RUSD is not configured |
+| RUSD, parts without proof | Recovering a lost phone's pocket that holds RUSD through the app; a settlement paid from the fee reserve on chain (unit-tested only); settle-up in RUSD (it stays in CKB); a stalled RUSD opening (see section 5) |
 | Cash-out to local money | Not built: no partner route to build against |
-| JoyID's own window on testnet | Built and tested with a CCC key signer on the same path; JoyID itself not yet run |
-| Money held in an order when the phone is lost | Built; the dev-chain long run (the hold expires 8 Dec) is still out |
-| Cross-device passkey recovery | Tested with one browser's passkey; real synced passkeys on two devices not yet |
-| Push on a real phone | Built and tested against a stand-in push service; needs a hosted HTTPS origin |
+| JoyID's own window on testnet | Built and tested with a CCC key signer on the same path; JoyID refuses automated passkeys, so its window was never run |
+| Money held in an order when the phone is lost | Built; the dev-chain long run (`e2e/recovery-holds.spec.ts`, the hold expires 8 Dec) has not finished |
+| Cross-device passkey recovery | Tested with one browser's passkey; real synced passkeys on two devices not run |
+| Push on a real phone | Built and tested against a stand-in push service (`e2e/notify.spec.ts`); needs a hosted https origin |
 | Hosting | A tested Docker deployment (deploy/); no public server yet |
+| Hub receiving room on testnet | The testnet hub still adds 200 CKB per pocket; it switches to 1,000 CKB after the T-4/T-5 held-money experiment ends (about 9 Dec; ADR-23) |
 | Upstream SDK change | Carried in this repository; not proposed to Fiber |
+| Membership perks | Described by the creator, not enforced: there are no members-only posts |
+| Editing a published group order or goal | Not possible by design: people hold money against the terms they saw |
+| Screen reader, mainnet | Not tested |

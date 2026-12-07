@@ -1,24 +1,34 @@
 # Tsunagu: roadmap
 
 What comes next, in order. Each step names what it unlocks. What is already built and proven is in
-[TECHNICAL.md](TECHNICAL.md).
+[TECHNICAL.md](TECHNICAL.md), including the exact list of what is not done.
 
-## 1. Public testnet, every feature
+## 1. Public host and real devices
 
-- Host the app and its worker on a public HTTPS origin beside Tsunagu's testnet hub.
-- Run every feature end to end on testnet as real users, as treats, take-out and group orders
-  already have: goals, questions, commissions, bookings, unlocks, the shop, invoices, memberships,
-  splits, settle-up, chapters, the helper and the apps API.
-- Run the JoyID funding window and Web Push on real phones (Android and an iPhone added to the
-  Home Screen).
+- Host the app and its worker on a public https origin beside Tsunagu's testnet hub. The Docker
+  deployment is tested (see [deploy/README.md](../deploy/README.md)); there is no public server yet.
+- Switch the testnet hub to a 1,000 CKB contribution per pocket once the held-money experiment on it
+  has ended (ADR-23), so a new pocket can take a payment of about $1.80 instead of about $0.36.
+- Run Web Push on real phones (Android, and an iPhone with the page added to the Home Screen), and
+  the JoyID funding window with a person's own passkey. Both are built and have only been run
+  against stand-ins.
 
-## 2. Stablecoin prices
+## 2. RUSD on the public testnet
 
-- Accept RUSD alongside CKB as soon as testnet RUSD is available: Fiber channels carry xUDT
-  assets, and the pocket and payment requests already record an asset per payment.
-- Let creators set prices in their own currency, converted per payment at the time it is made.
-  For held payments (group orders, goals, requests) this needs a rule for rate changes while money
-  waits; the honest options are a stablecoin price or a rate fixed when the hold starts.
+RUSD is built for every block that takes payment except settle-up, and proven on the dev chain with
+its own test token (`e2e/rusd*.spec.ts`). What is left:
+
+- Run it on testnet the day the Stable++ faucet works: fund the hub with RUSD, add RUSD to a pocket
+  through a wallet, and repeat the RUSD specs against the testnet hub. Until then the testnet script
+  taken from Fiber's testnet config has never been exercised.
+- Find out why Fiber's hub sometimes aborts a RUSD opening after refusing its own funding transaction
+  (about 2 in 12 dev openings), and cover the app's one automatic retry with a committed test.
+- Prove recovery of a lost phone's pocket that holds RUSD through the app, and a settlement paid from
+  the fee reserve on chain.
+- Let settle-up run in RUSD, and configure RUSD for mainnet (its script is not set there).
+- Group orders and goals stay in a fixed CKB or RUSD price. A price in local money would need a rule
+  for rate changes while money is held; the honest options are a stablecoin price (now possible with
+  RUSD) or a rate fixed when the hold starts.
 
 ## 3. Trust, upstream and audit
 
@@ -36,4 +46,5 @@ What comes next, in order. Each step names what it unlocks. What is already buil
 ## 5. Mainnet
 
 - Fiber's stable release with the hosted LSP, then mainnet hubs with liquidity sized from the
-  testnet load measurements (each pocket's inbound room bounds how much it can hold at once).
+  testnet load measurements (each pocket's inbound room bounds how much it can hold at once; RUSD
+  pockets need the hub to hold RUSD as well).

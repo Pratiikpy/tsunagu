@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { Gateway } from "@tsunagu/gateway";
-import { buildJobs, hubFunds, hubTokens, rusdScript } from "../src/jobs.js";
+import { buildJobs, hubFunds, hubPocketContribution, hubTokens, rusdScript } from "../src/jobs.js";
 
 const CKB = 100_000_000n;
 function fakeGateway(capacities: bigint[]): Gateway {
@@ -47,7 +47,8 @@ describe("hub token funds", () => {
   });
   test("the token funds job alerts below ten pockets' worth, and stays quiet when unset", async () => {
     const job = (amounts: bigint[]) => buildJobs({ db: {} as never, gateway: tokenGateway(amounts), payments: {} as never, idleEvictMs: 1, push: null }).find((j) => j.name === "hub.token-funds")!;
-    const saved = { s: process.env.RUSD_TYPE_SCRIPT, c: process.env.HUB_POCKET_TOKEN_CONTRIBUTION };
+    const saved = { s: process.env.RUSD_TYPE_SCRIPT, c: process.env.HUB_POCKET_TOKEN_CONTRIBUTION, d: process.env.DEV_CHAIN };
+    process.env.DEV_CHAIN = "true"; // the override names the dev chain's token, and only the dev chain reads it
     process.env.RUSD_TYPE_SCRIPT = JSON.stringify(token);
     process.env.HUB_POCKET_TOKEN_CONTRIBUTION = "100000000000";
     try {
@@ -60,12 +61,18 @@ describe("hub token funds", () => {
       process.env.HUB_POCKET_TOKEN_CONTRIBUTION = saved.c;
       if (saved.s === undefined) delete process.env.RUSD_TYPE_SCRIPT;
       if (saved.c === undefined) delete process.env.HUB_POCKET_TOKEN_CONTRIBUTION;
+      if (saved.d === undefined) delete process.env.DEV_CHAIN; else process.env.DEV_CHAIN = saved.d;
     }
   });
   test("knows RUSD per network", () => {
     expect(rusdScript({ DEV_CHAIN: "true" } as NodeJS.ProcessEnv)).toBeNull();
     expect(rusdScript({ CKB_NETWORK: "mainnet" } as NodeJS.ProcessEnv)).toBeNull();
     expect(rusdScript({} as NodeJS.ProcessEnv)?.hash_type).toBe("type");
-    expect(rusdScript({ RUSD_TYPE_SCRIPT: JSON.stringify(token) } as NodeJS.ProcessEnv)).toEqual(token);
+    expect(rusdScript({ DEV_CHAIN: "true", RUSD_TYPE_SCRIPT: JSON.stringify(token) } as NodeJS.ProcessEnv)).toEqual(token);
+    // Off the dev chain the override is ignored: a testnet worker never watches the dev token.
+    expect(rusdScript({ RUSD_TYPE_SCRIPT: JSON.stringify(token) } as NodeJS.ProcessEnv)?.hash_type).toBe("type");
+    expect(hubPocketContribution({} as NodeJS.ProcessEnv)).toBe(100_000_000_000n);
+    expect(hubPocketContribution({ HUB_AUTO_ACCEPT_SHANNONS: "30000000000" } as NodeJS.ProcessEnv)).toBe(30_000_000_000n);
+    expect(hubPocketContribution({ HUB_POCKET_CONTRIBUTION_CKB: "200", HUB_AUTO_ACCEPT_SHANNONS: "30000000000" } as NodeJS.ProcessEnv)).toBe(20_000_000_000n);
   });
 });

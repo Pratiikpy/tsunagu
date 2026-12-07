@@ -17,8 +17,17 @@ export const MAX_TIP_AGE_MS = 10 * MINUTE;
  * to five minutes. Below either floor new pockets start failing ("capacity not enough", seen on
  * testnet 5 Dec), so the operator is alerted first. Overridable with HUB_MIN_FUNDS_CKB / HUB_MIN_COINS.
  */
-/** What the hub adds to each pocket (its auto-accept amount, ADR-23): 1,000 CKB by default. */
-export const HUB_POCKET_CONTRIBUTION_SHANNONS = BigInt(process.env.HUB_POCKET_CONTRIBUTION_CKB ?? "1000") * 100_000_000n;
+/**
+ * What the hub adds to each pocket (its auto-accept amount, ADR-23): 1,000 CKB by default. Read
+ * from HUB_POCKET_CONTRIBUTION_CKB, else from the hub's own setting HUB_AUTO_ACCEPT_SHANNONS, so a
+ * deploy that changes the hub's amount doesn't leave the alert sized for the old one.
+ */
+export function hubPocketContribution(env: NodeJS.ProcessEnv = process.env): bigint {
+  if (env.HUB_POCKET_CONTRIBUTION_CKB) return BigInt(env.HUB_POCKET_CONTRIBUTION_CKB) * 100_000_000n;
+  if (env.HUB_AUTO_ACCEPT_SHANNONS) return BigInt(env.HUB_AUTO_ACCEPT_SHANNONS);
+  return 1000n * 100_000_000n;
+}
+export const HUB_POCKET_CONTRIBUTION_SHANNONS = hubPocketContribution();
 export const HUB_MIN_FUNDS_SHANNONS = BigInt(process.env.HUB_MIN_FUNDS_CKB ?? "10000") * 100_000_000n;
 export const HUB_MIN_COINS = Number(process.env.HUB_MIN_COINS ?? "5");
 /** A coin worth funding a pocket from: its contribution plus 10 CKB for fees and change. */
@@ -51,8 +60,9 @@ const TESTNET_RUSD: Script = { code_hash: "0x1142755a044bf2ee358cba9f2da187ce928
 
 /** The token pockets hold beside CKB here: RUSD_TYPE_SCRIPT (dev chain), testnet RUSD, or none. */
 export function rusdScript(env: NodeJS.ProcessEnv = process.env): Script | null {
-  if (env.RUSD_TYPE_SCRIPT) return JSON.parse(env.RUSD_TYPE_SCRIPT) as Script;
-  return env.DEV_CHAIN === "true" || env.CKB_NETWORK === "mainnet" ? null : TESTNET_RUSD;
+  // As in the web app: the override names the dev chain's test token, so only the dev chain reads it.
+  if (env.DEV_CHAIN === "true") return env.RUSD_TYPE_SCRIPT ? (JSON.parse(env.RUSD_TYPE_SCRIPT) as Script) : null;
+  return env.CKB_NETWORK === "mainnet" ? null : TESTNET_RUSD;
 }
 
 /**

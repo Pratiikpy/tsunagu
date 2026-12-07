@@ -158,6 +158,26 @@ describe("a pocket with a token channel", () => {
     expect(funded).toEqual([reserveLock, TOKEN_FEE_RESERVE_SHANNONS - 30n * 100_000_000n]);
   });
 
+  test("replaces an opening the hub recorded as failed, and never a ready channel", async () => {
+    hub.reserve = TOKEN_FEE_RESERVE_SHANNONS;
+    await openToken();
+    const open = (replacingFailedOpening?: string) => pocket.openTokenChannel({
+      asset, tokenAmount: 5000n, shutdownScript: exit, fundingLockScript: exit, sign: async () => ({ signed_funding_tx: { signed: true } }),
+      ...(replacingFailedOpening ? { replacingFailedOpening } : {}),
+    });
+    const openings = () => hub.rpc.filter((c) => c.fn === "open_channel_with_external_funding").length;
+    // ADR-27: the pocket's half of an opening the hub dropped stays in its funding state.
+    hub.channels = [channel(TOKEN_CH, { state: { state_name: "AwaitingTxSignatures" } })];
+    await expect(open()).rejects.toThrow(/already holds/);
+    await expect(open(`0x${"99".repeat(32)}`)).rejects.toThrow(/already holds/);
+    expect(openings()).toBe(1);
+    await open(TOKEN_CH);
+    expect(openings()).toBe(2);
+    hub.channels = [channel(TOKEN_CH)];
+    await expect(open(TOKEN_CH)).rejects.toThrow(/already holds/);
+    expect(openings()).toBe(2);
+  });
+
   test("opens with the token on the request, the token's deps in the network, and the exit in the kit", async () => {
     await openToken();
     const open = calls.find((c) => c.fn === "openTenantChannel");

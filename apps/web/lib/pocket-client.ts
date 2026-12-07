@@ -163,10 +163,11 @@ export async function devSignFunding(unsignedFundingTx: unknown): Promise<unknow
  */
 export async function openFunded(pocket: Pocket, settings: PocketSettings, amount: bigint, onStep: (step: string) => void, wallet?: FundingSource): Promise<void> {
   if (!wallet && !settings.devChain) throw new Error("Connect your CKB wallet first. It pays for your pocket.");
-  // The hub can abort a funding after it was signed (observed on the dev hub: "peer-added input has
-  // the local funding source lock args"). Nothing is spent then, so one fresh attempt is safe.
+  // The hub can refuse to sign its own side of a funding after the wallet signed (a race in Fiber's
+  // hosted LSP, ADR-27: "peer-added input has the local funding source lock args"). Nothing is
+  // spent then, so a fresh attempt is safe.
   for (let attempt = 1; attempt <= FUNDING_ATTEMPTS; attempt++) {
-    onStep(attempt === 1 ? "Setting up your pocket on the network…" : "The network didn't take that one. Trying once more…");
+    onStep(attempt === 1 ? "Setting up your pocket on the network…" : "The network didn't take that one. Trying again…");
     await withChainRetries(async () => {
       if (wallet) {
         await pocket.openChannel({ fundingShannons: amount, ...wallet });
@@ -176,7 +177,7 @@ export async function openFunded(pocket: Pocket, settings: PocketSettings, amoun
       }
     }, onStep);
     onStep("Waiting for the network to confirm…");
-    const outcome = await waitForChannel(pocket);
+    const outcome = await waitForChannel(pocket, "ckb");
     if (outcome === "ready") {
       await pocket.fillHashPool();
       return;
@@ -186,7 +187,12 @@ export async function openFunded(pocket: Pocket, settings: PocketSettings, amoun
   throw new Error("The network didn't accept the setup. Nothing was taken; please try again.");
 }
 
-const FUNDING_ATTEMPTS = 2;
+/**
+ * Openings tried before the person is told. The hub drops about 3 in 100 openings to the race in
+ * ADR-27 (45 of 1,577 on the dev hub). It is a timing race, so tries fail about independently and
+ * three tries leave about 2 in 100,000.
+ */
+const FUNDING_ATTEMPTS = 3;
 const CHAIN_RETRIES = 3;
 const CHAIN_RETRY_MS = 5_000;
 /**
@@ -216,13 +222,19 @@ async function openingFailed(channelId: string): Promise<boolean> {
   return Boolean(((await r?.json().catch(() => null)) as { failed?: boolean } | null)?.failed);
 }
 
-async function waitForChannel(pocket: Pocket): Promise<"ready" | "aborted" | "slow"> {
+/**
+ * Wait for the channel of `asset` to be ready, or for the hub to record its opening as failed. The
+ * hub's record is the signal: the pocket's own half of an aborted opening stays in its funding
+ * state, because Fiber keeps a tenant channel whose signed funding was submitted (ADR-27).
+ */
+async function waitForChannel(pocket: Pocket, asset: AssetChoice): Promise<"ready" | "aborted" | "slow"> {
   const start = Date.now();
   let outcome: "ready" | "aborted" | "slow" = "slow";
   await pocket.settle(async () => {
-    const ch = await pocket.channel();
+    const ch = await pocket.channel(asset);
     if (ch?.state?.state_name === "ChannelReady") { outcome = "ready"; return true; }
-    if (pocket.channelId && (await openingFailed(pocket.channelId))) { outcome = "aborted"; return true; }
+    const id = asset === "ckb" ? pocket.channelId : pocket.tokenChannelId;
+    if (ch?.state?.state_name === "Closed" || (id && (await openingFailed(id)))) { outcome = "aborted"; return true; }
     return Date.now() - start > READY_LIMIT_MS;
   }, READY_LIMIT_MS + 5_000);
   return outcome;
@@ -287,39 +299,36 @@ export async function openTokenFunded(pocket: Pocket, settings: PocketSettings, 
   const asset = rusdAsset(settings);
   if (!asset) throw new Error("RUSD isn't available on this network.");
   if (!wallet && !settings.devChain) throw new Error("Connect your CKB wallet first. Your RUSD comes from it.");
-  // An opening the hub aborts before it confirms (seen on the dev chain: the hub refused its own
-  // funding transaction) leaves the channel Closed. Nothing of the person's moved, so it is tried
-  // once more before the person is told anything.
-  for (let attempt = 1; ; attempt++) {
-    await openTokenOnce(pocket, settings, asset, tokenAmount, onStep, wallet);
+  // The hub can refuse to sign its side after the wallet signed (ADR-27). Nothing of the person's
+  // moves then, and the pocket's own half of that opening never reads Closed, so the hub's record
+  // of the failure is what says to try again, replacing the failed opening.
+  let failedOpening: string | undefined;
+  for (let attempt = 1; attempt <= FUNDING_ATTEMPTS; attempt++) {
+    if (attempt > 1) onStep("The network didn't take that one. Trying again…");
+    await openTokenOnce(pocket, asset, tokenAmount, onStep, wallet, failedOpening);
     onStep("Waiting for the network to confirm…");
-    let state = "";
-    const settled = await pocket.settle(async () => {
-      state = (await pocket.channel(asset))?.state?.state_name ?? "";
-      return state === "ChannelReady" || state === "Closed";
-    }, READY_LIMIT_MS);
-    if (settled && state === "ChannelReady") return;
-    if (state === "Closed" && attempt < TOKEN_OPEN_ATTEMPTS) { onStep("The network turned that try away; trying again…"); continue; }
-    if (state === "Closed") throw new Error("The network turned your RUSD pocket away twice. Nothing was taken; try again in a few minutes.");
-    throw new Error("The network has not confirmed your RUSD pocket yet. Your money is safe; check again in a few minutes.");
+    const outcome = await waitForChannel(pocket, asset);
+    if (outcome === "ready") return;
+    if (outcome === "slow") throw new Error("The network has not confirmed your RUSD pocket yet. Your money is safe; check again in a few minutes.");
+    failedOpening = pocket.tokenChannelId ?? undefined;
   }
+  throw new Error("The network didn't accept your RUSD pocket. Nothing was taken; try again in a few minutes.");
 }
 
-/** Tries at opening a RUSD pocket when the hub aborts one before it confirms. */
-const TOKEN_OPEN_ATTEMPTS = 2;
-
-async function openTokenOnce(pocket: Pocket, settings: PocketSettings, asset: PocketAsset, tokenAmount: bigint, onStep: (step: string) => void, wallet?: FundingSource): Promise<void> {
+async function openTokenOnce(pocket: Pocket, asset: PocketAsset, tokenAmount: bigint, onStep: (step: string) => void, wallet: FundingSource | undefined, replacingFailedOpening: string | undefined): Promise<void> {
   onStep("Setting aside your pocket's network-fee reserve…");
+  const replacing = replacingFailedOpening ? { replacingFailedOpening } : {};
   await withChainRetries(async () => {
     if (wallet) {
       if (!wallet.payTo) throw new Error("This wallet can't set aside the fee reserve.");
       await pocket.openTokenChannel({ asset, tokenAmount, shutdownScript: wallet.shutdownScript as Script, fundingLockScript: wallet.fundingLockScript,
         ...(wallet.fundingLockScriptCellDeps ? { fundingLockScriptCellDeps: wallet.fundingLockScriptCellDeps } : {}),
         ...(wallet.fundingFeeRate ? { fundingFeeRate: wallet.fundingFeeRate } : {}),
+        ...replacing,
         sign: wallet.sign, fundReserve: (lock, shannons) => (wallet.payTo as NonNullable<FundingSource["payTo"]>)(lock, shannons) });
     } else {
       const { fundingLockScript, walletLockScript } = await devFundingInfo();
-      await pocket.openTokenChannel({ asset, tokenAmount, shutdownScript: walletLockScript as Script, fundingLockScript, sign: devSignFunding, fundReserve: devFundReserve });
+      await pocket.openTokenChannel({ asset, tokenAmount, shutdownScript: walletLockScript as Script, fundingLockScript, sign: devSignFunding, fundReserve: devFundReserve, ...replacing });
     }
   }, onStep);
 }

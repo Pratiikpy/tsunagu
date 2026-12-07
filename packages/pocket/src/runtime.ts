@@ -758,14 +758,21 @@ export class Pocket {
    * token plus, in CKB, the channel's reserve (`tokenChannelCkbReserve`) and the funding fee; the
    * pocket's signer checks that exact debit before anything is signed. First the fee reserve is
    * made sure of, so that a force-closed token channel can always be settled.
+   *
+   * `replacingFailedOpening` names this pocket's previous token opening when the hub has recorded
+   * it as failed. The pocket's own half of such an opening never reads Closed: Fiber keeps a tenant
+   * channel whose signed external funding was submitted until its inputs are spent elsewhere
+   * (fiber-lib `fiber/channel.rs`, TxAbort handling), yet that funding can never confirm because
+   * the hub dropped its half. Only an opening that never became ready can be replaced this way.
    */
   async openTokenChannel(opts: {
     asset: PocketAsset; tokenAmount: bigint; shutdownScript: Script; fundingLockScript: unknown;
     fundingLockScriptCellDeps?: unknown[]; fundingFeeRate?: bigint; sign: FundingSigner; fundReserve?: ReserveFunder;
+    replacingFailedOpening?: string;
   }): Promise<void> {
     if (opts.tokenAmount <= 0n) throw new Error(`Add some ${opts.asset.name} to open with. Nothing was taken.`);
     exactAmount(opts.tokenAmount);
-    if (this.tokenChannel && !(await this.isClosed(this.tokenChannel.asset))) {
+    if (this.tokenChannel && !(await this.isClosed(this.tokenChannel.asset)) && !(await this.isFailedOpening(opts.replacingFailedOpening))) {
       throw new Error(`This pocket already holds ${this.tokenChannel.asset.name}. Take it out before opening another.`);
     }
     await this.ensureFeeReserve(opts.fundReserve);
@@ -787,6 +794,13 @@ export class Pocket {
     await this.saveKit();
     await this.persist();
     await this.lockAfterExit(opened.channel_id, opened.unsigned_funding_tx, opts.sign);
+  }
+
+  /** Is `channelId` this pocket's token opening, and did it never become ready? */
+  private async isFailedOpening(channelId: string | undefined): Promise<boolean> {
+    const t = this.tokenChannel;
+    if (!channelId || !t || t.channelId !== channelId) return false;
+    return (await this.channel(t.asset))?.state?.state_name !== "ChannelReady";
   }
 
   /**

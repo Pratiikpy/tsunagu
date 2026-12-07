@@ -170,10 +170,10 @@ export async function openFunded(pocket: Pocket, settings: PocketSettings, amoun
     onStep(attempt === 1 ? "Setting up your pocket on the network…" : "The network didn't take that one. Trying again…");
     await withChainRetries(async () => {
       if (wallet) {
-        await pocket.openChannel({ fundingShannons: amount, ...wallet });
+        await pocket.openChannel({ fundingShannons: amount, ...wallet, sign: signing(wallet.sign) });
       } else {
         const { fundingLockScript, walletLockScript } = await devFundingInfo();
-        await pocket.openChannel({ fundingShannons: amount, shutdownScript: walletLockScript, fundingLockScript, sign: devSignFunding });
+        await pocket.openChannel({ fundingShannons: amount, shutdownScript: walletLockScript, fundingLockScript, sign: signing(devSignFunding) });
       }
     }, onStep);
     onStep("Waiting for the network to confirm…");
@@ -202,7 +202,39 @@ const CHAIN_RETRY_MS = 5_000;
  */
 const CHAIN_HICCUP = /Failed to build unsigned funding tx|Failed to call CKB RPC|error decoding response body|timed out/i;
 
+/**
+ * After this long with no answer from the network while a pocket opens, the person is told it is
+ * slow rather than left on a silent step. (On 7 Dec the public testnet RPC stopped answering while
+ * a pocket opened; the page sat on "Setting up your pocket" for over ten minutes with no word.)
+ */
+const SLOW_NETWORK_MS = 45_000;
+
 async function withChainRetries(open: () => Promise<void>, onStep: (step: string) => void): Promise<void> {
+  // The notice covers waiting on the network only: once the wallet is asked to sign, the person is
+  // the one being waited on, and the approval prompt says so.
+  const slow = setTimeout(() => onStep("The CKB network is slow right now. Still working on it; nothing has been taken."), SLOW_NETWORK_MS);
+  const stopSlowNotice = () => clearTimeout(slow);
+  slowNoticeStops.add(stopSlowNotice);
+  try {
+    return await withChainRetriesInner(open, onStep);
+  } finally {
+    stopSlowNotice();
+    slowNoticeStops.delete(stopSlowNotice);
+  }
+}
+
+/** Pending slow-network notices, stopped as soon as a wallet is asked to sign (see signing()). */
+const slowNoticeStops = new Set<() => void>();
+
+/** A wallet's signer that first stops the slow-network notice: from here the person is being waited on. */
+function signing<T extends unknown[], R>(sign: (...args: T) => Promise<R>): (...args: T) => Promise<R> {
+  return (...args: T) => {
+    for (const stop of slowNoticeStops) stop();
+    return sign(...args);
+  };
+}
+
+async function withChainRetriesInner(open: () => Promise<void>, onStep: (step: string) => void): Promise<void> {
   for (let attempt = 1; ; attempt++) {
     try {
       return await open();
@@ -338,10 +370,10 @@ async function openTokenOnce(pocket: Pocket, asset: PocketAsset, tokenAmount: bi
         ...(wallet.fundingLockScriptCellDeps ? { fundingLockScriptCellDeps: wallet.fundingLockScriptCellDeps } : {}),
         ...(wallet.fundingFeeRate ? { fundingFeeRate: wallet.fundingFeeRate } : {}),
         ...replacing,
-        sign: wallet.sign, fundReserve: (lock, shannons) => (wallet.payTo as NonNullable<FundingSource["payTo"]>)(lock, shannons) });
+        sign: signing(wallet.sign), fundReserve: (lock, shannons) => (wallet.payTo as NonNullable<FundingSource["payTo"]>)(lock, shannons) });
     } else {
       const { fundingLockScript, walletLockScript } = await devFundingInfo();
-      await pocket.openTokenChannel({ asset, tokenAmount, shutdownScript: walletLockScript as Script, fundingLockScript, sign: devSignFunding, fundReserve: devFundReserve, ...replacing });
+      await pocket.openTokenChannel({ asset, tokenAmount, shutdownScript: walletLockScript as Script, fundingLockScript, sign: signing(devSignFunding), fundReserve: devFundReserve, ...replacing });
     }
   }, onStep);
 }

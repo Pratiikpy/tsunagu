@@ -74,7 +74,7 @@ test("a hold, a payment while it is held, the hold paid, then paying again and t
   await creator.page.goto("/home");
   await creator.page.getByTestId("home-question").click();
   await creator.page.getByLabel("Your answer").fill("Yes, rigid mailers with a card stiffener.");
-  await creator.page.getByRole("button", { name: "Send answer and get paid 10 CKB" }).click();
+  await creator.page.getByRole("button", { name: "Send answer and get paid 9.9 CKB" }).click();
   await expect(creator.page.getByTestId("ask-paid").or(creator.page.locator(".alert"))).toBeVisible({ timeout: 300_000 });
   await expect(creator.page.locator(".alert")).toHaveCount(0);
   await expect.poll(async () => BigInt((await hub(creatorChannel)).remote_balance) - creatorStart, { timeout: 120_000 }).toBe(495_000_000n + 990_000_000n);

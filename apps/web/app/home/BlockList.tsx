@@ -71,10 +71,11 @@ export function BlockList({ blocks }: { blocks: BlockRow[] }) {
                 <button type="button" aria-label={`Move ${b.title} up`} disabled={i === 0 || saving} onClick={() => handleMove(i, -1)}>▲</button>
                 <button type="button" aria-label={`Move ${b.title} down`} disabled={i === rows.length - 1 || saving} onClick={() => handleMove(i, 1)}>▼</button>
               </span>
-              <Link href={href} className="builder-row-body press" data-testid={TEST_ID[b.type]}
-                aria-label={`Edit ${b.title}: ${b.kindLabel}, ${b.detail}, ${stamp.text}`}>
+              {/* The name a screen reader hears is the row's own visible text, after a hidden "Edit"
+                  (WCAG 2.5.3: a voice user says what they see). */}
+              <Link href={href} className="builder-row-body press" data-testid={TEST_ID[b.type]}>
                 <span className="tile" style={{ background: TILE[b.type] }}><Svg svg={BLOCK_ICON[b.type]} /></span>
-                <span className="grow"><strong>{b.title}</strong><span className="sub">{b.kindLabel} · {b.detail}{b.appsOnly ? " · not on your page" : ""}</span></span>
+                <span className="grow"><strong><span className="sr-only">Edit </span>{b.title}</strong><span className="sub">{b.kindLabel} · {b.detail}{b.appsOnly ? " · not on your page" : ""}</span></span>
                 <span className={`stamp ${stamp.done ? "paid" : "held"}`}>{stamp.text}</span>
                 <span className="edit-chevron" aria-hidden="true"><Svg svg={B[4]} /></span>
               </Link>

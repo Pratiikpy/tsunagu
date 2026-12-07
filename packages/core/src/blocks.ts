@@ -51,6 +51,26 @@ export function validateBlockTitle(title: string): Check {
   return { ok: true };
 }
 
+/** Blocks whose first title names their creator. */
+export type NamedBlockType = "tip" | "ask" | "membership";
+
+/** The title a new block starts with, naming the creator as her page does (at most 60 characters). */
+export function defaultBlockTitle(type: NamedBlockType, name: string): string {
+  const title = type === "ask" ? `Ask ${name} anything` : type === "membership" ? `${name}'s club` : `Send ${name} a treat`;
+  return title.slice(0, BLOCK_TITLE_MAX);
+}
+
+/**
+ * When a creator changes the name on her page, a block still carrying the title it started with
+ * (made from an earlier name, or from her handle before she set one) follows the new name. A title
+ * she wrote herself is hers and never changes. Null when this title stays as it is.
+ */
+export function renamedBlockTitle(title: string, type: string, earlierNames: readonly string[], newName: string): string | null {
+  if (type !== "tip" && type !== "ask" && type !== "membership") return null;
+  const wasDefault = earlierNames.some((n) => n && n !== newName && defaultBlockTitle(type, n) === title);
+  return wasDefault ? defaultBlockTitle(type, newName) : null;
+}
+
 export function validateTipConfig(c: TipConfig, symbol = "CKB"): Check {
   if (c.amounts.length === 0 && !c.anyAmount) return fail("amounts", "Offer at least one amount, or let fans type their own");
   if (c.amounts.length > TIP_MAX_AMOUNTS) return fail("amounts", `Offer at most ${TIP_MAX_AMOUNTS} amounts`);
@@ -384,9 +404,14 @@ export function shopConfigFromJson(raw: unknown): ShopConfig | null {
 /** A shop order's journey after payment (F_ShopPaid): the creator marks it sent, the buyer confirms. */
 export type FulfilmentStatus = "new" | "sent" | "received";
 
+/**
+ * The next step, or null if this person can't take it now. The buyer confirms only an order the
+ * seller has marked sent (or handed over): confirming one still waiting to leave would tell the
+ * seller it arrived before she sent it, and file it as done on her side.
+ */
 export function nextFulfilment(current: FulfilmentStatus, action: "send" | "receive", actor: "creator" | "buyer"): FulfilmentStatus | null {
   if (action === "send" && actor === "creator" && current === "new") return "sent";
-  if (action === "receive" && actor === "buyer" && (current === "sent" || current === "new")) return "received";
+  if (action === "receive" && actor === "buyer" && current === "sent") return "received";
   return null;
 }
 

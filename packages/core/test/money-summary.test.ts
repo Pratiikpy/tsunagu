@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { EARNING_KINDS, earningKind, earningsByMonth, lastMonths, monthKey, monthRange, shareOf, splitByKind } from "../src/money-summary.js";
+import { asEarnings, EARNING_KINDS, earnedFrom, earningKind, earningsByMonth, lastMonths, monthKey, monthRange, returnedAmount, shareOf, splitByKind } from "../src/money-summary.js";
 
 const units = (n: number) => BigInt(Math.round(n * 1e8));
 
@@ -54,6 +54,36 @@ describe("earnings split by kind, per asset", () => {
   test("nothing earned is an empty list, not a zero row", () => {
     expect(splitByKind([])).toEqual([]);
     expect(splitByKind([{ purpose: "tip", assetId: "ckb", amount: 0n }])).toEqual([]);
+  });
+});
+
+describe("what a creator earned (one definition for Home, Money and Stats)", () => {
+  test("a split share is the collaborator's, not hers: earned is what reached her less the shares", () => {
+    expect(earnedFrom({ purpose: "unlock", assetId: "ckb", amount: units(4.95), sharedOut: units(2.97) })).toBe(units(1.98));
+    expect(earnedFrom({ purpose: "tip", assetId: "ckb", amount: units(9.9), sharedOut: 0n })).toBe(units(9.9));
+  });
+  test("never below zero, whatever the records say", () => {
+    expect(earnedFrom({ purpose: "tip", assetId: "ckb", amount: 5n, sharedOut: 9n })).toBe(0n);
+  });
+  test("the audit's figures: 73.35 CKB reached her, 2.97 went to a collaborator, so she earned 70.38, as the hub showed", () => {
+    const rows = asEarnings([
+      { purpose: "tip", assetId: "ckb", amount: units(60), sharedOut: 0n },
+      { purpose: "unlock", assetId: "ckb", amount: units(4.95), sharedOut: units(2.97) },
+      { purpose: "metered", assetId: "ckb", amount: units(1.98), sharedOut: 0n },
+      { purpose: "group_order", assetId: "ckb", amount: units(6.42), sharedOut: 0n },
+    ]);
+    expect(rows.reduce((s, r) => s + r.amount, 0n)).toBe(units(70.38));
+    // Unlocks and chapters are one kind everywhere: 1.98 + 1.98.
+    expect(splitByKind(rows)[0]?.parts.find((p) => p.kind === "unlocks")?.amount).toBe(units(3.96));
+  });
+  test("other fields travel unchanged, so the result feeds the month chart", () => {
+    const at = new Date("2026-12-07T10:00:00Z");
+    const [row] = asEarnings([{ purpose: "tip", assetId: "rusd", amount: 10n, sharedOut: 4n, at }]);
+    expect(row).toMatchObject({ purpose: "tip", assetId: "rusd", amount: 6n, at });
+    expect(earningsByMonth(asEarnings([{ purpose: "tip", assetId: "ckb", amount: 10n, sharedOut: 4n, at }]), ["2026-12"])[0]?.peak).toBe(6n);
+  });
+  test("money that went back is everything the payer put in, the fee included", () => {
+    expect(returnedAmount({ amount: units(1.98), fee: units(0.02) })).toBe(units(2));
   });
 });
 

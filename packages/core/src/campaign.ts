@@ -44,6 +44,18 @@ export function nextCampaignState(current: CampaignState, f: CampaignFacts): Cam
   }
 }
 
+/**
+ * Whether an order still running takes no more joins: the reconciler has read it as filled, or what
+ * is held already meets its target (a group order's people, a goal's amount) before the next read.
+ * Screens use this, so none of them offers a join, or "0 to go", once every place is taken.
+ */
+export function isFull(o: { readonly status: CampaignState; readonly joined: number; readonly target: number; readonly heldAmount: string | bigint; readonly targetAmount: string | bigint | null }): boolean {
+  if (o.status === "filled") return true;
+  if (o.status !== "open") return false;
+  if (o.targetAmount !== null) return BigInt(o.heldAmount) >= BigInt(o.targetAmount);
+  return o.target > 0 && o.joined >= o.target;
+}
+
 /** A group order fills on people; a goal fills on the amount held. */
 function reached(f: CampaignFacts): boolean {
   if (f.targetAmount !== undefined) return (f.heldAmount ?? 0n) >= f.targetAmount;

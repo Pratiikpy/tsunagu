@@ -1,6 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import { pockets } from "@tsunagu/db";
-import { recoveryOutcome } from "@tsunagu/core";
+import { closingTransaction, recoveryOutcome } from "@tsunagu/core";
 import { db, decryptToken, gateway, jsonError, log, requireUser } from "@/lib/server";
 import { settlement } from "@/lib/recovery-server";
 
@@ -32,13 +32,18 @@ export async function POST(request: Request) {
   if (entry?.done) return Response.json({ closed: true, complete: true, arrived: entry.arrived ?? null, short: entry.short ?? false });
 
   const view = (await gateway.tenant("list_channels", [{ include_closed: true }], decryptToken(pocket.tokenCiphertext)).catch(() => null)) as
-    { channels: Array<{ channel_id: string; shutdown_transaction_hash?: string | null; state: { state_name: string } }> } | null;
+    { channels: Array<{ channel_id: string; channel_outpoint?: string | null; shutdown_transaction_hash?: string | null; state: { state_name: string } }> } | null;
   const channel = view?.channels.find((c) => c.channel_id === channelId);
-  if (channel?.state.state_name !== "Closed" || !channel.shutdown_transaction_hash) return Response.json({ closed: false, complete: false, arrived: "0", short: false });
+  // The transaction that closed the channel: the pocket's own view names it once it saw the close,
+  // but a recovered pocket's view can stay at ChannelReady after the hub force-closed (seen on the
+  // dev hub, 7 Dec), so the chain is asked which transaction spent the channel's funding cell.
+  const closing = channel?.state.state_name === "Closed" && channel.shutdown_transaction_hash ? channel.shutdown_transaction_hash
+    : channel?.channel_outpoint ? await closingTransaction((method, params) => gateway.ckb(method, params), channel.channel_outpoint) : null;
+  if (!closing) return Response.json({ closed: false, complete: false, arrived: "0", short: false });
 
   const destination = entry?.destination ?? recovery.destination;
   const udt = (entry?.udtTypeScript ?? null) as Parameters<typeof settlement>[2];
-  const s = await settlement(channel.shutdown_transaction_hash, destination, udt);
+  const s = await settlement(closing, destination, udt);
   const balance = BigInt(entry?.balance ?? recovery.balance);
   const outcome = recoveryOutcome(s, balance, udt ? 0n : FEE_ALLOWANCE);
   const arrived = s.arrived.toString();

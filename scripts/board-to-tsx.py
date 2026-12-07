@@ -118,7 +118,13 @@ class Converter(HTMLParser):
             self.art_count += 1
             fname = f"{self.name.lower()}-{self.art_count}.svg"
             body = svg if "xmlns=" in svg[:300] else svg.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"', 1)
-            open(os.path.join(self.art_dir, fname), "w", encoding="utf-8").write(body)
+            target = os.path.join(self.art_dir, fname)
+            # A file optimized by hand after generation (for example a wave background redrawn from one
+            # <pattern> tile so it paints fast, d2d02d4) carries this marker and is never overwritten.
+            if os.path.exists(target) and "data-tsunagu-optimized" in open(target, encoding="utf-8").read(400):
+                print(f"kept {fname}: optimized by hand (data-tsunagu-optimized); regenerate it on purpose by deleting it first")
+            else:
+                open(target, "w", encoding="utf-8").write(body)
             pos = re.search(r'style="([^"]*)"', svg[:400])
             style = style_obj(pos.group(1)) if pos else "{{}}"
             w = re.search(r'width="([\d.]+)"', svg[:400])

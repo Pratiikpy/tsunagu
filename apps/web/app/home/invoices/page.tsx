@@ -40,7 +40,7 @@ export default async function InvoicesPage() {
           <ol className="block-list" style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 8 }}>
             {all.map((i) => (
               <li key={i.id}><Link href={`/home/invoices/${i.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="invoice-row" data-state={i.state}>
-                <span className="grow"><strong>{i.client}</strong><span className="sub">{i.title} · {i.state === "paid" && i.paidAt ? <>paid <LocalTime iso={i.paidAt} style="date" /></> : <>{i.state === "overdue" ? "was due" : "due"} <LocalTime iso={i.dueAt} style="date" /></>}</span></span>
+                <span className="grow"><strong>{i.client}</strong>{i.contact && <span className="sub" data-testid="invoice-contact">{i.contact}</span>}<span className="sub">{i.title} · {i.state === "paid" && i.paidAt ? <>paid <LocalTime iso={i.paidAt} style="date" /></> : <>{i.state === "overdue" ? "was due" : "due"} <LocalTime iso={i.dueAt} style="date" /></>}</span></span>
                 <span style={{ display: "grid", justifyItems: "end", gap: 2 }}><strong>{formatAmount(BigInt(i.total), i.assetId)}</strong><span className="stamp">{STAMP[i.state]}</span></span>
               </Link></li>
             ))}

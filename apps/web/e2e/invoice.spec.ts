@@ -29,6 +29,7 @@ test("an invoice is paid from its link exactly once, and a cancelled one cannot 
       await creator.page.getByTestId("invoice-line").nth(i).getByLabel("Price each (CKB)").fill(price);
     }
     await creator.page.getByLabel("Note to client (optional)").fill("Proofs go out two days after you pay.");
+    await creator.page.getByLabel(/^Client contact/).fill("kuro@example.com");
     // A price below 1 CKB is refused with a reason, not a silent grey button.
     await creator.page.getByTestId("invoice-line").nth(0).getByLabel("Price each (CKB)").fill("0.5");
     await expect(creator.page.getByTestId("invoice-problem")).toHaveText("Each item costs between 1 and 100,000 CKB");
@@ -41,12 +42,15 @@ test("an invoice is paid from its link exactly once, and a cancelled one cannot 
 
   const billPath = await newInvoice("Kuro's owner", [["Sticker design", "1", "4"], ["Proof sheet", "2", "1"]]);
   await expect(creator.page.getByTestId("bill-total")).toHaveText("6 CKB");
+  // The contact the creator noted is shown to her, never on the bill her client opens.
+  await expect(creator.page.getByTestId("invoice-contact")).toContainText("kuro@example.com");
   await serve(creator.page);
   const before = BigInt((await hubChannel(creatorChannel))!.remote_balance);
 
   const client = await person(await browser.newContext(info.project.use), "v", errors);
   await client.page.goto(billPath);
   await expect(client.page.getByTestId("bill")).toHaveAttribute("data-state", "open");
+  await expect(client.page.locator("body")).not.toContainText("kuro@example.com");
   await client.page.screenshot({ path: `e2e-shots/${info.project.name}-50-bill.png`, fullPage: true });
   await client.page.getByRole("button", { name: "Pay 6 CKB" }).click();
   // Fail fast: the bill turns Paid, or the page says what went wrong.
@@ -63,6 +67,7 @@ test("an invoice is paid from its link exactly once, and a cancelled one cannot 
   expect((await client.page.request.post(`/api/bills${billPath.replace("/bill", "")}/pay`)).status()).toBe(409);
   await creator.page.goto("/home/invoices");
   await expect(creator.page.getByTestId("invoice-row").first()).toHaveAttribute("data-state", "paid");
+  await expect(creator.page.getByTestId("invoice-row").first().getByTestId("invoice-contact")).toHaveText("kuro@example.com");
   await expect(creator.page.getByTestId("invoices-paid")).toHaveText("6 CKB");
 
   // A cancelled invoice says so and cannot be paid.

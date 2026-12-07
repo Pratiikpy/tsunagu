@@ -25,7 +25,13 @@ export function InvoiceDetail({ view, payUrl }: { view: InvoiceView; payUrl: str
     <main className="pocket-body" style={{ gap: 14 }}>
       <Link href="/home/invoices" className="see-all">← Invoices</Link>
       <Bill view={view} />
-      {payable && <ShareTools url={payUrl} title={`${view.number} for ${view.client}`} heading="Send it to your client" hint="Send the link, or let them scan the code. They pay from their Tsunagu pocket." />}
+      {view.contact && (
+        <div className="kv" data-testid="invoice-contact">
+          <span className="sub">How to reach {view.client} (only you see this)</span>
+          <strong style={{ overflowWrap: "anywhere", textAlign: "right" }}>{view.contact}</strong>
+        </div>
+      )}
+      {payable && <ShareTools url={payUrl} title={`${view.number} for ${view.client}`} heading={view.contact ? `Send it to ${view.client} (${view.contact})` : "Send it to your client"} hint="Send the link, or let them scan the code. They pay from their Tsunagu pocket." />}
       {error && <div className="alert" role="alert">{error}</div>}
       {payable && <button type="button" className="btn second plain" disabled={busy} onClick={handleVoid}>Cancel this invoice</button>}
     </main>

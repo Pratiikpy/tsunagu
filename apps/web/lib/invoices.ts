@@ -11,6 +11,8 @@ export interface InvoiceView {
   assetId: AssetId;
   createdAt: string; dueAt: string; paidAt: string | null; state: InvoiceState; receipt: string | null;
   issuerId: string; issuerHandle: string; issuerName: string; payerId: string | null;
+  /** How the creator reaches the client: for the creator's own screens only, never on the bill (null there). */
+  contact: string | null;
 }
 
 type Row = typeof invoices.$inferSelect;
@@ -33,7 +35,7 @@ async function settle(row: Row): Promise<{ row: Row; inFlight: boolean; receipt:
   return { row, inFlight, receipt: null };
 }
 
-async function toView(row: Row): Promise<InvoiceView> {
+async function toView(row: Row, forIssuer: boolean): Promise<InvoiceView> {
   const s = await settle(row);
   const [issuer] = await db.select({ handle: users.handle, name: users.displayName }).from(users).where(eq(users.id, row.issuerUserId));
   const r = s.row;
@@ -43,22 +45,23 @@ async function toView(row: Row): Promise<InvoiceView> {
     paidAt: r.paidAt?.toISOString() ?? null, receipt: s.receipt,
     state: invoiceState({ paid: r.status === "paid", voided: r.status === "void", paymentInFlight: s.inFlight, dueAt: r.dueAt.getTime(), now: Date.now() }),
     issuerId: r.issuerUserId, issuerHandle: issuer?.handle ?? "", issuerName: issuer?.name || issuer?.handle || "", payerId: r.payerUserId,
+    contact: forIssuer ? r.clientContact : null,
   };
 }
 
 export async function invoiceBySlug(slug: string): Promise<InvoiceView | null> {
   if (!/^[A-Za-z0-9_-]{16,40}$/.test(slug)) return null;
   const [row] = await db.select().from(invoices).where(eq(invoices.slug, slug));
-  return row ? toView(row) : null;
+  return row ? toView(row, false) : null;
 }
 
 export async function invoiceForIssuer(issuerId: string, id: string): Promise<InvoiceView | null> {
   if (!/^[0-9a-f-]{36}$/.test(id)) return null;
   const [row] = await db.select().from(invoices).where(and(eq(invoices.id, id), eq(invoices.issuerUserId, issuerId)));
-  return row ? toView(row) : null;
+  return row ? toView(row, true) : null;
 }
 
 export async function invoicesFor(issuerId: string): Promise<InvoiceView[]> {
   const rows = await db.select().from(invoices).where(eq(invoices.issuerUserId, issuerId)).orderBy(desc(invoices.createdAt)).limit(200);
-  return Promise.all(rows.map(toView));
+  return Promise.all(rows.map((r) => toView(r, true)));
 }

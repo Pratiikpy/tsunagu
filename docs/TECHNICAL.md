@@ -128,9 +128,12 @@ RUSD minimum), `e2e/rusd-flows.spec.ts` (goal, question, unlock, club, invoice, 
 `e2e/rusd-api.spec.ts` (an outside node pays a RUSD quote and gets one answer per payment). **Open
 finding:** in about 2 of 12 dev openings a RUSD pocket stalled at "not confirmed yet". The hub log
 shows the hub aborting the opening after refusing its own funding transaction ("peer-added input has
-the local funding source lock args"); the cause inside Fiber is not understood. The app now retries
-an aborted opening once (commit 82b35eb). After that change all RUSD specs ran twice with 18 of 18
-passing, but no committed test forces the abort, so the retry itself is NOT VERIFIED.
+the local funding source lock args"); the planning notes (ADR-27) trace it to a race in Fiber's
+shared chain actor, from the source and the log's timing, not reproduced in a Fiber test. The app
+now retries an aborted opening once (commit 82b35eb). After that change all RUSD specs ran twice with 18 of 18
+passing. The retry logic is tested against a stand-in pocket that reports the hub's states
+(`e2e/rusd-open-retry.spec.ts`, commit 3ad8759); the abort cannot be caused on a real hub on demand,
+so the retry against the real hub's abort is NOT VERIFIED.
 
 **Public CKB testnet** (Tsunagu's own hub, a release build of Fiber v0.11.0-rc2 with the LSP,
 funded from the Nervos faucet):

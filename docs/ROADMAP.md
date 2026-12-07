@@ -21,8 +21,9 @@ its own test token (`e2e/rusd*.spec.ts`). What is left:
 - Run it on testnet the day the Stable++ faucet works: fund the hub with RUSD, add RUSD to a pocket
   through a wallet, and repeat the RUSD specs against the testnet hub. Until then the testnet script
   taken from Fiber's testnet config has never been exercised.
-- Find out why Fiber's hub sometimes aborts a RUSD opening after refusing its own funding transaction
-  (about 2 in 12 dev openings), and cover the app's one automatic retry with a committed test.
+- Report to Fiber the race that makes its hub sometimes abort an opening after refusing its own
+  funding transaction (45 of 1,577 dev openings; the analysis is in the planning notes, ADR-27, and
+  was not reproduced in a Fiber test). The app's automatic retry is tested against a stand-in pocket only, not against a real abort.
 - Prove recovery of a lost phone's pocket that holds RUSD through the app, and a settlement paid from
   the fee reserve on chain.
 - Let settle-up run in RUSD, and configure RUSD for mainnet (its script is not set there).

@@ -18,18 +18,32 @@ export function takeOpeningContext(): { remote_shutdown_script?: unknown } | nul
  * The hub answers "tenant opening interrupted; retry the same request" when its internal call times
  * out (30 s) while the opening carries on: Fiber's actor owns the opening durably, and the same
  * request resumes it (fiber-lib rpc/channel.rs, v0.11.0-rc2). So that answer is retried with the
- * identical request, a few times, never with new keys (which would start a second opening).
+ * identical request, never with new keys (which would start a second opening).
+ *
+ * The app's server already resends a few times within each request (gateway), so resending here is
+ * bounded by time, not only by count: on 7 Dec, with the public testnet RPC failing, the two loops
+ * multiplied and a pocket sat on "Setting up your pocket" for over ten minutes with no word. Past
+ * the budget the person is told plainly; trying again later resumes the same opening.
  */
 export const OPENING_RESUMABLE = /retry the same request/i;
 export const OPENING_RESUME_TRIES = 6;
+export const OPENING_RESUME_BUDGET_MS = 150_000;
 const OPENING_RESUME_WAIT_MS = 5_000;
+export const OPENING_STALLED_MESSAGE = "The CKB network isn't answering right now, so your pocket couldn't be set up. Nothing was taken. Please try again in a few minutes.";
 
-export async function openWithResume<T>(send: () => Promise<T>, wait = (ms: number) => new Promise((r) => setTimeout(r, ms))): Promise<T> {
+export async function openWithResume<T>(
+  send: () => Promise<T>,
+  wait = (ms: number) => new Promise((r) => setTimeout(r, ms)),
+  now: () => number = Date.now,
+): Promise<T> {
+  const start = now();
   for (let attempt = 1; ; attempt++) {
     try {
       return await send();
     } catch (e) {
-      if (attempt >= OPENING_RESUME_TRIES || !OPENING_RESUMABLE.test(e instanceof Error ? e.message : String(e))) throw e;
+      if (!OPENING_RESUMABLE.test(e instanceof Error ? e.message : String(e))) throw e;
+      const outOfTime = now() - start + OPENING_RESUME_WAIT_MS >= OPENING_RESUME_BUDGET_MS;
+      if (attempt >= OPENING_RESUME_TRIES || outOfTime) throw new Error(OPENING_STALLED_MESSAGE, { cause: e });
       await wait(OPENING_RESUME_WAIT_MS);
     }
   }

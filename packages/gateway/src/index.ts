@@ -35,6 +35,8 @@ export interface HubConfig {
   readonly timeoutMs?: number;
   /** Wait between resends of an interrupted opening (tests shorten it). */
   readonly resumeWaitMs?: number;
+  /** How long one request may keep resending an interrupted opening (tests shorten it). */
+  readonly resumeBudgetMs?: number;
   readonly fetchImpl?: typeof fetch;
   /**
    * Development chain only: Fiber's fixture node, which funds channels so a pocket can be
@@ -67,6 +69,12 @@ const TENANT_READS: ReadonlySet<string> = new Set(["list_channels", "get_invoice
 const READ_RETRIES = 3;
 const OPENING_RESUME_TRIES = 6;
 const OPENING_RESUME_WAIT_MS = 3_000;
+/**
+ * One request resends an interrupted opening for at most this long (the hub's own call lasts 30 s,
+ * so about two sends), then answers the pocket, which resends within its own time budget
+ * (@tsunagu/pocket host.ts). Without a bound here the two loops multiplied to over twenty minutes.
+ */
+const OPENING_RESUME_BUDGET_MS = 60_000;
 /**
  * Writes the hub completes against the chain: building a funding transaction collects coins from
  * a public CKB RPC, which took over 20 s on testnet (6 Dec). Writes are never retried, so cutting
@@ -101,12 +109,16 @@ export function createGateway(config: HubConfig) {
    * surfacing an error the pocket would then have to retry.
    */
   async function withOpeningResume<T>(send: () => Promise<T>): Promise<T> {
+    const start = Date.now();
+    const waitMs = config.resumeWaitMs ?? OPENING_RESUME_WAIT_MS;
+    const budgetMs = config.resumeBudgetMs ?? OPENING_RESUME_BUDGET_MS;
     for (let attempt = 1; ; attempt++) {
       try {
         return await send();
       } catch (e) {
-        if (attempt >= OPENING_RESUME_TRIES || !(e instanceof HubError) || !/retry the same request/i.test(e.message)) throw e;
-        await sleep(config.resumeWaitMs ?? OPENING_RESUME_WAIT_MS);
+        if (!(e instanceof HubError) || !/retry the same request/i.test(e.message)) throw e;
+        if (attempt >= OPENING_RESUME_TRIES || Date.now() - start + waitMs >= budgetMs) throw e;
+        await sleep(waitMs);
       }
     }
   }

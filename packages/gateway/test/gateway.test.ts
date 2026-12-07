@@ -107,6 +107,15 @@ describe("interrupted openings", () => {
     expect(hub.calls).toHaveLength(3);
     expect(new Set(hub.calls.map((c) => JSON.stringify(c.body.params))).size).toBe(1);
   });
+  test("one request stops resending once its time budget is spent, and passes the hub's answer on", async () => {
+    const interrupted = { error: { code: -32000, message: "tenant opening interrupted; retry the same request: timeout" } };
+    const hub = fakeHub(Array.from({ length: 6 }, () => interrupted));
+    const slow: typeof fetch = async (...args) => { await new Promise((r) => setTimeout(r, 40)); return hub.fetchImpl(...args); };
+    const g = createGateway({ ...base, resumeWaitMs: 1, resumeBudgetMs: 100, fetchImpl: slow });
+    await expect(g.tenant("open_channel_with_external_funding", [{}], "T")).rejects.toThrow(/retry the same request/);
+    expect(hub.calls.length).toBeGreaterThanOrEqual(2);
+    expect(hub.calls.length).toBeLessThanOrEqual(3);
+  });
   test("other opening failures are not resent", async () => {
     const hub = fakeHub([{ error: { code: -32000, message: "capacity not enough" } }]);
     const g = createGateway({ ...base, resumeWaitMs: 1, fetchImpl: hub.fetchImpl });

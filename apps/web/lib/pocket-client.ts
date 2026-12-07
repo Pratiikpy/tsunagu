@@ -196,6 +196,12 @@ const FUNDING_ATTEMPTS = 3;
 const CHAIN_RETRIES = 3;
 const CHAIN_RETRY_MS = 5_000;
 /**
+ * A failed read of the chain is retried only within this window of the opening's start: a hub that
+ * does not answer at all takes the gateway's two-minute limit per try, and three such tries would
+ * leave the person waiting six minutes. Past it, they are told and can try again later.
+ */
+const CHAIN_RETRY_WINDOW_MS = 150_000;
+/**
  * The hub failed to read the chain while building the funding transaction (seen on the public
  * testnet RPC: "error decoding response body"). Nothing has been signed yet, and repeating the
  * same opening intent reuses the same channel key (SDK), so trying again is safe.
@@ -235,13 +241,14 @@ function signing<T extends unknown[], R>(sign: (...args: T) => Promise<R>): (...
 }
 
 async function withChainRetriesInner(open: () => Promise<void>, onStep: (step: string) => void): Promise<void> {
+  const start = Date.now();
   for (let attempt = 1; ; attempt++) {
     try {
       return await open();
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       if (!CHAIN_HICCUP.test(message)) throw e;
-      if (attempt >= CHAIN_RETRIES) throw new Error("The CKB network didn't answer while setting up your pocket. Nothing was taken; please try again in a minute.", { cause: e });
+      if (attempt >= CHAIN_RETRIES || Date.now() - start >= CHAIN_RETRY_WINDOW_MS) throw new Error("The CKB network didn't answer while setting up your pocket. Nothing was taken; please try again in a minute.", { cause: e });
       onStep("The CKB network was slow to answer. Trying again…");
       await new Promise((r) => setTimeout(r, CHAIN_RETRY_MS * attempt));
     }

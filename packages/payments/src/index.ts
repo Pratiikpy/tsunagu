@@ -90,6 +90,27 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
   }
 
   /**
+   * An app's call proved paid by its payment's preimage (`GET /api/x/<handle>`), served once. Only
+   * the payer can know the preimage, and only once the creator's pocket settled, so the proof is the
+   * payer's side reading Success. The move to paid goes through `moveRequest` like every other, so
+   * the receipt and any split shares are written with it: marking it paid in the route skipped
+   * both, and the reconciler then skipped the request as final (final audit, 7 Dec).
+   * `used`: a call was already served for this payment; `unpaid`: no such payment, or our record
+   * says it can no longer land.
+   */
+  async function servePaidCall(requestId: string, paymentHash: string): Promise<"serve" | "used" | "unpaid"> {
+    return db.transaction(async (tx) => {
+      const [req] = await tx.select().from(paymentRequests).where(eq(paymentRequests.id, requestId)).for("update");
+      if (!req || req.paymentHash !== paymentHash) return "unpaid";
+      if (req.consumedAt) return "used";
+      if (nextPaymentRequestState(req.status, { invoice: null, payer: "Success", delivery: null }) !== "paid") return "unpaid";
+      await tx.update(paymentRequests).set({ consumedAt: new Date() }).where(eq(paymentRequests.id, req.id));
+      if (req.status !== "paid") await moveRequest(tx, req, "paid", { actor: "api", evidence: { proof: "preimage", paymentHash } });
+      return "serve";
+    });
+  }
+
+  /**
    * Move one request to `next`, record why, and do what that move means. Every status change goes
    * through here, so a payment that lands always gets its receipt and split shares, whoever saw it
    * land first. Does nothing if another writer moved the request since `req` was read.
@@ -254,7 +275,7 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     return { checked: live.length, moved };
   }
 
-  return { activePocket, pocketById, touchPocket, reconcile, reconcileOpen, sweepIdleTenants, markEvicted, reconcileCampaign, reconcileCampaigns };
+  return { activePocket, pocketById, touchPocket, reconcile, servePaidCall, reconcileOpen, sweepIdleTenants, markEvicted, reconcileCampaign, reconcileCampaigns };
 }
 
 export type Payments = ReturnType<typeof createPayments>;

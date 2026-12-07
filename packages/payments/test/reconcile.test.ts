@@ -8,7 +8,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { eq } from "drizzle-orm";
 import pg from "pg";
-import { blocks, campaignParticipants, campaigns, paymentRequests, pockets, schema, splitPayouts, users } from "@tsunagu/db";
+import { auditLog, blocks, campaignParticipants, campaigns, paymentRequests, pockets, receipts, schema, splitPayouts, splitRules, users } from "@tsunagu/db";
 import type { Gateway } from "@tsunagu/gateway";
 import { createPayments, tokenCipher } from "../src/index.js";
 
@@ -163,6 +163,67 @@ describe("a join that never held money is not part of its order (final audit, 7 
     expect(await payments.reconcileCampaign(o.campaignId)).toBe("settling");
     h.set(again.hash, { invoice: "Paid" });
     expect(await payments.reconcileCampaign(o.campaignId)).toBe("complete");
+  });
+});
+
+describe("an app's paid call is recorded like every other sale (final audit, 7 Dec)", () => {
+  async function quote(label: string) {
+    const h = hub();
+    const payments = createPayments({ db, gateway: h.gateway, tokens });
+    const creator = await person(`api_${label}`);
+    const partner = await person(`partner_${label}`);
+    const [b] = await db.insert(blocks).values({ userId: creator, type: "api_access", position: 0, status: "live", title: "Weather", currency: "CKB" }).returning({ id: blocks.id });
+    await db.insert(splitRules).values({ userId: creator, blockId: b!.id, recipients: [{ user_id: partner, basis_points: 2500 }] });
+    const ph = hash();
+    // An app's quote has no payer in Tsunagu: it pays from its own Fiber node.
+    const [r] = await db.insert(paymentRequests).values({
+      payeeUserId: creator, blockId: b!.id, purpose: "api_call", paymentHash: ph, invoiceAddress: "fibd1test", assetId: "ckb", assetAmount: 9_900_000n,
+      kind: "instant", expiresAt: new Date(Date.now() + 600_000), platformFee: 100_000n, idempotencyKey: `api:${ph}`,
+    }).returning({ id: paymentRequests.id });
+    return { payments, h, requestId: r!.id, hash: ph, partner };
+  }
+
+  test("a call proved by its preimage is served once, with its receipt and the collaborator's share", async () => {
+    const q = await quote("a");
+    expect(await q.payments.servePaidCall(q.requestId, q.hash)).toBe("serve");
+    const [req] = await db.select().from(paymentRequests).where(eq(paymentRequests.id, q.requestId));
+    expect(req).toMatchObject({ status: "paid" });
+    expect(req!.consumedAt).not.toBeNull();
+    expect(req!.heldAt).not.toBeNull();
+    const [receipt] = await db.select().from(receipts).where(eq(receipts.paymentRequestId, q.requestId));
+    expect(receipt!.summary).toMatchObject({ amount: "9900000", purpose: "api_call" });
+    const shares = await db.select().from(splitPayouts).where(eq(splitPayouts.sourceRequestId, q.requestId));
+    expect(shares).toHaveLength(1);
+    expect(shares[0]).toMatchObject({ recipientUserId: q.partner, basisPoints: 2500, assetAmount: 2_475_000n, status: "pending" });
+    const [audit] = await db.select().from(auditLog).where(eq(auditLog.subject, `payment_request:${q.requestId}`));
+    expect(audit).toMatchObject({ actor: "api", after: { status: "paid" } });
+    // The same proof again buys nothing more.
+    expect(await q.payments.servePaidCall(q.requestId, q.hash)).toBe("used");
+    expect(await db.select().from(splitPayouts).where(eq(splitPayouts.sourceRequestId, q.requestId))).toHaveLength(1);
+  });
+
+  test("the reconciler reaching it first changes nothing: still one receipt, one share, one call", async () => {
+    const q = await quote("b");
+    q.h.set(q.hash, { invoice: "Paid" });
+    expect(await q.payments.reconcile(q.requestId)).toBe("paid");
+    expect(await q.payments.servePaidCall(q.requestId, q.hash)).toBe("serve");
+    expect(await q.payments.servePaidCall(q.requestId, q.hash)).toBe("used");
+    expect(await db.select().from(receipts).where(eq(receipts.paymentRequestId, q.requestId))).toHaveLength(1);
+    expect(await db.select().from(splitPayouts).where(eq(splitPayouts.sourceRequestId, q.requestId))).toHaveLength(1);
+  });
+
+  test("two calls with the same proof at once: exactly one is served", async () => {
+    const q = await quote("c");
+    const both = await Promise.all([q.payments.servePaidCall(q.requestId, q.hash), q.payments.servePaidCall(q.requestId, q.hash)]);
+    expect(both.sort()).toEqual(["serve", "used"]);
+  });
+
+  test("a quote our record says can no longer land, or a proof for another payment, serves nothing", async () => {
+    const q = await quote("d");
+    expect(await q.payments.servePaidCall(q.requestId, hash())).toBe("unpaid");
+    await db.update(paymentRequests).set({ status: "expired" }).where(eq(paymentRequests.id, q.requestId));
+    expect(await q.payments.servePaidCall(q.requestId, q.hash)).toBe("unpaid");
+    expect(await db.select().from(receipts).where(eq(receipts.paymentRequestId, q.requestId))).toHaveLength(0);
   });
 });
 

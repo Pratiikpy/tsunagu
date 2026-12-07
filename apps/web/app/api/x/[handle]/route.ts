@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
-import { and, count, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, count, eq, gt, sql } from "drizzle-orm";
 import { ccc } from "@ckb-ccc/core";
 import { ASSET_INFO, clientAddressFrom, formatCkb } from "@tsunagu/core";
 import { paymentRequests, users } from "@tsunagu/db";
 import { isConnected } from "@tsunagu/payments";
 import { apiPayload, listApiBlocks } from "@/lib/api-access";
 import { PayeeBusyError, ReceiveLimitError, createInstantCharge, receivingPocket } from "@/lib/charge";
-import { db, jsonError, log, pocketSettings } from "@/lib/server";
+import { db, jsonError, log, payments, pocketSettings } from "@/lib/server";
 import { priced, RatesUnavailableError } from "@/lib/local-pricing";
 
 /** Unpaid app quotes a creator can have open at once, and how long each stays payable. */
@@ -49,10 +49,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ hand
     const [req] = await db.select({ id: paymentRequests.id }).from(paymentRequests)
       .where(and(eq(paymentRequests.paymentHash, hash), eq(paymentRequests.blockId, block.id), eq(paymentRequests.purpose, "api_call")));
     if (!req) return jsonError(401, "That payment is not for this API");
-    // Single use: the first call with this proof wins; any repeat is refused.
-    const [claimed] = await db.update(paymentRequests).set({ consumedAt: new Date(), status: "paid" })
-      .where(and(eq(paymentRequests.id, req.id), isNull(paymentRequests.consumedAt))).returning({ id: paymentRequests.id });
-    if (!claimed) return jsonError(409, "That payment was already used for a call; pay again for another");
+    // Single use: the first call with this proof wins; any repeat is refused. Recording it paid writes
+    // its receipt and any collaborators' shares, as every other sale does.
+    const served = await payments.servePaidCall(req.id, hash);
+    if (served === "used") return jsonError(409, "That payment was already used for a call; pay again for another");
+    if (served === "unpaid") return jsonError(401, "That payment did not go through; pay again for a call");
     return Response.json(await apiPayload(creator.id, handle, block.config), { headers: { "cache-control": "no-store" } });
   }
 

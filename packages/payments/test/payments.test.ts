@@ -3,7 +3,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { eq } from "drizzle-orm";
 import pg from "pg";
-import { pockets, schema, users } from "@tsunagu/db";
+import { auditLog, paymentRequests, pockets, schema, users } from "@tsunagu/db";
 import type { Gateway } from "@tsunagu/gateway";
 import { createPayments, isConnected, tokenCipher } from "../src/index.js";
 
@@ -122,6 +122,39 @@ describe("busy runtimes", () => {
     const logged: string[] = [];
     expect(await createPayments({ db, gateway: gw, tokens: tokenCipher(KEY), log: (e) => logged.push(e) }).sweepIdleTenants(10 * 60_000)).toEqual({ evicted: 0, busy: 1, failed: 0 });
     expect(logged).toEqual([]);
+  });
+});
+
+describe("a waiting payment the hub gave up delivering", () => {
+  async function waitingTreat(label: string, delivery: string) {
+    const tokens = tokenCipher(KEY);
+    const [payee] = await db.insert(users).values({ handle: `payee_${label}`, displayName: "payee" }).returning({ id: users.id });
+    const [payer] = await db.insert(users).values({ handle: `payer_${label}`, displayName: "payer" }).returning({ id: users.id });
+    // The creator is away (last seen an hour ago), so her invoice is not read; the payer's pocket is still in flight.
+    await db.insert(pockets).values({ userId: payee!.id, rootSignerPubkey: `root-payee-${label}`, tenantId: `tenant-payee-${label}`, lastSeenAt: new Date(Date.now() - 3_600_000), tokenCiphertext: tokens.encrypt("payee-token") });
+    await db.insert(pockets).values({ userId: payer!.id, rootSignerPubkey: `root-payer-${label}`, tenantId: `tenant-payer-${label}`, lastSeenAt: new Date(), tokenCiphertext: tokens.encrypt("payer-token") });
+    const [req] = await db.insert(paymentRequests).values({
+      payeeUserId: payee!.id, payerUserId: payer!.id, purpose: "tip", paymentHash: `0x${label.padEnd(64, "0")}`, invoiceAddress: "fibd1test", assetId: "ckb",
+      assetAmount: 495_000_000n, kind: "instant", status: "waiting", expiresAt: new Date(Date.now() + 3_600_000), platformFee: 5_000_000n, idempotencyKey: `idem-${label}`,
+    }).returning({ id: paymentRequests.id });
+    const gw = {
+      tenant: async (method: string) => (method === "get_payment" ? { status: "Inflight" } : null),
+      paymentDelivery: async () => ({ status: delivery, buffer_deadline: "0x1" }),
+    } as unknown as Gateway;
+    return { id: req!.id, payments: createPayments({ db, gateway: gw, tokens }) };
+  }
+
+  test("reads refunded from the hub's failed delivery, with the hub's record kept as evidence", async () => {
+    const { id, payments } = await waitingTreat("aa", "failed");
+    expect(await payments.reconcile(id)).toBe("refunded");
+    expect((await db.select().from(paymentRequests).where(eq(paymentRequests.id, id)))[0]!.status).toBe("refunded");
+    const [audit] = await db.select().from(auditLog).where(eq(auditLog.subject, `payment_request:${id}`));
+    expect((audit!.hubEvidence as { delivery: { status: string } }).delivery.status).toBe("failed");
+  });
+
+  test("stays waiting while the hub still holds it for her", async () => {
+    const { id, payments } = await waitingTreat("bb", "deferred");
+    expect(await payments.reconcile(id)).toBe("waiting");
   });
 });
 

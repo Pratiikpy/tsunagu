@@ -11,7 +11,9 @@ async function startRusdOrder(page: Page, title: string, price: string, target: 
   await page.getByRole("button", { name: "3 days", exact: true }).click();
   await expect(page.getByTestId("order-total")).toContainText("RUSD");
   await page.getByRole("button", { name: "Publish group order" }).click();
-  await expect(page).toHaveURL(/\/home\/orders\/[0-9a-f-]{36}$/, { timeout: 120_000 });
+  await expect(page).toHaveURL(/\/home\/orders\/[0-9a-f-]{36}\/share$/, { timeout: 120_000 });
+  await page.getByRole("link", { name: "Go to my order" }).click();
+  await expect(page).toHaveURL(/\/home\/orders\/[0-9a-f-]{36}$/);
   return page.url().split("/").pop() as string;
 }
 

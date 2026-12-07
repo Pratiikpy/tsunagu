@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { assetOf, type AssetId, type CampaignState } from "@tsunagu/core";
-import { blocks, campaignParticipants, campaigns, paymentRequests, users } from "@tsunagu/db";
+import { auditLog, blocks, campaignParticipants, campaigns, paymentRequests, users } from "@tsunagu/db";
 import { db } from "./server";
 
 /** Everything a fan needs to see a group order and to build their pledge (ADR-5). */
@@ -81,13 +81,54 @@ export async function joiners(campaignId: string) {
     amount: r.amount === null || r.fee === null ? null : (r.amount + r.fee).toString() }));
 }
 
-/** This person's place in an order, if they joined: their status and their bead number. */
+const LIVE_PLACE = new Set(["joining", "held", "paid"]);
+
+/**
+ * This person's place in an order, if they joined: their status and their bead number. A join that
+ * failed can be tried again, so a live place (joining, held or paid) counts first; otherwise their
+ * latest try. The bead number counts live places only, in the order they joined.
+ */
 export async function myPlace(campaignId: string, userId: string): Promise<{ status: string; position: number } | null> {
   const rows = await db.select({ payer: campaignParticipants.payerUserId, status: campaignParticipants.status }).from(campaignParticipants)
     .where(eq(campaignParticipants.campaignId, campaignId)).orderBy(asc(campaignParticipants.createdAt));
-  const i = rows.findIndex((r) => r.payer === userId);
-  const row = rows[i];
-  return row ? { status: row.status, position: i + 1 } : null;
+  const mine = rows.filter((r) => r.payer === userId);
+  const row = mine.find((r) => LIVE_PLACE.has(r.status)) ?? mine.at(-1);
+  if (!row) return null;
+  const live = rows.filter((r) => LIVE_PLACE.has(r.status));
+  const position = live.indexOf(row) + 1;
+  return { status: row.status, position: position > 0 ? position : live.length + 1 };
+}
+
+/** Why and when a group order or goal stopped taking joins (F_Expired), read from its record. */
+export interface ClosedFacts {
+  reason: "filled" | "unfilled" | "closed_early";
+  closedAt: string;
+  /** Held money is still on its way back to the people who joined (not every hold is cancelled yet). */
+  returning: boolean;
+}
+
+export async function closedFacts(view: CampaignView): Promise<ClosedFacts> {
+  const [c] = await db.select({ closedReason: campaigns.closedReason, confirmedAt: campaigns.confirmedAt, updatedAt: campaigns.updatedAt }).from(campaigns).where(eq(campaigns.id, view.id));
+  if (view.status === "settling" || view.status === "partial" || view.status === "complete") {
+    return { reason: "filled", closedAt: (c?.confirmedAt ?? new Date(view.deadline)).toISOString(), returning: false };
+  }
+  const returning = view.status !== "refunded";
+  if (c?.closedReason && c.closedReason !== "deadline") {
+    // When it was closed: the reconciler's record of the move to closing, made by the close call itself.
+    const [moved] = await db.select({ at: auditLog.createdAt }).from(auditLog)
+      .where(and(eq(auditLog.subject, `campaign:${view.id}`), eq(auditLog.action, "campaign_status"), sql`${auditLog.after}->>'status' = 'closing'`))
+      .orderBy(asc(auditLog.createdAt)).limit(1);
+    return { reason: "closed_early", closedAt: (moved?.at ?? c.updatedAt).toISOString(), returning };
+  }
+  return { reason: "unfilled", closedAt: view.deadline, returning };
+}
+
+/** The creator's other group orders and goals still taking joins, soonest to close first. */
+export async function otherOpenCampaigns(creatorId: string, exceptId: string): Promise<CampaignView[]> {
+  const views = await Promise.all((await liveCampaignIds(creatorId)).filter((id) => id !== exceptId).map((id) => campaignView(id)));
+  const now = Date.now();
+  return views.filter((v): v is CampaignView => v !== null && v.kind !== "ask" && (v.status === "open" || v.status === "filled") && Date.parse(v.deadline) > now)
+    .sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline));
 }
 
 /** A fan's money waiting in group orders (F_HeldList): what each waits for and when it returns. */

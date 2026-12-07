@@ -6,7 +6,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import type { CampaignView } from "@/lib/campaigns";
 import { joinGroupOrder, payingChannel } from "@/lib/group-order-client";
-import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { getPocket, pocketNow, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { PaymentFailed } from "../../../_ui/PaymentFailed";
+import { ClosedOrder, type ClosedOrderData } from "./ClosedOrder";
 import { ICONS as JOIN } from "../../../_boards/V3Join";
 import { ICONS as HELD } from "../../../_boards/V3Held";
 import { ICONS as FILLED } from "../../../_boards/V3Filled";
@@ -19,7 +21,11 @@ import { Thread } from "../../../_ui/Thread";
 import { LocalPrice } from "../../../_ui/LocalPrice";
 import { ShareButton } from "../../ShareButton";
 
-type Props = { view: CampaignView; avatar: Avatar; hasTreat: boolean; place: { status: string; position: number } | null; signedIn: boolean; isCreator: boolean; settings: PocketSettings; rpId: string };
+type Props = {
+  view: CampaignView; avatar: Avatar; hasTreat: boolean; place: { status: string; position: number } | null; signedIn: boolean; isCreator: boolean; settings: PocketSettings; rpId: string;
+  /** Set once the order no longer takes joins: why and when it closed, and where to go next (F_Expired). */
+  closed: ClosedOrderData | null;
+};
 const POLL_MS = 3000;
 
 /** The status screens after joining: held (V3Held), paid (V3Filled) and returned (V3Refund). */
@@ -29,10 +35,14 @@ const AFTER = {
   back: { bg: "var(--fuji-light)", pattern: "/art/boardv3refund-bg.svg", art: "/art/boardv3refund-1.svg", height: 318, tate: "返金", seal: { en: "Refunded", ja: "返金済" } },
 } as const;
 
-export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, settings, rpId }: Props) {
+export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, settings, rpId, closed }: Props) {
   const router = useRouter();
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** This device's join just failed at the hub: what the pocket holds now, for the F_Failed screen. */
+  const [joinFailed, setJoinFailed] = useState<{ pocketNow: bigint | null } | null>(null);
+  /** A new try after a failed one is held or on its way; the page's record catches up on refresh. */
+  const [rejoined, setRejoined] = useState(false);
   const isGoal = view.kind === "goal" && view.targetAmount !== null;
   const fmt = (v: bigint) => formatAmount(v, view.assetId);
   const minShare = BigInt(view.unitPrice);
@@ -70,7 +80,14 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
       const have = ready ? ((await pocket.balance(channel))?.spendable ?? 0n) : 0n;
       if (have < price) throw new Error(`Your pocket has ${fmt(have)}; this needs ${fmt(price)}. ${view.assetId === "ckb" ? "Add money" : "Add RUSD"} first.`);
       setStep("Holding your money…");
-      await joinGroupOrder(pocket, view.id, honest, isGoal ? share : undefined);
+      const joined = await joinGroupOrder(pocket, view.id, honest, isGoal ? share : undefined);
+      // The hub read the hold as failed: it is over, so nothing is held and a new try can't pay twice.
+      if (joined.status === "failed" || joined.status === "refunded" || joined.status === "expired") {
+        setJoinFailed({ pocketNow: await pocketNow(pocket, view.assetId) });
+      } else {
+        setJoinFailed(null);
+        setRejoined(true);
+      }
       setStep(null);
       router.refresh();
     } catch (e) {
@@ -87,15 +104,28 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
     </>
   ) : null;
 
-  if (mine === "held" || mine === "joining" || mine === "paid" || mine === "refunded" || mine === "failed") {
-    const kind = mine === "paid" ? "paid" : mine === "refunded" || mine === "failed" ? "back" : "held";
+  // The join didn't reach the creator (F_Failed): nothing is held, and the order still takes joins.
+  if (open && !isCreator && (joinFailed || (mine === "failed" && !rejoined))) {
+    return (
+      <PaymentFailed name={view.creatorName} handle={view.handle} amount={fmt(price)} pocketNow={joinFailed?.pocketNow == null ? null : fmt(joinFailed.pocketNow)}
+        retryLabel={`Try again: hold ${fmt(price)}`} onRetry={() => { void handleJoin(); }} progress={step} error={error} testId="order-join-failed" />
+    );
+  }
+
+  // Money still held in an order that has closed short: it is on its way back, not safe-and-waiting.
+  const heldButClosed = (mine === "held" || mine === "joining") && !open && closed !== null && closed.facts.reason !== "filled";
+  if (mine === "held" || mine === "joining" || mine === "paid" || mine === "refunded") {
+    const kind = mine === "paid" ? "paid" : mine === "refunded" || heldButClosed ? "back" : "held";
     const s = AFTER[kind];
+    const isBack = heldButClosed ? "is on its way back" : "is back";
     const title: ReactNode = kind === "paid" ? <>It filled!<br />Your order is on.</>
-      : kind === "back" ? <>It didn&apos;t fill,<br />so your {fmt(price)} is back.</>
-      : <>You&apos;re in!<br />Your {fmt(price)} is safe.</>;
+      : kind === "held" ? <>You&apos;re in!<br />Your {fmt(price)} is safe.</>
+      : closed?.facts.reason === "closed_early" ? <>{view.creatorName} closed it early,<br />so your {fmt(price)} {isBack}.</>
+      : closed?.facts.reason === "filled" ? <>Your {fmt(price)} couldn&apos;t<br />be taken, so it&apos;s back.</>
+      : <>It didn&apos;t {isGoal ? "reach its goal" : "fill"},<br />so your {fmt(price)} {isBack}.</>;
     return (
       <>
-        <Scene {...s} back={backTo} seal={mine === "joining" ? undefined : s.seal} />
+        <Scene {...s} back={backTo} seal={mine === "joining" || heldButClosed ? undefined : s.seal} />
         <main className="status-body">
           <div data-testid={`order-${kind === "paid" ? "paid" : kind === "back" ? "returned" : "held"}`}>
             <h1 className="display status-title">{title}</h1>
@@ -130,8 +160,10 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
           {kind === "back" && (
             <div className="info-row dashed">
               <span className="dot-icon matcha"><Svg svg={JOIN[7]} /></span>
-              <p><strong className="display" style={{ fontWeight: 400, fontSize: 16 }}>{fmt(price)} back in your pocket</strong><br />
-                <span className="sub">Nobody was charged. It shows there as soon as you next open your pocket.</span></p>
+              <p><strong className="display" style={{ fontWeight: 400, fontSize: 16 }}>{fmt(price)} {heldButClosed ? "on its way back to your pocket" : "back in your pocket"}</strong><br />
+                <span className="sub">{heldButClosed
+                  ? `You won't be charged. ${view.creatorName}'s pocket gives it back the next time it opens, and it shows in yours after that.`
+                  : "You weren't charged. It shows there as soon as you next open your pocket."}</span></p>
             </div>
           )}
           <div className="status-actions">
@@ -144,16 +176,17 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
     );
   }
 
+  // Closed, and this person has nothing in it (F_Expired).
+  if (!open && closed && view.kind !== "ask") {
+    return <ClosedOrder data={closed} title={view.title} kind={view.kind} creatorName={view.creatorName} handle={view.handle}
+      outsider={!isCreator} isCreator={isCreator} orderId={view.id} />;
+  }
+
   const action = isCreator ? <p className="hint">This is your order. Manage it from your home.</p>
-    : !open ? (
-      view.status === "complete" || view.status === "settling" || view.status === "partial"
-        ? <div className="note-row" data-testid="order-done-public"><p><strong>Done: it filled and everyone who joined was charged.</strong></p></div>
-        : view.status === "refunded" || view.status === "closing"
-          ? <div className="note-row" data-testid="order-returned-public"><p><strong>It didn&apos;t fill, so everyone&apos;s money went back by itself.</strong></p></div>
-          : <div className="alert">This order has closed.</div>
-    )
+    // Its deadline passed while this page was open: the next load shows why it closed (F_Expired).
+    : !open ? <div className="alert" role="status">This order has just closed. Reload to see how it ended.</div>
     : !signedIn ? <Link href={`/start`} className="btn">Get a Tsunagu pocket to join</Link>
-    : <button type="button" className="btn" disabled={Boolean(step)} onClick={() => handleJoin()}><Svg svg={JOIN[9]} />Hold {fmt(price)} and join</button>;
+    : <button type="button" className="btn" disabled={Boolean(step)} onClick={() => handleJoin()}><Svg svg={JOIN[9]} />{isGoal ? `Hold ${fmt(price)} for the goal` : `Hold ${fmt(price)} and join`}</button>;
 
   const howMoney = (
     <div className="how-list">

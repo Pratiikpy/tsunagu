@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Fragment } from "react";
 import { redirect } from "next/navigation";
 import { and, countDistinct, eq, gte, inArray, sql, sum } from "drizzle-orm";
@@ -127,6 +128,7 @@ export default async function StatsPage() {
         <section className="card" aria-labelledby="visits" style={{ gap: 6 }} data-testid="stats-visits">
           <h2 id="visits" className="label" style={{ margin: 0 }}>{visitTotal.toLocaleString("en-GB")} page {visitTotal === 1 ? "visit" : "visits"} in {monthName}</h2>
           <span className="sub">{Number(payers[0]?.n ?? 0)} {Number(payers[0]?.n ?? 0) === 1 ? "person" : "people"} paid you this month{sources.length > 0 ? ` · most came from ${sources.slice(0, 2).map((s) => sourceName(s.source)).join(" and ")}` : ""}</span>
+          <Link href="/home/supporters" className="see-all" data-testid="stats-supporters">See who supports you</Link>
           {sources.length > 0 && (
             <ul className="stat-bars">
               {sources.slice(0, 5).map((s) => (

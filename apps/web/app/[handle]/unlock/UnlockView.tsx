@@ -3,7 +3,8 @@
 import { formatAmount, type AssetId, type UnlockKind } from "@tsunagu/core";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { getPocket, spendable, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { getPocket, pocketNow, spendable, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { PaymentFailed } from "../../_ui/PaymentFailed";
 import { buyUnlock, openUnlock } from "@/lib/unlock-client";
 import { LocalPrice } from "../../_ui/LocalPrice";
 import { Svg } from "../../_ui/Svg";
@@ -35,6 +36,8 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
   const [opened, setOpened] = useState<{ url: string; mime: string; fileName: string } | null>(null);
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The hub read the payment as failed: the F_Failed screen, with what the pocket holds now. */
+  const [failed, setFailed] = useState<{ pocketNow: bigint | null } | null>(null);
   const cost = formatAmount(BigInt(price), asset);
   useEffect(() => () => { if (opened) URL.revokeObjectURL(opened.url); }, [opened]);
 
@@ -50,9 +53,14 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
       if (have < BigInt(price)) throw new Error(`Your pocket has ${formatAmount(have, asset)} ready; this needs ${formatAmount(BigInt(price), asset)}. ${asset === "ckb" ? "Add money" : "Add RUSD"} first.`);
       setStep(`Paying ${cost}…`);
       const r = await buyUnlock(pocket, blockId);
+      if (r.status === "Failed") {
+        setStep(null);
+        setFailed({ pocketNow: await pocketNow(pocket, asset) });
+        return;
+      }
       if (r.status !== "Success") {
         setStep(null);
-        setError(r.status === "Failed" ? "The payment didn't go through. Nothing was taken." : `Your payment is on its way to ${name}. This opens as soon as it lands; come back in a little while.`);
+        setError(`Your payment is on its way to ${name}. This opens as soon as it lands; come back in a little while.`);
         return;
       }
       setPaid(true);
@@ -75,6 +83,11 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
       setStep(null);
       setError(e instanceof Error ? e.message : "That didn't open. Try again.");
     }
+  }
+
+  if (failed) {
+    return <PaymentFailed name={name} handle={handle} amount={cost} pocketNow={failed.pocketNow === null ? null : formatAmount(failed.pocketNow, asset)}
+      retryLabel={`Try again: pay ${cost}`} onRetry={() => { setFailed(null); void handleBuy(); }} testId="unlock-failed" />;
   }
 
   const media = opened ? (

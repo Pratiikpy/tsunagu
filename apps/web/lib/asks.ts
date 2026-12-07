@@ -28,8 +28,12 @@ export interface AskView {
   price: string;
   /** What the price is in. */
   assetId: AssetId;
-  /** asked: being held; answered: paid; refunded: no answer in time or closed; waiting: money on its way. */
-  state: "waiting" | "held" | "answered" | "refunded";
+  /**
+   * held: being held; answered: paid; refunded: no answer in time or closed; waiting: money on its
+   * way; failed: the asker's hold never reached the creator (the hub read it as failed), so nothing
+   * is held and the asker may hold it again.
+   */
+  state: "waiting" | "held" | "answered" | "refunded" | "failed";
   askerId: string | null;
   askerName: string;
   creatorId: string;
@@ -60,11 +64,14 @@ export async function askView(id: string): Promise<AskView | null> {
   const status = (await payments.reconcileCampaign(row.c.id).catch(() => row.c.status)) ?? row.c.status;
   const [creator] = await db.select({ handle: users.handle, name: users.displayName }).from(users).where(eq(users.id, row.creatorId));
   const [asker] = row.a.payerUserId ? await db.select({ handle: users.handle, name: users.displayName }).from(users).where(eq(users.id, row.a.payerUserId)) : [];
-  const state = status === "complete" ? "answered" : status === "refunded" || status === "closing" ? "refunded" : status === "filled" || status === "settling" || status === "partial" ? "held" : "waiting";
   const [file] = row.a.deliveryAssetId
     ? await db.select({ id: mediaAssets.id, fileName: mediaAssets.fileName, mime: mediaAssets.mime, bytes: mediaAssets.bytes, creatorWrap: mediaAssets.creatorWrap }).from(mediaAssets).where(eq(mediaAssets.id, row.a.deliveryAssetId))
     : [];
-  const [req] = row.a.paymentRequestId ? await db.select({ hash: paymentRequests.paymentHash }).from(paymentRequests).where(eq(paymentRequests.id, row.a.paymentRequestId)) : [];
+  const [req] = row.a.paymentRequestId ? await db.select({ hash: paymentRequests.paymentHash, status: paymentRequests.status }).from(paymentRequests).where(eq(paymentRequests.id, row.a.paymentRequestId)) : [];
+  // Open with nothing on its way: the hold was never started, or the hub read it as failed.
+  const nothingHeld = !req || req.status === "failed" || req.status === "expired";
+  const state = status === "complete" ? "answered" : status === "refunded" || status === "closing" ? "refunded" : status === "filled" || status === "settling" || status === "partial" ? "held"
+    : nothingHeld ? "failed" : "waiting";
   return {
     id: row.a.id, kind: row.a.kind as RequestKind, slotAt: row.a.slotAt?.toISOString() ?? null, declined: Boolean(row.a.declinedAt),
     delivery: file ? { assetId: file.id, fileName: file.fileName ?? "delivery", mime: file.mime ?? "application/octet-stream", bytes: file.bytes, creatorWrap: file.creatorWrap } : null,
@@ -82,13 +89,16 @@ export async function askView(id: string): Promise<AskView | null> {
  * lets her pocket receive the money.
  */
 export async function openAsksFor(creatorId: string): Promise<Array<{ id: string; kind: RequestKind; question: string; deadline: string; price: string; assetId: AssetId; waiting: boolean }>> {
-  const rows = await db.select({ id: asks.id, kind: asks.kind, question: asks.question, deadline: asks.answerDeadlineAt, price: campaigns.unitPriceMinor, campaignId: campaigns.id, currency: blocks.currency }).from(asks)
+  const rows = await db.select({ id: asks.id, kind: asks.kind, question: asks.question, deadline: asks.answerDeadlineAt, price: campaigns.unitPriceMinor, campaignId: campaigns.id, currency: blocks.currency, requestId: asks.paymentRequestId }).from(asks)
     .innerJoin(campaigns, eq(asks.campaignId, campaigns.id)).innerJoin(blocks, eq(asks.blockId, blocks.id))
     .where(and(eq(blocks.userId, creatorId), isNotNull(asks.paymentRequestId), isNull(asks.answeredAt), isNull(asks.declinedAt), inArray(campaigns.status, ["open", "filled", "settling"]), gt(asks.answerDeadlineAt, new Date())))
     .orderBy(asc(asks.answerDeadlineAt));
   const out = [];
   for (const r of rows) {
     const status = await payments.reconcileCampaign(r.campaignId).catch(() => null);
+    // A hold the hub read as failed never reached her: nothing waits, so there is nothing to answer.
+    const [req] = status === "open" && r.requestId ? await db.select({ status: paymentRequests.status }).from(paymentRequests).where(eq(paymentRequests.id, r.requestId)) : [];
+    if (req && (req.status === "failed" || req.status === "expired")) continue;
     if (status === "filled" || status === "settling" || status === "open") {
       out.push({ id: r.id, kind: r.kind as RequestKind, question: r.question, deadline: r.deadline.toISOString(), price: (r.price ?? 0n).toString(), assetId: assetOf(r.currency), waiting: status === "open" });
     }

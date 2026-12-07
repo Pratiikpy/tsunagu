@@ -6,11 +6,10 @@ import { addToTotals, formatAmount, formatTotals, isZeroTotals, sumByAsset, tota
 import { paymentRequests } from "@tsunagu/db";
 import { campaignView, liveCampaignIds } from "@/lib/campaigns";
 import { currentUser, db } from "@/lib/server";
-import { ICONS as MONEY } from "../_boards/V3Money";
 import { CreatorNav } from "../_ui/CreatorNav";
-import { Svg } from "../_ui/Svg";
 import { LocalTime } from "../_ui/LocalTime";
 import { Thread } from "../_ui/Thread";
+import { WaitingAlert } from "../_ui/WaitingAlert";
 import { recentActivity } from "../pocket/activity";
 
 export const metadata: Metadata = { title: "Money" };
@@ -24,15 +23,13 @@ export default async function MoneyPage() {
   if (!user) redirect("/signin");
   if (!user.handle) redirect("/start");
   const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
-  const [waiting, earnedRows, orderIds, activity] = await Promise.all([
-    db.select({ assetId: paymentRequests.assetId, amount: paymentRequests.assetAmount }).from(paymentRequests).where(and(eq(paymentRequests.payeeUserId, user.id), eq(paymentRequests.status, "waiting"))),
+  const [earnedRows, orderIds, activity] = await Promise.all([
     db.select({ purpose: paymentRequests.purpose, assetId: paymentRequests.assetId, amount: paymentRequests.assetAmount }).from(paymentRequests)
       .where(and(eq(paymentRequests.payeeUserId, user.id), eq(paymentRequests.status, "paid"), gte(paymentRequests.updatedAt, monthStart))),
     liveCampaignIds(user.id),
     recentActivity(user.id, 30),
   ]);
   const orders = (await Promise.all(orderIds.map((id) => campaignView(id)))).filter((o) => o !== null);
-  const waitingTotals = sumByAsset(waiting);
   // Earned per kind, kept apart per asset: RUSD is never added to CKB.
   const byKind = new Map<string, AssetTotals>();
   for (const r of earnedRows) { const kind = KIND[r.purpose] ?? "Other"; byKind.set(kind, addToTotals(byKind.get(kind) ?? {}, r.assetId, r.amount)); }
@@ -46,15 +43,8 @@ export default async function MoneyPage() {
         <div className="money-title"><h1 className="display">Money</h1><span lang="ja">おかね</span></div>
       </header>
       <main className="pocket-body" style={{ borderTop: 0, gap: 14 }}>
-        {waiting.length > 0 && (
-          <section aria-label="Waiting for you" className="card" style={{ background: "var(--yuzu-light)", gap: 10 }} data-testid="money-waiting">
-            <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
-              <span className="tile" style={{ background: "var(--yuzu)" }}><Svg svg={MONEY[0]} /></span>
-              <p style={{ margin: 0, fontSize: 14, fontWeight: 700, lineHeight: 1.4 }}><strong>{waiting.length} {waiting.length === 1 ? "payment is" : "payments are"} waiting for you.</strong> Open your pocket to accept {waiting.length === 1 ? "it" : "them"} before {waiting.length === 1 ? "it goes" : "they go"} back.</p>
-            </div>
-            <Link href="/pocket" className="btn" style={{ height: 52 }}>Accept {formatTotals(waitingTotals)}</Link>
-          </section>
-        )}
+        {/* Money waiting for her (C_Accept), or going back soon (C_Expiring). */}
+        <WaitingAlert userId={user.id} read={{ orders }} />
         <nav aria-label="Selling tools" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
           <Link href="/home/invoices" className="btn second plain" data-testid="money-invoices">Invoices</Link>
           <Link href="/home/shop-orders" className="btn second plain">Orders to send</Link>

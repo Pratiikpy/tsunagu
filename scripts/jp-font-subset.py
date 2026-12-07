@@ -30,7 +30,8 @@ JP = re.compile(r"[\u3000-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff00-\uffef]")
 
 def used_chars() -> str:
     chars = set()
-    for pattern in ("app/**/*.tsx", "app/**/*.ts", "lib/**/*.ts"):
+    # packages/core holds words the app shows too (the supporter levels' Japanese tags).
+    for pattern in ("app/**/*.tsx", "app/**/*.ts", "lib/**/*.ts", "../../packages/core/src/**/*.ts"):
         for f in glob.glob(os.path.join(ROOT, pattern), recursive=True):
             if os.sep + "_boards" + os.sep in f:
                 continue  # generated design boards, not shown to users

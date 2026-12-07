@@ -4,23 +4,16 @@ import { notFound } from "next/navigation";
 import { formatAmount, formatTotals, supporterLevel } from "@tsunagu/core";
 import { ICONS as WALL } from "../../_boards/V3Wall";
 import { CreatorAvatar } from "../../_ui/CreatorAvatar";
-import { plainArt, Svg } from "../../_ui/Svg";
+import { Svg } from "../../_ui/Svg";
+import { mascotFor } from "../../_ui/SupporterFace";
 import { findCreator, publicSupporters, WALL_PAGE, wallPage, wallTeaser } from "../data";
 import { currentUser } from "@/lib/server";
 import { ReplyBox } from "./ReplyBox";
 
 type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ before?: string }> };
 
-/** Supporter avatars from the board, picked by name so a supporter keeps the same one. */
-const MASCOTS = [WALL[4], WALL[6], WALL[7], WALL[8]].map(plainArt);
 const PURPOSE: Record<string, string> = { tip: "Treat", ask: "Question", shop_item: "Shop", unlock: "Unlock", membership: "Club", chapter: "Chapter", invoice: "Invoice" };
 const TOP_SUPPORTERS = 3;
-
-function mascotFor(name: string): string {
-  let h = 0;
-  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return MASCOTS[h % MASCOTS.length] as string;
-}
 
 function ago(at: Date, now: Date): string {
   const min = Math.max(0, Math.round((now.getTime() - at.getTime()) / 60_000));
@@ -62,7 +55,10 @@ export default async function WallPage({ params, searchParams }: Props) {
       <main className="page-blocks">
         {top.length > 0 && !before && (
           <section aria-labelledby="top-title" className="card" data-testid="top-supporters" style={{ gap: 8 }}>
-            <h2 id="top-title" className="label" style={{ margin: 0 }}>Top supporters</h2>
+            <div className="kv">
+              <h2 id="top-title" className="label" style={{ margin: 0 }}>Top supporters</h2>
+              {isOwner && <Link href="/home/supporters" className="see-all" data-testid="see-supporters">See all supporters</Link>}
+            </div>
             <ol className="top-supporters">
               {top.map((s, i) => {
                 const level = supporterLevel(s.total);

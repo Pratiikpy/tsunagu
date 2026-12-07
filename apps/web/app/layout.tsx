@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
+import "./states.css";
 import { OfflineBanner } from "./OfflineBanner";
+import { NavigationLoading } from "./_ui/NavigationLoading";
 
 // Self-hosted subsets (scripts/jp-font-subset.py): Latin, currency signs and the Japanese the app
 // shows. Google's slices of these Japanese families made a cold landing load 5.3 MB in 266 requests.
@@ -25,6 +27,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <OfflineBanner />
         {children}
+        <NavigationLoading />
       </body>
     </html>
   );

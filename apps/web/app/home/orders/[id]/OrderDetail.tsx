@@ -37,6 +37,10 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
   const [allJoiners, setAllJoiners] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [description, setDescription] = useState(view.description);
+  const [saving, setSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
   const shownJoiners = allJoiners || joiners.length <= JOINERS_SHOWN + 1 ? joiners : joiners.slice(0, JOINERS_SHOWN);
   const price = BigInt(view.unitPrice);
   const isGoal = view.kind === "goal" && view.targetAmount !== null;
@@ -67,6 +71,17 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
     if (failed) setError(`${failed} payment${failed === 1 ? "" : "s"} could not be taken and went back to the joiner.`);
   });
   const handleClose = () => withPocket("Giving everyone's money back…", async (p) => { await closeGroupOrder(p, view.id); });
+
+  /** Only the words for joiners change after publishing; the terms people joined on stay fixed. */
+  async function handleSaveDescription() {
+    setSaving(true); setEditError(null);
+    const r = await fetch(`/api/campaigns/${view.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ description }) }).catch(() => null);
+    const j = (await r?.json().catch(() => ({}))) as { error?: string } | undefined;
+    setSaving(false);
+    if (!r?.ok) { setEditError(j?.error ?? "That didn't save. Check your connection and try again."); return; }
+    setEditing(false);
+    router.refresh();
+  }
 
   return (
     <div className="phone">
@@ -100,6 +115,36 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
           <div className="kv"><strong data-testid="order-count">{isGoal ? `${formatCkb(held)} of ${fmt(BigInt(view.targetAmount as string))}` : `${view.joined} of ${view.target}`}</strong><span>{fmt(held)} {s === "complete" || s === "partial" ? "paid" : "held"}</span></div>
           {(s === "open" || s === "filled") && <p className="sub" style={{ margin: 0 }}>Closes {WHEN.format(deadline)}. Not full by then? Everyone is refunded by itself.</p>}
         </div>
+        {(s === "open" || s === "filled") && (
+          <div className="order-tools">
+            <Link href={`/home/orders/${view.id}/share`} className="order-tool press" style={{ background: "var(--matcha-light)" }}><Svg svg={DETAIL[2]} />Share</Link>
+            <button type="button" className="order-tool press" onClick={() => { setDescription(view.description); setEditError(null); setEditing(true); }}><Svg svg={DETAIL[3]} />Edit</button>
+          </div>
+        )}
+        {editing && (s === "open" || s === "filled") && (
+          <div className="sheet-overlay" onClick={() => !saving && setEditing(false)}>
+            <div className="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="edit-title" data-testid="edit-order" onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => { if (e.key === "Escape" && !saving) setEditing(false); }}>
+              <span className="sheet-grip" aria-hidden="true" />
+              <h2 id="edit-title" className="display">Edit {view.title}</h2>
+              <label className="form-field"><span className="kv" style={{ paddingRight: 4 }}><span>A few words for {isGoal ? "supporters" : "joiners"}</span><span className="sub">{description.length} / 280</span></span>
+                {/* The sheet opens on a person's tap, so moving focus into it is expected. */}
+                <textarea rows={3} maxLength={280} value={description} autoFocus onChange={(e) => setDescription(e.target.value)} /></label>
+              <div className="fixed-terms" data-testid="fixed-terms">
+                <strong>Fixed once published</strong>
+                <ul className="close-list">
+                  <li><span className="dot-icon sakura"><Svg svg={CLOSE_ICONS.lock} /></span><span>{isGoal ? `Goal: ${fmt(BigInt(view.targetAmount as string))}, shares from ${fmt(price)}` : `${fmt(price)} each, ${view.target} people needed`}</span></li>
+                  <li><span className="dot-icon sakura"><Svg svg={CLOSE_ICONS.lock} /></span><span>Closes {WHEN.format(deadline)}</span></li>
+                  <li><span className="dot-icon sakura"><Svg svg={CLOSE_ICONS.lock} /></span><span>The name, {view.title}</span></li>
+                </ul>
+                <p className="sub" style={{ margin: 0 }}>Everyone {isGoal ? "supports" : "joins"} on the same terms, so these stay as they are. To change them, close this one early and start a new one.</p>
+              </div>
+              {editError && <div className="alert" role="alert">{editError}</div>}
+              <button type="button" className="btn" disabled={saving || description.trim() === view.description.trim()} onClick={handleSaveDescription}>{saving ? "Saving…" : "Save"}</button>
+              <button type="button" className="btn second" disabled={saving} onClick={() => setEditing(false)}>Cancel</button>
+            </div>
+          </div>
+        )}
         {s === "filled" && (
           <div className="card" style={{ gap: 8, background: "var(--yuzu-light)" }} data-testid="order-filled">
             <strong className="display" style={{ fontSize: 17 }}>It&apos;s full! まんいん</strong>

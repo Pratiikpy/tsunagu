@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { MemberView } from "@/lib/memberships";
-import { getPocket, payRequest, spendable, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { getPocket, payRequest, pocketNow, spendable, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { PaymentFailed } from "../../_ui/PaymentFailed";
 import { LocalTime } from "../../_ui/LocalTime";
 import { LocalPrice } from "../../_ui/LocalPrice";
 import { Scene } from "../../_ui/Scene";
@@ -35,6 +36,8 @@ export function ClubView({ asset, handle, name, blockId, title, price, perks, de
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [paidHere, setPaidHere] = useState(false);
+  /** The hub read the payment as failed: the F_Failed screen, with what the pocket holds now. */
+  const [failed, setFailed] = useState<{ pocketNow: bigint | null } | null>(null);
   const cost = formatAmount(BigInt(price), asset);
   const state = member?.state ?? "joining";
   const watching = Boolean(member?.paying) || (paidHere && !member?.paying && (state === "joining" || state === "renew_due" || state === "grace" || state === "lapsed"));
@@ -58,7 +61,7 @@ export function ClubView({ asset, handle, name, blockId, title, price, perks, de
       const j = (await r.json().catch(() => ({}))) as { invoice?: string; paymentHash?: string; price?: string; payAsset?: string; error?: string };
       if (!r.ok || !j.invoice || !j.paymentHash || !j.price) throw new Error(j.error ?? "That couldn't start. Nothing was charged.");
       const status = await payRequest(pocket, { invoice: j.invoice, paymentHash: j.paymentHash, price: j.price, payAsset: j.payAsset });
-      if (status === "Failed") throw new Error("The payment didn't go through. Nothing was taken.");
+      if (status === "Failed") { setStep(null); setFailed({ pocketNow: await pocketNow(pocket, asset) }); return; }
       setStep(null);
       setPaidHere(true);
       router.refresh();
@@ -79,6 +82,10 @@ export function ClubView({ asset, handle, name, blockId, title, price, perks, de
   const end = member?.periodEnd ?? null;
   const renewOpens = end ? new Date(Date.parse(end) - RENEW_OPENS_MS).toISOString() : null;
   const due = state === "renew_due" || state === "grace";
+  if (failed) {
+    return <PaymentFailed name={name} handle={handle} amount={cost} pocketNow={failed.pocketNow === null ? null : formatAmount(failed.pocketNow, asset)}
+      retryLabel={`Try again: pay ${cost}`} onRetry={() => { setFailed(null); void handlePay(); }} testId="club-failed" />;
+  }
   const heading = state === "joining" || state === "lapsed" ? `Join ${title}` : due ? `Stay in ${title}?` : state === "cancelled" ? `${title}: you've stopped` : `You're in ${title}!`;
   return (
     <>

@@ -49,7 +49,7 @@ export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpI
       setStep("Publishing…");
       if (asset !== "ckb" && !pocket.tokenAsset) throw new Error("Add RUSD to your pocket first: that is where the order's RUSD is held.");
       const { id } = await startGroupOrder(pocket, { title: title.trim(), description: description.trim(), unitPrice, target: people, deadlineMs, asset });
-      router.push(`/home/orders/${id}`);
+      router.push(`/home/orders/${id}/share`);
     } catch (e) {
       setStep(null);
       setError(e instanceof Error ? e.message : "That didn't work. Try again.");

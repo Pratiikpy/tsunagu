@@ -28,8 +28,18 @@ export interface WaitingPayment {
   arriving: boolean;
 }
 
-/** How soon is "going back soon" for money waiting at the hub (C_Expiring). */
+/**
+ * "Going back soon" for money waiting at the hub (C_Expiring): its last 2 hours, or its last quarter
+ * when the hub's whole window is shorter than 8 hours (a 1-hour window warns at 15 minutes).
+ */
 export const WAITING_SOON_MS = 2 * 3_600_000;
+
+export function goesBackSoon(w: Pick<WaitingPayment, "since" | "returnsAt">, now: number): boolean {
+  if (!w.returnsAt) return false;
+  const until = Date.parse(w.returnsAt);
+  const window = until - Date.parse(w.since);
+  return until > now && until - now <= Math.min(WAITING_SOON_MS, window / 4);
+}
 /** How soon is "soon" for held money that needs her to act (answer, confirm): a day to do it. */
 export const HOLD_SOON_MS = 24 * 3_600_000;
 

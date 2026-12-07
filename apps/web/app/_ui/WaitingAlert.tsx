@@ -2,7 +2,7 @@ import Link from "next/link";
 import { formatAmount, formatTotals, sumByAsset } from "@tsunagu/core";
 import { purposeLabel } from "@/lib/purposes";
 import { pocketSettings, rp } from "@/lib/server";
-import { holdsToKeep, waitingFor, WAITING_SOON_MS, type AlreadyRead, type HoldToKeep, type WaitingPayment } from "@/lib/waiting";
+import { goesBackSoon, holdsToKeep, waitingFor, type AlreadyRead, type HoldToKeep, type WaitingPayment } from "@/lib/waiting";
 import { ICONS as EXPIRING } from "../_boards/C_Expiring";
 import { ICONS as MONEY } from "../_boards/V3Money";
 import { AcceptNow } from "../money/waiting/AcceptNow";
@@ -32,7 +32,7 @@ function thing(purpose: string): string {
 export async function WaitingAlert({ userId, read }: { userId: string; read?: AlreadyRead }) {
   const now = Date.now();
   const [waiting, holds] = await Promise.all([waitingFor(userId, { reconcile: false }), holdsToKeep(userId, now, read)]);
-  const soon = waiting.filter((w) => w.returnsAt !== null && Date.parse(w.returnsAt) - now <= WAITING_SOON_MS && Date.parse(w.returnsAt) > now);
+  const soon = waiting.filter((w) => goesBackSoon(w, now));
   if (soon.length === 0 && holds.length === 0) {
     if (waiting.length === 0) return null;
     const total = formatTotals(sumByAsset(waiting.map((w) => ({ assetId: w.assetId, amount: BigInt(w.amount) }))));

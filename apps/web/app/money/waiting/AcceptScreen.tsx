@@ -2,6 +2,7 @@
 
 import { formatAmount, formatTotals, sumByAsset } from "@tsunagu/core";
 import Link from "next/link";
+import { useState } from "react";
 import type { PocketSettings } from "@/lib/pocket-client";
 import type { WaitingPayment } from "@/lib/waiting";
 import { purposeLabel } from "@/lib/purposes";
@@ -28,7 +29,11 @@ function whatItIs(p: WaitingPayment): string {
  * Money waiting for the creator (design board C_Accept): each payment, how long before it goes
  * back, and one passkey touch that opens her pocket to accept them all.
  */
-export function AcceptScreen({ items, serverNow, settings, rpId }: Props) {
+export function AcceptScreen({ items: current, serverNow, settings, rpId }: Props) {
+  // What was on screen when she tapped accept stays listed with each outcome, though the page's own
+  // list (re-read after they land) no longer includes them.
+  const [accepted, setAccepted] = useState<WaitingPayment[] | null>(null);
+  const items = accepted ?? current;
   const { phase, outcomes, error, accept } = useAcceptWaiting(items.map((i) => i.id), settings, rpId);
   const total = formatTotals(sumByAsset(items.map((i) => ({ assetId: i.assetId, amount: BigInt(i.amount) }))));
   const busy = phase === "opening" || phase === "accepting";
@@ -94,7 +99,7 @@ export function AcceptScreen({ items, serverNow, settings, rpId }: Props) {
         ) : (
           <>
             <p className="accept-hint">One touch of your key accepts {items.length === 1 ? "it" : items.length === 2 ? "both" : `all ${items.length}`}</p>
-            <button type="button" className="btn accept-btn" disabled={busy} onClick={() => { void accept(); }} data-testid="accept-all"><Svg svg={KEY} />{items.length === 1 ? `Accept ${total}` : `Accept all ${total}`}</button>
+            <button type="button" className="btn accept-btn" disabled={busy} onClick={() => { setAccepted(current); void accept(); }} data-testid="accept-all"><Svg svg={KEY} />{items.length === 1 ? `Accept ${total}` : `Accept all ${total}`}</button>
           </>
         )}
         <Link href="/helper" className="see-all accept-helper">Sell unlocks while you sleep: set up a helper</Link>

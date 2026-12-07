@@ -85,7 +85,7 @@ test("a full order takes no one else: two fans racing for the last place get one
     return (await p.getByTestId("order-held").count()) > 0 ? "held" : ((await refusal.textContent()) ?? "");
   };
   const results = await Promise.all(racers.map((r) => outcome(r.page)));
-  expect(results.filter((r) => r === "held")).toHaveLength(1);
+  expect(results.filter((r) => r === "held"), JSON.stringify(results)).toHaveLength(1);
   expect(results.find((r) => r !== "held")).toMatch(/Every place in this order is taken right now|This order is full/);
   const db = new pg.Client({ connectionString: env.DATABASE_URL });
   await db.connect();

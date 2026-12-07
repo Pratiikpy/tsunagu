@@ -23,7 +23,9 @@ const gateway = createGateway({
   devChain: process.env.DEV_CHAIN === "true",
 });
 const payments = createPayments({ db, gateway, tokens: tokenCipher(required("TOKEN_KEY")), log: (event, detail) => log("error", event, detail) });
-const idleEvictMs = Number(process.env.TENANT_IDLE_MS ?? IDLE_EVICT_MS);
+// An empty or invalid setting means the default: 0 would put every awake pocket to sleep each minute.
+const idleSetting = Number(process.env.TENANT_IDLE_MS || NaN);
+const idleEvictMs = Number.isFinite(idleSetting) && idleSetting > 0 ? idleSetting : IDLE_EVICT_MS;
 // Web Push, when this deployment has VAPID keys (see apps/web/.env.example).
 const subject = vapidSubject(process.env);
 const vapid = process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY && subject

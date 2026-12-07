@@ -43,7 +43,7 @@ test("the desktop builder reorders, hides and edits blocks, and the live preview
   await expect(rows.nth(0)).toContainText("Coffee for the stall");
   await expect(rows.nth(2)).toContainText("Thank-you note jar");
   // The phone flow's lists are not shown beside it.
-  await expect(page.getByTestId("builder-row")).toBeHidden();
+  await expect(page.getByTestId("builder-row").filter({ visible: true })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
   // The preview is the real public page, with every block on it.

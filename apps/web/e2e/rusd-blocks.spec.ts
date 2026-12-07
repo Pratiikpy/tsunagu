@@ -68,7 +68,9 @@ test.describe("RUSD beyond tip jars (dev chain)", () => {
     }
     await fans[0]!.page.goto(`/${creator.handle}/order/${id}`);
     await expect(fans[0]!.page.getByTestId("order-paid")).toBeVisible({ timeout: 60_000 });
-    await expect(fans[0]!.page.locator(".card").filter({ hasText: "linked" })).toContainText("2 RUSD");
+    await expect(fans[0]!.page.locator(".card").filter({ hasText: "linked" })).toContainText("2 of 2 linked");
+    await expect(fans[0]!.page.locator(".breakdown")).toContainText("1 × 2 RUSD");
+    await expect(fans[0]!.page.locator(".breakdown")).not.toContainText("CKB");
     await fans[0]!.page.screenshot({ path: `e2e-shots/${info.project.name}-rusd-25-fan-paid.png`, fullPage: true });
     await stop();
     expect(errors).toEqual([]);
@@ -97,7 +99,8 @@ test.describe("RUSD beyond tip jars (dev chain)", () => {
     await expect.poll(async () => (await (await creator.page.request.get(`/api/campaigns/${id}`)).json()).status, { timeout: 180_000 }).toBe("refunded");
     await fan.page.goto(`/${creator.handle}/order/${id}`);
     await expect(fan.page.getByTestId("order-returned")).toBeVisible({ timeout: 60_000 });
-    await expect(fan.page.getByText("Your 3 RUSD goes back to your pocket", { exact: false })).toBeVisible();
+    await expect(fan.page.getByRole("heading", { level: 1 })).toContainText("so your 3 RUSD is back");
+    await expect(fan.page.getByText("3 RUSD back in your pocket")).toBeVisible();
     await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-rusd-28-returned.png`, fullPage: true });
     // Source of truth: the fan's RUSD on the hub is whole again.
     await serve(fan.page);

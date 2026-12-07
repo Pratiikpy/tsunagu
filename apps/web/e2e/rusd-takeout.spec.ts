@@ -56,9 +56,14 @@ test.describe("taking everything out of a pocket that holds RUSD (dev chain)", (
     await rpc(env.HUB_RPC_URL!, "shutdown_channel", [{ channel_id: fan.ckb, force: true }], env.LSP_OPERATOR_TOKEN);
     await expect.poll(async () => stateOf(fan.ckb), { timeout: 180_000 }).toMatch(/Closed|ShuttingDown/);
 
-    await fan.page.goto("/pocket");
-    await fan.page.getByRole("button", { name: "Open my pocket" }).click();
-    await expect(fan.page.getByTestId("pocket-closed")).toContainText("Your RUSD is still here", { timeout: 120_000 });
+    // The pocket learns of the close from its own view of the channel, a moment after the hub.
+    await expect.poll(async () => {
+      await fan.page.goto("/pocket");
+      await fan.page.getByRole("button", { name: "Open my pocket" }).click();
+      await expect(fan.page.getByTestId("pocket-closed").or(fan.page.getByTestId("balance"))).toBeVisible({ timeout: 120_000 });
+      return fan.page.getByTestId("pocket-closed").isVisible();
+    }, { timeout: 600_000, intervals: [10_000] }).toBe(true);
+    await expect(fan.page.getByTestId("pocket-closed")).toContainText("Your RUSD is still here");
     await expect(fan.page.getByTestId("rusd-balance")).toHaveText("10 RUSD");
     await expect(fan.page.getByTestId("rusd-out")).toBeVisible();
     await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-rusd-out-3-ckb-closed.png`, fullPage: true });

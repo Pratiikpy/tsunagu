@@ -6,14 +6,6 @@ import { db, jsonError, requireUser } from "@/lib/server";
 
 const MAX_BLOCKS = 30;
 
-/** The signed-in creator's blocks, in page order. */
-export async function GET() {
-  const { user, error } = await requireUser();
-  if (!user) return error;
-  const list = await listBlocks(user.id, { liveOnly: false });
-  return Response.json({ blocks: list.map((b) => ({ ...b, config: { ...b.config, amounts: b.config.amounts.map(String) } })) });
-}
-
 /** Add a block. Only the tip jar exists so far; it starts as a draft with sensible amounts. */
 export async function POST(request: Request) {
   const { user, error } = await requireUser();

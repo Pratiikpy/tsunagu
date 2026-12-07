@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addTipJar, env, hubChannel, onTestnet, person, rpc, startMining } from "./helpers";
+import { addTipJar, creatorBlocks, env, hubChannel, onTestnet, person, rpc, startMining } from "./helpers";
 import { addRusd, tokensAt } from "./rusd-helpers";
 
 const RUSD = 100_000_000n;
@@ -72,7 +72,7 @@ test("a RUSD treat, end to end: add RUSD, pay a RUSD tip jar, take RUSD out", as
   await expect(fan.page.getByTestId("tip-paid")).toBeVisible();
 
   // A jar that has taken RUSD keeps RUSD: switching it back to CKB is refused (make a new block).
-  const { blocks } = (await (await creator.page.request.get("/api/blocks")).json()) as { blocks: Array<{ id: string }> };
+  const blocks = await creatorBlocks(creator.handle);
   const jar = blocks[0]!;
   const flip = await creator.page.request.patch(`/api/blocks/${jar.id}`, { data: { asset: "ckb" } });
   expect(flip.status()).toBe(409);

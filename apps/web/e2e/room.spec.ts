@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import pg from "pg";
-import { addTipJar, env, person, rpc, signUp, startMining } from "./helpers";
+import { addTipJar, creatorBlocks, env, person, rpc, signUp, startMining } from "./helpers";
 
 const CKB = 100_000_000n;
 
@@ -66,7 +66,7 @@ test.describe("receiving room is reserved for promised payments (dev chain)", ()
     await creator.page.getByRole("link", { name: "Go to my order" }).click();
     await expect(creator.page).toHaveURL(/\/home\/orders\/[0-9a-f-]{36}$/);
     const orderId = creator.page.url().split("/").pop()!;
-    const { blocks } = (await (await creator.page.request.get("/api/blocks")).json()) as { blocks: Array<{ id: string; type: string }> };
+    const blocks = await creatorBlocks(creator.handle);
     const jar = blocks.find((b) => b.type === "tip")?.id ?? blocks[0]!.id;
 
     const [a, b, c] = [await signUp(await browser.newContext(info.project.use), "rma", errors), await signUp(await browser.newContext(info.project.use), "rmb", errors), await signUp(await browser.newContext(info.project.use), "rmd", errors)];
@@ -116,7 +116,7 @@ test.describe("receiving room is reserved for promised payments (dev chain)", ()
       await page.getByLabel("Amount 1").fill((treat / CKB).toString());
       for (const n of [2, 3, 4]) await page.getByLabel(`Amount ${n}`).fill("");
     });
-    const { blocks } = (await (await creator.page.request.get("/api/blocks")).json()) as { blocks: Array<{ id: string; type: string }> };
+    const blocks = await creatorBlocks(creator.handle);
     const jar = blocks.find((b) => b.type === "tip")?.id ?? blocks[0]!.id;
     // She leaves: after a minute without her pocket she counts as away, and a treat waits at the hub.
     await creator.page.goto("/home");

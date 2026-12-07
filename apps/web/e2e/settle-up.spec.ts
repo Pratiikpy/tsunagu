@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { hubChannel, person, startMining } from "./helpers";
+import pg from "pg";
+import { env, hubChannel, person, startMining } from "./helpers";
 
 async function serve(page: Page) {
   await page.goto("/pocket");
@@ -66,6 +67,17 @@ test("three friends settle a tab: debts simplify and a real payment clears one e
   // Ren still owes 2; nobody else can pay mika's debt again, and an outsider sees nothing.
   await ren.page.reload();
   await expect(ren.page.getByTestId("my-debt")).toContainText("2 CKB");
+  // Two taps at the same moment (or two tabs): one payment is started, the other is refused, so the
+  // same debt is never charged twice.
+  const db = new pg.Pool({ connectionString: env.DATABASE_URL });
+  const youId = (await db.query<{ id: string }>("select id from users where handle = $1", [you.handle])).rows[0]!.id;
+  const tab = tabUrl.replace("/settle/", "");
+  const both = await Promise.all([1, 2].map(() => ren.page.request.post(`/api/ledgers/${tab}/settle`, { data: { to: youId }, headers: { "idempotency-key": crypto.randomUUID() } })));
+  expect(both.map((r) => r.status()).sort()).toEqual([200, 409]);
+  expect((await both.find((r) => r.status() === 409)!.json()) as { error: string }).toMatchObject({ error: "Your last payment here is still on its way" });
+  const started = await db.query("select count(*)::int as n from ledger_settlements where ledger_id = $1 and from_user_id = (select id from users where handle = $2)", [tab, ren.handle]);
+  expect(started.rows[0].n).toBe(1);
+  await db.end();
   const outsider = await person(await browser.newContext(info.project.use), "d", errors);
   expect((await outsider.page.request.get(tabUrl)).status()).toBe(404);
   expect((await mika.page.request.post(`/api/ledgers${tabUrl.replace("/settle", "")}/settle`, { data: { to: "nobody" } })).status()).toBe(409);

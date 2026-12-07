@@ -67,7 +67,18 @@ test("a lost phone's held money comes back after its hold expires", async ({ bro
   const rec = (await db.query("select p.recovery from pockets p join users u on u.id = p.user_id where u.handle = $1 and p.recovery is not null", [fan.handle])).rows[0] as { recovery: { baseline: string; balance: string; held: string; heldUntil: number; destination: unknown } };
   note("recovering", { balance: rec.recovery.balance, held: rec.recovery.held, heldUntil: new Date(rec.recovery.heldUntil).toISOString() });
   expect(BigInt(rec.recovery.held)).toBeGreaterThan(0n);
-  const arrived = async () => BigInt(((await rpc(env.CKB_RPC_URL!, "get_cells_capacity", [{ script: rec.recovery.destination, script_type: "lock" }])) as { capacity: string }).capacity) - BigInt(rec.recovery.baseline);
+  // Read over a day and a half of waiting: one slow answer from the dev node must not end the run.
+  const arrived = async (): Promise<bigint> => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return BigInt(((await rpc(env.CKB_RPC_URL!, "get_cells_capacity", [{ script: rec.recovery.destination, script_type: "lock" }])) as { capacity: string }).capacity) - BigInt(rec.recovery.baseline);
+      } catch (e) {
+        if (attempt >= 20) throw e;
+        note("chain-read-retry", { attempt, error: String(e) });
+        await new Promise((r) => setTimeout(r, 15_000));
+      }
+    }
+  };
 
   // Mine epochs only until the free balance arrives (the safety wait), then plain blocks.
   for (let i = 0; i < 120 && (await arrived()) + 1_000_000n < BigInt(rec.recovery.balance); i++) {

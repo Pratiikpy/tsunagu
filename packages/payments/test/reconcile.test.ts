@@ -1,0 +1,239 @@
+/**
+ * The reconciler against a real PostgreSQL: group orders and requests settle by the money that was
+ * actually committed to them, and a split share stays tied to its payment while that payment can
+ * still land. The hub is a stand-in that answers per payment hash, as the real one does per tenant.
+ */
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { eq } from "drizzle-orm";
+import pg from "pg";
+import { blocks, campaignParticipants, campaigns, paymentRequests, pockets, schema, splitPayouts, users } from "@tsunagu/db";
+import type { Gateway } from "@tsunagu/gateway";
+import { createPayments, tokenCipher } from "../src/index.js";
+
+const ADMIN = process.env.DATABASE_URL ?? "postgres://tsunagu:tsunagu-dev-only@127.0.0.1:55432/tsunagu";
+const NAME = `tsunagu_reconcile_${Date.now()}`;
+let admin: pg.Pool, pool: pg.Pool, db: ReturnType<typeof drizzle<typeof schema>>;
+
+beforeAll(async () => {
+  admin = new pg.Pool({ connectionString: ADMIN });
+  await admin.query(`CREATE DATABASE ${NAME}`);
+  pool = new pg.Pool({ connectionString: ADMIN.replace(/\/[^/]+$/, `/${NAME}`) });
+  db = drizzle(pool, { schema });
+  await migrate(db, { migrationsFolder: "../db/migrations" });
+});
+afterAll(async () => { await pool.end(); await admin.query(`DROP DATABASE ${NAME}`); await admin.end(); });
+
+const tokens = tokenCipher("22".repeat(32));
+let seq = 0;
+const hash = () => `0x${(++seq).toString(16).padStart(64, "0")}`;
+
+/** What the hub reports, per payment hash: the payee's invoice, the payer's payment, the delivery. */
+interface HubState { invoice?: string; payment?: string; delivery?: string }
+function hub() {
+  const state = new Map<string, HubState>();
+  const gateway = {
+    tenant: async (method: string, params: Array<{ payment_hash: string }>) => {
+      const s = state.get(params[0]!.payment_hash);
+      if (method === "get_invoice") return s?.invoice ? { status: s.invoice } : null;
+      if (method === "get_payment") return s?.payment ? { status: s.payment } : null;
+      return null;
+    },
+    paymentDelivery: async (h: string) => (state.get(h)?.delivery ? { status: state.get(h)!.delivery } : null),
+  } as unknown as Gateway;
+  return { gateway, set: (h: string, s: HubState) => state.set(h, s) };
+}
+
+async function person(handle: string, opts: { away?: boolean } = {}) {
+  const [u] = await db.insert(users).values({ handle, displayName: handle }).returning({ id: users.id });
+  await db.insert(pockets).values({ userId: u!.id, rootSignerPubkey: `root-${handle}`, tenantId: `tenant-${handle}`, tokenCiphertext: tokens.encrypt(`token-${handle}`),
+    lastSeenAt: opts.away ? new Date(Date.now() - 3_600_000) : new Date() });
+  return u!.id;
+}
+
+async function order(creatorId: string, kind: "group_order" | "ask", targetCount: number | null) {
+  const [b] = await db.insert(blocks).values({ userId: creatorId, type: kind, position: 0, status: "live", title: kind, currency: "CKB" }).returning({ id: blocks.id });
+  const [c] = await db.insert(campaigns).values({ blockId: b!.id, kind, targetCount, unitPriceMinor: 500_000_000n, deadlineAt: new Date(Date.now() + 3 * 86_400_000), status: "open" })
+    .returning({ id: campaigns.id });
+  return { blockId: b!.id, campaignId: c!.id };
+}
+
+/** A fan's join: a hold request and their place, as the join route writes them. */
+async function join(o: { blockId: string; campaignId: string }, creatorId: string, fanId: string) {
+  const h = hash();
+  const [r] = await db.insert(paymentRequests).values({
+    payeeUserId: creatorId, payerUserId: fanId, blockId: o.blockId, purpose: "group_order", paymentHash: h, hashAlgorithm: "sha256", invoiceAddress: "fibd1test",
+    assetId: "ckb", assetAmount: 495_000_000n, kind: "hold", holdDeadlineAt: new Date(Date.now() + 3 * 86_400_000), expiresAt: new Date(Date.now() + 3 * 86_400_000),
+    platformFee: 5_000_000n, idempotencyKey: `join-${h}`,
+  }).returning({ id: paymentRequests.id });
+  await db.insert(campaignParticipants).values({ campaignId: o.campaignId, payerUserId: fanId, paymentRequestId: r!.id, status: "joining", pledge: {} });
+  return { requestId: r!.id, hash: h };
+}
+
+const statusOf = async (campaignId: string) => (await db.select({ s: campaigns.status }).from(campaigns).where(eq(campaigns.id, campaignId)))[0]!.s;
+
+describe("a join that never held money is not part of its order (final audit, 7 Dec)", () => {
+  test("a fan whose first join failed and who joined again: the order completes, not partial", async () => {
+    const h = hub();
+    const payments = createPayments({ db, gateway: h.gateway, tokens });
+    const creator = await person("maker_a");
+    const ana = await person("ana_a");
+    const ben = await person("ben_a");
+    const o = await order(creator, "group_order", 2);
+
+    // Ana's first try: her payment failed before it reached the creator.
+    const first = await join(o, creator, ana);
+    h.set(first.hash, { payment: "Failed" });
+    expect(await payments.reconcileCampaign(o.campaignId)).toBe("open");
+    expect((await db.select().from(paymentRequests).where(eq(paymentRequests.id, first.requestId)))[0]).toMatchObject({ status: "failed", heldAt: null });
+
+    // She joins again, and so does Ben: both held, the order fills.
+    const again = await join(o, creator, ana);
+    const benJoin = await join(o, creator, ben);
+    h.set(again.hash, { invoice: "Received", payment: "Inflight" });
+    h.set(benJoin.hash, { invoice: "Received", payment: "Inflight" });
+    expect(await payments.reconcileCampaign(o.campaignId)).toBe("filled");
+    expect((await db.select().from(paymentRequests).where(eq(paymentRequests.id, again.requestId)))[0]!.heldAt).not.toBeNull();
+
+    // The creator confirms and both holds are taken.
+    await db.update(campaigns).set({ confirmedAt: new Date() }).where(eq(campaigns.id, o.campaignId));
+    expect(await payments.reconcileCampaign(o.campaignId)).toBe("settling");
+    h.set(again.hash, { invoice: "Paid", payment: "Success" });
+    h.set(benJoin.hash, { invoice: "Paid", payment: "Success" });
+    expect(await payments.reconcileCampaign(o.campaignId)).toBe("complete");
+    expect(await statusOf(o.campaignId)).toBe("complete");
+  });
+
+  test("a join that waited for an away creator and went back does not make a settled order partial", async () => {
+    const h = hub();
+    const payments = createPayments({ db, gateway: h.gateway, tokens });
+    const creator = await person("maker_b");
+    const [cia, dan, eve] = [await person("cia_b"), await person("dan_b"), await person("eve_b")];
+    const o = await order(creator, "group_order", 2);
+    const a = await join(o, creator, cia);
+    const b = await join(o, creator, dan);
+    const late = await join(o, creator, eve);
+    h.set(a.hash, { invoice: "Received" });
+    h.set(b.hash, { invoice: "Received" });
+    h.set(late.hash, { payment: "Inflight", delivery: "deferred" });
+    expect(await payments.reconcileCampaign(o.campaignId)).toBe("filled");
+    await db.update(campaigns).set({ confirmedAt: new Date() }).where(eq(campaigns.id, o.campaignId));
+    expect(await payments.reconcileCampaign(o.campaignId)).toBe("settling");
+    // Eve's payment was never delivered: the hub gave up and it went back to her.
+    h.set(late.hash, { payment: "Failed", delivery: "failed" });
+    h.set(a.hash, { invoice: "Paid" });
+    h.set(b.hash, { invoice: "Paid" });
+    expect(await payments.reconcileCampaign(o.campaignId)).toBe("complete");
+    expect((await db.select().from(paymentRequests).where(eq(paymentRequests.id, late.requestId)))[0]).toMatchObject({ status: "refunded", heldAt: null });
+  });
+
+  test("a hold that was held and could not be taken still makes the order partial", async () => {
+    const h = hub();
+    const payments = createPayments({ db, gateway: h.gateway, tokens });
+    const creator = await person("maker_c");
+    const [fay, gus] = [await person("fay_c"), await person("gus_c")];
+    const o = await order(creator, "group_order", 2);
+    const a = await join(o, creator, fay);
+    const b = await join(o, creator, gus);
+    h.set(a.hash, { invoice: "Received" });
+    h.set(b.hash, { invoice: "Received" });
+    expect(await payments.reconcileCampaign(o.campaignId)).toBe("filled");
+    await db.update(campaigns).set({ confirmedAt: new Date() }).where(eq(campaigns.id, o.campaignId));
+    expect(await payments.reconcileCampaign(o.campaignId)).toBe("settling");
+    h.set(a.hash, { invoice: "Paid" });
+    h.set(b.hash, { invoice: "Cancelled" });
+    expect(await payments.reconcileCampaign(o.campaignId)).toBe("partial");
+  });
+
+  test("a question whose first hold failed and was held again reads complete once answered", async () => {
+    const h = hub();
+    const payments = createPayments({ db, gateway: h.gateway, tokens });
+    const creator = await person("maker_d");
+    const asker = await person("hal_d");
+    const o = await order(creator, "ask", null);
+    const first = await join(o, creator, asker);
+    h.set(first.hash, { payment: "Failed" });
+    expect(await payments.reconcileCampaign(o.campaignId)).toBe("open");
+    const again = await join(o, creator, asker);
+    h.set(again.hash, { invoice: "Received" });
+    expect(await payments.reconcileCampaign(o.campaignId)).toBe("filled");
+    // Answered: the oracle signs and the creator's pocket takes the hold.
+    await db.update(campaigns).set({ confirmedAt: new Date() }).where(eq(campaigns.id, o.campaignId));
+    expect(await payments.reconcileCampaign(o.campaignId)).toBe("settling");
+    h.set(again.hash, { invoice: "Paid" });
+    expect(await payments.reconcileCampaign(o.campaignId)).toBe("complete");
+  });
+});
+
+describe("a split share stays tied to its payment while that payment can still land", () => {
+  /** A paid sale with one collaborator's share, and the owner's payment that carries the share. */
+  async function shareInFlight(label: string) {
+    const h = hub();
+    const payments = createPayments({ db, gateway: h.gateway, tokens });
+    const owner = await person(`own_${label}`);
+    // The collaborator is away: her invoice is not read, so the share's payment waits at the hub.
+    const collaborator = await person(`col_${label}`, { away: true });
+    const sourceHash = hash();
+    const [source] = await db.insert(paymentRequests).values({
+      payeeUserId: owner, purpose: "tip", paymentHash: sourceHash, invoiceAddress: "fibd1test", assetId: "ckb", assetAmount: 990_000_000n, kind: "instant",
+      status: "paid", expiresAt: new Date(Date.now() + 3_600_000), platformFee: 10_000_000n, idempotencyKey: `src-${sourceHash}`,
+    }).returning({ id: paymentRequests.id });
+    const shareHash = hash();
+    const [share] = await db.insert(paymentRequests).values({
+      payeeUserId: collaborator, payerUserId: owner, purpose: "split_payout", paymentHash: shareHash, invoiceAddress: "fibd1test", assetId: "ckb", assetAmount: 294_030_000n,
+      kind: "instant", expiresAt: new Date(Date.now() + 3_600_000), platformFee: 2_970_000n, idempotencyKey: `share-${shareHash}`,
+    }).returning({ id: paymentRequests.id });
+    const [payout] = await db.insert(splitPayouts).values({ sourceRequestId: source!.id, recipientUserId: collaborator, basisPoints: 3000, assetAmount: 297_000_000n,
+      paymentRequestId: share!.id, paymentHash: shareHash }).returning({ id: splitPayouts.id });
+    const payoutRow = async () => (await db.select().from(splitPayouts).where(eq(splitPayouts.id, payout!.id)))[0]!;
+    return { h, payments, shareId: share!.id, shareHash, payoutRow };
+  }
+
+  test("open, then waiting for the away collaborator: still tied to that payment, never sent again", async () => {
+    const s = await shareInFlight("w1");
+    s.h.set(s.shareHash, { payment: "Inflight", delivery: "deferred" });
+    expect(await s.payments.reconcile(s.shareId)).toBe("waiting");
+    expect(await s.payoutRow()).toMatchObject({ status: "pending", paymentRequestId: s.shareId, paymentHash: s.shareHash });
+    // Read again while it still waits: nothing changes.
+    expect(await s.payments.reconcile(s.shareId)).toBe("waiting");
+    expect(await s.payoutRow()).toMatchObject({ status: "pending", paymentRequestId: s.shareId });
+  });
+
+  test("waiting, then held for her: still tied; then paid: the share is paid", async () => {
+    const s = await shareInFlight("w2");
+    s.h.set(s.shareHash, { payment: "Inflight", delivery: "deferred" });
+    expect(await s.payments.reconcile(s.shareId)).toBe("waiting");
+    // She comes back: her invoice is read as Received, then Paid.
+    await db.update(pockets).set({ lastSeenAt: new Date() }).where(eq(pockets.rootSignerPubkey, "root-col_w2"));
+    s.h.set(s.shareHash, { invoice: "Received", payment: "Inflight" });
+    expect(await s.payments.reconcile(s.shareId)).toBe("held");
+    expect(await s.payoutRow()).toMatchObject({ status: "pending", paymentRequestId: s.shareId });
+    s.h.set(s.shareHash, { invoice: "Paid", payment: "Success" });
+    expect(await s.payments.reconcile(s.shareId)).toBe("paid");
+    expect(await s.payoutRow()).toMatchObject({ status: "paid", paymentRequestId: s.shareId });
+  });
+
+  test.each([
+    ["went back after waiting (refunded)", { payment: "Failed", delivery: "failed" }, "refunded"],
+    ["failed before it was delivered", { payment: "Failed" }, "failed"],
+  ] as const)("released to be sent again only once it can no longer land: %s", async (_label, end, expected) => {
+    const s = await shareInFlight(expected === "refunded" ? "r1" : "f1");
+    if (expected === "refunded") {
+      s.h.set(s.shareHash, { payment: "Inflight", delivery: "deferred" });
+      expect(await s.payments.reconcile(s.shareId)).toBe("waiting");
+      expect(await s.payoutRow()).toMatchObject({ paymentRequestId: s.shareId });
+    }
+    s.h.set(s.shareHash, end);
+    expect(await s.payments.reconcile(s.shareId)).toBe(expected);
+    expect(await s.payoutRow()).toMatchObject({ status: "pending", paymentRequestId: null, paymentHash: null });
+  });
+
+  test("released once its invoice expired unpaid", async () => {
+    const s = await shareInFlight("e1");
+    await db.update(pockets).set({ lastSeenAt: new Date() }).where(eq(pockets.rootSignerPubkey, "root-col_e1"));
+    s.h.set(s.shareHash, { invoice: "Expired" });
+    expect(await s.payments.reconcile(s.shareId)).toBe("expired");
+    expect(await s.payoutRow()).toMatchObject({ status: "pending", paymentRequestId: null });
+  });
+});

@@ -225,6 +225,11 @@ export const paymentRequests = pgTable("payment_requests", {
   kind: paymentKind("kind").notNull(),
   status: paymentStatus("status").notNull().default("open"),
   holdDeadlineAt: timestamp("hold_deadline_at", { withTimezone: true }),
+  /**
+   * When the hub first read this payment's money as committed to the payee (held, or paid), set in
+   * the same transaction as that move. A hold that never got this far was never part of its order.
+   */
+  heldAt: timestamp("held_at", { withTimezone: true }),
   lockExpiresAt: timestamp("lock_expires_at", { withTimezone: true }),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   platformFee: amount("platform_fee").notNull(),

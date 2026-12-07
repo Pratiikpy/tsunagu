@@ -4,7 +4,7 @@
  * hub runtimes to sleep so the hub's active-tenant limit is never reached.
  */
 import { randomBytes } from "node:crypto";
-import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { isFinal, nextCampaignState, nextPaymentRequestState, splitAmounts, type CampaignState, type HubObservation, type PaymentRequestState } from "@tsunagu/core";
 import { auditLog, campaignParticipants, campaigns, paymentRequests, pockets, receipts, splitPayouts, splitRules, users, type schema } from "@tsunagu/db";
@@ -14,6 +14,8 @@ import type { TokenCipher } from "./tokens.js";
 export * from "./tokens.js";
 
 type Db = NodePgDatabase<typeof schema>;
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+type RequestRow = typeof paymentRequests.$inferSelect;
 
 /** Pockets seen within this window count as connected: no T-16 eviction for them. */
 /**
@@ -83,45 +85,53 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     const obs: HubObservation = { invoice: invoice?.status ?? null, payer: payment?.status ?? null, delivery: deliveryStatus };
     const next = nextPaymentRequestState(req.status, obs);
     if (next === req.status) return next;
-    await db.transaction(async (tx) => {
-      const updated = await tx.update(paymentRequests).set({ status: next })
-        .where(and(eq(paymentRequests.id, req.id), eq(paymentRequests.status, req.status))).returning({ id: paymentRequests.id });
-      if (!updated.length) return; // another reader already moved it
-      await tx.insert(auditLog).values({ actor: "reconciler", action: "payment_status", subject: `payment_request:${req.id}`,
-        before: { status: req.status }, after: { status: next }, hubEvidence: { invoice, payment, delivery } });
-      // A share's own payment: it lands, or, once it can no longer land (failed, returned, expired),
-      // the share waits to be sent again (LLD §6.6). While it is on its way (waiting for an away
-      // collaborator, or held) the share stays tied to it: releasing it then let the owner's pocket
-      // pay the same share again every half minute (final audit, 7 Dec).
-      if (req.purpose === "split_payout") {
-        if (next === "paid") {
-          await tx.update(splitPayouts).set({ status: "paid" })
-            .where(and(eq(splitPayouts.paymentRequestId, req.id), eq(splitPayouts.status, "pending")));
-        } else if (next === "failed" || next === "refunded" || next === "expired") {
-          await tx.update(splitPayouts).set({ status: "pending", paymentRequestId: null, paymentHash: null })
-            .where(and(eq(splitPayouts.paymentRequestId, req.id), eq(splitPayouts.status, "pending")));
-        }
-      }
-      if (next !== "paid") return;
-      // A sale on a block with a split: record each collaborator's share of what reached the owner.
-      if (req.blockId && req.purpose !== "split_payout") {
-        const [rule] = await tx.select({ recipients: splitRules.recipients }).from(splitRules).where(eq(splitRules.blockId, req.blockId));
-        if (rule?.recipients.length) {
-          const shares = rule.recipients.map((r) => ({ userId: r.user_id, basisPoints: r.basis_points }));
-          const { payouts } = splitAmounts(req.assetAmount, shares);
-          const rows = payouts.filter((p) => p.amount > 0n).map((p) => ({ sourceRequestId: req.id, recipientUserId: p.userId, basisPoints: shares.find((x) => x.userId === p.userId)?.basisPoints ?? 0, assetAmount: p.amount }));
-          if (rows.length) await tx.insert(splitPayouts).values(rows).onConflictDoNothing();
-        }
-      }
-      const [payeeUser] = await tx.select({ handle: users.handle }).from(users).where(eq(users.id, req.payeeUserId));
-      const [payerUser] = req.payerUserId ? await tx.select({ handle: users.handle, displayName: users.displayName }).from(users).where(eq(users.id, req.payerUserId)) : [];
-      await tx.insert(receipts).values({
-        paymentRequestId: req.id, publicSlug: randomBytes(9).toString("base64url"),
-        payerLabel: payerUser?.handle ?? payerUser?.displayName ?? "Someone", payeeHandle: payeeUser?.handle ?? "",
-        summary: { amount: req.assetAmount.toString(), fee: req.platformFee.toString(), asset: req.assetId, purpose: req.purpose, paidAt: new Date().toISOString() },
-      }).onConflictDoNothing();
-    });
+    await db.transaction((tx) => moveRequest(tx, req, next, { actor: "reconciler", evidence: { invoice, payment, delivery } }));
     return next;
+  }
+
+  /**
+   * Move one request to `next`, record why, and do what that move means. Every status change goes
+   * through here, so a payment that lands always gets its receipt and split shares, whoever saw it
+   * land first. Does nothing if another writer moved the request since `req` was read.
+   */
+  async function moveRequest(tx: Tx, req: RequestRow, next: PaymentRequestState, why: { actor: string; evidence: Record<string, unknown> }): Promise<void> {
+    const committed = next === "held" || next === "paid";
+    const updated = await tx.update(paymentRequests).set({ status: next, ...(committed && !req.heldAt ? { heldAt: new Date() } : {}) })
+      .where(and(eq(paymentRequests.id, req.id), eq(paymentRequests.status, req.status))).returning({ id: paymentRequests.id });
+    if (!updated.length) return; // another reader already moved it
+    await tx.insert(auditLog).values({ actor: why.actor, action: "payment_status", subject: `payment_request:${req.id}`,
+      before: { status: req.status }, after: { status: next }, hubEvidence: why.evidence });
+    // A share's own payment: it lands, or, once it can no longer land (failed, returned, expired),
+    // the share waits to be sent again (LLD §6.6). While it is on its way (waiting for an away
+    // collaborator, or held) the share stays tied to it: releasing it then let the owner's pocket
+    // pay the same share again every half minute (final audit, 7 Dec).
+    if (req.purpose === "split_payout") {
+      if (next === "paid") {
+        await tx.update(splitPayouts).set({ status: "paid" })
+          .where(and(eq(splitPayouts.paymentRequestId, req.id), eq(splitPayouts.status, "pending")));
+      } else if (next === "failed" || next === "refunded" || next === "expired") {
+        await tx.update(splitPayouts).set({ status: "pending", paymentRequestId: null, paymentHash: null })
+          .where(and(eq(splitPayouts.paymentRequestId, req.id), eq(splitPayouts.status, "pending")));
+      }
+    }
+    if (next !== "paid") return;
+    // A sale on a block with a split: record each collaborator's share of what reached the owner.
+    if (req.blockId && req.purpose !== "split_payout") {
+      const [rule] = await tx.select({ recipients: splitRules.recipients }).from(splitRules).where(eq(splitRules.blockId, req.blockId));
+      if (rule?.recipients.length) {
+        const shares = rule.recipients.map((r) => ({ userId: r.user_id, basisPoints: r.basis_points }));
+        const { payouts } = splitAmounts(req.assetAmount, shares);
+        const rows = payouts.filter((p) => p.amount > 0n).map((p) => ({ sourceRequestId: req.id, recipientUserId: p.userId, basisPoints: shares.find((x) => x.userId === p.userId)?.basisPoints ?? 0, assetAmount: p.amount }));
+        if (rows.length) await tx.insert(splitPayouts).values(rows).onConflictDoNothing();
+      }
+    }
+    const [payeeUser] = await tx.select({ handle: users.handle }).from(users).where(eq(users.id, req.payeeUserId));
+    const [payerUser] = req.payerUserId ? await tx.select({ handle: users.handle, displayName: users.displayName }).from(users).where(eq(users.id, req.payerUserId)) : [];
+    await tx.insert(receipts).values({
+      paymentRequestId: req.id, publicSlug: randomBytes(9).toString("base64url"),
+      payerLabel: payerUser?.handle ?? payerUser?.displayName ?? "Someone", payeeHandle: payeeUser?.handle ?? "",
+      summary: { amount: req.assetAmount.toString(), fee: req.platformFee.toString(), asset: req.assetId, purpose: req.purpose, paidAt: new Date().toISOString() },
+    }).onConflictDoNothing();
   }
 
   /** Worker job `request.reconcile`: every open request, recent ones each run, all of them when `all`. */
@@ -196,12 +206,18 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
       const p = next === "held" ? "held" : next === "paid" ? "paid" : next === "refunded" || next === "expired" ? "refunded" : next === "failed" ? "failed" : "joining";
       if (p !== r.pstatus) await db.update(campaignParticipants).set({ status: p }).where(eq(campaignParticipants.id, r.pid));
     }
+    // Whose money was ever committed to this order, read after reconciling (the move to held or
+    // paid stamps it). A join that never got that far (its payment failed, or it waited for an away
+    // creator and went back) was never part of the order, whatever happens to it later: counting it
+    // left an order "partial" forever after a fan simply joined again (final audit, 7 Dec).
+    const committed = new Set(rows.length ? (await db.select({ id: paymentRequests.id }).from(paymentRequests)
+      .where(and(inArray(paymentRequests.id, rows.map((r) => r.rid)), or(isNotNull(paymentRequests.heldAt), inArray(paymentRequests.status, ["held", "paid"]))))).map((r) => r.id) : []);
     const count = (s: PaymentRequestState) => states.filter((x) => x === s).length;
     const settling = c.status === "settling" || c.status === "partial";
-    // Holds that could not be taken at settlement: once an order is settling, any hold that ends
-    // refunded or failed (for example a pledge that did not open, whose proof may land a moment
-    // later) was not taken. They count toward what was held, so the order reads partial.
-    const failedToSettle = rows.filter((r, i) => r.blamed !== null || states[i] === "failed" || (settling && states[i] === "refunded")).length;
+    // Holds that could not be taken at settlement: money that was held, then not taken: a pledge
+    // that did not open (its blame proof), or, once the order is settling, a hold that ended returned
+    // (the proof may land a moment later). They count toward what was held, so the order reads partial.
+    const failedToSettle = rows.filter((r, i) => committed.has(r.rid) && (r.blamed !== null || (settling && (states[i] === "refunded" || states[i] === "failed" || states[i] === "expired")))).length;
     // A goal fills on the amount supporters hold (what they pay, fee included), not on people.
     const heldAmount = rows.reduce((sum, r, i) => (states[i] === "held" || (settling && states[i] === "paid") ? sum + BigInt(r.gross) : sum), 0n);
     const facts = {

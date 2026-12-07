@@ -287,6 +287,28 @@ export async function openTokenFunded(pocket: Pocket, settings: PocketSettings, 
   const asset = rusdAsset(settings);
   if (!asset) throw new Error("RUSD isn't available on this network.");
   if (!wallet && !settings.devChain) throw new Error("Connect your CKB wallet first. Your RUSD comes from it.");
+  // An opening the hub aborts before it confirms (seen on the dev chain: the hub refused its own
+  // funding transaction) leaves the channel Closed. Nothing of the person's moved, so it is tried
+  // once more before the person is told anything.
+  for (let attempt = 1; ; attempt++) {
+    await openTokenOnce(pocket, settings, asset, tokenAmount, onStep, wallet);
+    onStep("Waiting for the network to confirm…");
+    let state = "";
+    const settled = await pocket.settle(async () => {
+      state = (await pocket.channel(asset))?.state?.state_name ?? "";
+      return state === "ChannelReady" || state === "Closed";
+    }, READY_LIMIT_MS);
+    if (settled && state === "ChannelReady") return;
+    if (state === "Closed" && attempt < TOKEN_OPEN_ATTEMPTS) { onStep("The network turned that try away; trying again…"); continue; }
+    if (state === "Closed") throw new Error("The network turned your RUSD pocket away twice. Nothing was taken; try again in a few minutes.");
+    throw new Error("The network has not confirmed your RUSD pocket yet. Your money is safe; check again in a few minutes.");
+  }
+}
+
+/** Tries at opening a RUSD pocket when the hub aborts one before it confirms. */
+const TOKEN_OPEN_ATTEMPTS = 2;
+
+async function openTokenOnce(pocket: Pocket, settings: PocketSettings, asset: PocketAsset, tokenAmount: bigint, onStep: (step: string) => void, wallet?: FundingSource): Promise<void> {
   onStep("Setting aside your pocket's network-fee reserve…");
   await withChainRetries(async () => {
     if (wallet) {
@@ -300,9 +322,6 @@ export async function openTokenFunded(pocket: Pocket, settings: PocketSettings, 
       await pocket.openTokenChannel({ asset, tokenAmount, shutdownScript: walletLockScript as Script, fundingLockScript, sign: devSignFunding, fundReserve: devFundReserve });
     }
   }, onStep);
-  onStep("Waiting for the network to confirm…");
-  const ready = await pocket.settle(async () => (await pocket.channel(asset))?.state?.state_name === "ChannelReady", READY_LIMIT_MS);
-  if (!ready) throw new Error("The network has not confirmed your RUSD pocket yet. Your money is safe; check again in a few minutes.");
 }
 
 export interface RequestStatus { status: string; receipt: string | null; returnsAt: string | null }

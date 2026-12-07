@@ -60,6 +60,54 @@ test("when the deadline passes unfilled, the creator's pocket gives the money ba
   expect(errors).toEqual([]);
 });
 
+test("a full order takes no one else: two fans racing for the last place get one place between them", async ({ browser }, info) => {
+  test.skip(info.project.name !== "phone", "one run per suite");
+  test.setTimeout(1_200_000);
+  const errors: string[] = [];
+  const stop = startMining();
+  const creator = await person(await browser.newContext(info.project.use), "fo", errors);
+  const id = await startOrder(creator.page, "Linocut prints", "8", 2);
+  await serve(creator.page);
+  const first = await person(await browser.newContext(info.project.use), "fp", errors);
+  await first.page.goto(`/${creator.handle}/order/${id}`);
+  await first.page.getByRole("button", { name: /Hold .* CKB and join/ }).click();
+  await expect(first.page.getByTestId("order-held")).toBeVisible({ timeout: 300_000 });
+
+  // One place left; two fans press Hold at the same moment. The place is counted under the order's
+  // lock, so exactly one holds money and the other is told, with nothing taken.
+  const racers = [await person(await browser.newContext(info.project.use), "fq", errors), await person(await browser.newContext(info.project.use), "fr", errors)];
+  for (const r of racers) await r.page.goto(`/${creator.handle}/order/${id}`);
+  await Promise.all(racers.map((r) => r.page.getByRole("button", { name: /Hold .* CKB and join/ }).click()));
+  const outcome = async (p: Page) => {
+    await expect(p.getByTestId("order-held").or(p.getByRole("alert"))).toBeVisible({ timeout: 300_000 });
+    return (await p.getByTestId("order-held").count()) > 0 ? "held" : ((await p.getByRole("alert").textContent()) ?? "");
+  };
+  const results = await Promise.all(racers.map((r) => outcome(r.page)));
+  expect(results.filter((r) => r === "held")).toHaveLength(1);
+  expect(results.find((r) => r !== "held")).toMatch(/Every place in this order is taken right now|This order is full/);
+  const db = new pg.Client({ connectionString: env.DATABASE_URL });
+  await db.connect();
+  const live = await db.query("select count(*)::int as n from campaign_participants p join payment_requests r on r.id = p.payment_request_id where p.campaign_id = $1 and r.status in ('open', 'waiting', 'held')", [id]);
+  expect(live.rows[0].n).toBe(2);
+  await db.end();
+
+  // Once it reads full, a newcomer is told on the page and the server refuses a join outright.
+  await expect.poll(async () => (await (await creator.page.request.get(`/api/campaigns/${id}`)).json()).status, { timeout: 120_000 }).toBe("filled");
+  const late = await person(await browser.newContext(info.project.use), "fs", errors);
+  await late.page.goto(`/${creator.handle}/order/${id}`);
+  await expect(late.page.getByTestId("order-full")).toContainText("This order is full");
+  await expect(late.page.getByRole("button", { name: /Hold .* CKB and join/ })).toHaveCount(0);
+  await late.page.screenshot({ path: `e2e-shots/${info.project.name}-42-order-full.png`, fullPage: true });
+  const refused = await late.page.request.post(`/api/campaigns/${id}/join`, { data: {}, headers: { "idempotency-key": crypto.randomUUID() } });
+  expect(refused.status()).toBe(409);
+  expect(await refused.json()).toMatchObject({ error: "This order is full. Nothing was taken from you." });
+  await stop();
+  // The browser logs the loser's refused join (409) as a failed load; nothing else may appear.
+  const refusals = errors.filter((e) => /^f[qr]: Failed to load resource: .*409/.test(e));
+  expect(refusals.length).toBeLessThanOrEqual(1);
+  expect(errors.filter((e) => !refusals.includes(e))).toEqual([]);
+});
+
 test("a fan whose pledge does not open is refunded with a proof; the others are charged (partial)", async ({ browser }, info) => {
   test.skip(onTestnet, "Dev chain only: joins with a pledge that will not open, a dev-chain test hook");
   test.skip(info.project.name !== "phone", "one run per suite");

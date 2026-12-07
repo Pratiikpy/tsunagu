@@ -51,6 +51,8 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
   const price = isGoal ? share : minShare;
   const closes = <LocalTime iso={view.deadline} style="weekdayDateTime" />;
   const open = (view.status === "open" || view.status === "filled") && Date.parse(view.deadline) > Date.now();
+  // A group order takes no one past its target (ADR-34); a goal takes support until it is confirmed.
+  const full = view.kind === "group_order" && (view.status === "filled" || view.joined >= view.target);
   const mine = place?.status;
   const pageHref = `/${view.handle}`;
   const backTo = { href: pageHref, label: `Back to ${view.creatorName}'s page` };
@@ -105,7 +107,7 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
   ) : null;
 
   // The join didn't reach the creator (F_Failed): nothing is held, and the order still takes joins.
-  if (open && !isCreator && (joinFailed || (mine === "failed" && !rejoined))) {
+  if (open && !full && !isCreator && (joinFailed || (mine === "failed" && !rejoined))) {
     return (
       <PaymentFailed name={view.creatorName} handle={view.handle} amount={fmt(price)} pocketNow={joinFailed?.pocketNow == null ? null : fmt(joinFailed.pocketNow)}
         retryLabel={`Try again: hold ${fmt(price)}`} onRetry={() => { void handleJoin(); }} progress={step} error={error} testId="order-join-failed" />
@@ -185,6 +187,7 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
   const action = isCreator ? <p className="hint">This is your order. Manage it from your home.</p>
     // Its deadline passed while this page was open: the next load shows why it closed (F_Expired).
     : !open ? <div className="alert" role="status">This order has just closed. Reload to see how it ended.</div>
+    : full ? <p className="hint" role="status" data-testid="order-full"><strong>This order is full.</strong> All {view.target} places are taken, so it can&apos;t take anyone else. Nothing was taken from you.</p>
     : !signedIn ? <Link href={`/start`} className="btn">Get a Tsunagu pocket to join</Link>
     : <button type="button" className="btn" disabled={Boolean(step)} onClick={() => handleJoin()}><Svg svg={JOIN[9]} />{isGoal ? `Hold ${fmt(price)} for the goal` : `Hold ${fmt(price)} and join`}</button>;
 
@@ -199,7 +202,7 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
     </div>
   );
 
-  const payingFrom = signedIn && open && !isCreator && (
+  const payingFrom = signedIn && open && !full && !isCreator && (
     <div className="paying-from">
       <Svg svg={JOIN[8]} /><span>Paying from: <strong>your Tsunagu pocket</strong></span>
       <Link href={view.assetId === "ckb" ? "/pocket/add" : "/pocket"}>{view.assetId === "ckb" ? "Add money" : "Add RUSD"}</Link>

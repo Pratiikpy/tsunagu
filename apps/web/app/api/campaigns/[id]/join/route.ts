@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, count, eq, gt, inArray, or, sql } from "drizzle-orm";
 import { formatAmount, holdFinalExpiryDelta, platformFee, TIP_MAX } from "@tsunagu/core";
 import { asks, campaignParticipants, paymentRequests } from "@tsunagu/db";
 import { HubError } from "@tsunagu/gateway";
@@ -6,9 +6,25 @@ import { campaignView } from "@/lib/campaigns";
 import { activePocket, isConnected } from "@/lib/payments";
 import { quoteFor } from "@/lib/rates";
 import { db, decryptToken, gateway, jsonError, log, payments, pocketSettings, requireUser } from "@/lib/server";
-import { AssetUnavailableError, ReceiveLimitError, reserveRoom, udtScriptFor } from "@/lib/charge";
+import { AssetUnavailableError, HOLD_ROOM_WINDOW_MS, ReceiveLimitError, reserveRoom, udtScriptFor } from "@/lib/charge";
 
 const hex64 = /^[0-9a-f]{64}$/;
+
+const ORDER_FULL = "This order is full. Nothing was taken from you.";
+const ORDER_FULL_FOR_NOW = "Every place in this order is taken right now. If someone's payment doesn't go through, a place opens again. Nothing was taken from you.";
+class OrderFullError extends Error {}
+
+/**
+ * A place in a group order is taken by money held (or paid) for it, money on its way to an away
+ * creator, or a join started in the last few minutes whose payment may still arrive (the same
+ * window receiving room is kept for it, ADR-25). A join that failed, or was abandoned, frees it.
+ */
+function placeTaken(now: Date) {
+  return or(
+    inArray(paymentRequests.status, ["held", "paid", "waiting"]),
+    and(eq(paymentRequests.status, "open"), gt(paymentRequests.createdAt, new Date(now.getTime() - HOLD_ROOM_WINDOW_MS))),
+  );
+}
 
 /**
  * Join a group order. The fan's pocket made a secret, kept it, and sent only its hash and a pledge
@@ -28,6 +44,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!c) return jsonError(404, "No such order");
   if (c.creatorId === user.id) return jsonError(400, "You can't join your own order");
   if ((c.status !== "open" && c.status !== "filled") || Date.parse(c.deadline) <= Date.now()) return jsonError(409, "This order has closed");
+  // A group order takes as many people as it needs, no more (ADR-34). A goal keeps taking support
+  // until the creator confirms it: going past its amount is normal for a goal.
+  if (c.kind === "group_order" && (c.status === "filled" || c.joined >= c.target)) return jsonError(409, ORDER_FULL);
   const mine = await db.select({ id: campaignParticipants.id }).from(campaignParticipants)
     .where(and(eq(campaignParticipants.campaignId, c.id), eq(campaignParticipants.payerUserId, user.id), inArray(campaignParticipants.status, ["joining", "held", "paid"])));
   if (mine.length) return jsonError(409, "You're already in this order");
@@ -65,6 +84,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const quote = await quoteFor();
   try {
     const created = await db.transaction(async (tx) => {
+      // The places are counted and taken under one lock per order, so two fans can't both take the last one.
+      if (c.kind === "group_order") {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`campaign-join:${c.id}`}))`);
+        const [taken] = await tx.select({ n: count() }).from(campaignParticipants)
+          .innerJoin(paymentRequests, eq(campaignParticipants.paymentRequestId, paymentRequests.id))
+          .where(and(eq(campaignParticipants.campaignId, c.id), placeTaken(new Date())));
+        if ((taken?.n ?? 0) >= c.target) throw new OrderFullError();
+      }
       // Held money also has to fit what the creator's pocket can receive (with the holds already in
       // it, and joins asked for a moment ago that haven't arrived yet).
       await reserveRoom(tx, c.creatorId, creatorPocket, payeeAmount, asset);
@@ -92,6 +119,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
     return Response.json({ id: created.id, invoice: created.invoiceAddress, paymentHash: created.paymentHash, price: price.toString(), deadlineMs: deadline, finalExpiryDeltaMs, assetId: asset });
   } catch (e) {
+    if (e instanceof OrderFullError) return jsonError(409, ORDER_FULL_FOR_NOW);
     if (e instanceof ReceiveLimitError) return jsonError(409, e.message);
     if (e instanceof AssetUnavailableError) return jsonError(409, e.message);
     if (e instanceof HubError) { log.error("join_hub_error", { error: e.message }); return jsonError(502, "The hub could not start this payment. Nothing was taken; try again."); }

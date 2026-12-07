@@ -1,3 +1,4 @@
+/* eslint-disable no-console -- a live dev-chain run reports each step as it goes; it is skipped in the normal run. */
 /**
  * Live, on Fiber's local dev chain (set TSUNAGU_LIVE_DEV=1; the dev chain and hub must be running,
  * see tests/nodes/start.sh in the Fiber e2e checkout). Proves the token channel end to end with

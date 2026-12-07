@@ -6,9 +6,10 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { AskView } from "@/lib/asks";
 import { creatorContentKey, openDelivery, uploadDelivery, wrapForAsker } from "@/lib/commission-client";
-import { closeGroupOrder, confirmGroupOrder } from "@/lib/group-order-client";
-import { friendlyError, getPocket, requestStatus, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { closeGroupOrder, confirmGroupOrder, joinGroupOrder } from "@/lib/group-order-client";
+import { friendlyError, getPocket, requestStatus, spendable, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { LocalTime } from "../../_ui/LocalTime";
+import { PaymentFailed } from "../../_ui/PaymentFailed";
 import { Scene, TitleScene } from "../../_ui/Scene";
 import { Svg } from "../../_ui/Svg";
 import { Countdown } from "./Countdown";
@@ -115,6 +116,25 @@ export function AskThread({ view, role, hasTreat, settings, rpId }: { view: AskV
     }
   }
 
+  /** The hold never reached the creator: hold the same request again (F_Failed's "Try again"). */
+  async function handleHoldAgain() {
+    setError(null);
+    try {
+      setStep("Unlocking your pocket…");
+      const { pocket } = await unlockedPocket();
+      if (!pocket.channelId || (await pocket.isClosed())) throw new Error("Open your pocket and add money first.");
+      const have = await spendable(pocket, view.assetId);
+      if (have < BigInt(view.price)) throw new Error(`Your pocket has ${formatAmount(have, view.assetId)}; this needs ${price}. ${view.assetId === "ckb" ? "Add money" : "Add RUSD"} first.`);
+      setStep(`Holding ${price} for ${view.creatorName}…`);
+      await joinGroupOrder(pocket, view.campaignId);
+      setStep(null);
+      router.refresh();
+    } catch (e) {
+      setStep(null);
+      setError(friendlyError(e, "That didn't work. Try again."));
+    }
+  }
+
   async function handleOpenPiece() {
     if (!view.delivery || !view.paymentHash || !view.deliveryWrap) return;
     setError(null);
@@ -127,6 +147,12 @@ export function AskThread({ view, role, hasTreat, settings, rpId }: { view: AskV
       setStep(null);
       setError(friendlyError(e, "Your piece couldn't be opened. Try again."));
     }
+  }
+
+  // The asker's hold never reached the creator: the payment-failed screen, retried for this request.
+  if (view.state === "failed" && role === "asker") {
+    return <PaymentFailed name={view.creatorName} handle={view.creatorHandle} amount={price} retryLabel={`Try again: hold ${price}`}
+      onRetry={() => { void handleHoldAgain(); }} progress={step} error={error} testId="ask-failed" />;
   }
 
   const badge = view.state === "answered" ? ["Paid", "支払済", "ok"] : view.state === "refunded" ? ["Refunded", "返金済", ""] : view.state === "held" ? ["Held", "預かり", ""] : ["On its way", "送金中", ""];
@@ -177,6 +203,7 @@ export function AskThread({ view, role, hasTreat, settings, rpId }: { view: AskV
       {view.state === "waiting" && role === "asker" && <p className="hint" data-testid="ask-on-its-way">Your {price} is set aside and on its way to {view.creatorName}. It is held for {view.creatorName} as soon as {view.creatorName} next opens Tsunagu. Nothing by {when(view.deadline)}: it comes back by itself.</p>}
       {view.state === "refunded" && role === "asker" && <div className="info-row dashed" data-testid="ask-refunded"><span className="dot-icon matcha"><Svg svg={HOW.back} /></span><p><strong className="display" style={{ fontWeight: 400, fontSize: 16 }}>{price} back in your pocket</strong><br /><span className="sub">It came back by itself. Nothing to claim.</span></p></div>}
       {view.state === "refunded" && role === "creator" && <p className="hint" data-testid="ask-refunded">{view.declined ? `${other}'s ${price} went back.` : `Not ${w.delivered} by ${new Date(view.deadline).toLocaleDateString()}, so ${other}'s ${price} went back.`}</p>}
+      {view.state === "failed" && role === "creator" && <p className="hint" data-testid="ask-not-held">{other}&apos;s money didn&apos;t reach you, so nothing is held and there is nothing to answer yet. If {other} holds it again, it shows on your home.</p>}
       {view.state === "answered" && <p className="hint" data-testid="ask-paid">{role === "creator" ? `${price} paid to you on delivery.` : `${price} paid to ${view.creatorName} on delivery.`}</p>}
       {role === "creator" && open && (
         <>

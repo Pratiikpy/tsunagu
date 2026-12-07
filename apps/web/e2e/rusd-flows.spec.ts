@@ -40,7 +40,9 @@ test.describe("RUSD in every block (dev chain)", () => {
     await creator.page.getByLabel("Smallest share (RUSD)").fill("2");
     await creator.page.screenshot({ path: `e2e-shots/${info.project.name}-rusd-40-goal-editor.png`, fullPage: true });
     await creator.page.getByRole("button", { name: "Publish goal" }).click();
-    await expect(creator.page).toHaveURL(/\/home\/orders\/[0-9a-f-]{36}$/, { timeout: 120_000 });
+    await expect(creator.page).toHaveURL(/\/home\/orders\/[0-9a-f-]{36}\/share$/, { timeout: 120_000 });
+    await creator.page.getByRole("link", { name: "Go to my order" }).click();
+    await expect(creator.page).toHaveURL(/\/home\/orders\/[0-9a-f-]{36}$/);
     const id = creator.page.url().split("/").pop() as string;
     await expect(creator.page.getByTestId("order-count")).toContainText("0 of 10 RUSD");
     await serve(creator.page);
@@ -54,7 +56,7 @@ test.describe("RUSD in every block (dev chain)", () => {
       await expect(p.page.getByRole("group", { name: "Your share" })).toContainText("2 RUSD");
       await p.page.getByRole("group", { name: "Your share" }).getByRole("button", { name: `${share} RUSD`, exact: true }).click();
       if (i === 0) await p.page.screenshot({ path: `e2e-shots/${info.project.name}-rusd-41-goal-share.png`, fullPage: true });
-      await p.page.getByRole("button", { name: `Hold ${share} RUSD and join` }).click();
+      await p.page.getByRole("button", { name: `Hold ${share} RUSD for the goal` }).click();
       await expect(p.page.getByTestId("order-held")).toBeVisible({ timeout: 300_000 });
       if (i === 0) {
         const anon = await (await browser.newContext(info.project.use)).newPage();

@@ -23,6 +23,7 @@ import { BlockList } from "./BlockList";
 import { CopyLink } from "./CopyLink";
 import { OverlayLink } from "./OverlayLink";
 import { NotifyCard } from "../_ui/NotifyCard";
+import { WaitingAlert } from "../_ui/WaitingAlert";
 import { SignOut } from "./SignOut";
 
 export const metadata: Metadata = { title: "Your page" };
@@ -68,6 +69,8 @@ export default async function HomePage() {
             Your page is live at <Link href={`/${user.handle}`} data-testid="my-link">tsunagu/{user.handle}</Link> · {LOOK_NAME[themeOf(profile?.theme)]} look
           </p>
         </div>
+        {/* Money waiting for her (C_Accept), or going back soon (C_Expiring). */}
+        <WaitingAlert userId={user.id} read={{ asks: questions, orders }} />
         <div className="earned">
           <span className="dot"><Svg svg={HOME[1]} /></span>
           <span className="grow"><strong>Earned so far</strong><span className="sub">{!isZeroTotals(total) ? "Paid and in your pocket" : "Your first payment will show up here."}</span></span>
@@ -177,6 +180,7 @@ export default async function HomePage() {
             ))}</ol>
           </section>
         )}
+        <Link href="/home/supporters" className="btn second plain" data-testid="supporters-link">Your supporters</Link>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
           <Link href="/home/split" className="btn second plain" data-testid="split-link">Split earnings</Link>
           <Link href="/helper" className="btn second plain" data-testid="helper-link">Helper</Link>

@@ -1,6 +1,6 @@
 import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import { bookableSlots, requestDeadline, validateBrief } from "@tsunagu/core";
-import { asks, blocks, campaigns, users } from "@tsunagu/db";
+import { asks, blocks, campaigns, paymentRequests, users } from "@tsunagu/db";
 import { listAskBlocks } from "@/lib/blocks";
 import { activePocket } from "@/lib/payments";
 import { db, jsonError, log, oracle, requireUser } from "@/lib/server";
@@ -32,9 +32,13 @@ export async function POST(request: Request) {
     slotAt = new Date(body.slotAt);
   }
   if (!(await activePocket(creator.id))?.tokenCiphertext) return jsonError(409, `${creator.name || creator.handle} hasn't set up their pocket yet`);
-  // Only so many questions wait at once; the rest wait for a free spot.
+  // Only so many questions wait at once; the rest wait for a free spot. A request counts while money
+  // is on its way or held for it, or for 15 minutes while its hold may still start: requests whose
+  // hold never started or failed can't fill the creator's spots.
   const [open] = await db.select({ n: count() }).from(asks).innerJoin(campaigns, eq(asks.campaignId, campaigns.id))
-    .where(and(eq(asks.blockId, block.id), inArray(campaigns.status, ["open", "filled", "settling"])));
+    .leftJoin(paymentRequests, eq(asks.paymentRequestId, paymentRequests.id))
+    .where(and(eq(asks.blockId, block.id), inArray(campaigns.status, ["open", "filled", "settling"]),
+      sql`(${paymentRequests.status} in ('open', 'waiting', 'held') or (${asks.paymentRequestId} is null and ${asks.createdAt} > now() - interval '15 minutes'))`));
   if ((open?.n ?? 0) >= block.config.maxOpen) return jsonError(409, `${creator.name || creator.handle} has ${block.config.maxOpen} requests open. Try again soon.`);
 
   const deadline = new Date(requestDeadline(block.config, now, slotAt?.getTime()));

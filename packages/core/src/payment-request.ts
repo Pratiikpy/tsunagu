@@ -13,8 +13,12 @@ export interface HubObservation {
   readonly invoice: "Open" | "Received" | "Paid" | "Cancelled" | "Expired" | null;
   /** The payer's `get_payment.status`, when the payer is known. */
   readonly payer: "Created" | "Inflight" | "Success" | "Failed" | null;
-  /** The operator's `lsp_get_payment_delivery.status` for a payee who is offline. */
-  readonly delivery: "Deferred" | "Dispatching" | "InFlight" | null;
+  /**
+   * The operator's `lsp_get_payment_delivery.status` for a payee who is offline. `Failed`: the hub
+   * gave up delivering it (its buffer deadline passed, or delivery failed) and resolves the payer's
+   * side with a failure (fiber-json-types `LspPaymentDeliveryStatus`).
+   */
+  readonly delivery: "Deferred" | "Dispatching" | "InFlight" | "Failed" | null;
 }
 
 const FINAL: ReadonlySet<PaymentRequestState> = new Set(["paid", "refunded", "expired", "failed"]);
@@ -39,6 +43,10 @@ export function nextPaymentRequestState(current: PaymentRequestState, hub: HubOb
     if (hub.payer === "Failed" || hub.invoice === "Cancelled") {
       return "refunded";
     }
+    // Waiting at the hub, which gave up delivering it: it can never reach the payee now.
+    if (current === "waiting" && hub.delivery === "Failed") {
+      return "refunded";
+    }
     if (current === "waiting" && hub.invoice === "Received") {
       return "held";
     }
@@ -48,7 +56,7 @@ export function nextPaymentRequestState(current: PaymentRequestState, hub: HubOb
   if (hub.invoice === "Received") {
     return "held";
   }
-  if (hub.payer === "Failed") {
+  if (hub.payer === "Failed" || hub.delivery === "Failed") {
     return "failed";
   }
   if (hub.invoice === "Expired") {

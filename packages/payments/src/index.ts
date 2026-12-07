@@ -76,8 +76,10 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
       ? ((await gateway.tenant("get_payment", [{ payment_hash: req.paymentHash }], tokens.decrypt(payer.tokenCiphertext)).catch(() => null)) as { status?: HubObservation["payer"] } | null)
       : null;
     const delivery = (await gateway.paymentDelivery(req.paymentHash).catch(() => null)) as { status?: string } | null;
-    if (!invoice?.status && !payment?.status) return req.status;
-    const deliveryStatus = delivery?.status === "deferred" ? "Deferred" : delivery?.status === "dispatching" ? "Dispatching" : delivery?.status === "in_flight" ? "InFlight" : null;
+    const deliveryStatus = delivery?.status === "deferred" ? "Deferred" : delivery?.status === "dispatching" ? "Dispatching" : delivery?.status === "in_flight" ? "InFlight"
+      : delivery?.status === "failed" ? "Failed" : null;
+    // The hub's own record that it gave up delivering is evidence enough, even with both pockets away.
+    if (!invoice?.status && !payment?.status && deliveryStatus !== "Failed") return req.status;
     const obs: HubObservation = { invoice: invoice?.status ?? null, payer: payment?.status ?? null, delivery: deliveryStatus };
     const next = nextPaymentRequestState(req.status, obs);
     if (next === req.status) return next;

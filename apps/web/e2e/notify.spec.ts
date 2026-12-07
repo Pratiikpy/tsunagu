@@ -82,10 +82,20 @@ test("a payment waiting for an away creator is pushed to her, once, readable onl
   expect(String(push.headers.authorization)).toMatch(/^vapid t=.+, k=.+/);
   const message = JSON.parse(decryptPush(push.body, ua, auth)) as { title: string; body: string; url: string };
   expect(message.title).toBe(`${fan.handle} sent you 4.95 CKB`);
-  expect(message.url).toBe("/pocket");
+  expect(message.url).toBe("/money/waiting");
   // Once: another worker pass does not send it again.
   await new Promise((r) => setTimeout(r, 70_000));
   expect(received).toHaveLength(1);
+
+  // The push opens the accept screen (C_Accept): the treat is listed with the hub's return time,
+  // one touch accepts it, and the fan's screen turns Paid.
+  await creator.page.goto(message.url);
+  await expect(creator.page.getByTestId("waiting-item")).toContainText(fan.handle);
+  await expect(creator.page.getByTestId("waiting-item")).toContainText("goes back in");
+  await creator.page.screenshot({ path: `e2e-shots/${info.project.name}-c-accept.png`, fullPage: true });
+  await creator.page.getByTestId("accept-all").click();
+  await expect(creator.page.getByTestId("accept-done")).toBeVisible({ timeout: 180_000 });
+  await expect(fan.page.getByTestId("tip-paid")).toBeVisible({ timeout: 180_000 });
 
   // Turning it off removes the subscription.
   expect((await creator.page.request.delete("/api/push/subscribe", { data: { endpoint } })).status()).toBe(200);

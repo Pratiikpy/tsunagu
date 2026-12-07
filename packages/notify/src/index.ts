@@ -80,7 +80,7 @@ export async function dueNotifications(db: Db, now: Date): Promise<Due[]> {
   for (const w of waiting) {
     out.push({
       userId: w.payeeUserId, kind: "payment.waiting", subject: w.id,
-      message: { title: `${nameOf(w)} sent you ${formatAmount(w.amount, assetOf(w.asset))}`, body: "It's waiting for you. Open Tsunagu to accept it before it goes back.", url: "/pocket", tag: "waiting" },
+      message: { title: `${nameOf(w)} sent you ${formatAmount(w.amount, assetOf(w.asset))}`, body: "It's waiting for you. Open Tsunagu to accept it before it goes back.", url: "/money/waiting", tag: "waiting" },
     });
   }
 

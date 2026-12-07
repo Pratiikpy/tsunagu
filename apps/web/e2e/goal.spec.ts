@@ -14,7 +14,9 @@ test("a goal is reached by two supporters with different shares and settles exac
   await creator.page.getByLabel("Target (CKB)").fill("30");
   await creator.page.getByLabel("Smallest share (CKB)").fill("5");
   await creator.page.getByRole("button", { name: "Publish goal" }).click();
-  await expect(creator.page).toHaveURL(/\/home\/orders\/[0-9a-f-]{36}$/, { timeout: 120_000 });
+  await expect(creator.page).toHaveURL(/\/home\/orders\/[0-9a-f-]{36}\/share$/, { timeout: 120_000 });
+  await creator.page.getByRole("link", { name: "Go to my order" }).click();
+  await expect(creator.page).toHaveURL(/\/home\/orders\/[0-9a-f-]{36}$/);
   const id = creator.page.url().split("/").pop() as string;
   await creator.page.goto("/pocket");
   await creator.page.getByRole("button", { name: "Open my pocket" }).click();
@@ -27,7 +29,7 @@ test("a goal is reached by two supporters with different shares and settles exac
     const fan = await person(await browser.newContext(info.project.use), label, errors);
     await fan.page.goto(`/${creator.handle}/order/${id}`);
     await fan.page.getByRole("group", { name: "Your share" }).getByRole("button", { name: share, exact: true }).click();
-    await fan.page.getByRole("button", { name: `Hold ${share} and join` }).click();
+    await fan.page.getByRole("button", { name: `Hold ${share} for the goal` }).click();
     await expect(fan.page.getByTestId("order-held")).toBeVisible({ timeout: 300_000 });
     if (label === "v") {
       const anon = await (await browser.newContext(info.project.use)).newPage();

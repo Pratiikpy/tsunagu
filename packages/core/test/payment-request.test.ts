@@ -65,6 +65,20 @@ describe("while the creator is away (invoice not read, T-16)", () => {
   });
 });
 
+describe("the hub gave up delivering to an away payee (delivery Failed)", () => {
+  test("a waiting payment the hub could not deliver is refunded, before the payer's pocket signs", () => {
+    expect(nextPaymentRequestState("waiting", obs({ invoice: null, payer: "Inflight", delivery: "Failed" }))).toBe("refunded");
+    expect(nextPaymentRequestState("waiting", obs({ invoice: null, payer: null, delivery: "Failed" }))).toBe("refunded");
+  });
+  test("an open request whose delivery failed fails: nothing was ever held for the payee", () => {
+    expect(nextPaymentRequestState("open", obs({ invoice: null, payer: "Inflight", delivery: "Failed" }))).toBe("failed");
+  });
+  test("completion still wins, and a held payment is not moved by a delivery record", () => {
+    expect(nextPaymentRequestState("waiting", obs({ invoice: null, payer: "Success", delivery: "Failed" }))).toBe("paid");
+    expect(nextPaymentRequestState("held", obs({ invoice: "Received", payer: "Inflight", delivery: "Failed" }))).toBe("held");
+  });
+});
+
 describe("a cancelled hold (group order closed, T-4/T-5 path)", () => {
   test("held and cancelled by the payee is refunded, even before the payer's pocket signs", () => {
     expect(nextPaymentRequestState("held", obs({ invoice: "Cancelled", payer: "Inflight" }))).toBe("refunded");

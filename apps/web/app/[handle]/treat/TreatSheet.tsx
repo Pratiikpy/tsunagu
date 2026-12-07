@@ -3,8 +3,9 @@
 import { ASSET_INFO, formatAmount, parseCkb, platformFee, TIP_MAX, TIP_MIN, type AssetId } from "@tsunagu/core";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import type { Pocket } from "@tsunagu/pocket";
-import { assetChoice, getPocket, requestStatus, tip, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import type { AssetChoice, Pocket } from "@tsunagu/pocket";
+import { assetChoice, getPocket, pocketNow, requestStatus, tip, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { PaymentFailed } from "../../_ui/PaymentFailed";
 import { Svg } from "../../_ui/Svg";
 import { LocalPrice } from "../../_ui/LocalPrice";
 
@@ -13,7 +14,7 @@ type State =
   | { kind: "working"; step: string }
   | { kind: "waiting"; returnsAt: string | null }
   | { kind: "paid"; receipt: string | null }
-  | { kind: "returned" }
+  | { kind: "returned"; pocketNow: bigint | null }
   | { kind: "not-enough"; have: bigint }
   | { kind: "error"; message: string; needsPocket: boolean };
 
@@ -57,11 +58,11 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
    * After the money leaves the pocket, follow the payment until it is final: keep signing (the
    * hub needs our signatures to finish it) and read the server's status, which records receipts.
    */
-  async function followUntilFinal(pocket: Pocket, id: string, paymentHash: string) {
+  async function followUntilFinal(pocket: Pocket, id: string, paymentHash: string, asset: AssetChoice) {
     while (alive.current) {
       const s = await requestStatus(id).catch(() => null);
       if (s?.status === "paid") { setState({ kind: "paid", receipt: s.receipt }); return; }
-      if (s?.status === "refunded" || s?.status === "failed" || s?.status === "expired") { setState({ kind: "returned" }); return; }
+      if (s?.status === "refunded" || s?.status === "failed" || s?.status === "expired") { setState({ kind: "returned", pocketNow: await pocketNow(pocket, asset) }); return; }
       if (s?.status === "waiting") setState({ kind: "waiting", returnsAt: s.returnsAt });
       await pocket.follow(paymentHash, POLL_MS).catch(() => undefined);
       await sleep(250);
@@ -83,9 +84,9 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
       if (have < amount) { setState({ kind: "not-enough", have }); return; }
       setState({ kind: "working", step: `Sending to ${name}…` });
       const { id, paymentHash, status } = await tip(pocket, handle, jar.id, amount, jar.messages ? note : "", asset);
-      if (status === "Failed") { setState({ kind: "returned" }); return; }
+      if (status === "Failed") { setState({ kind: "returned", pocketNow: await pocketNow(pocket, asset) }); return; }
       setState({ kind: "working", step: "Confirming…" });
-      await followUntilFinal(pocket, id, paymentHash);
+      await followUntilFinal(pocket, id, paymentHash, asset);
     } catch (e) {
       const message = e instanceof Error ? e.message : "Something went wrong.";
       setState({ kind: "error", message, needsPocket: /sign in/i.test(message) });
@@ -115,17 +116,10 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
   }
 
   if (state.kind === "returned") {
+    // The hub read the payment as failed or returned: it is final, so a new try can't pay twice.
     return (
-      <>
-        {close}
-        <div className="sheet-title" data-testid="tip-returned">
-          <span lang="ja" className="pill no">もう一度</span>
-          <h1 className="display">That didn&apos;t go through</h1>
-          <p>{name} didn&apos;t receive it, so the {fmt(amount)} stayed in, or came back to, your pocket. Nothing was taken.</p>
-        </div>
-        <button type="button" className="btn" onClick={() => setState({ kind: "idle" })}>Try again</button>
-        <Link href={`/${handle}`} className="btn second">Back to {name}&apos;s page</Link>
-      </>
+      <PaymentFailed name={name} handle={handle} amount={fmt(amount)} pocketNow={state.pocketNow === null ? null : fmt(state.pocketNow)}
+        retryLabel={`Try again: send ${fmt(amount)}`} onRetry={() => { void handleSend(); }} testId="tip-returned" />
     );
   }
 

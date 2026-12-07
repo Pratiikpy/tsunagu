@@ -273,6 +273,19 @@ export async function spendable(pocket: Pocket, asset: AssetId): Promise<bigint>
 }
 
 /**
+ * What the pocket can spend now in one channel, read from the hub, for the payment-failed screen.
+ * Null when the read fails: the screen then leaves the figure out rather than guess it.
+ */
+export async function pocketNow(pocket: Pocket, asset: AssetChoice | AssetId): Promise<bigint | null> {
+  try {
+    const channel = asset === "ckb" || asset === "rusd" ? payingChannel(pocket, asset) : asset;
+    return (await pocket.balance(channel))?.spendable ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Pay a payment request the server just made (an instant sale), from the channel in its asset. A
  * RUSD price is checked against the pocket's RUSD first, so "not enough" never reaches the hub.
  */

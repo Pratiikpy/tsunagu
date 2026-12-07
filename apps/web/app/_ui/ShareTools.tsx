@@ -1,24 +1,38 @@
 "use client";
 
 import qrcode from "qrcode-generator";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+
+/** The QR code for a link, as SVG markup generated here from the link itself (never from user markup). */
+export function qrSvg(url: string): string {
+  const qr = qrcode(0, "M");
+  qr.addData(url);
+  qr.make();
+  return qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+}
+
+/** The embed code for a creator's own website: a card that opens the real page to pay. */
+export function embedCode(embedUrl: string, title: string): string {
+  return `<iframe src="${embedUrl}" title="${title.replace(/"/g, "&quot;")}" width="360" height="200" style="border:0;border-radius:16px" loading="lazy"></iframe>`;
+}
+
+/** Copy text to the clipboard and remember which thing was copied, for the button's "Copied". */
+export function useCopy(): { copied: string | null; copy: (label: string, text: string) => Promise<void> } {
+  const [copied, setCopied] = useState<string | null>(null);
+  const copy = useCallback(async (label: string, text: string) => {
+    try { await navigator.clipboard.writeText(text); setCopied(label); } catch { setCopied(null); }
+  }, []);
+  return { copied, copy };
+}
 
 /**
  * Ways to sell a block outside the page: its pay link, a QR code to print or show at a stall, and
  * an embed card for the creator's own website.
  */
 export function ShareTools({ url, embedUrl, title, heading = "Sell it anywhere", hint = "Print it or show it at your stall: scanning opens this item, ready to pay." }: { url: string; embedUrl?: string; title: string; heading?: string; hint?: string }) {
-  const [copied, setCopied] = useState<string | null>(null);
-  const svg = useMemo(() => {
-    const qr = qrcode(0, "M");
-    qr.addData(url);
-    qr.make();
-    return qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
-  }, [url]);
-  const embed = embedUrl && `<iframe src="${embedUrl}" title="${title.replace(/"/g, "&quot;")}" width="360" height="200" style="border:0;border-radius:16px" loading="lazy"></iframe>`;
-  async function copy(label: string, text: string) {
-    try { await navigator.clipboard.writeText(text); setCopied(label); } catch { setCopied(null); }
-  }
+  const { copied, copy } = useCopy();
+  const svg = useMemo(() => qrSvg(url), [url]);
+  const embed = embedUrl && embedCode(embedUrl, title);
   return (
     <section className="card share-tools" aria-labelledby="share-title" style={{ gap: 10 }} data-testid="share-tools">
       <strong id="share-title">{heading}</strong>

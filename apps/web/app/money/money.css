@@ -1,0 +1,158 @@
+/* The creator's money (boards V3Money on a phone, S_DeskMoney at 1100 px and wider). */
+
+.money-page .m-desk, .money-page .m-desk-inline, .money-page .m-desk-pattern, .money-page .m-head-right { display: none; }
+.money-body { gap: 14px; border-top: 0; }
+.money-body h2 { margin: 0; }
+
+/* Waiting for you */
+.m-waiting { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "bell text" "btn btn"; gap: 12px; align-items: start;
+  background: var(--yuzu-light); border: var(--outline); border-radius: 26px; box-shadow: var(--s2); padding: 14px; }
+.m-bell { grid-area: bell; width: 38px; height: 38px; border-radius: 12px; border: var(--outline); background: var(--yuzu); display: flex; align-items: center; justify-content: center; }
+.m-bell svg { width: 20px; height: 20px; }
+.m-waiting-text { grid-area: text; }
+.m-waiting h2 { font-size: 14px; font-weight: 900; line-height: 1.35; }
+.m-waiting p { margin: 2px 0 0; font-size: 13.5px; font-weight: 700; line-height: 1.4; }
+.m-faces { display: none; }
+.m-accept { grid-area: btn; height: 54px; }
+.m-accept svg { width: 20px; height: 20px; }
+
+/* Earned this month, split by kind (one bar per asset) */
+.m-earned { display: flex; flex-direction: column; gap: 8px; }
+.m-earned h2, .m-latest-card h2 { font-size: 13.5px; font-weight: 900; color: var(--sub); }
+.m-big { font-size: 36px; line-height: 1.05; overflow-wrap: anywhere; }
+.m-splits { display: flex; flex-direction: column; gap: 14px; }
+.m-split { display: flex; flex-direction: column; gap: 8px; }
+.m-bar { display: flex; height: 14px; border: var(--outline); border-radius: 999px; overflow: hidden; background: var(--white); }
+.m-bar > span { display: block; height: 100%; min-width: 4px; border-right: 2px solid var(--ink); box-sizing: border-box; }
+.m-bar > span:last-child { border-right: 0; flex-grow: 1; }
+.m-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; font-weight: 900; }
+.m-legend li { display: flex; align-items: center; gap: 5px; }
+.m-dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--ink); flex-shrink: 0; }
+
+/* Group orders: phone cards */
+.m-orders { display: flex; flex-direction: column; gap: 8px; }
+.m-card-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.m-orders > .m-card-head h2 { font-family: var(--font-body); font-size: 13.5px; font-weight: 900; color: var(--sub); }
+.m-head-actions { margin-left: auto; display: flex; gap: 10px; }
+.btn.m-small { width: auto; height: 38px; padding: 0 12px; font-family: var(--font-body); font-weight: 900; font-size: 13px; border-radius: 14px; gap: 6px; }
+.btn.m-small svg { width: 16px; height: 16px; }
+.m-order-cards { list-style: none; margin: 0; padding: 4px 14px; background: var(--white); border: var(--outline); border-radius: 24px; box-shadow: var(--s2); }
+.m-order-cards li + li { border-top: 2px dashed var(--fuji); }
+.m-order-card { display: flex; align-items: center; gap: 12px; padding: 10px 0; color: var(--ink); text-decoration: none; }
+.m-order-card .grow { flex-grow: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.m-order-card strong { font-weight: 900; font-size: 14px; overflow-wrap: anywhere; }
+.m-order-card .sub { font-size: 12px; }
+.m-order-card:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; border-radius: 12px; }
+.m-thread { display: block; width: 210px; max-width: 100%; }
+.m-thread svg { display: block; width: 100%; height: auto; }
+.m-thread.compact { width: 210px; }
+.m-goal { width: 210px; max-width: 100%; }
+.m-goal .amount-bar { height: 12px; }
+.m-seal { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%; flex-shrink: 0; box-sizing: border-box;
+  border: 2px solid var(--seal); box-shadow: inset 0 0 0 2px var(--white), inset 0 0 0 3.5px var(--seal); background: var(--white); color: var(--seal); line-height: 1.05; }
+.m-seal .display { font-size: 11px; } .m-seal [lang] { font-size: 8px; font-weight: 900; letter-spacing: .06em; }
+.m-seal.long .display { font-size: 9px; }
+.m-empty { margin: 0; font-size: 13.5px; font-weight: 700; color: var(--sub); line-height: 1.45; }
+
+/* Latest */
+.m-latest-card { display: flex; flex-direction: column; gap: 4px; }
+.m-latest { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.m-latest li { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 4px 0; }
+.m-latest li.back .m-amount { text-decoration: line-through; text-decoration-thickness: 2px; color: var(--sub); }
+.m-tile { width: 34px; height: 34px; border-radius: 11px; border: var(--outline); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.m-tile svg { width: 17px; height: 17px; }
+.m-latest .grow { flex-grow: 1; display: flex; flex-direction: column; min-width: 0; }
+.m-latest .row-title a { color: var(--ink); text-decoration: none; }
+.m-latest .row-title a:hover, .m-latest .row-title a:focus-visible { text-decoration: underline; }
+.m-amount { font-size: 16px; white-space: nowrap; }
+
+.m-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.m-tools .see-all { grid-column: 1 / -1; }
+
+/* ---- Desktop (board S_DeskMoney) ---- */
+@media (min-width: 1100px) {
+  .money-page .m-phone { display: none; }
+  .money-page .m-desk { display: block; }
+  .money-page .m-desk-inline { display: inline-flex; }
+  .money-page .m-head-right { display: flex; }
+
+  .money-page .money-scene { height: 88px; background: var(--yuzu-light); display: flex; align-items: center; padding: 0 28px 0 32px; gap: 16px; }
+  .money-page .money-scene > .m-phone-art { display: none; }
+  .money-page .m-desk-pattern { display: block; position: absolute; inset: 0; overflow: hidden; }
+  .money-page .m-desk-pattern svg { width: 100%; height: 88px; }
+  .money-page .money-title { position: relative; left: auto; top: auto; flex-direction: row; align-items: baseline; gap: 12px; }
+  .money-page .money-title h1 { font-size: 32px; }
+  .money-page .money-title span { font-size: 15px; color: var(--ink); }
+  .m-head-right { position: relative; margin-left: auto; align-items: center; gap: 18px; }
+  .m-desk-art { display: block; width: 140px; height: 80px; }
+  .m-picker { display: flex; align-items: center; gap: 12px; font-weight: 900; font-size: 14px; }
+  .m-picker select { height: 44px; border: var(--outline); border-radius: 14px; box-shadow: var(--s1); background: var(--white); font: inherit; font-weight: 900; font-size: 14px; padding: 0 12px; color: var(--ink); cursor: pointer; }
+  .m-picker select:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+  .phone.wide.money-page .pocket-body.money-body { max-width: none; padding: 24px 32px 40px; display: grid; gap: 22px 26px; align-items: stretch;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    grid-template-areas: "wait wait" "chart month" "orders orders" "latest tools" "start start"; }
+  .m-waiting { grid-area: wait; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "bell text faces btn"; align-items: center; gap: 18px; padding: 18px 20px; border-radius: 28px; }
+  .m-bell { width: 52px; height: 52px; border-radius: 16px; }
+  .m-bell svg { width: 26px; height: 26px; }
+  .m-waiting h2 { font-family: var(--font-display); font-weight: 400; font-size: 21px; }
+  .m-waiting p { font-size: 14px; }
+  .m-faces { grid-area: faces; display: flex; gap: 6px; }
+  .m-face { width: 42px; height: 42px; border-radius: 50%; border: var(--outline); background: var(--matcha-light); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .m-face svg { width: 38px; height: 38px; }
+  .m-face.avatar-cat { background: var(--yuzu-light); } .m-face.avatar-drop { background: var(--drop); } .m-face.avatar-bunny, .m-face.avatar-mochi { background: var(--sakura-light); }
+  .m-accept { width: auto; height: 56px; padding: 0 26px; font-size: 20px; }
+
+  .money-body .card { border-radius: 28px; padding: 20px 24px; gap: 12px; }
+  .money-body .card h2.display, .m-orders h2.display { font-size: 22px; font-weight: 400; }
+  .m-chart-card { grid-area: chart; display: flex; flex-direction: column; }
+  .m-chart-card > .m-empty { margin: auto 0; text-align: center; padding: 24px 8px; }
+  .m-chart-card .m-card-head { justify-content: space-between; }
+  .m-key { list-style: none; margin: 0 0 0 auto; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13.5px; font-weight: 900; }
+  .m-key li { display: flex; align-items: center; gap: 7px; }
+  .m-swatch { width: 16px; height: 16px; border-radius: 5px; border: var(--outline); }
+  .m-chart-wrap { display: flex; flex-direction: column; gap: 4px; }
+  .m-chart { width: 100%; height: auto; display: block; }
+  .m-axis { font: 700 12.5px var(--font-body); fill: var(--ink); }
+  .m-axis.sel { font-weight: 900; text-decoration: underline; }
+  .m-bar-total { font: 400 14px var(--font-display); fill: var(--ink); }
+
+  .m-month-card { grid-area: month; display: flex; flex-direction: column; }
+  .m-month-body { display: flex; align-items: center; gap: 22px; flex-grow: 1; }
+  .m-donuts { display: flex; flex-direction: column; gap: 12px; flex-shrink: 0; }
+  .m-donut { position: relative; width: 150px; height: 150px; }
+  .m-donut svg { width: 150px; height: 150px; display: block; }
+  .m-donut-mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 34px; }
+  .m-donut-mid span { font-size: 11px; font-weight: 900; color: var(--sub); }
+  .m-donut-mid strong { font-size: 15px; line-height: 1.15; overflow-wrap: anywhere; }
+  .m-figures { margin: 0; flex-grow: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .m-figures > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: var(--outline); border-radius: 16px; padding: 9px 14px; background: var(--white); box-shadow: var(--s1); }
+  .m-figures > div.paid { background: var(--matcha-light); } .m-figures > div.held { background: var(--fuji-light); } .m-figures > div.wait { background: var(--yuzu-light); }
+  .m-figures dt { font-size: 13.5px; font-weight: 900; }
+  .m-figures dd { margin: 0; font-size: 17px; text-align: right; overflow-wrap: anywhere; }
+
+  .m-orders { grid-area: orders; background: var(--white); border: var(--outline); border-radius: 28px; box-shadow: var(--s2); padding: 20px 24px 14px; gap: 12px; }
+  .m-orders > .m-card-head h2 { font-family: var(--font-display); font-weight: 400; color: var(--ink); }
+  .btn.m-small { height: 44px; padding: 0 16px; font-size: 14px; }
+  .m-table-wrap { overflow-x: auto; }
+  .m-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .m-table th { text-align: left; font-size: 12.5px; font-weight: 900; color: var(--sub); padding: 0 12px 10px 0; border-bottom: var(--outline); }
+  .m-table td { padding: 12px 12px 12px 0; border-bottom: 2px dashed var(--fuji); vertical-align: middle; font-weight: 700; }
+  .m-table tbody tr:last-child td { border-bottom: 0; }
+  .m-table .m-status-col { text-align: center; width: 76px; padding-right: 0; }
+  .m-cell-order { display: flex; align-items: center; gap: 12px; }
+  .m-cell-order svg { width: 34px; height: 34px; }
+  .m-cell-order a { font-weight: 900; color: var(--ink); text-decoration: none; }
+  .m-cell-order a:hover, .m-cell-order a:focus-visible { text-decoration: underline; }
+  .m-cell-joined, .m-cell-money { display: flex; flex-direction: column; gap: 4px; }
+  .m-cell-joined .m-thread, .m-cell-joined .m-goal { width: 176px; }
+  .m-cell-money strong { font-family: var(--font-display); font-weight: 400; font-size: 17px; }
+  .m-cell-money .sub, .m-cell-joined .sub { font-size: 12px; }
+  .m-table .m-seal { width: 56px; height: 56px; }
+  .m-table .m-seal .display { font-size: 12px; }
+
+  .m-latest-card { grid-area: latest; align-self: start; background: var(--white); border: var(--outline); border-radius: 28px; box-shadow: var(--s2); padding: 18px 24px; gap: 6px; }
+  .m-latest-card h2 { font-family: var(--font-display); font-weight: 400; color: var(--ink); font-size: 22px; }
+  .m-tools { grid-area: tools; align-self: start; background: var(--white); border: var(--outline); border-radius: 28px; box-shadow: var(--s2); padding: 18px; }
+  .m-start { grid-area: start; }
+}

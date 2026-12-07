@@ -1,0 +1,101 @@
+import { ASSETS, assetOf, type AssetId } from "./assets.js";
+
+/**
+ * What a creator earned, split the way she thinks of it: by the kind of block that took the money.
+ * Every figure stays in its own asset; CKB and RUSD are never added together.
+ */
+export const EARNING_KINDS = ["orders", "treats", "unlocks", "shop", "clubs", "questions", "other"] as const;
+export type EarningKind = (typeof EARNING_KINDS)[number];
+
+export const EARNING_KIND_LABEL: Readonly<Record<EarningKind, string>> = {
+  orders: "Orders", treats: "Treats", unlocks: "Unlocks", shop: "Shop", clubs: "Clubs", questions: "Questions", other: "Other",
+};
+
+/** Which payment purposes each kind covers, for a legend's description. */
+export const EARNING_KIND_COVERS: Readonly<Record<EarningKind, string>> = {
+  orders: "group orders and goals", treats: "tip jars", unlocks: "unlocks and chapters", shop: "shop items and invoices",
+  clubs: "memberships", questions: "questions, commissions and bookings", other: "apps, split shares and settle-up",
+};
+
+const PURPOSE_KIND: Readonly<Record<string, EarningKind>> = {
+  group_order: "orders", goal: "orders", tip: "treats", unlock: "unlocks", metered: "unlocks",
+  shop_item: "shop", invoice: "shop", membership: "clubs", ask: "questions",
+};
+
+export function earningKind(purpose: string): EarningKind {
+  return PURPOSE_KIND[purpose] ?? "other";
+}
+
+export interface KindPart { readonly kind: EarningKind; readonly amount: bigint }
+/** One asset's earnings, with the parts per kind in the fixed kind order (kinds with nothing left out). */
+export interface KindSplit { readonly asset: AssetId; readonly total: bigint; readonly parts: readonly KindPart[] }
+
+export interface EarningRow { readonly purpose: string; readonly assetId: string | null | undefined; readonly amount: bigint }
+
+/** Earnings split by kind, one split per asset that has any (CKB first). */
+export function splitByKind(rows: Iterable<EarningRow>): KindSplit[] {
+  const sums = new Map<AssetId, Map<EarningKind, bigint>>();
+  for (const row of rows) {
+    if (row.amount === 0n) continue;
+    const asset = assetOf(row.assetId);
+    const kinds = sums.get(asset) ?? new Map<EarningKind, bigint>();
+    const kind = earningKind(row.purpose);
+    kinds.set(kind, (kinds.get(kind) ?? 0n) + row.amount);
+    sums.set(asset, kinds);
+  }
+  return ASSETS.flatMap((asset) => {
+    const kinds = sums.get(asset);
+    if (!kinds) return [];
+    const parts = EARNING_KINDS.flatMap((kind) => {
+      const amount = kinds.get(kind) ?? 0n;
+      return amount !== 0n ? [{ kind, amount }] : [];
+    });
+    const total = parts.reduce((s, p) => s + p.amount, 0n);
+    return total !== 0n ? [{ asset, total, parts }] : [];
+  });
+}
+
+/** "2026-12": a moment's month, in UTC. */
+export function monthKey(at: Date): string {
+  return `${at.getUTCFullYear()}-${String(at.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+/** The `n` months up to and including `now`'s, oldest first. */
+export function lastMonths(now: Date, n: number): string[] {
+  return Array.from({ length: n }, (_, i) => monthKey(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (n - 1 - i), 1))));
+}
+
+/** The first instant of a month and of the month after it (UTC), or null for anything that isn't "YYYY-MM". */
+export function monthRange(month: string): { start: Date; end: Date } | null {
+  const m = /^(\d{4})-(\d{2})$/.exec(month);
+  if (!m) return null;
+  const year = Number(m[1]);
+  const index = Number(m[2]) - 1;
+  if (index < 0 || index > 11) return null;
+  return { start: new Date(Date.UTC(year, index, 1)), end: new Date(Date.UTC(year, index + 1, 1)) };
+}
+
+export interface MonthEarnings { readonly month: string; readonly total: bigint; readonly parts: readonly KindPart[] }
+/** One asset's months, oldest first, and the biggest month (to scale a chart). */
+export interface AssetMonths { readonly asset: AssetId; readonly months: readonly MonthEarnings[]; readonly peak: bigint }
+
+/** Earnings per month for the months given, one chart per asset that earned in any of them. */
+export function earningsByMonth(rows: Iterable<EarningRow & { readonly at: Date }>, months: readonly string[]): AssetMonths[] {
+  const byMonth = new Map<string, EarningRow[]>(months.map((m) => [m, []]));
+  for (const row of rows) byMonth.get(monthKey(row.at))?.push(row);
+  const splits = months.map((month) => ({ month, splits: splitByKind(byMonth.get(month) ?? []) }));
+  return ASSETS.flatMap((asset) => {
+    const series = splits.map(({ month, splits: s }) => {
+      const split = s.find((x) => x.asset === asset);
+      return { month, total: split?.total ?? 0n, parts: split?.parts ?? [] };
+    });
+    const peak = series.reduce((p, m) => (m.total > p ? m.total : p), 0n);
+    return peak > 0n ? [{ asset, months: series, peak }] : [];
+  });
+}
+
+/** `part` as a percentage of `whole`, to two decimals, computed exactly on the amounts. Zero of nothing. */
+export function shareOf(part: bigint, whole: bigint): number {
+  if (whole <= 0n) return 0;
+  return Number((part * 10_000n) / whole) / 100;
+}

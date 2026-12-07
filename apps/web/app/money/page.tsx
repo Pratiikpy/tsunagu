@@ -1,96 +1,205 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { and, eq, gte } from "drizzle-orm";
-import { addToTotals, formatAmount, formatTotals, isZeroTotals, sumByAsset, totalsEntries, type AssetTotals } from "@tsunagu/core";
-import { paymentRequests } from "@tsunagu/db";
-import { campaignView, liveCampaignIds } from "@/lib/campaigns";
-import { currentUser, db } from "@/lib/server";
+import { EARNING_KINDS, earningsByMonth, formatTotals, isZeroTotals, lastMonths, monthKey, monthRange, splitByKind } from "@tsunagu/core";
+import { heldFor, incomingPayments, moneyOrders, paidBetween, returnedBetween, waitingFor } from "@/lib/money";
+import { currentUser } from "@/lib/server";
 import { ICONS as MONEY } from "../_boards/V3Money";
+import { ICONS as DM } from "../_boards/S_DeskMoney";
+import { avatarArt } from "../_ui/CreatorAvatar";
 import { CreatorNav } from "../_ui/CreatorNav";
+import { KIND_ICON } from "../_ui/kindIcons";
 import { Svg } from "../_ui/Svg";
-import { LocalTime } from "../_ui/LocalTime";
-import { Thread } from "../_ui/Thread";
-import { recentActivity } from "../pocket/activity";
+import { Donut, KindLegend, LatestList, longMonth, MonthChart, OrderCards, OrdersTable, SplitBars } from "./MoneyParts";
+import { MonthPicker } from "./MonthPicker";
+import "./money.css";
 
 export const metadata: Metadata = { title: "Money" };
 
-const KIND: Record<string, string> = { tip: "Treats", group_order: "Orders" };
-const MONTH = new Intl.DateTimeFormat("en-GB", { month: "long" });
+/** Months a creator can look back on, and how many the chart shows. */
+const PICKABLE_MONTHS = 12;
+const CHART_MONTHS = 6;
+const LATEST_SHORT = 5;
+const LATEST_ALL = 60;
+const ORDERS_SHORT = 6;
+const ORDERS_ALL = 200;
 
-/** The creator's money (design board V3Money): what waits for her, what she earned, her orders. */
-export default async function MoneyPage() {
+type Search = Promise<{ month?: string; latest?: string; orders?: string }>;
+
+/** "within 18 hours": how long until the first waiting payment goes back. */
+function within(iso: string): string {
+  const ms = Date.parse(iso) - Date.now();
+  if (ms <= 60_000) return "within a minute";
+  const min = Math.round(ms / 60_000);
+  if (min < 90) return `within ${min} minutes`;
+  const h = Math.round(ms / 3_600_000);
+  if (h < 48) return `within ${h} hours`;
+  return `within ${Math.round(ms / 86_400_000)} days`;
+}
+
+/** "ren, kei and nao" / "ren, kei and 3 others". */
+function names(list: ReadonlyArray<{ name: string }>, people: number): string {
+  const shown = list.map((p) => p.name);
+  if (people > shown.length) return `${shown.slice(0, 2).join(", ")} and ${people - 2} others`;
+  return shown.length > 1 ? `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}` : (shown[0] ?? "the people who sent them");
+}
+
+/**
+ * The creator's money (boards V3Money on a phone, S_DeskMoney on a desktop): what waits for her,
+ * what she earned by kind and by month, her group orders, and the newest payments. Every figure is
+ * per asset; CKB and RUSD are never added together.
+ */
+export default async function MoneyPage({ searchParams }: { searchParams: Search }) {
   const user = await currentUser();
   if (!user) redirect("/signin");
   if (!user.handle) redirect("/start");
-  const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
-  const [waiting, earnedRows, orderIds, activity] = await Promise.all([
-    db.select({ assetId: paymentRequests.assetId, amount: paymentRequests.assetAmount }).from(paymentRequests).where(and(eq(paymentRequests.payeeUserId, user.id), eq(paymentRequests.status, "waiting"))),
-    db.select({ purpose: paymentRequests.purpose, assetId: paymentRequests.assetId, amount: paymentRequests.assetAmount }).from(paymentRequests)
-      .where(and(eq(paymentRequests.payeeUserId, user.id), eq(paymentRequests.status, "paid"), gte(paymentRequests.updatedAt, monthStart))),
-    liveCampaignIds(user.id),
-    recentActivity(user.id, 30),
+  const q = await searchParams;
+  const now = new Date();
+  const current = monthKey(now);
+  const pickable = lastMonths(now, PICKABLE_MONTHS);
+  const month = q.month && pickable.includes(q.month) ? q.month : current;
+  const range = monthRange(month);
+  if (!range) redirect("/money");
+  const chartMonths = lastMonths(range.start, CHART_MONTHS);
+  const firstChartMonth = chartMonths[0] ?? month;
+  const chartFrom = monthRange(firstChartMonth)?.start ?? range.start;
+  const allLatest = q.latest === "all";
+  const allOrders = q.orders === "all";
+
+  const [paid, waiting, held, back, latest, orders] = await Promise.all([
+    paidBetween(user.id, chartFrom, range.end),
+    waitingFor(user.id),
+    heldFor(user.id),
+    returnedBetween(user.id, range.start, range.end),
+    incomingPayments(user.id, allLatest ? LATEST_ALL : LATEST_SHORT + 1),
+    moneyOrders(user.id, allOrders ? ORDERS_ALL : ORDERS_SHORT),
   ]);
-  const orders = (await Promise.all(orderIds.map((id) => campaignView(id)))).filter((o) => o !== null);
-  const waitingTotals = sumByAsset(waiting);
-  // Earned per kind, kept apart per asset: RUSD is never added to CKB.
-  const byKind = new Map<string, AssetTotals>();
-  for (const r of earnedRows) { const kind = KIND[r.purpose] ?? "Other"; byKind.set(kind, addToTotals(byKind.get(kind) ?? {}, r.assetId, r.amount)); }
-  const earned = sumByAsset(earnedRows);
-  const kindPills = [...byKind.entries()].flatMap(([kind, totals]) => totalsEntries(totals).map(([asset, amount]) => ({ key: `${kind}-${asset}`, text: `${kind} ${formatAmount(amount, asset)}` })));
-  const incoming = activity.filter((a) => BigInt(a.amount) > 0n || a.status === "refunded").slice(0, 8);
+  const inMonth = paid.filter((r) => r.at >= range.start && r.at < range.end);
+  const splits = splitByKind(inMonth);
+  const earned = Object.fromEntries(splits.map((s) => [s.asset, s.total]));
+  const charts = earningsByMonth(paid, chartMonths);
+  const kindsShown = EARNING_KINDS.filter((k) => charts.some((c) => c.months.some((m) => m.parts.some((p) => p.kind === k))));
+  const shortLatest = allLatest ? latest : latest.slice(0, LATEST_SHORT);
+  const moreLatest = !allLatest && latest.length > LATEST_SHORT;
+  const monthName = longMonth(month);
+  const shortName = monthName.slice(0, 3);
+  const isCurrent = month === current;
+  const pickerMonths = pickable.map((m) => ({ value: m, label: `${longMonth(m)} ${m.slice(0, 4)}` }));
+  const linkWith = (key: "latest" | "orders", on: boolean) => {
+    const p = new URLSearchParams();
+    if (q.month && q.month !== current) p.set("month", month);
+    if (key === "latest" ? on : allLatest) p.set("latest", "all");
+    if (key === "orders" ? on : allOrders) p.set("orders", "all");
+    const s = p.toString();
+    return s ? `/money?${s}` : "/money";
+  };
+
   return (
-    <div className="phone wide">
+    <div className="phone wide money-page">
       <header className="money-scene">
-        <img src="/art/boardv3money-1.svg" alt="" />
+        <img className="m-phone-art" src="/art/boardv3money-1.svg" alt="" />
+        <span className="m-desk-pattern"><Svg svg={DM[5]} /></span>
         <div className="money-title"><h1 className="display">Money</h1><span lang="ja">おかね</span></div>
+        <div className="m-head-right">
+          <MonthPicker months={pickerMonths} selected={month} />
+          <img className="m-desk-art" src="/art/s_deskmoney-1.svg" alt="" width={140} height={80} />
+        </div>
       </header>
-      <main className="pocket-body" style={{ borderTop: 0, gap: 14 }}>
-        {waiting.length > 0 && (
-          <section aria-label="Waiting for you" className="card" style={{ background: "var(--yuzu-light)", gap: 10 }} data-testid="money-waiting">
-            <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
-              <span className="tile" style={{ background: "var(--yuzu)" }}><Svg svg={MONEY[0]} /></span>
-              <p style={{ margin: 0, fontSize: 14, fontWeight: 700, lineHeight: 1.4 }}><strong>{waiting.length} {waiting.length === 1 ? "payment is" : "payments are"} waiting for you.</strong> Open your pocket to accept {waiting.length === 1 ? "it" : "them"} before {waiting.length === 1 ? "it goes" : "they go"} back.</p>
+
+      <main className="pocket-body money-body">
+        {waiting.count > 0 && (
+          <section aria-labelledby="waiting-title" className="m-waiting" data-testid="money-waiting">
+            <span className="m-bell"><Svg svg={DM[6]} /></span>
+            <div className="m-waiting-text">
+              <h2 id="waiting-title">{waiting.count} {waiting.count === 1 ? "payment is" : "payments are"} waiting for you</h2>
+              <p>Accept {waiting.firstExpiry ? within(waiting.firstExpiry) : "soon"} or {waiting.count === 1 ? "it goes" : "they go"} back to {names(waiting.payers, waiting.people)}. Opening your pocket accepts {waiting.count === 1 ? "it" : waiting.count === 2 ? "both" : "them all"} at once.</p>
             </div>
-            <Link href="/pocket" className="btn" style={{ height: 52 }}>Accept {formatTotals(waitingTotals)}</Link>
+            <span className="m-faces" aria-hidden="true">{waiting.payers.map((p, i) => <span key={i} className={`m-face avatar-${p.avatar}`}><Svg svg={avatarArt(p.avatar)} /></span>)}</span>
+            <Link href="/pocket" className="btn m-accept press"><Svg svg={DM[10]} />Accept {formatTotals(waiting.totals)}</Link>
           </section>
         )}
-        <nav aria-label="Selling tools" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-          <Link href="/home/invoices" className="btn second plain" data-testid="money-invoices">Invoices</Link>
-          <Link href="/home/shop-orders" className="btn second plain">Orders to send</Link>
-          <Link href="/home/stats" className="btn second plain" data-testid="money-stats" style={{ gridColumn: "1 / -1" }}>Stats</Link>
-        </nav>
-        {/* A file download, not a page: a plain link (prefetching a CSV would waste a query). */}
-        <a href="/api/money/export" className="see-all" download data-testid="money-export" style={{ alignSelf: "flex-start" }}>Download all payments (CSV, for your records)</a>
-        <section aria-labelledby="earned-title" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <div className="kv"><h2 id="earned-title" style={{ margin: 0, fontSize: 13.5, fontWeight: 900, color: "var(--sub)" }}>Earned this month</h2><span className="sub">{MONTH.format(new Date())}</span></div>
-          <div className="card" style={{ gap: 8 }}>
-            <span className="display" style={{ fontSize: 30 }} data-testid="money-earned">{formatTotals(earned)}</span>
-            <div className="ways">{kindPills.map((p) => <span key={p.key} className="pill">{p.text}</span>)}</div>
-            {isZeroTotals(earned) && <span className="sub">Paid treats and orders this month add up here.</span>}
+
+        <section aria-labelledby="earned-title" className="m-earned m-phone">
+          <div className="kv"><h2 id="earned-title">{isCurrent ? "Earned this month" : `Earned in ${monthName}`}</h2><span className="sub">{monthName}</span></div>
+          {splits.length > 0 ? <SplitBars splits={splits} /> : (
+            <>
+              <span className="display m-big" data-testid="money-earned">0 CKB</span>
+              <p className="sub" style={{ margin: 0 }}>{isCurrent ? "Paid treats, orders and sales this month add up here." : `Nothing was paid to you in ${monthName}.`}</p>
+            </>
+          )}
+          {splits.length > 0 && <span className="sr-only" data-testid="money-earned">{formatTotals(earned)}</span>}
+        </section>
+
+        <section aria-labelledby="chart-title" className="card m-chart-card m-desk">
+          <div className="m-card-head"><h2 id="chart-title" className="display">Earned by month</h2>{kindsShown.length > 0 && <KindLegend kinds={kindsShown} />}</div>
+          {charts.length === 0 ? (
+            <p className="m-empty">Nothing paid to you from {longMonth(firstChartMonth)} to {monthName} yet. Treats, orders and sales show here month by month.</p>
+          ) : charts.map((c) => (
+            <div key={c.asset} className="m-chart-wrap">
+              {charts.length > 1 && <span className="label">{c.asset === "ckb" ? "In CKB" : "In RUSD"}</span>}
+              <MonthChart chart={c} selected={month} current={current} />
+            </div>
+          ))}
+        </section>
+
+        <section aria-labelledby="month-title" className="card m-month-card m-desk">
+          <h2 id="month-title" className="display">{isCurrent ? `${monthName} so far` : monthName}</h2>
+          <div className="m-month-body">
+            <div className="m-donuts">
+              {splits.length > 0 ? splits.map((s) => <Donut key={s.asset} split={s} month={month} />) : (
+                <div className="m-donut empty"><svg viewBox="0 0 160 160" aria-hidden="true"><circle cx={80} cy={80} r={62} fill="none" stroke="#2E2430" strokeWidth={30} /><circle cx={80} cy={80} r={62} fill="none" stroke="#FBF6EE" strokeWidth={26} /><circle cx={80} cy={80} r={47} fill="#FFFFFF" stroke="#2E2430" strokeWidth={2} /></svg>
+                  <span className="m-donut-mid"><span>{monthName}</span><strong className="display">0 CKB</strong></span></div>
+              )}
+            </div>
+            <dl className="m-figures">
+              <div className="paid"><dt>Paid to you</dt><dd className="display">{formatTotals(earned)}</dd></div>
+              <div className="held"><dt>Held right now</dt><dd className="display">{formatTotals(held)}</dd></div>
+              <div className="wait"><dt>Waiting for you</dt><dd className="display">{formatTotals(waiting.totals)}</dd></div>
+              <div><dt>Came back to fans in {shortName}</dt><dd className="display">{formatTotals(back)}</dd></div>
+            </dl>
           </div>
         </section>
-        {orders.length > 0 && (
-          <section aria-label="Group orders" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            {orders.map((o) => (
-              <Link key={o.id} href={`/home/orders/${o.id}`} className="card press" style={{ textDecoration: "none", color: "var(--ink)", gap: 6 }}>
-                <div className="kv"><strong style={{ textAlign: "left" }}>{o.title}</strong><span className="stamp">{o.status === "filled" ? "Full" : o.status === "open" ? "Open" : "Settling"}</span></div>
-                <Thread joined={o.joined} target={o.target} />
-                <span className="sub">{formatAmount(BigInt(o.unitPrice) * BigInt(o.joined), o.assetId)} held · {o.joined} of {o.target} · closes <LocalTime iso={o.deadline} style="date" /></span>
-              </Link>
-            ))}
-          </section>
-        )}
-        <section className="activity" aria-labelledby="latest-title">
-          <h2 id="latest-title">Latest</h2>
-          {incoming.length === 0 ? <p className="sub">Payments to you show up here.</p> : (
-            <ul>{incoming.map((a) => (
-              <li key={a.id}><span className="grow"><span className="row-title">{a.title}</span><span className="sub">{a.detail} · <LocalTime iso={a.at} style="date" /></span></span>
-                <span className="display act-amount">{formatAmount(BigInt(a.amount) < 0n ? -BigInt(a.amount) : BigInt(a.amount), a.asset)}</span><span className="stamp">{a.status === "paid" ? "Paid" : a.status === "held" ? "Held" : a.status === "waiting" ? "Waiting" : "Returned"}</span></li>
-            ))}</ul>
+
+        <section aria-labelledby="orders-title" className="m-orders">
+          <div className="m-card-head">
+            <h2 id="orders-title" className="display">Group orders</h2>
+            <span className="m-head-actions">
+              <Link href="/home/orders/new" className="btn second plain m-small press"><Svg svg={DM[12]} />New group order</Link>
+              <a href="/api/money/export" download className="btn second plain m-small press m-desk-inline"><Svg svg={DM[13]} />Export</a>
+            </span>
+          </div>
+          {orders.orders.length === 0 ? (
+            <p className="m-empty">No group orders or goals yet. Start one and everyone is charged only if enough people join.</p>
+          ) : (
+            <>
+              <div className="m-phone"><OrderCards orders={orders.orders} /></div>
+              <div className="m-desk m-table-wrap"><OrdersTable orders={orders.orders} /></div>
+              {orders.total > orders.orders.length && <Link href={linkWith("orders", true)} className="see-all" scroll={false}>See all {orders.total}</Link>}
+              {allOrders && orders.total > ORDERS_SHORT && <Link href={linkWith("orders", false)} className="see-all" scroll={false}>Show fewer</Link>}
+            </>
           )}
         </section>
-        <Link href="/pocket" className="btn second plain">Open my pocket</Link>
+
+        <section aria-labelledby="latest-title" className="m-latest-card">
+          <div className="kv"><h2 id="latest-title">Latest</h2>{moreLatest && <Link href={linkWith("latest", true)} className="see-all" scroll={false} data-testid="money-see-all">See all</Link>}
+            {allLatest && <Link href={linkWith("latest", false)} className="see-all" scroll={false}>Show fewer</Link>}</div>
+          {shortLatest.length === 0 ? <p className="sub" style={{ margin: 0 }}>Payments to you show up here.</p> : <LatestList rows={shortLatest} icons={KIND_ICON} />}
+        </section>
+
+        <nav aria-label="Selling tools" className="m-tools">
+          <Link href="/home/invoices" className="btn second plain" data-testid="money-invoices">Invoices</Link>
+          <Link href="/home/shop-orders" className="btn second plain">Orders to send</Link>
+          <Link href="/home/stats" className="btn second plain" data-testid="money-stats">Stats</Link>
+          <Link href="/pocket" className="btn second plain">Open my pocket</Link>
+          {/* A file download, not a page: a plain link (prefetching a CSV would waste a query). */}
+          <a href="/api/money/export" className="see-all" download data-testid="money-export">Download all payments (CSV, for your records)</a>
+        </nav>
+        {isZeroTotals(held) && isZeroTotals(earned) && waiting.count === 0 && latest.length === 0 && (
+          <div className="note-row m-start" style={{ background: "var(--fuji-light)" }}>
+            <Svg svg={MONEY[0]} />
+            <p>Nothing has been paid to you yet. Share your page, and every treat, order and sale lands here, straight to your pocket.</p>
+          </div>
+        )}
       </main>
       <CreatorNav current="money" handle={user.handle} />
     </div>

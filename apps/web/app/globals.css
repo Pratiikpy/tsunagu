@@ -4,6 +4,8 @@
   --sakura: #F4B6C2; --sakura-light: #FBE3E8; --matcha: #BCDDB7; --matcha-light: #E6F2E3;
   --fuji: #CBC3EC; --fuji-light: #ECE8F8; --yuzu: #F6D98A; --yuzu-light: #FCF0CC;
   --akane: #D9434E; --seal: #B8323C; --drop: #D7EAF3; --ink-blue: #24417A;
+  /* Two more pastels for the money screens' kinds of earning (questions, other). */
+  --kaki: #F5C6A5; --washi-deep: #EFE4D2;
   --s1: 0 3px 0 var(--ink); --s2: 0 4px 0 var(--ink); --s3: 0 5px 0 var(--ink);
   --outline: 2px solid var(--ink);
   --font-display: var(--font-mochiy), "Mochiy Pop One", sans-serif;

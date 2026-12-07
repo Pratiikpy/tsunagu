@@ -37,6 +37,7 @@ test("a lost phone's held money comes back after its hold expires", async ({ bro
   const id = await startOrder(creator.page);
   // The shortest deadline the rules allow (an hour), so the hold expires a day after it.
   const db = new pg.Client({ connectionString: env.DATABASE_URL });
+  db.on("error", (e) => note("db-connection-lost", { error: String(e) }));
   await db.connect();
   await db.query("update campaigns set deadline_at = now() + interval '61 minutes' where id = $1", [id]);
   await creator.page.goto("/pocket");
@@ -66,6 +67,9 @@ test("a lost phone's held money comes back after its hold expires", async ({ bro
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-recover-held.png`, fullPage: true });
   const rec = (await db.query("select p.recovery from pockets p join users u on u.id = p.user_id where u.handle = $1 and p.recovery is not null", [fan.handle])).rows[0] as { recovery: { baseline: string; balance: string; held: string; heldUntil: number; destination: unknown } };
   note("recovering", { balance: rec.recovery.balance, held: rec.recovery.held, heldUntil: new Date(rec.recovery.heldUntil).toISOString() });
+  // Nothing more is read from the database: a connection left idle for a day and a half ended the
+  // run when Postgres restarted (7 Dec), so it is closed before the wait.
+  await db.end();
   expect(BigInt(rec.recovery.held)).toBeGreaterThan(0n);
   // Read over a day and a half of waiting: one slow answer from the dev node must not end the run.
   const arrived = async (): Promise<bigint> => {
@@ -98,7 +102,6 @@ test("a lost phone's held money comes back after its hold expires", async ({ bro
   }
   const total = await arrived();
   note("end", { arrived: total, want });
-  await db.end();
   await stopBlocks();
   // The held money came back to the fan's own wallet, not merely time passing.
   expect(total).toBeGreaterThanOrEqual(want);

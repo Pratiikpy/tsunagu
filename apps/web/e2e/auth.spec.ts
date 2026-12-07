@@ -83,15 +83,16 @@ test("a taken name, a reserved name and a malformed name are refused before any 
   await expect(page.locator("#claim-status")).toHaveText("Someone already has this name");
   await expect(page.getByRole("button", { name: `Claim tsunagu/${handle}` })).toBeDisabled();
   await page.getByLabel("Claim your link").fill("admin");
-  await expect(page.locator("#claim-status")).toHaveText("This name is reserved");
+  await expect(page.locator("#claim-status")).toHaveText("This name belongs to a Tsunagu page. Try another");
   await page.getByLabel("Claim your link").fill("ab");
   await expect(page.locator("#claim-status")).toHaveText(/3 to 30 characters/);
   // The field stays usable: the typed text is still visible and editable.
   await expect(page.getByLabel("Claim your link")).toBeEditable();
-  // Uppercase and symbols are filtered out as you type.
+  // As you type, capitals are lowered, a hyphen becomes _, other symbols are left out, and it says why.
   await page.getByLabel("Claim your link").fill("");
   await page.getByLabel("Claim your link").pressSequentially("Hana-Draws!");
-  await expect(page.getByLabel("Claim your link")).toHaveValue("hanadraws");
+  await expect(page.getByLabel("Claim your link")).toHaveValue("hana_draws");
+  await expect(page.getByTestId("claim-changed")).toContainText("Links use only lowercase letters, numbers and _");
   expect(errors).toEqual([]);
 });
 

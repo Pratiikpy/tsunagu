@@ -62,7 +62,9 @@ test.describe("receiving room is reserved for promised payments (dev chain)", ()
     await creator.page.getByLabel("People needed").fill("3");
     await creator.page.getByRole("button", { name: "3 days", exact: true }).click();
     await creator.page.getByRole("button", { name: "Publish group order" }).click();
-    await expect(creator.page).toHaveURL(/\/home\/orders\/[0-9a-f-]{36}$/, { timeout: 120_000 });
+    await expect(creator.page).toHaveURL(/\/home\/orders\/[0-9a-f-]{36}\/share$/, { timeout: 120_000 });
+    await creator.page.getByRole("link", { name: "Go to my order" }).click();
+    await expect(creator.page).toHaveURL(/\/home\/orders\/[0-9a-f-]{36}$/);
     const orderId = creator.page.url().split("/").pop()!;
     const { blocks } = (await (await creator.page.request.get("/api/blocks")).json()) as { blocks: Array<{ id: string; type: string }> };
     const jar = blocks.find((b) => b.type === "tip")?.id ?? blocks[0]!.id;

@@ -42,7 +42,10 @@ test("RUSD screens hold together at desktop width", async ({ browser }, info) =>
   await expect(creator.page.getByTestId("order-total")).toContainText("RUSD");
   await checkWide(creator.page, "3-order-new");
   await creator.page.getByRole("button", { name: "Publish group order" }).click();
-  await expect(creator.page).toHaveURL(/\/home\/orders\/[0-9a-f-]{36}$/, { timeout: 120_000 });
+  await expect(creator.page).toHaveURL(/\/home\/orders\/[0-9a-f-]{36}\/share$/, { timeout: 120_000 });
+  await checkWide(creator.page, "3b-order-share");
+  await creator.page.getByRole("link", { name: "Go to my order" }).click();
+  await expect(creator.page).toHaveURL(/\/home\/orders\/[0-9a-f-]{36}$/);
   const orderId = creator.page.url().split("/").pop()!;
   await checkWide(creator.page, "4-order-detail");
   // Her pocket stays open so the treat and the hold are accepted.

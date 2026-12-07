@@ -138,7 +138,9 @@ test.describe("lost phone with CKB and RUSD (dev chain)", () => {
     await creator.page.getByLabel("People needed").fill("2");
     await creator.page.getByRole("button", { name: "3 days", exact: true }).click();
     await creator.page.getByRole("button", { name: "Publish group order" }).click();
-    await expect(creator.page).toHaveURL(/\/home\/orders\/[0-9a-f-]{36}$/, { timeout: 120_000 });
+    await expect(creator.page).toHaveURL(/\/home\/orders\/[0-9a-f-]{36}\/share$/, { timeout: 120_000 });
+    await creator.page.getByRole("link", { name: "Go to my order" }).click();
+    await expect(creator.page).toHaveURL(/\/home\/orders\/[0-9a-f-]{36}$/);
     const orderId = creator.page.url().split("/").pop()!;
     await serve(creator.page);
 

@@ -10,10 +10,10 @@ import { Svg } from "../../../_ui/Svg";
 import { EditorShell, useEditorExit } from "./EditorShell";
 import { usePriceUnit } from "../../../_ui/PriceUnit";
 
-type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; title: string; price: string; perks: string[]; description: string; members: number; asset: AssetId; rusdAvailable: boolean };
+type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; title: string; price: string; perks: string[]; description: string; members: number; asset: AssetId; rusdAvailable: boolean; /** Why the asset can no longer change (the block has taken money), or null. */ assetLocked?: string | null };
 
 /** Set up a membership (design board C_EditClub). */
-export function ClubEditor({ asset: initialAsset, rusdAvailable, id, local, status, title: initialTitle, price: initialPrice, perks: initialPerks, description: initialDescription, members }: Props) {
+export function ClubEditor({ asset: initialAsset, rusdAvailable, assetLocked = null, id, local, status, title: initialTitle, price: initialPrice, perks: initialPerks, description: initialDescription, members }: Props) {
   const exit = useEditorExit();
   const [title, setTitle] = useState(initialTitle);
   const [asset, setAsset] = useState<AssetId>(initialAsset);
@@ -50,7 +50,7 @@ export function ClubEditor({ asset: initialAsset, rusdAvailable, id, local, stat
   return (
     <EditorShell art="/art/boardceditclub-1.svg" title="Membership" jp="なかま" backIcon={EDIT[0]}>
         <label className="form-field"><span>Club name</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
-        {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} legend="Members pay in" />}
+        {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} lockedReason={assetLocked} legend="Members pay in" />}
         {pu.select}
         <label className="form-field"><span>Monthly price ({pu.label})</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
         {pu.today(price) && <p className="hint">{pu.today(price)}</p>}

@@ -49,6 +49,14 @@ test("a group order fills with three pockets and settles: the oracle signs, the 
   const fanBefore = await Promise.all(fans.map(async (f) => BigInt((await hubChannel(f.channel))!.remote_balance)));
   await fans[0]!.page.goto(`/${creator.handle}/order/${id}`);
   await fans[0]!.page.screenshot({ path: `e2e-shots/${info.project.name}-31-join.png`, fullPage: true });
+  // On a 390 × 844 phone the whole sheet, Hold button included, is on screen without scrolling.
+  await fans[0]!.page.setViewportSize({ width: 390, height: 844 });
+  const hold = await fans[0]!.page.getByRole("button", { name: /Hold .* CKB and join/ }).boundingBox();
+  expect(hold!.y + hold!.height).toBeLessThanOrEqual(844);
+  const title = await fans[0]!.page.getByRole("heading", { level: 1 }).boundingBox();
+  expect(title!.height).toBeLessThan(80);
+  await fans[0]!.page.screenshot({ path: `e2e-shots/${info.project.name}-31b-join-390.png` });
+  await fans[0]!.page.setViewportSize(info.project.use.viewport!);
   for (const f of fans) await join(f.page, creator.handle, id);
   await fans[2]!.page.screenshot({ path: `e2e-shots/${info.project.name}-32-held.png`, fullPage: true });
   // Held means held: no money has reached the creator yet.
@@ -58,7 +66,22 @@ test("a group order fills with three pockets and settles: the oracle signs, the 
   const anon = await (await browser.newContext(info.project.use)).newPage();
   await anon.goto(`/${creator.handle}`);
   await expect(anon.getByTestId("order-card")).toContainText("3 of 3 linked");
+  // Full means full everywhere: the card offers no join, a joiner isn't told to share or "0 to go",
+  // and someone opening the order sees it's full with nothing to press.
+  await expect(anon.getByTestId("order-card")).toContainText("Full · no places left");
+  await expect(anon.getByTestId("order-card")).not.toContainText("Join for");
   await anon.screenshot({ path: `e2e-shots/${info.project.name}-33-page-full.png`, fullPage: true });
+  await fans[0]!.page.reload();
+  await expect(fans[0]!.page.getByRole("heading", { name: /It's full!/ })).toBeVisible();
+  await expect(fans[0]!.page.getByTestId("order-held-line")).toContainText("Full");
+  await expect(fans[0]!.page.getByTestId("order-held-line")).not.toContainText("to go");
+  await expect(fans[0]!.page.getByRole("button", { name: "Share to fill it faster" })).toHaveCount(0);
+  await fans[0]!.page.screenshot({ path: `e2e-shots/${info.project.name}-32b-held-full.png`, fullPage: true });
+  const latecomer = await person(await browser.newContext(info.project.use), "k", errors);
+  await latecomer.page.goto(`/${creator.handle}/order/${id}`);
+  await expect(latecomer.page.getByTestId("order-full")).toContainText("This order is full.");
+  await expect(latecomer.page.getByRole("button", { name: /Hold .* and join/ })).toHaveCount(0);
+  await latecomer.page.screenshot({ path: `e2e-shots/${info.project.name}-32c-join-full.png`, fullPage: true });
   await creator.page.goto(`/home/orders/${id}`);
   await expect(creator.page.getByTestId("order-filled")).toBeVisible({ timeout: 60_000 });
   await creator.page.screenshot({ path: `e2e-shots/${info.project.name}-34-filled.png`, fullPage: true });

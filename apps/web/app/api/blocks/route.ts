@@ -1,5 +1,5 @@
 import { desc, eq } from "drizzle-orm";
-import { apiAccessConfigToJson, defaultApiAccessConfig, defaultMeteredConfig, meteredConfigToJson, defaultMembershipConfig, membershipConfigToJson, askConfigToJson, defaultAskConfig, defaultShopConfig, defaultTipConfig, defaultUnlockConfig, shopConfigToJson, tipConfigToJson, unlockConfigToJson } from "@tsunagu/core";
+import { apiAccessConfigToJson, defaultApiAccessConfig, defaultBlockTitle, defaultMeteredConfig, meteredConfigToJson, defaultMembershipConfig, membershipConfigToJson, askConfigToJson, defaultAskConfig, defaultShopConfig, defaultTipConfig, defaultUnlockConfig, shopConfigToJson, tipConfigToJson, unlockConfigToJson } from "@tsunagu/core";
 import { blocks } from "@tsunagu/db";
 import { listBlocks } from "@/lib/blocks";
 import { db, jsonError, requireUser } from "@/lib/server";
@@ -30,13 +30,13 @@ export async function POST(request: Request) {
   const name = user.displayName || user.handle || "me";
   const type = body.type;
   const draft = type === "ask"
-    ? { title: `Ask ${name} anything`, config: askConfigToJson(defaultAskConfig(body.creatorPledgeKey as string)) }
+    ? { title: defaultBlockTitle("ask", name), config: askConfigToJson(defaultAskConfig(body.creatorPledgeKey as string)) }
     : type === "unlock" ? { title: "Something special", config: unlockConfigToJson(defaultUnlockConfig()) }
     : type === "shop_item" ? { title: "New item", config: shopConfigToJson(defaultShopConfig()) }
     : type === "api_access" ? { title: "Access for apps", config: apiAccessConfigToJson(defaultApiAccessConfig()) }
     : type === "metered" ? { title: "A story in chapters", config: meteredConfigToJson(defaultMeteredConfig()) }
-    : type === "membership" ? { title: `${name}'s club`, config: membershipConfigToJson(defaultMembershipConfig()) }
-    : { title: `Send ${name} a treat`, config: tipConfigToJson(defaultTipConfig()) };
+    : type === "membership" ? { title: defaultBlockTitle("membership", name), config: membershipConfigToJson(defaultMembershipConfig()) }
+    : { title: defaultBlockTitle("tip", name), config: tipConfigToJson(defaultTipConfig()) };
   const [created] = await db.insert(blocks).values({
     userId: user.id, type, position: (last?.position ?? -1) + 1, status: "draft", title: draft.title.slice(0, 60), config: draft.config,
   }).returning({ id: blocks.id });

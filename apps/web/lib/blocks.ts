@@ -3,7 +3,7 @@ import { assetOf, type AssetId, type LocalPricing } from "@tsunagu/core";
 import { localOf, todayPrices } from "./local-pricing";
 import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import { askConfigFromJson, tipConfigFromJson, type AskConfig, type TipConfig } from "@tsunagu/core";
-import { blocks } from "@tsunagu/db";
+import { blocks, campaigns, memberships, paymentRequests, shopOrders } from "@tsunagu/db";
 import { db } from "./server";
 
 export interface TipBlockView {
@@ -35,6 +35,28 @@ export async function listBlocks(userId: string, opts: { liveOnly: boolean }): P
 export async function liveTipBlock(userId: string, blockId: string): Promise<TipBlockView | null> {
   if (!/^[0-9a-f-]{36}$/.test(blockId)) return null;
   return (await listBlocks(userId, { liveOnly: true })).find((b) => b.id === blockId) ?? null;
+}
+
+/** Whether anyone has started paying through this block: requests, members, orders or questions. */
+export async function hasPaymentHistory(blockId: string): Promise<boolean> {
+  const found = await Promise.all([
+    db.select({ id: paymentRequests.id }).from(paymentRequests).where(eq(paymentRequests.blockId, blockId)).limit(1),
+    db.select({ id: memberships.id }).from(memberships).where(eq(memberships.blockId, blockId)).limit(1),
+    db.select({ id: campaigns.id }).from(campaigns).where(eq(campaigns.blockId, blockId)).limit(1),
+    db.select({ id: shopOrders.id }).from(shopOrders).where(eq(shopOrders.blockId, blockId)).limit(1),
+  ]);
+  return found.some((rows) => rows.length > 0);
+}
+
+/**
+ * Why a block's asset can't change any more, or null while it can: a block that has taken money
+ * keeps its asset, because its payments, members and receipts are in it. The editor shows this
+ * beside a disabled CKB/RUSD switch, and the server refuses the change with the same words.
+ */
+export async function assetLockReason(blockId: string, currency: string | null): Promise<string | null> {
+  if (!(await hasPaymentHistory(blockId))) return null;
+  const [was, other] = assetOf(currency) === "rusd" ? ["RUSD", "CKB"] : ["CKB", "RUSD"];
+  return `This already has payments in ${was}, so it stays in ${was}. To take ${other}, add a new block.`;
 }
 
 export interface AskBlockView { id: string; type: "ask"; title: string; status: "draft" | "live" | "hidden"; config: AskConfig; local?: LocalPricing | null; asset: AssetId }

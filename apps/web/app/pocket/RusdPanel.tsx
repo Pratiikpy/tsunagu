@@ -5,6 +5,7 @@ import { TakeOutBlocked, TOKEN_FEE_RESERVE_SHANNONS, tokenChannelCkbReserve, typ
 import { useState, type ReactNode } from "react";
 import { friendlyError, openTokenFunded, rusdAsset, type PocketSettings } from "@/lib/pocket-client";
 import type { FundingSource } from "@/lib/wallet";
+import { PersonError } from "@/lib/person-error";
 
 /** What a pocket's RUSD can be filled with, in base units (8 decimals). */
 const RUSD_CHOICES = [10n, 50n, 100n].map((r) => r * 100_000_000n);
@@ -47,7 +48,7 @@ export function RusdPanel({ pocket, settings, balances, wallet, approval, onChan
     try {
       setView({ kind: "working", step: "Getting your wallet ready…" });
       const source = await wallet();
-      if (!settings.devChain && !source) throw new Error("Connect your CKB wallet first. Your RUSD comes from it.");
+      if (!settings.devChain && !source) throw new PersonError("Connect your CKB wallet first. Your RUSD comes from it.");
       await openTokenFunded(pocket, settings, amount, (step) => setView({ kind: "working", step }), source);
       setView({ kind: "idle" });
       onChanged();

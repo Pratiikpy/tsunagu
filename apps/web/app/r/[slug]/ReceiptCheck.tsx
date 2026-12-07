@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { checkFillProof, paidInProof } from "@/lib/fill-proof-client";
 import { Svg } from "../../_ui/Svg";
+import { friendlyError } from "@/lib/person-error";
 
 const CHECK = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
 
@@ -34,7 +35,7 @@ export function ReceiptCheck(props: Props) {
         : !mine ? "The order's proof doesn't list this payment as paid." : "The order's fill proof did not check out.");
     } catch (e) {
       setState("error");
-      setDetail(e instanceof Error ? e.message : "The proof couldn't be checked");
+      setDetail(friendlyError(e, "The proof couldn't be checked"));
     }
   }
 

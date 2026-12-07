@@ -58,11 +58,11 @@ export async function sealUnlockKeys(pocket: Pocket, kitKey: CryptoKey, role: "m
 }
 
 /** Buy an unlock from this device's pocket. Returns the payment's outcome. */
-export async function buyUnlock(pocket: Pocket, blockId: string): Promise<{ id: string; status: string }> {
+export async function buyUnlock(pocket: Pocket, blockId: string): Promise<{ id: string; paymentHash: string; status: string }> {
   const r = await fetch(`/api/unlocks/${blockId}/buy`, { method: "POST", headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() }, body: "{}" });
   const j = await json<{ id: string; invoice: string; paymentHash: string; price: string; payAsset?: string }>(r);
   const status = await payRequest(pocket, j);
-  return { id: j.id, status };
+  return { id: j.id, paymentHash: j.paymentHash, status };
 }
 
 const STORE = "tsunagu-unlock:";
@@ -82,17 +82,27 @@ function rememberedKey(assetId: string): Uint8Array | null {
  * Open a bought unlock: the content key comes from this device's memory, or is recovered from the
  * sealed key plus the payment's secret, which the pocket reads from its own payment record.
  */
-export async function openUnlock(blockId: string, pocket: () => Promise<Pocket | null>, requestId?: string): Promise<{ url: string; mime: string; fileName: string }> {
-  const k = await json<{ assetId: string; paymentHash: string; wrap: string; mime: string; fileName: string }>(await fetch(`/api/unlocks/${blockId}/key${requestId ? `?request=${requestId}` : ""}`));
+export async function openUnlock(blockId: string, pocket: () => Promise<Pocket | null>, purchase?: { id: string; paymentHash: string }): Promise<{ url: string; mime: string; fileName: string }> {
+  // Just paid: the pocket's own record has the secret, which proves the payment to the server, so
+  // opening needs no wait for the hub's record of it (the audit saw "Opening…" for over 30 s).
+  let secret: string | null = null;
+  if (purchase) {
+    const p = await pocket();
+    secret = p ? await p.paymentSecret(purchase.paymentHash) : null;
+  }
+  const proof: Record<string, string> = secret ? { "x-payment-secret": secret } : {};
+  const k = await json<{ assetId: string; paymentHash: string; wrap: string; mime: string; fileName: string }>(await fetch(`/api/unlocks/${blockId}/key${purchase ? `?request=${purchase.id}` : ""}`, { headers: proof }));
   let contentKey = rememberedKey(k.assetId);
   if (!contentKey) {
-    const p = await pocket();
-    const secret = p ? await p.paymentSecret(k.paymentHash) : null;
+    if (!secret) {
+      const p = await pocket();
+      secret = p ? await p.paymentSecret(k.paymentHash) : null;
+    }
     if (!secret) throw new PersonError("Open your pocket on the device you paid with to open this.");
     contentKey = await unwrapKey(await unlockKeyFromSecret(secret, k.paymentHash, k.assetId), k.wrap);
     rememberKey(k.assetId, contentKey);
   }
-  const file = await fetch(`/api/unlocks/asset/${k.assetId}`);
+  const file = await fetch(`/api/unlocks/asset/${k.assetId}`, { headers: proof });
   if (!file.ok) throw new PersonError("The file couldn't be fetched. Try again.");
   const plain = await decryptFile(new Uint8Array(await file.arrayBuffer()), contentKey);
   return { url: URL.createObjectURL(new Blob([new Uint8Array(plain)], { type: k.mime })), mime: k.mime, fileName: k.fileName };

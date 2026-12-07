@@ -1,18 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { and, eq, sum } from "drizzle-orm";
-import { avatarOf, formatAmount, formatCkb, formatTotals, isZeroTotals, sumByAsset, themeOf } from "@tsunagu/core";
-import { paymentRequests, users } from "@tsunagu/db";
-import { listBlocks } from "@/lib/blocks";
+import { eq } from "drizzle-orm";
+import { avatarOf, formatAmount, formatTotals, isZeroTotals, sumByAsset, themeOf } from "@tsunagu/core";
+import { TotalsText } from "../_ui/TotalsText";
+import { users } from "@tsunagu/db";
+import { earningsBetween } from "@/lib/money";
 import { openAsksFor } from "@/lib/asks";
 import { LocalTime } from "../_ui/LocalTime";
-import { listAskBlocks } from "@/lib/blocks";
-import { listUnlockBlocks } from "@/lib/unlocks";
-import { listShopBlocks, ordersToSend } from "@/lib/shop";
-import { listMembershipBlocks, memberCount } from "@/lib/memberships";
-import { listMeteredBlocks } from "@/lib/metered";
-import { listApiBlocks } from "@/lib/api-access";
+import { ordersToSend } from "@/lib/shop";
 import { campaignView, liveCampaignIds } from "@/lib/campaigns";
 import { builderBlocks } from "@/lib/page-blocks";
 import { activePocket } from "@/lib/payments";
@@ -48,7 +44,7 @@ async function builderEditor(user: { id: string; handle: string | null; displayN
     const [order, split] = await Promise.all([campaignView(selected.campaign.id), currentSplit(user.id)]);
     const shares = split.blockIds.includes(selected.id) ? split.recipients : [];
     const rest = 100 - shares.reduce((s, r) => s + r.percent, 0);
-    const people = shares.length ? [{ handle: user.handle ?? "you", percent: Math.round(rest * 100) / 100 }, ...shares] : [];
+    const people = shares.length ? [{ name: user.displayName || user.handle || "you", percent: Math.round(rest * 100) / 100 }, ...shares.map((s) => ({ name: s.name, percent: s.percent }))] : [];
     return { selected, editor: order ? <OrderPane order={order} split={people} /> : null };
   }
   return { selected, editor: await editorFor(user, selected.id) };
@@ -59,25 +55,28 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const user = await currentUser();
   if (!user) redirect("/signin");
   if (!user.handle) redirect("/start");
-  const [blocks, pocket, earnedRows, [profile], deskBlocks] = await Promise.all([
-    listBlocks(user.id, { liveOnly: false }),
+  // Every block on her page, in its order: the phone's list and the desktop builder show the same.
+  const [pocket, earnedRows, [profile], deskBlocks] = await Promise.all([
     activePocket(user.id),
-    db.select({ assetId: paymentRequests.assetId, total: sum(paymentRequests.assetAmount) }).from(paymentRequests).where(and(eq(paymentRequests.payeeUserId, user.id), eq(paymentRequests.status, "paid"))).groupBy(paymentRequests.assetId),
+    earningsBetween(user.id),
     db.select({ theme: users.theme, avatar: users.avatar }).from(users).where(eq(users.id, user.id)),
     builderBlocks(user.id),
   ]);
   const desk = deskBlocks.length > 0 ? await builderEditor(user, deskBlocks, (await searchParams).block) : null;
   const orders = (await Promise.all((await liveCampaignIds(user.id)).map((id) => campaignView(id)))).filter((o): o is NonNullable<typeof o> => o !== null && o.kind !== "ask");
-  const [askBlocks, unlocks, shop, shopOrders, questions] = await Promise.all([listAskBlocks(user.id, { liveOnly: false }), listUnlockBlocks(user.id, { liveOnly: false }), listShopBlocks(user.id, { liveOnly: false }), ordersToSend(user.id), openAsksFor(user.id)]);
+  const [shopOrders, questions] = await Promise.all([ordersToSend(user.id), openAsksFor(user.id)]);
   const toSend = shopOrders.filter((o) => o.status === "new").length;
-  const stories = await listMeteredBlocks(user.id, { liveOnly: false });
-  const apis = await listApiBlocks(user.id, { liveOnly: false });
-  const clubs = await Promise.all((await listMembershipBlocks(user.id, { liveOnly: false })).map(async (b) => ({ ...b, members: await memberCount(b.id) })));
+  const hasShop = deskBlocks.some((b) => b.type === "shop_item");
+  const hasBlocks = deskBlocks.length > 0;
   const name = user.displayName || user.handle;
-  // What reached her, per asset: RUSD is never added to CKB.
-  const total = sumByAsset(earnedRows.map((r) => ({ assetId: r.assetId, amount: BigInt(r.total ?? "0") })));
+  // What she earned, per asset (RUSD is never added to CKB): what reached her less collaborators'
+  // split shares, the same figure Money and Stats show.
+  const total = sumByAsset(earnedRows);
+  const shared = sumByAsset(earnedRows.map((r) => ({ assetId: r.assetId, amount: r.sharedOut })));
+  const earnedNote = isZeroTotals(total) ? "Your first payment will show up here."
+    : isZeroTotals(shared) ? "Paid to you, after Tsunagu's fee" : `After Tsunagu's fee and ${formatTotals(shared)} in split shares`;
   const steps = [
-    { done: blocks.length > 0 || orders.length > 0 || askBlocks.length > 0 || unlocks.length > 0 || shop.length > 0 || clubs.length > 0 || stories.length > 0, title: "Add your first block", detail: "A tip jar takes a minute", href: "/home/add", icon: HOME[2] },
+    { done: hasBlocks || orders.length > 0, title: "Add your first block", detail: "A tip jar takes a minute", href: "/home/add", icon: HOME[2] },
     { done: Boolean(pocket), title: "Set up your pocket", detail: "Where your money arrives, straight to you", href: "/pocket", icon: HOME[6] },
   ];
   return (
@@ -98,7 +97,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </div>
         )}
         <div className="home-title">
-          <h1 className="display" style={{ margin: 0, fontSize: 24, lineHeight: 1.25 }}>{blocks.length || orders.length || askBlocks.length || unlocks.length || shop.length || clubs.length || stories.length ? "My page" : `Welcome, ${name}!`}</h1>
+          <h1 className="display" style={{ margin: 0, fontSize: 24, lineHeight: 1.25 }}>{hasBlocks || orders.length ? "My page" : `Welcome, ${name}!`}</h1>
           <p className="sub" style={{ margin: 0, fontSize: 13.5 }}>
             Your page is live at <Link href={`/${user.handle}`} data-testid="my-link">tsunagu/{user.handle}</Link> · {LOOK_NAME[themeOf(profile?.theme)]} look
           </p>
@@ -107,8 +106,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <WaitingAlert userId={user.id} read={{ asks: questions, orders }} />
         <div className="earned">
           <span className="dot"><Svg svg={HOME[1]} /></span>
-          <span className="grow"><strong>Earned so far</strong><span className="sub">{!isZeroTotals(total) ? "Paid and in your pocket" : "Your first payment will show up here."}</span></span>
-          <span className="display" data-testid="earned">{formatTotals(total)}</span>
+          <span className="grow"><strong>Earned so far</strong><span className="sub" data-testid="earned-note">{earnedNote}</span></span>
+          <span className="display earned-total" data-testid="earned"><TotalsText totals={total} /></span>
         </div>
         {steps.some((s) => !s.done) && (
           <ol className="steps">
@@ -135,90 +134,12 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             ))}</ol>
           </section>
         )}
-        {orders.length > 0 && (
-          <section className="block-list home-blocks" aria-labelledby="orders-title">
-            <h2 id="orders-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Group orders and goals</h2>
-            <ol>{orders.map((o) => (
-              <li key={o.id}><Link href={`/home/orders/${o.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="home-order">
-                <span className="grow"><strong>{o.title}</strong><span className="sub">{o.kind === "goal" && o.targetAmount ? `${formatCkb(BigInt(o.heldAmount))} of ${formatAmount(BigInt(o.targetAmount), o.assetId)} · ${o.joined} supporters` : `${o.joined} of ${o.target} joined · ${formatAmount(BigInt(o.unitPrice), o.assetId)} each`}</span></span>
-                <span className="stamp">{o.status === "filled" ? "Full" : o.status === "open" ? "Open" : o.status === "closing" ? "Refund" : "Charging"}</span>
-              </Link></li>
-            ))}</ol>
-          </section>
-        )}
-        {blocks.length > 0 && <div className="home-blocks"><BlockList blocks={blocks.map((b) => ({ id: b.id, title: b.title, status: b.status, from: b.config.amounts[0]?.toString() ?? null }))} /></div>}
-        {apis.length > 0 && (
-          <section className="block-list home-blocks" aria-labelledby="apis-title">
-            <h2 id="apis-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Access for apps</h2>
-            <ol>{apis.map((b) => (
-              <li key={b.id}><Link href={`/home/blocks/${b.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="home-api-block">
-                <span className="grow"><strong>{b.title}</strong><span className="sub">{formatAmount(b.config.pricePerRequest, b.asset)} a request</span></span>
-                <span className="stamp">{b.status === "live" ? "On" : "Off"}</span>
-              </Link></li>
-            ))}</ol>
-          </section>
-        )}
-        {stories.length > 0 && (
-          <section className="block-list home-blocks" aria-labelledby="stories-title">
-            <h2 id="stories-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Pay as you go</h2>
-            <ol>{stories.map((b) => (
-              <li key={b.id}><Link href={`/home/blocks/${b.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="home-story-block">
-                <span className="grow"><strong>{b.title}</strong><span className="sub">{b.config.chapters.length} chapters · {formatAmount(b.config.pricePerChapter, b.asset)} each</span></span>
-                <span className="stamp">{b.status === "live" ? "Live" : b.status === "hidden" ? "Hidden" : "Draft"}</span>
-              </Link></li>
-            ))}</ol>
-          </section>
-        )}
-        {clubs.length > 0 && (
-          <section className="block-list home-blocks" aria-labelledby="clubs-title">
-            <h2 id="clubs-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Memberships</h2>
-            <ol>{clubs.map((b) => (
-              <li key={b.id}><Link href={`/home/blocks/${b.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="home-club-block">
-                <span className="grow"><strong>{b.title}</strong><span className="sub">{formatAmount(b.config.price, b.asset)} a month · {b.members} member{b.members === 1 ? "" : "s"}</span></span>
-                <span className="stamp">{b.status === "live" ? "Live" : b.status === "hidden" ? "Hidden" : "Draft"}</span>
-              </Link></li>
-            ))}</ol>
-          </section>
-        )}
-        {shop.length > 0 && (
-          <section className="block-list home-blocks" aria-labelledby="shop-title">
-            <div className="kv"><h2 id="shop-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Shop</h2>
-              <Link href="/home/shop-orders" className="see-all" data-testid="orders-to-send">Orders to send{toSend ? ` · ${toSend}` : ""}</Link></div>
-            <ol>{shop.map((b) => (
-              <li key={b.id}><Link href={`/home/blocks/${b.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="home-shop-block">
-                <span className="grow"><strong>{b.title}</strong><span className="sub">{formatAmount(b.config.price, b.asset)} · {b.config.stock === null ? "no stock limit" : `stock of ${b.config.stock}`}</span></span>
-                <span className="stamp">{b.status === "live" ? "Live" : b.status === "hidden" ? "Hidden" : "Draft"}</span>
-              </Link></li>
-            ))}</ol>
-          </section>
-        )}
-        {unlocks.length > 0 && (
-          <section className="block-list home-blocks" aria-labelledby="unlocks-title">
-            <h2 id="unlocks-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Unlocks</h2>
-            <ol>{unlocks.map((b) => (
-              <li key={b.id}><Link href={`/home/blocks/${b.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="home-unlock-block">
-                <span className="grow"><strong>{b.title}</strong><span className="sub">{formatAmount(b.config.price, b.asset)} · {b.config.fileName || "no file yet"}</span></span>
-                <span className="stamp">{b.status === "live" ? "Live" : b.status === "hidden" ? "Hidden" : "Draft"}</span>
-              </Link></li>
-            ))}</ol>
-          </section>
-        )}
-        {askBlocks.length > 0 && (
-          <section className="block-list home-blocks" aria-labelledby="asks-title">
-            <h2 id="asks-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Reply or refund</h2>
-            <ol>{askBlocks.map((b) => (
-              <li key={b.id}><Link href={`/home/blocks/${b.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="home-ask-block">
-                <span className="grow"><strong>{b.title}</strong><span className="sub">{formatAmount(b.config.price, b.asset)} · {b.config.daysToAnswer} days to answer</span></span>
-                <span className="stamp">{b.status === "live" ? "Live" : b.status === "hidden" ? "Hidden" : "Draft"}</span>
-              </Link></li>
-            ))}</ol>
-          </section>
-        )}
+        {hasBlocks && <div className="home-blocks"><BlockList blocks={deskBlocks} /></div>}
         <Link href="/home/supporters" className="btn second plain" data-testid="supporters-link">Your supporters</Link>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
           <Link href="/home/split" className="btn second plain" data-testid="split-link">Split earnings</Link>
           <Link href="/helper" className="btn second plain" data-testid="helper-link">Helper</Link>
-          {desk && shop.length > 0 && <Link href="/home/shop-orders" className="btn second plain desk-only">Orders to send{toSend ? ` · ${toSend}` : ""}</Link>}
+          {hasShop && <Link href="/home/shop-orders" className="btn second plain" data-testid="orders-to-send">Orders to send{toSend ? ` · ${toSend}` : ""}</Link>}
         </div>
         <CopyLink handle={user.handle} icon={HOME[4]} />
         <NotifyCard />

@@ -19,7 +19,11 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const action = body?.action === "send" || body?.action === "receive" ? body.action : null;
   if (!action) return jsonError(400, "Unknown action");
   const next = nextFulfilment(row.o.fulfilmentStatus as FulfilmentStatus, action, actor);
-  if (!next) return jsonError(409, action === "send" ? "Only the seller marks an order sent, once" : "Only the buyer confirms it arrived");
+  if (!next) {
+    return jsonError(409, action === "send" ? "Only the seller marks an order sent, once"
+      : actor === "buyer" && row.o.fulfilmentStatus === "new" ? "The seller hasn't sent it yet. You can confirm it once it's marked sent."
+      : "Only the buyer confirms it arrived, once");
+  }
   const note = typeof body?.note === "string" ? body.note.trim() : "";
   if (note.length > DELIVERY_NOTE_MAX) return jsonError(400, `Keep the note under ${DELIVERY_NOTE_MAX + 1} characters`);
   const now = new Date();

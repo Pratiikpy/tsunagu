@@ -8,10 +8,15 @@ import { LookPicker } from "./LookPicker";
 
 export const metadata: Metadata = { title: "Pick a look" };
 
-/** Onboarding step 3 of 3, and later a settings screen (design board V3Themes). */
-export default async function LookPage() {
+/**
+ * Onboarding step 3 of 3, where the sign-up lands, and later a settings screen (design board
+ * V3Themes): opened from Settings or the desktop builder (`?from=`), it has no step, and Back and
+ * Use return to where it was opened from.
+ */
+export default async function LookPage({ searchParams }: { searchParams: Promise<{ from?: string }> }) {
   const user = await currentUser();
   if (!user) redirect("/signin");
+  const { from } = await searchParams;
   const [u] = await db.select({ theme: users.theme }).from(users).where(eq(users.id, user.id));
-  return <LookPicker current={themeOf(u?.theme)} />;
+  return <LookPicker current={themeOf(u?.theme)} onboarding={from === undefined} returnTo={from === "settings" ? "/home/settings" : "/home"} />;
 }

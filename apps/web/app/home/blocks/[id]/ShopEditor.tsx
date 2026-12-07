@@ -16,12 +16,12 @@ type Props = {
   local?: LocalPricing | null;
   id: string; status: "draft" | "live" | "hidden"; title: string; config: { price: string; stock: number | null; description: string; maxPerOrder: number; photo: string | null; delivery: DraftOption[] };
   payUrl: string; embedUrl: string; left: number | null;
-  asset: AssetId; rusdAvailable: boolean;
+  asset: AssetId; rusdAvailable: boolean; /** Why the asset can no longer change (the block has taken money), or null. */ assetLocked?: string | null;
 };
 
 
 /** Edit a shop item (design board C_EditShop). Once it is live, its link, QR code and embed appear. */
-export function ShopEditor({ asset: initialAsset, rusdAvailable, id, status, title: initialTitle, config, payUrl, embedUrl, left, local }: Props) {
+export function ShopEditor({ asset: initialAsset, rusdAvailable, assetLocked = null, id, status, title: initialTitle, config, payUrl, embedUrl, left, local }: Props) {
   const [asset, setAsset] = useState<AssetId>(initialAsset);
   const pu = usePriceUnit(local, { noun: "Prices and fees", ckbExample: "12 or 2.5" }, asset);
   const ckb = (t: string): bigint | null => pu.parse(t);
@@ -73,7 +73,7 @@ export function ShopEditor({ asset: initialAsset, rusdAvailable, id, status, tit
         <label className="form-field"><span>Item name</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
         <label className="form-field"><span>What buyers get (optional)</span><textarea rows={2} maxLength={280} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
         <ImagePicker label="Photo (optional)" hint="Shown on your page and to buyers. A clear photo of the item sells best." value={photo} onChange={setPhoto} testId="shop-photo" />
-        {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} legend="Buyers pay in" />}
+        {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} lockedReason={assetLocked} legend="Buyers pay in" />}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
         {pu.select}
           <label className="form-field"><span>Price ({pu.label})</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>

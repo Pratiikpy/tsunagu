@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { currentUser, pocketSettings, rp } from "@/lib/server";
-import { shopBlock, unitsLeft, unitsTaken } from "@/lib/shop";
+import { shopBlock, unitsLeft, unitsTaken, listShopBlocks } from "@/lib/shop";
 import { findCreator } from "../data";
 import { ShopCheckout } from "./ShopCheckout";
 
@@ -18,6 +18,12 @@ export default async function ShopPage({ params, searchParams }: Props) {
   const c = await findCreator((await params).handle);
   if (!c) notFound();
   const { b } = await searchParams;
+  // A link without a block (tsunagu/name/shop) opens the creator's first one, as the treat link does.
+  if (!b) {
+    const first = (await listShopBlocks(c.id, { liveOnly: true }))[0];
+    if (first) redirect(`/${c.handle}/shop?b=${first.id}`);
+    notFound();
+  }
   const block = b ? await shopBlock(b) : null;
   if (!block || block.userId !== c.id || block.status !== "live") notFound();
   const user = await currentUser();

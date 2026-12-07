@@ -4,6 +4,7 @@ import { formatCkb } from "@tsunagu/core";
 import { useRef, useState } from "react";
 import type { PocketSettings } from "@/lib/pocket-client";
 import { connectWallet, walletFunding, type ConnectedWallet, type FundingSource, type WalletKind } from "@/lib/wallet";
+import { friendlyError } from "@/lib/person-error";
 
 const WALLET_NAME: Record<WalletKind, string> = { joyid: "JoyID", "test-key": "the test wallet" };
 
@@ -28,7 +29,7 @@ export function useWalletFunding(settings: PocketSettings) {
     try {
       setWallet(await connectWallet(kind, settings.network));
     } catch (e) {
-      setProblem(e instanceof Error ? e.message : "Your wallet didn't connect");
+      setProblem(friendlyError(e, "Your wallet didn't connect"));
     } finally {
       setConnecting(false);
     }

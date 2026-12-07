@@ -9,6 +9,7 @@ import { getPocket, payRequest, spendable, unlockKitKey, type PocketSettings } f
 import { Bill } from "../../_ui/Bill";
 import { Svg } from "../../_ui/Svg";
 import { ICONS as RECEIPT } from "../../_boards/V3Receipt";
+import { friendlyError, PersonError } from "@/lib/person-error";
 
 const POLL_MS = 4000;
 
@@ -33,21 +34,21 @@ export function PayBill({ view, signedIn, isIssuer, settings, rpId }: { view: In
     try {
       setStep("Unlocking your pocket…");
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
-      if (!pocket?.channelId || (await pocket.isClosed())) throw new Error("Open your pocket and add money first.");
+      if (!pocket?.channelId || (await pocket.isClosed())) throw new PersonError("Open your pocket and add money first.");
       const have = await spendable(pocket, view.assetId);
-      if (have < BigInt(view.total)) throw new Error(`Your pocket has ${formatAmount(have, view.assetId)} ready; this needs ${total}. ${view.assetId === "ckb" ? "Add money" : "Add RUSD"} first.`);
+      if (have < BigInt(view.total)) throw new PersonError(`Your pocket has ${formatAmount(have, view.assetId)} ready; this needs ${total}. ${view.assetId === "ckb" ? "Add money" : "Add RUSD"} first.`);
       setStep(`Paying ${total}…`);
       const r = await fetch(`/api/bills/${view.slug}/pay`, { method: "POST" });
       const j = (await r.json().catch(() => ({}))) as { invoice?: string; paymentHash?: string; price?: string; payAsset?: string; error?: string };
-      if (!r.ok || !j.invoice || !j.paymentHash || !j.price) throw new Error(j.error ?? "The payment couldn't be started. Nothing was charged.");
+      if (!r.ok || !j.invoice || !j.paymentHash || !j.price) throw new PersonError(j.error ?? "The payment couldn't be started. Nothing was charged.");
       const status = await payRequest(pocket, { invoice: j.invoice, paymentHash: j.paymentHash, price: j.price, payAsset: j.payAsset });
-      if (status === "Failed") throw new Error("The payment didn't go through. Nothing was taken.");
+      if (status === "Failed") throw new PersonError("The payment didn't go through. Nothing was taken.");
       setStep(null);
       setPaidHere(true);
       router.refresh();
     } catch (e) {
       setStep(null);
-      setError(e instanceof Error ? e.message : "That didn't work. Try again.");
+      setError(friendlyError(e, "That didn't work. Try again."));
     }
   }
 
@@ -62,7 +63,7 @@ export function PayBill({ view, signedIn, isIssuer, settings, rpId }: { view: In
       </header>
       <article className="ticket bill-ticket">
         <Svg svg={RECEIPT[2]} />
-        <div className="ticket-body"><span className="sub">From tsunagu/{view.issuerHandle}</span><Bill view={view} /></div>
+        <div className="ticket-body"><span className="sub">From {view.issuerName}</span><Bill view={view} /></div>
         <Svg svg={RECEIPT[5]} />
       </article>
       <img src="/art/boardv3receipt-1.svg" alt="" className="receipt-art" />

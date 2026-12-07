@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-import { meteredBlock, paidChapters } from "@/lib/metered";
+import { notFound, redirect } from "next/navigation";
+import { meteredBlock, paidChapters, listMeteredBlocks } from "@/lib/metered";
 import { currentUser, pocketSettings, rp } from "@/lib/server";
 import { findCreator } from "../data";
 import { Player } from "./Player";
@@ -18,6 +18,12 @@ export default async function ListenPage({ params, searchParams }: Props) {
   const c = await findCreator((await params).handle);
   if (!c) notFound();
   const { b } = await searchParams;
+  // A link without a block (tsunagu/name/listen) opens the creator's first one, as the treat link does.
+  if (!b) {
+    const first = (await listMeteredBlocks(c.id, { liveOnly: true })).find((x) => x.config.chapters.length >= 2);
+    if (first) redirect(`/${c.handle}/listen?b=${first.id}`);
+    notFound();
+  }
   const block = b ? await meteredBlock(b) : null;
   if (!block || block.userId !== c.id || block.status !== "live" || block.config.chapters.length < 2) notFound();
   const user = await currentUser();

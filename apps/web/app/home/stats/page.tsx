@@ -3,9 +3,9 @@ import Link from "next/link";
 import { Fragment } from "react";
 import { redirect } from "next/navigation";
 import { and, countDistinct, eq, gte, inArray, sql, sum } from "drizzle-orm";
-import { ASSET_INFO, assetOf, formatAmount, formatTotals, sumByAsset, totalIn, totalsEntries, type AssetId } from "@tsunagu/core";
+import { ASSET_INFO, EARNING_KIND_LABEL, formatAmount, formatTotals, splitByKind, sumByAsset, totalIn, totalsEntries, type AssetId } from "@tsunagu/core";
 import { blocks, campaigns, pageVisits, paymentRequests } from "@tsunagu/db";
-import { purposeLabel } from "@/lib/purposes";
+import { earningsBetween, returnedBetween } from "@/lib/money";
 import { currentUser, db } from "@/lib/server";
 import { sourceName } from "@/lib/visits";
 import { CreatorNav } from "../../_ui/CreatorNav";
@@ -31,33 +31,29 @@ export default async function StatsPage() {
   if (!user?.handle) redirect("/signin");
   const now = Date.now();
   const thisWeek = weekStart(now);
-  const fromWeek = new Date(thisWeek - (WEEKS - 1) * WEEK_MS);
   const monthStart = new Date(Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), 1));
   const received = and(eq(paymentRequests.payeeUserId, user.id), eq(paymentRequests.status, "paid"));
 
-  const [byKind, byWeek, orders, refunded, refundedPeople, visits, payers] = await Promise.all([
-    db.select({ purpose: paymentRequests.purpose, assetId: paymentRequests.assetId, total: sum(paymentRequests.assetAmount) }).from(paymentRequests).where(received).groupBy(paymentRequests.purpose, paymentRequests.assetId),
-    db.select({ week: sql<string>`(extract(epoch from date_trunc('week', ${paymentRequests.updatedAt} at time zone 'UTC')) * 1000)::bigint`, assetId: paymentRequests.assetId, total: sum(paymentRequests.assetAmount) })
-      .from(paymentRequests).where(and(received, gte(paymentRequests.updatedAt, fromWeek))).groupBy(sql`1`, paymentRequests.assetId),
+  const [earnings, orders, refunded, visits, payers] = await Promise.all([
+    // The same earnings as Home and Money: what reached her less collaborators' split shares.
+    earningsBetween(user.id),
     db.select({ status: campaigns.status, n: sql<number>`count(*)::int` }).from(campaigns).innerJoin(blocks, eq(campaigns.blockId, blocks.id))
       .where(and(eq(blocks.userId, user.id), inArray(campaigns.kind, ["group_order", "goal"]))).groupBy(campaigns.status),
-    db.select({ assetId: paymentRequests.assetId, total: sum(paymentRequests.assetAmount) }).from(paymentRequests)
-      .where(and(eq(paymentRequests.payeeUserId, user.id), eq(paymentRequests.status, "refunded"), eq(paymentRequests.kind, "hold"))).groupBy(paymentRequests.assetId),
-    db.select({ people: countDistinct(paymentRequests.payerUserId) }).from(paymentRequests)
-      .where(and(eq(paymentRequests.payeeUserId, user.id), eq(paymentRequests.status, "refunded"), eq(paymentRequests.kind, "hold"))),
+    returnedBetween(user.id),
     db.select({ source: pageVisits.source, n: sum(pageVisits.visits) }).from(pageVisits)
       .where(and(eq(pageVisits.userId, user.id), gte(pageVisits.day, monthStart.toISOString().slice(0, 10)))).groupBy(pageVisits.source),
     db.select({ n: countDistinct(paymentRequests.payerUserId) }).from(paymentRequests).where(and(received, gte(paymentRequests.updatedAt, monthStart))),
   ]);
 
-  // Every figure is per asset: RUSD is never added to CKB, so a block that earned in both gets a row for each.
-  const kinds = byKind.map((k) => ({ label: purposeLabel(k.purpose), asset: assetOf(k.assetId), total: BigInt(k.total ?? "0") })).filter((k) => k.total > 0n)
-    .sort((a, b) => (a.asset !== b.asset ? (a.asset === "ckb" ? -1 : 1) : b.total > a.total ? 1 : -1));
+  // Every figure is per asset: RUSD is never added to CKB, so a kind that earned in both gets a row
+  // for each. Kinds are Money's (unlocks and chapters are one kind), biggest first within an asset.
+  const kinds = splitByKind(earnings).flatMap((s) => [...s.parts].sort((a, b) => (b.amount > a.amount ? 1 : b.amount < a.amount ? -1 : 0))
+    .map((p) => ({ label: EARNING_KIND_LABEL[p.kind], asset: s.asset, total: p.amount })));
   const earned = sumByAsset(kinds.map((k) => ({ assetId: k.asset, amount: k.total })));
   const weekly = Array.from({ length: WEEKS }, (_, i) => {
     const start = thisWeek - (WEEKS - 1 - i) * WEEK_MS;
-    const rows = byWeek.filter((w) => Number(w.week) === start);
-    return { start, totals: sumByAsset(rows.map((w) => ({ assetId: w.assetId, amount: BigInt(w.total ?? "0") }))) };
+    const rows = earnings.filter((e) => e.at.getTime() >= start && e.at.getTime() < start + WEEK_MS);
+    return { start, totals: sumByAsset(rows) };
   });
   const weeklyAssets = totalsEntries(sumByAsset(weekly.flatMap((w) => totalsEntries(w.totals).map(([asset, amount]) => ({ assetId: asset, amount }))))).map(([asset]) => asset);
   const charts: Array<{ asset: AssetId; weeks: Array<{ start: number; total: bigint }>; peak: bigint }> = (weeklyAssets.length ? weeklyAssets : (["ckb"] as AssetId[])).map((asset) => {
@@ -67,8 +63,8 @@ export default async function StatsPage() {
   const count = (statuses: string[]) => orders.filter((o) => statuses.includes(o.status)).reduce((s, o) => s + o.n, 0);
   const filled = count(["complete", "partial", "settling"]);
   const finished = filled + count(["refunded"]);
-  const back = sumByAsset(refunded.map((r) => ({ assetId: r.assetId, amount: BigInt(r.total ?? "0") })));
-  const people = Number(refundedPeople[0]?.people ?? 0);
+  const back = refunded.totals;
+  const people = refunded.people;
   const sources = visits.map((v) => ({ source: v.source, n: Number(v.n ?? 0) })).sort((a, b) => b.n - a.n);
   const visitTotal = sources.reduce((s, v) => s + v.n, 0);
   const monthName = new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: "UTC" }).format(monthStart);
@@ -80,7 +76,12 @@ export default async function StatsPage() {
 
         <section className="card" aria-labelledby="by-block" style={{ gap: 8 }} data-testid="stats-by-block">
           <h2 id="by-block" className="label" style={{ margin: 0 }}>Earned by block</h2>
-          <div className="display" style={{ fontSize: 26 }}>{formatTotals(earned)} {totalsEntries(earned).map(([asset, amount]) => <LocalPrice key={asset} shannons={amount} asset={asset} />)}</div>
+          {/* Each asset with its own worth beside it: "70.38 CKB ≈ $0.13 · 4.95 RUSD ≈ $4.95". */}
+          <div className="display stat-total" style={{ fontSize: 26 }} data-testid="stats-earned">
+            {totalsEntries(earned).length === 0 ? formatTotals(earned) : totalsEntries(earned).map(([asset, amount], i, all) => (
+              <span key={asset} className="stat-total-part">{formatAmount(amount, asset)}<LocalPrice shannons={amount} asset={asset} />{i < all.length - 1 && <span className="sep" aria-hidden="true">·</span>}</span>
+            ))}
+          </div>
           {kinds.length === 0 ? <p className="sub" style={{ margin: 0 }}>Nothing paid yet. Share your page to get your first treat.</p> : (
             <ul className="stat-bars">
               {kinds.map((k) => (
@@ -119,7 +120,7 @@ export default async function StatsPage() {
             <span className="sub">{finished > 0 ? `${Math.round((filled * 100) / finished)}% fill rate` : "None finished yet"}</span>
           </section>
           <section className="card" style={{ gap: 4 }} data-testid="stats-refunded">
-            <span className="label">Money refunded</span>
+            <span className="label">Came back to fans</span>
             <strong className="display" style={{ fontSize: 22 }}>{formatTotals(back)}</strong>
             <span className="sub">{people > 0 ? `Back to ${people} ${people === 1 ? "person" : "people"} by itself. The promise works.` : "Nothing needed returning."}</span>
           </section>

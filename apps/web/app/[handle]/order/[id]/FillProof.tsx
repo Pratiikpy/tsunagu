@@ -3,6 +3,7 @@
 import { formatAmount, type AssetId } from "@tsunagu/core";
 import { useState } from "react";
 import { checkFillProof, type FillCheck } from "@/lib/fill-proof-client";
+import { friendlyError } from "@/lib/person-error";
 
 /**
  * "Check it yourself": the order's fill proof, verified in the reader's own browser with the same
@@ -18,7 +19,7 @@ export function FillProof({ campaignId, asset = "ckb" }: { campaignId: string; a
     try {
       setResult(await checkFillProof(campaignId));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The proof couldn't be checked");
+      setError(friendlyError(e, "The proof couldn't be checked"));
     } finally {
       setBusy(false);
     }

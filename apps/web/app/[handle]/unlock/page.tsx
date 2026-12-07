@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { currentUser, pocketSettings, rp } from "@/lib/server";
-import { paidUnlock, unlockBlock } from "@/lib/unlocks";
+import { paidUnlock, unlockBlock, listUnlockBlocks } from "@/lib/unlocks";
 import { findCreator } from "../data";
 import { UnlockView } from "./UnlockView";
 
@@ -18,6 +18,12 @@ export default async function UnlockPage({ params, searchParams }: Props) {
   const c = await findCreator((await params).handle);
   if (!c) notFound();
   const { b } = await searchParams;
+  // A link without a block (tsunagu/name/unlock) opens the creator's first one, as the treat link does.
+  if (!b) {
+    const first = (await listUnlockBlocks(c.id, { liveOnly: true })).find((x) => x.config.assetId);
+    if (first) redirect(`/${c.handle}/unlock?b=${first.id}`);
+    notFound();
+  }
   const block = b ? await unlockBlock(b) : null;
   if (!block || block.userId !== c.id || block.status !== "live" || !block.config.assetId) notFound();
   const user = await currentUser();

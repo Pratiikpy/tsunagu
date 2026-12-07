@@ -29,6 +29,15 @@ test("the landing page explains Tsunagu and hands a claimed name to sign-up", as
   await expect(page.locator("#claim-top-hint")).toContainText(`tsunagu/${fresh} is free to claim`);
   await page.locator("#claim-top").fill("admin");
   await expect(page.locator("#claim-top-hint")).not.toContainText("free to claim");
+  // What a link can't carry is turned into the name it becomes, said before Claim, and carried over.
+  await page.locator("#claim-top").fill("hana shop!");
+  await expect(page.locator("#claim-top-hint")).toContainText("Links use only a–z, 0–9 and _, so this becomes tsunagu/hana_shop.");
+  await page.locator("#claim-top").press("Enter");
+  await expect(page).toHaveURL(/\/start\?h=hana_shop&typed=hana\+shop%21$/);
+  await expect(page.locator("#claim-handle")).toHaveValue("hana_shop");
+  await expect(page.getByTestId("claim-changed")).toHaveText("“hana shop!” became tsunagu/hana_shop: links use only lowercase letters, numbers and _.");
+  await page.screenshot({ path: `e2e-shots/${info.project.name}-56b-claim-carried.png`, fullPage: true });
+  await page.goto("/");
   await page.locator("#claim-top").fill("mika_draws");
   await page.locator("#claim-top").press("Enter");
   await expect(page).toHaveURL(/\/start\?h=mika_draws$/);

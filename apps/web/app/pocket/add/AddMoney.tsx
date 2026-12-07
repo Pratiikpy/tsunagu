@@ -8,6 +8,7 @@ import { friendlyError, getPocket, openFunded, unlockKitKey, type PocketSettings
 import { useWalletFunding, WalletPanel } from "../../_ui/WalletFunding";
 import { ICONS as POCKET } from "../../_boards/F_Pocket";
 import { Svg } from "../../_ui/Svg";
+import { PersonError } from "@/lib/person-error";
 
 const CHOICES = [100n, 200n, 500n].map((c) => c * SHANNONS_PER_CKB);
 /** Used only for pockets opened before their funding amount was recorded (observed reserve). */
@@ -59,7 +60,7 @@ export function AddMoney({ settings, rpId }: { settings: PocketSettings; rpId: s
     try {
       // Off the dev chain the new pocket is filled from the person's wallet (connected first).
       const wallet = settings.devChain ? undefined : await walletFunding.source();
-      if (!settings.devChain && !wallet) throw new Error("Connect your CKB wallet first. The new pocket is filled from it.");
+      if (!settings.devChain && !wallet) throw new PersonError("Connect your CKB wallet first. The new pocket is filled from it.");
       onStep("Moving your money out of the old pocket…");
       await pocket.takeOut();
       await openFunded(pocket, settings, amount, onStep, wallet);

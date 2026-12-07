@@ -8,6 +8,7 @@ import { getPocket, payRequest, pocketNow, spendable, unlockKitKey, type PocketS
 import { PaymentFailed } from "../../_ui/PaymentFailed";
 import { Scene } from "../../_ui/Scene";
 import { LocalPrice } from "../../_ui/LocalPrice";
+import { friendlyError, PersonError } from "@/lib/person-error";
 
 type Option = { id: string; kind: "meetup" | "courier"; label: string; fee: string };
 type Props = {
@@ -41,22 +42,22 @@ export function ShopCheckout({ asset, handle, name, blockId, title, description,
     try {
       setStep("Unlocking your pocket…");
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
-      if (!pocket?.channelId || (await pocket.isClosed())) throw new Error("Open your pocket and add money first.");
+      if (!pocket?.channelId || (await pocket.isClosed())) throw new PersonError("Open your pocket and add money first.");
       const have = await spendable(pocket, asset);
-      if (have < total) throw new Error(`Your pocket has ${formatAmount(have, asset)} ready; this needs ${formatAmount(total, asset)}. ${asset === "ckb" ? "Add money" : "Add RUSD"} first.`);
+      if (have < total) throw new PersonError(`Your pocket has ${formatAmount(have, asset)} ready; this needs ${formatAmount(total, asset)}. ${asset === "ckb" ? "Add money" : "Add RUSD"} first.`);
       setStep(`Paying ${fmt(total)}…`);
       const r = await fetch(`/api/shop/${blockId}/buy`, {
         method: "POST", headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
         body: JSON.stringify({ quantity, deliveryId: choice, note: note.trim() }),
       });
       const j = (await r.json().catch(() => ({}))) as { orderId?: string; invoice?: string; paymentHash?: string; price?: string; payAsset?: string; error?: string };
-      if (!r.ok || !j.orderId || !j.invoice || !j.paymentHash || !j.price) throw new Error(j.error ?? "The order couldn't be started. Nothing was charged.");
+      if (!r.ok || !j.orderId || !j.invoice || !j.paymentHash || !j.price) throw new PersonError(j.error ?? "The order couldn't be started. Nothing was charged.");
       const status = await payRequest(pocket, { invoice: j.invoice, paymentHash: j.paymentHash, price: j.price, payAsset: j.payAsset });
       if (status === "Failed") { setStep(null); setFailed({ pocketNow: await pocketNow(pocket, asset) }); return; }
       router.push(`/shop-orders/${j.orderId}`);
     } catch (e) {
       setStep(null);
-      setError(e instanceof Error ? e.message : "That didn't work. Try again.");
+      setError(friendlyError(e, "That didn't work. Try again."));
     }
   }
 

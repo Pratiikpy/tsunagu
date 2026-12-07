@@ -8,6 +8,7 @@ import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-clien
 import { ShareTools } from "../../_ui/ShareTools";
 import { Scene } from "../../_ui/Scene";
 import { LocalPrice } from "../../_ui/LocalPrice";
+import { friendlyError, PersonError } from "@/lib/person-error";
 
 const POLL_MS = 4000;
 
@@ -47,18 +48,18 @@ export function Tab({ view, me, inviteUrl, settings, rpId }: { view: LedgerView;
     try {
       setStep("Unlocking your pocket…");
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
-      if (!pocket?.channelId || (await pocket.isClosed())) throw new Error("Open your pocket and add money first.");
+      if (!pocket?.channelId || (await pocket.isClosed())) throw new PersonError("Open your pocket and add money first.");
       setStep(`Paying ${name(to)} ${formatCkb(owed)} CKB…`);
       const r = await fetch(`/api/ledgers/${view.id}/settle`, { method: "POST", headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() }, body: JSON.stringify({ to }) });
       const j = (await r.json().catch(() => ({}))) as { invoice?: string; paymentHash?: string; price?: string; error?: string };
-      if (!r.ok || !j.invoice || !j.paymentHash || !j.price) throw new Error(j.error ?? "The payment couldn't start. Nothing was charged.");
+      if (!r.ok || !j.invoice || !j.paymentHash || !j.price) throw new PersonError(j.error ?? "The payment couldn't start. Nothing was charged.");
       const status = await pocket.pay(j.invoice, j.paymentHash, BigInt(j.price));
-      if (status === "Failed") throw new Error("The payment didn't go through. Nothing was taken.");
+      if (status === "Failed") throw new PersonError("The payment didn't go through. Nothing was taken.");
       setStep(null);
       router.refresh();
     } catch (e) {
       setStep(null);
-      setError(e instanceof Error ? e.message : "That didn't work. Try again.");
+      setError(friendlyError(e, "That didn't work. Try again."));
     }
   }
 
@@ -80,8 +81,9 @@ export function Tab({ view, me, inviteUrl, settings, rpId }: { view: LedgerView;
         return (
           <div key={p.to} className="card" style={{ gap: 8 }} data-testid="my-debt">
             <div className="kv"><strong>You owe {name(p.to)}</strong><strong>{formatCkb(owed)} CKB<LocalPrice shannons={owed} /></strong></div>
-            <span className="sub">{name(p.to)} gets the full {formatCkb(owed)} CKB; you pay about {formatCkb(((gross + 999_999n) / 1_000_000n) * 1_000_000n)} CKB with the 1% network fee. This really sends the money.</span>
-            <button type="button" className="btn" disabled={Boolean(step) || paying} onClick={() => pay(p.to, owed)}>Pay {name(p.to)} {formatCkb(owed)} CKB</button>
+            {/* What leaves the pocket is exactly `gross`: the debt plus Tsunagu's 1% fee, which the payer covers. */}
+            <span className="sub" data-testid="settle-breakdown">{name(p.to)} gets the full {formatCkb(owed)} CKB. You pay {formatCkb(gross)} CKB: that plus Tsunagu&apos;s 1% fee ({formatCkb(gross - owed)} CKB). This really sends the money.</span>
+            <button type="button" className="btn" disabled={Boolean(step) || paying} onClick={() => pay(p.to, owed)}>Pay {formatCkb(gross)} CKB to {name(p.to)}</button>
           </div>
         );
       })}

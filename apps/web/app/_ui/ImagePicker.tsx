@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { friendlyError, PersonError } from "@/lib/person-error";
 
 /** The longest side a page picture is kept at; enough for a sharp phone view and a desktop card. */
 const MAX_SIDE = 1200;
@@ -54,10 +55,10 @@ export function ImagePicker({ label, hint, value, onChange, blur = false, testId
       const blob = await prepare(file, blur);
       const r = await fetch("/api/images", { method: "POST", headers: { "content-type": blob.type }, body: blob });
       const j = (await r.json().catch(() => ({}))) as { id?: string; error?: string };
-      if (!r.ok || !j.id) throw new Error(j.error ?? "That picture didn't upload. Try again.");
+      if (!r.ok || !j.id) throw new PersonError(j.error ?? "That picture didn't upload. Try again.");
       onChange(j.id);
     } catch (e) {
-      setError(e instanceof Error && e.message !== "encode failed" && e.message !== "no canvas" ? e.message : "That picture can't be read. Try a JPEG or PNG photo.");
+      setError(friendlyError(e, "That picture can't be read. Try a JPEG or PNG photo."));
     } finally {
       setBusy(false);
     }

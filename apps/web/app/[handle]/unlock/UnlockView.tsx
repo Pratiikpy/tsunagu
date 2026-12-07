@@ -8,6 +8,7 @@ import { PaymentFailed } from "../../_ui/PaymentFailed";
 import { buyUnlock, openUnlock } from "@/lib/unlock-client";
 import { LocalPrice } from "../../_ui/LocalPrice";
 import { Svg } from "../../_ui/Svg";
+import { friendlyError, PersonError } from "@/lib/person-error";
 
 const icon = (size: number, d: string, w = 2.4) => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const BACK = icon(19, '<path d="M15 5l-7 7 7 7"/>', 2.8);
@@ -48,9 +49,9 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
     try {
       setStep("Unlocking your pocket…");
       const pocket = await pocketLoader();
-      if (!pocket?.channelId || (await pocket.isClosed())) throw new Error("Open your pocket and add money first.");
+      if (!pocket?.channelId || (await pocket.isClosed())) throw new PersonError("Open your pocket and add money first.");
       const have = await spendable(pocket, asset);
-      if (have < BigInt(price)) throw new Error(`Your pocket has ${formatAmount(have, asset)} ready; this needs ${formatAmount(BigInt(price), asset)}. ${asset === "ckb" ? "Add money" : "Add RUSD"} first.`);
+      if (have < BigInt(price)) throw new PersonError(`Your pocket has ${formatAmount(have, asset)} ready; this needs ${formatAmount(BigInt(price), asset)}. ${asset === "ckb" ? "Add money" : "Add RUSD"} first.`);
       setStep(`Paying ${cost}…`);
       const r = await buyUnlock(pocket, blockId);
       if (r.status === "Failed") {
@@ -65,11 +66,11 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
       }
       setPaid(true);
       setStep("Opening…");
-      setOpened(await openUnlock(blockId, async () => pocket, r.id));
+      setOpened(await openUnlock(blockId, async () => pocket, { id: r.id, paymentHash: r.paymentHash }));
       setStep(null);
     } catch (e) {
       setStep(null);
-      setError(e instanceof Error ? e.message : "That didn't work. Try again.");
+      setError(friendlyError(e, "That didn't work. Try again."));
     }
   }
 
@@ -81,7 +82,7 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
       setStep(null);
     } catch (e) {
       setStep(null);
-      setError(e instanceof Error ? e.message : "That didn't open. Try again.");
+      setError(friendlyError(e, "That didn't open. Try again."));
     }
   }
 
@@ -110,14 +111,14 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
       <header className="unlock-head">
         <img className="scene-pattern-art" src="/art/boardv3unlock-1.svg" alt="" />
         <Link href={`/${handle}`} aria-label={`Back to ${name}'s page`} className="round-btn press top-left"><Svg svg={BACK} /></Link>
-        <span className="unlock-from">from tsunagu/{handle}</span>
+        <span className="unlock-from">from {name}</span>
         <span lang="ja" aria-hidden="true" className="tate-tag display">{paid || opened ? "開封" : "限定"}</span>
       </header>
       <main className="status-body unlock-body">
         {media}
         <div>
           <h1 className="display status-title" style={{ paddingRight: 0 }}>{title}</h1>
-          <p className="status-sub" style={{ marginTop: 4 }}>{KIND_LABEL[kind]} · {sizeLabel(bytes)} · from tsunagu/{handle}</p>
+          <p className="status-sub" style={{ marginTop: 4 }}>{KIND_LABEL[kind]} · {sizeLabel(bytes)} · from {name}</p>
         </div>
         {description && <p style={{ margin: 0, fontWeight: 700, lineHeight: 1.45 }}>{description}</p>}
         {opened ? (

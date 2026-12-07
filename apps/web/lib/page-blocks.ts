@@ -5,7 +5,7 @@ import { blocks, campaigns } from "@tsunagu/db";
 import { listApiBlocks } from "./api-access";
 import { listAskBlocks, listBlocks } from "./blocks";
 import { campaignView } from "./campaigns";
-import { listMembershipBlocks } from "./memberships";
+import { listMembershipBlocks, memberCount } from "./memberships";
 import { listMeteredBlocks } from "./metered";
 import { listShopBlocks } from "./shop";
 import { listUnlockBlocks } from "./unlocks";
@@ -69,7 +69,11 @@ export async function builderBlocks(userId: string): Promise<BuilderBlock[]> {
   }
   for (const b of unlocks) add({ id: b.id, type: "unlock", title: b.title, status: b.status, kindLabel: "Unlock", detail: b.config.fileName ? formatAmount(b.config.price, b.asset) : "no file yet" });
   for (const b of shop) add({ id: b.id, type: "shop_item", title: b.title, status: b.status, kindLabel: "Shop item", detail: formatAmount(b.config.price, b.asset) });
-  for (const b of clubs) add({ id: b.id, type: "membership", title: b.title, status: b.status, kindLabel: "Membership", detail: `${formatAmount(b.config.price, b.asset)} a month` });
+  const members = await Promise.all(clubs.map((b) => memberCount(b.id)));
+  clubs.forEach((b, i) => {
+    const n = members[i] ?? 0;
+    add({ id: b.id, type: "membership", title: b.title, status: b.status, kindLabel: "Membership", detail: `${formatAmount(b.config.price, b.asset)} a month · ${n} member${n === 1 ? "" : "s"}` });
+  });
   for (const b of stories) add({ id: b.id, type: "metered", title: b.title, status: b.status, kindLabel: "Pay as you go", detail: `${formatAmount(b.config.pricePerChapter, b.asset)} a chapter` });
   for (const b of apis) add({ id: b.id, type: "api_access", title: b.title, status: b.status, kindLabel: "Access for apps", detail: `${formatAmount(b.config.pricePerRequest, b.asset)} a request`, appsOnly: true });
   const views = await Promise.all(camps.map((c) => campaignView(c.id)));

@@ -11,7 +11,7 @@ import { Thread } from "../_ui/Thread";
  * A running group order or goal in the builder's middle pane (board S_DeskBuilder). Its terms are
  * shown, not edited: people already hold money against them, so they are fixed once published.
  */
-export function OrderPane({ order, split }: { order: CampaignView; split: Array<{ handle: string; percent: number }> }) {
+export function OrderPane({ order, split }: { order: CampaignView; split: Array<{ name: string; percent: number }> }) {
   const goal = order.kind === "goal" && order.targetAmount;
   const price = formatAmount(BigInt(order.unitPrice), order.assetId);
   return (
@@ -43,7 +43,7 @@ export function OrderPane({ order, split }: { order: CampaignView; split: Array<
       {split.length > 0 && (
         <div className="form-field">
           <span>Split with collaborators</span>
-          <div className="pane-split"><Svg svg={DB[28]} /><span>{split.map((r) => `${r.handle} ${r.percent}%`).join(" · ")}</span><span className="sub">paid after it fills</span></div>
+          <div className="pane-split"><Svg svg={DB[28]} /><span>{split.map((r) => `${r.name} ${r.percent}%`).join(" · ")}</span><span className="sub">paid after it fills</span></div>
         </div>
       )}
       <div className="pane-actions">

@@ -7,7 +7,7 @@ import { PayeeBusyError, ChargeLimitError, createInstantCharge, receivingPocket,
 import { db, jsonError, log, pocketSettings, requireUser } from "@/lib/server";
 
 /**
- * Pay what the simplified plan says I owe one person. The payer covers the 1% network fee so the
+ * Pay what the simplified plan says I owe one person. The payer covers Tsunagu's 1% fee so the
  * receiver gets the full amount and the debt clears exactly. Only my own debts can be paid here.
  */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {

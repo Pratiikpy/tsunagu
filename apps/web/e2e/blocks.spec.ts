@@ -76,6 +76,22 @@ test("a creator picks a look, builds a tip jar, and fans see exactly what she se
   await page.getByRole("button", { name: "Move Support the stall up" }).click();
   await saved;
   await expect(page.getByTestId("builder-row").first()).toContainText("Support the stall");
+  // Every kind of block moves on the phone, not only tip jars: a shop item goes to the top and stays.
+  const shopItem = ((await (await page.request.post("/api/blocks", { data: { type: "shop_item" } })).json()) as { id: string }).id;
+  await page.goto("/home");
+  const rows = page.getByTestId("builder-row");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.last()).toHaveAttribute("data-kind", "shop_item");
+  for (let i = 0; i < 2; i++) {
+    const moved = page.waitForResponse((r) => r.url().endsWith("/api/blocks/reorder") && r.status() === 200);
+    await page.getByRole("button", { name: "Move New item up" }).click();
+    await moved;
+  }
+  await page.reload();
+  await expect(rows.first()).toHaveAttribute("data-kind", "shop_item");
+  await page.screenshot({ path: `e2e-shots/${info.project.name}-26-reorder-any-kind.png`, fullPage: true });
+  expect((await page.request.delete(`/api/blocks/${shopItem}`)).status()).toBe(200);
+  await page.goto("/home");
   await anon.goto(`/${creator.handle}`);
   await expect(anon.locator(".block-row")).toHaveText([/Support the stall/, /Buy me a matcha/]);
   await page.getByRole("link", { name: "Edit Buy me a matcha" }).click();

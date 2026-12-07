@@ -44,7 +44,7 @@ test("a question is held, answered, and the creator is paid exactly; no one else
   await creator.page.goto("/home");
   await creator.page.getByTestId("home-question").click();
   await creator.page.getByLabel("Your answer").fill("180 gsm pearl sticker paper, from the shop behind Tenjinbashi-suji.");
-  await creator.page.getByRole("button", { name: "Send answer and get paid 10 CKB" }).click();
+  await creator.page.getByRole("button", { name: "Send answer and get paid 9.9 CKB" }).click();
   await expect(creator.page.getByTestId("ask-paid").or(creator.page.locator(".alert"))).toBeVisible({ timeout: 300_000 });
   await expect(creator.page.locator(".alert")).toHaveCount(0);
   // 10 CKB less the 1% fee reaches the creator, exactly.

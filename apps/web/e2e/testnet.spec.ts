@@ -187,7 +187,7 @@ test("on the public testnet: an encrypted unlock is sold and a commission is del
   await creator.page.goto(askPath);
   await creator.page.getByLabel("Your piece", { exact: true }).setInputFiles({ name: "cover.png", mimeType: "image/png", buffer: piece });
   await creator.page.getByLabel("A message with your piece").fill("Here's your cover. Enjoy!");
-  await creator.page.getByRole("button", { name: "Deliver and get paid 10 CKB" }).click();
+  await creator.page.getByRole("button", { name: "Deliver and get paid 9.9 CKB" }).click();
   await expect(creator.page.getByTestId("ask-paid")).toBeVisible({ timeout: 600_000 });
   await expect.poll(async () => BigInt((await channel(creatorChannel))!.remote_balance) - before, { timeout: 300_000 }).toBe(297_000_000n + 990_000_000n);
   await fan.page.reload();

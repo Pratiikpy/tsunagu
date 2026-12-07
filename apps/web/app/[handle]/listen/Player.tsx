@@ -8,6 +8,7 @@ import { buyChapter, openChapter } from "@/lib/metered-client";
 import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { Scene } from "../../_ui/Scene";
 import { LocalPrice } from "../../_ui/LocalPrice";
+import { friendlyError, PersonError } from "@/lib/person-error";
 
 type Chapter = { title: string; durationMs: number; owned: boolean };
 type Props = {
@@ -62,19 +63,21 @@ export function Player({ asset, handle, name, blockId, title, kind, price, first
   }
 
   async function fetchChapter(i: number): Promise<string | null> {
+    let justBought: string | undefined;
     if (!owned[i]) {
       if (!pocket.current || spentRef.current + unit > (capOverride.current ?? capValue)) return null;
       buying.current = true;
       setStep(`Paying ${fmt(unit)} for chapter ${i + 1}…`);
       try {
-        const status = await buyChapter(pocket.current, blockId, i);
-        if (status !== "Success") throw new Error(status === "Failed" ? "That chapter's payment didn't go through. Nothing was taken." : `Your payment is on its way to ${name}; this chapter opens when it lands.`);
+        const { status, paymentHash } = await buyChapter(pocket.current, blockId, i);
+        if (status !== "Success") throw new PersonError(status === "Failed" ? "That chapter's payment didn't go through. Nothing was taken." : `Your payment is on its way to ${name}; this chapter opens when it lands.`);
+        justBought = paymentHash;
         spentRef.current += unit;
         setSpent(spentRef.current);
         setOwned((o) => o.map((v, j) => (j === i ? true : v)));
       } finally { buying.current = false; setStep(null); }
     }
-    const url = await openChapter(blockId, i, pocket.current);
+    const url = await openChapter(blockId, i, pocket.current, justBought);
     opened.current.set(i, url);
     setUrls((u) => u.map((v, j) => (j === i ? url : v)));
     return url;
@@ -90,7 +93,7 @@ export function Player({ asset, handle, name, blockId, title, kind, price, first
       if (!pocket.current) {
         setStep("Unlocking your pocket…");
         pocket.current = await getPocket(settings, await unlockKitKey(rpId), false);
-        if (!pocket.current?.channelId) throw new Error("Open your pocket and add money first.");
+        if (!pocket.current?.channelId) throw new PersonError("Open your pocket and add money first.");
       }
       setPaying(true); setDone(null);
       const url = await ensure(startAt);
@@ -98,7 +101,7 @@ export function Player({ asset, handle, name, blockId, title, kind, price, first
       setPlaying(true);
     } catch (e) {
       setStep(null);
-      setError(e instanceof Error ? e.message : "That didn't play. Try again.");
+      setError(friendlyError(e, "That didn't play. Try again."));
     }
   }
 
@@ -117,7 +120,7 @@ export function Player({ asset, handle, name, blockId, title, kind, price, first
     const left = (el.duration || 0) - el.currentTime;
     const next = current + 1;
     if (paying && !buying.current && !inFlight.current.has(next) && shouldBuyNext({ nextIndex: next, chapters: chapters.length, nextIsPaid: owned[next] ?? true, secondsLeftInCurrent: left, spent: spentRef.current, price: unit, cap: capOverride.current ?? capValue })) {
-      await ensure(next).catch((e: unknown) => setError(e instanceof Error ? e.message : "The next chapter couldn't be bought"));
+      await ensure(next).catch((e: unknown) => setError(friendlyError(e, "The next chapter couldn't be bought")));
     } else if (owned[next] && !urls[next] && left < 8) {
       await ensure(next).catch(() => undefined);
     }

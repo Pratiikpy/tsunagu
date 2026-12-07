@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-import { memberCount, membershipBlock, memberView } from "@/lib/memberships";
+import { notFound, redirect } from "next/navigation";
+import { memberCount, membershipBlock, memberView, listMembershipBlocks } from "@/lib/memberships";
 import { currentUser, pocketSettings, rp } from "@/lib/server";
 import { findCreator } from "../data";
 import { ClubView } from "./ClubView";
@@ -18,6 +18,12 @@ export default async function ClubPage({ params, searchParams }: Props) {
   const c = await findCreator((await params).handle);
   if (!c) notFound();
   const { b } = await searchParams;
+  // A link without a block (tsunagu/name/club) opens the creator's first one, as the treat link does.
+  if (!b) {
+    const first = (await listMembershipBlocks(c.id, { liveOnly: true }))[0];
+    if (first) redirect(`/${c.handle}/club?b=${first.id}`);
+    notFound();
+  }
   const block = b ? await membershipBlock(b) : null;
   if (!block || block.userId !== c.id || block.status !== "live") notFound();
   const user = await currentUser();

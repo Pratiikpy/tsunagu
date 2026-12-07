@@ -11,7 +11,7 @@ type View =
   | { kind: "confirm" }
   | { kind: "working"; step: string }
   | { kind: "waiting"; received: bigint; balance: bigint; closedAt: number; held: bigint; heldUntil: number; rusd: Rusd | null }
-  | { kind: "done"; received: bigint; rusd: Rusd | null };
+  | { kind: "done"; received: bigint; rusd: Rusd | null; reserve: bigint };
 
 /** The RUSD part of a recovery: what the old pocket held, and what it had sent into holds. */
 type Rusd = { balance: bigint; held: bigint };
@@ -22,6 +22,17 @@ function rusdOf(r: RecoveryProgress): Rusd | null {
 }
 
 const STEP_MS = 10_000;
+
+/**
+ * Once every channel's money has arrived, a pocket that held RUSD still has its CKB fee reserve
+ * (set aside to pay a force-close's fees). It belongs to the person, so it goes back to the same
+ * wallet. Returns what was sent (0 when there was none, or it had already gone). If sending fails,
+ * this throws and the page stays on "on its way", so the next round tries again.
+ */
+async function returnReserve(p: RecoveryPocket): Promise<bigint> {
+  if ((await p.feeReserve()) === 0n) return 0n;
+  return (await p.returnReserve())?.amount ?? 0n;
+}
 
 /**
  * Lost phone (ADR-14): this device has no pocket, but the account has one. Either the person still
@@ -43,7 +54,11 @@ export function RecoverPocket({ settings, rpId, resume, onNewPocket }: { setting
       try {
         const r = await p.step();
         if (stopped) return;
-        setView(r.done ? { kind: "done", received: r.received, rusd: rusdOf(r) } : { kind: "waiting", received: r.received, balance: r.balance, closedAt: p.closedAt, held: r.held, heldUntil: r.heldUntil, rusd: rusdOf(r) });
+        if (r.done) {
+          setView({ kind: "done", received: r.received, rusd: rusdOf(r), reserve: await returnReserve(p) });
+          return;
+        }
+        setView({ kind: "waiting", received: r.received, balance: r.balance, closedAt: p.closedAt, held: r.held, heldUntil: r.heldUntil, rusd: rusdOf(r) });
       } catch (e) {
         if (!stopped) setError(friendlyError(e, "The network didn't answer this time. It keeps trying while this page is open."));
       }
@@ -61,7 +76,7 @@ export function RecoverPocket({ settings, rpId, resume, onNewPocket }: { setting
       const p = await beginRecovery(settings, kitKey);
       pocketRef.current = p;
       const first = await p.step();
-      setView(first.done ? { kind: "done", received: first.received, rusd: rusdOf(first) } : { kind: "waiting", received: first.received, balance: first.balance, closedAt: p.closedAt, held: first.held, heldUntil: first.heldUntil, rusd: rusdOf(first) });
+      setView(first.done ? { kind: "done", received: first.received, rusd: rusdOf(first), reserve: await returnReserve(p) } : { kind: "waiting", received: first.received, balance: first.balance, closedAt: p.closedAt, held: first.held, heldUntil: first.heldUntil, rusd: rusdOf(first) });
     } catch (e) {
       setError(friendlyError(e, "Recovery didn't start. Nothing changed; please try again."));
       setView({ kind: resume ? "intro" : "confirm" });
@@ -73,6 +88,7 @@ export function RecoverPocket({ settings, rpId, resume, onNewPocket }: { setting
       <div className="card" data-testid="recover-done">
         <span className="label">Your money is back</span>
         <p className="lead">{formatCkb(view.received)} CKB{view.rusd !== null ? ` and ${formatAmount(view.rusd.balance, "rusd")}` : ""} from your old pocket arrived in your wallet.</p>
+        {view.reserve > 0n && <p className="sub" data-testid="recover-reserve" style={{ margin: 0 }}>The {formatCkb(view.reserve)} CKB it kept aside for network fees is on its way to the same wallet.</p>}
         {onNewPocket && <button type="button" className="btn" onClick={onNewPocket}>Set up a new pocket here</button>}
       </div>
     );

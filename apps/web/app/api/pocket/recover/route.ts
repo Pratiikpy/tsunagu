@@ -54,11 +54,18 @@ export async function POST(request: Request) {
       const capacity = (await gateway.ckb("get_cells_capacity", [{ script: body.destination, script_type: "lock" }])) as { capacity: string } | null;
       // Money this pocket had sent into holds (group orders, goals, requests) sits in the channel's
       // offered payments: it comes back on chain after each hold expires, unless the hold was paid.
+      // Fiber's local_balance still includes those offered payments until one is paid (fiber-lib
+      // v0.11.0-rc2 channel.rs: to_local_amount drops only when an offered TLC is removed as
+      // fulfilled), so the free balance is local_balance less what is held. Recorded that way, the
+      // screen never counts held money twice, and a hold that was paid onward can't keep the
+      // recovery from finishing (@tsunagu/core recoveryFinished takes the free balance).
       const holds = (ch: (typeof view.channels)[number] | undefined) => {
         const outbound = (ch?.pending_tlcs ?? []).filter((t) => t.status.Outbound !== undefined);
-        return { held: outbound.reduce((sum, t) => sum + BigInt(t.amount), 0n), heldUntil: outbound.reduce((m, t) => Math.max(m, Number(BigInt(t.expiry))), 0) };
+        const held = outbound.reduce((sum, t) => sum + BigInt(t.amount), 0n);
+        const local = ch ? BigInt(ch.local_balance) : 0n;
+        return { held, free: local > held ? local - held : 0n, heldUntil: outbound.reduce((m, t) => Math.max(m, Number(BigInt(t.expiry))), 0) };
       };
-      const { held, heldUntil: ckbHeldUntil } = holds(channel);
+      const { held, free, heldUntil: ckbHeldUntil } = holds(channel);
       // With a token channel, each channel is tracked in its own units; the CKB channel's arrival
       // counts plain CKB only, so the token payout's cell isn't mistaken for CKB coming back.
       // A channel the kit still lists but that is no longer open (its money was taken out) has
@@ -71,13 +78,13 @@ export async function POST(request: Request) {
         // Each channel's own holds, in its own units: RUSD sent into a RUSD group order comes back
         // (or is paid out) on the same terms as CKB.
         const h = holds(ch);
-        return { channelId: c.channelId as string, destination: dest, udtTypeScript: udt, balance: ch ? BigInt(ch.local_balance).toString() : "0", baseline: baseline.toString(), held: h.held.toString(), heldUntil: h.heldUntil, ...(ch ? {} : { done: true }) };
+        return { channelId: c.channelId as string, destination: dest, udtTypeScript: udt, balance: h.free.toString(), baseline: baseline.toString(), held: h.held.toString(), heldUntil: h.heldUntil, ...(ch ? {} : { done: true }) };
       })) : undefined;
       // Fiber releases a closed channel's balance only after its own holds, so the latest one decides when.
       const heldUntil = Math.max(ckbHeldUntil, ...(channels ?? []).map((c) => c.heldUntil));
       if (channels && channels.every((c) => c.done)) return jsonError(404, "The hub doesn't know this pocket's channels");
       recovery = {
-        channelId, balance: channel ? BigInt(channel.local_balance).toString() : "0", baseline: capacity ? BigInt(capacity.capacity).toString() : "0",
+        channelId, balance: free.toString(), baseline: capacity ? BigInt(capacity.capacity).toString() : "0",
         closedAt: Date.now(), destination: body.destination, held: held.toString(), heldUntil, ...(channels ? { channels } : {}),
       };
     }

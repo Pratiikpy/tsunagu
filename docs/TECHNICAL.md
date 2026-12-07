@@ -108,7 +108,7 @@ pocket authorize an inbound payment by hash without its preimage. It is carried 
 
 ## 5. Evidence
 
-**Automated tests.** 293 unit tests passed when this was last run (7 Dec evening): core rules 168,
+**Automated tests.** 294 unit tests passed when this was last run (7 Dec night): core rules 169,
 pocket runtime 53 (3 more are live dev-chain tests that skip without a chain), payments 25, gateway
 15, notify 10, auth 7, worker 7, db 6, oracle 2; the database-backed ones ran against PostgreSQL 17,
 each on a fresh database with every migration applied. The Rust

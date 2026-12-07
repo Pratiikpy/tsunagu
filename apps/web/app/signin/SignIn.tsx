@@ -4,6 +4,7 @@ import { startAuthentication } from "@simplewebauthn/browser";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { browserTimeZone } from "@/lib/browser-time-zone";
 import { Art } from "../Art";
 
 export function SignIn() {
@@ -17,7 +18,7 @@ export function SignIn() {
       const o = await fetch("/api/auth/login/options", { method: "POST" });
       const optionsJSON = await o.json();
       const response = await startAuthentication({ optionsJSON });
-      const v = await fetch("/api/auth/login/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ response }) });
+      const v = await fetch("/api/auth/login/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ response, timeZone: browserTimeZone() }) });
       const j = (await v.json().catch(() => ({}))) as { error?: string };
       if (!v.ok) throw new Error(j.error ?? "Sign-in failed. Please try again.");
       router.push("/home");

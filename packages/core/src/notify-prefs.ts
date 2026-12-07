@@ -4,14 +4,17 @@
  * in their own time zone, except money waiting for them, which goes back to the sender if they don't
  * open the app in time.
  */
-export const NOTIFY_GROUPS = ["waiting", "filled", "deadlines", "requests", "supporters", "yours"] as const;
+export const NOTIFY_GROUPS = ["waiting", "sales", "filled", "deadlines", "requests", "supporters", "yours"] as const;
 export type NotifyGroup = (typeof NOTIFY_GROUPS)[number];
 
 /** Which group each kind of notification belongs to. */
 export const NOTIFY_KIND_GROUP: Readonly<Record<string, NotifyGroup>> = {
   "payment.waiting": "waiting",
+  "payment.expiring": "waiting",
+  "sale.new": "sales",
   "order.filled": "filled",
   "order.closing": "deadlines",
+  "request.closing": "deadlines",
   "request.new": "requests",
   "supporters.daily": "supporters",
   "request.delivered": "yours",
@@ -23,9 +26,32 @@ export interface NotifyPrefs {
   readonly off: readonly NotifyGroup[];
   /** Hold pushes from 23:00 to 07:00 in `timeZone`. */
   readonly quietHours: boolean;
-  /** IANA time zone from the person's browser, e.g. "Asia/Manila". */
+  /** IANA time zone from the person's browser, e.g. "Asia/Manila", saved when they sign up or sign in. */
   readonly timeZone: string;
 }
+
+/** The time zone a person saved, or null when none was ever saved (quiet hours then fall back to UTC). */
+export function savedTimeZone(raw: unknown): string | null {
+  const tz = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>).timeZone : undefined;
+  return typeof tz === "string" && validTimeZone(tz) ? tz : null;
+}
+
+/**
+ * "Going back soon" for money waiting at the hub for an away payee (C_Expiring): its last 2 hours,
+ * or its last quarter when the hub's whole window is shorter than 8 hours (a 1-hour window warns at
+ * 15 minutes). Shared by the screens and the push, so both warn at the same moment.
+ */
+export const WAITING_SOON_MS = 2 * 3_600_000;
+
+export function goesBackSoon(w: { since: string; returnsAt: string | null }, now: number): boolean {
+  if (!w.returnsAt) return false;
+  const until = Date.parse(w.returnsAt);
+  const window = until - Date.parse(w.since);
+  return until > now && until - now <= Math.min(WAITING_SOON_MS, window / 4);
+}
+
+/** How soon is "soon" for held money that needs the creator to act (answer, confirm): a day to do it. */
+export const HOLD_SOON_MS = 24 * 3_600_000;
 
 export const DEFAULT_NOTIFY_PREFS: NotifyPrefs = { off: [], quietHours: true, timeZone: "UTC" };
 const QUIET_FROM = 23;

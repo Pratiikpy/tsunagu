@@ -4,6 +4,7 @@ import { startRegistration, WebAuthnError } from "@simplewebauthn/browser";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { browserTimeZone } from "@/lib/browser-time-zone";
 import { Art } from "../Art";
 
 type Availability = { state: "idle" | "checking" } | { state: "ok" } | { state: "no"; reason: string };
@@ -47,7 +48,7 @@ export function StartFlow({ initialHandle = "" }: { initialHandle?: string }) {
     try {
       const optionsJSON = await post<Parameters<typeof startRegistration>[0]["optionsJSON"]>("/api/auth/register/options", { handle, displayName: handle });
       const response = await startRegistration({ optionsJSON });
-      await post("/api/auth/register/verify", { response, handle, displayName: handle });
+      await post("/api/auth/register/verify", { response, handle, displayName: handle, timeZone: browserTimeZone() });
       router.push("/look");
     } catch (e) {
       setError(explain(e));

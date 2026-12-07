@@ -8,7 +8,17 @@ test("a creator edits their name and line, chooses notifications, and checks the
   test.skip(info.project.name !== "phone", "one run per suite");
   test.setTimeout(300_000);
   const errors: string[] = [];
-  const { page, handle } = await signUp(await browser.newContext(info.project.use), "st", errors);
+  // A person in Manila: their browser's time zone is saved when they sign up, so quiet hours are
+  // Manila's nights from the first day, before they ever open Settings.
+  const { page, handle } = await signUp(await browser.newContext({ ...info.project.use, timezoneId: "Asia/Manila" }), "st", errors);
+  const zoneOf = async () => {
+    const c = new pg.Client({ connectionString: env.DATABASE_URL });
+    await c.connect();
+    const row = (await c.query("select notify_prefs from users where handle = $1", [handle])).rows[0]?.notify_prefs as { timeZone?: string } | null;
+    await c.end();
+    return row?.timeZone ?? null;
+  };
+  expect(await zoneOf()).toBe("Asia/Manila");
 
   // Home's gear opens Settings, with every row the design has.
   await page.getByRole("link", { name: "Settings" }).click();
@@ -37,6 +47,8 @@ test("a creator edits their name and line, chooses notifications, and checks the
 
   // Notifications: turn one kind off and quiet hours off; it sticks after a reload and in the database.
   await page.goto("/home/settings/notifications");
+  await expect(page.getByTestId("notify-time-zone")).toContainText("11 pm to 7 am in Asia/Manila");
+  await expect(page.getByRole("switch", { name: /^Sales and treats/ })).toBeChecked();
   await page.getByRole("switch", { name: /New supporters/ }).click();
   await expect(page.getByTestId("notify-prefs-status")).toHaveText("Saved");
   await page.getByRole("switch", { name: /Quiet hours/ }).click();
@@ -52,7 +64,9 @@ test("a creator edits their name and line, chooses notifications, and checks the
   await db.end();
   expect(prefs.off).toEqual(["supporters"]);
   expect(prefs.quietHours).toBe(false);
-  expect(prefs.timeZone.length).toBeGreaterThan(0);
+  expect(prefs.timeZone).toBe("Asia/Manila");
+  expect((await page.request.patch("/api/me", { data: { timeZone: "Not/AZone" } })).status()).toBe(400);
+  expect(await zoneOf()).toBe("Asia/Manila");
   expect((await page.request.patch("/api/me", { data: { notifyPrefs: { off: ["nope"], quietHours: true, timeZone: "UTC" } } })).status()).toBe(400);
 
   // If you lose this phone: the backup story, and the wallet the money returns to opens.

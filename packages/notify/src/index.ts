@@ -1,5 +1,5 @@
-import { assetOf, formatAmount, notifyDecision, notifyPrefsFromJson, RENEW_OPENS_MS } from "@tsunagu/core";
-import { asks, blocks, campaigns, memberships, messages, notificationLog, paymentRequests, pushSubscriptions, users, type schema } from "@tsunagu/db";
+import { assetOf, formatAmount, goesBackSoon, HOLD_SOON_MS, notifyDecision, notifyPrefsFromJson, RENEW_OPENS_MS, WAITING_SOON_MS } from "@tsunagu/core";
+import { asks, blocks, campaigns, invoices, memberships, messages, notificationLog, paymentRequests, pushSubscriptions, receipts, users, type schema } from "@tsunagu/db";
 import { aliasedTable, and, between, count, eq, gt, gte, inArray, isNotNull, isNull, lt } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { generateRequestDetails } from "web-push";
@@ -28,7 +28,8 @@ export interface PushMessage {
   readonly tag: string;
 }
 
-export type NotificationKind = "payment.waiting" | "request.new" | "request.delivered" | "membership.renew" | "order.filled" | "order.closing" | "supporters.daily" | "test";
+export type NotificationKind = "payment.waiting" | "payment.expiring" | "sale.new" | "request.new" | "request.closing" | "request.delivered" | "membership.renew"
+  | "order.filled" | "order.closing" | "supporters.daily" | "test";
 
 export interface Due {
   readonly userId: string;
@@ -64,6 +65,36 @@ const CLOSING_SOON_MS = 24 * 3_600_000;
 const DAY_MS = 24 * 3_600_000;
 
 const nameOf = (u: { handle: string | null; displayName: string | null } | null | undefined) => u?.displayName || u?.handle || "Someone";
+
+/** "in about 40 minutes", "in about 3 hours": a push names no clock time, so no time zone is assumed. */
+function inAbout(ms: number): string {
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  if (minutes < 90) return `in about ${minutes} minute${minutes === 1 ? "" : "s"}`;
+  const hours = Math.round(minutes / 60);
+  return `in about ${hours} hours`;
+}
+
+/** Money landing for the payee that gets a push of its own (`sale.new`). */
+export const SALE_PURPOSES = ["tip", "shop_item", "unlock", "membership", "invoice", "split_payout", "settle_up"];
+
+/** The push for one sale, in the words its purpose calls for. */
+export function saleMessage(s: { id: string; purpose: string; amount: bigint; asset: string; title: string | null; slug: string | null; invoiceId: string | null; invoiceTitle: string | null;
+  handle: string | null; displayName: string | null }): PushMessage {
+  const who = nameOf(s);
+  const amount = formatAmount(s.amount, assetOf(s.asset));
+  const receipt = s.slug ? `/r/${s.slug}` : "/money";
+  const tag = `sale-${s.id}`;
+  switch (s.purpose) {
+    case "tip": return { title: `${who} sent you a ${amount} treat`, body: "See it, and any note, in Tsunagu.", url: receipt, tag };
+    case "shop_item": return { title: `New order: ${s.title ?? "an item"} from ${who}`, body: `${amount} landed. Send it, then mark it sent.`, url: "/home/shop-orders", tag };
+    case "unlock": return { title: `${who} unlocked ${s.title ?? "your file"}`, body: `${amount} landed in your pocket.`, url: receipt, tag };
+    case "membership": return { title: `${who} paid for a month of ${s.title ?? "your club"}`, body: `${amount} landed in your pocket.`, url: receipt, tag };
+    case "invoice": return { title: `${who} paid your bill${s.invoiceTitle ? `: ${s.invoiceTitle}` : ""}`, body: `${amount} landed in your pocket.`, url: s.invoiceId ? `/home/invoices/${s.invoiceId}` : receipt, tag };
+    case "split_payout": return { title: `Your share arrived: ${amount}`, body: `${who} sent your share of a sale.`, url: receipt, tag };
+    case "settle_up": return { title: `${who} settled up with you`, body: `${amount} landed in your pocket.`, url: receipt, tag };
+    default: return { title: `${who} paid you ${amount}`, body: "It landed in your pocket.", url: receipt, tag };
+  }
+}
 const shortDate = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
 /** Everything that should be notified now (before deduplication). */
@@ -82,6 +113,33 @@ export async function dueNotifications(db: Db, now: Date): Promise<Due[]> {
       userId: w.payeeUserId, kind: "payment.waiting", subject: w.id,
       message: { title: `${nameOf(w)} sent you ${formatAmount(w.amount, assetOf(w.asset))}`, body: "It's waiting for you. Open Tsunagu to accept it before it goes back.", url: "/money/waiting", tag: "waiting" },
     });
+  }
+
+  // Waiting money about to go back: the hub's own deadline for it (recorded by the reconciler from
+  // the hub's delivery record) is within the window the screens warn in (C_Expiring, ADR-31).
+  const expiring = await db.select({ id: paymentRequests.id, payeeUserId: paymentRequests.payeeUserId, amount: paymentRequests.assetAmount, asset: paymentRequests.assetId,
+    since: paymentRequests.createdAt, returnsAt: paymentRequests.lockExpiresAt, handle: payer.handle, displayName: payer.displayName })
+    .from(paymentRequests).leftJoin(payer, eq(payer.id, paymentRequests.payerUserId))
+    .where(and(eq(paymentRequests.status, "waiting"), eq(paymentRequests.kind, "instant"), between(paymentRequests.lockExpiresAt, now, new Date(now.getTime() + WAITING_SOON_MS))));
+  for (const w of expiring) {
+    const returnsAt = w.returnsAt as Date;
+    if (!goesBackSoon({ since: w.since.toISOString(), returnsAt: returnsAt.toISOString() }, now.getTime())) continue;
+    out.push({
+      userId: w.payeeUserId, kind: "payment.expiring", subject: w.id,
+      message: { title: `${nameOf(w)}'s ${formatAmount(w.amount, assetOf(w.asset))} goes back ${inAbout(returnsAt.getTime() - now.getTime())}`, body: "Open Tsunagu and accept it to keep it.", url: "/money/waiting", tag: "waiting" },
+    });
+  }
+
+  // Money landed for a creator: a treat, a shop order, an unlock, a club, a paid bill, a share of a
+  // collaborator's sale or a friend settling up. Chapters and app requests are bought in streams,
+  // one small payment at a time, so they are left to the Money screen rather than a push each.
+  const sales = await db.select({ id: paymentRequests.id, payeeUserId: paymentRequests.payeeUserId, purpose: paymentRequests.purpose, amount: paymentRequests.assetAmount,
+    asset: paymentRequests.assetId, title: blocks.title, slug: receipts.publicSlug, invoiceId: invoices.id, invoiceTitle: invoices.title, handle: payer.handle, displayName: payer.displayName })
+    .from(paymentRequests).leftJoin(payer, eq(payer.id, paymentRequests.payerUserId)).leftJoin(blocks, eq(blocks.id, paymentRequests.blockId))
+    .leftJoin(receipts, eq(receipts.paymentRequestId, paymentRequests.id)).leftJoin(invoices, eq(invoices.paymentRequestId, paymentRequests.id))
+    .where(and(eq(paymentRequests.status, "paid"), eq(paymentRequests.kind, "instant"), inArray(paymentRequests.purpose, SALE_PURPOSES), gt(paymentRequests.updatedAt, since)));
+  for (const s of sales) {
+    out.push({ userId: s.payeeUserId, kind: "sale.new", subject: s.id, message: saleMessage(s) });
   }
 
   // A new question, commission or booking was held for the creator: it needs her.
@@ -131,15 +189,30 @@ export async function dueNotifications(db: Db, now: Date): Promise<Due[]> {
     });
   }
 
-  // A group order or goal closes within a day and hasn't filled yet.
-  const closing = await db.select({ id: campaigns.id, creatorId: blocks.userId, title: blocks.title, deadline: campaigns.deadlineAt })
+  // A group order or goal closes within a day: not filled yet, or full and still to be confirmed.
+  const closing = await db.select({ id: campaigns.id, creatorId: blocks.userId, title: blocks.title, deadline: campaigns.deadlineAt, status: campaigns.status })
     .from(campaigns).innerJoin(blocks, eq(campaigns.blockId, blocks.id))
-    .where(and(eq(campaigns.status, "open"), inArray(campaigns.kind, ["group_order", "goal"]), between(campaigns.deadlineAt, now, new Date(now.getTime() + CLOSING_SOON_MS))));
+    .where(and(inArray(campaigns.status, ["open", "filled"]), inArray(campaigns.kind, ["group_order", "goal"]), between(campaigns.deadlineAt, now, new Date(now.getTime() + CLOSING_SOON_MS))));
   for (const c of closing) {
     const hours = Math.max(1, Math.round((c.deadline.getTime() - now.getTime()) / 3_600_000));
     out.push({
       userId: c.creatorId, kind: "order.closing", subject: `${c.id}:closing`,
-      message: { title: `${c.title} closes in ${hours} h`, body: "If it doesn't fill by then, everyone's money goes back by itself.", url: `/home/orders/${c.id}`, tag: `order-${c.id}` },
+      message: c.status === "filled"
+        ? { title: `${c.title} is full: confirm within ${hours} h`, body: "Confirm it to collect the money. If you don't, everyone's money goes back.", url: `/home/orders/${c.id}`, tag: `order-${c.id}` }
+        : { title: `${c.title} closes in ${hours} h`, body: "If it doesn't fill by then, everyone's money goes back by itself.", url: `/home/orders/${c.id}`, tag: `order-${c.id}` },
+    });
+  }
+
+  // A held question, commission or booking still to deliver, due within a day.
+  const due = await db.select({ id: asks.id, kind: asks.kind, creatorId: blocks.userId, deadline: asks.answerDeadlineAt, handle: payer.handle, displayName: payer.displayName })
+    .from(asks).innerJoin(blocks, eq(asks.blockId, blocks.id)).innerJoin(campaigns, eq(asks.campaignId, campaigns.id))
+    .leftJoin(payer, eq(payer.id, asks.payerUserId))
+    .where(and(eq(campaigns.status, "filled"), isNull(asks.answeredAt), isNull(asks.declinedAt), between(asks.answerDeadlineAt, now, new Date(now.getTime() + HOLD_SOON_MS))));
+  for (const q of due) {
+    const verb = q.kind === "booking" ? "Mark it done" : q.kind === "commission" ? "Deliver it" : "Answer it";
+    out.push({
+      userId: q.creatorId, kind: "request.closing", subject: `${q.id}:closing`,
+      message: { title: `${nameOf(q)}'s ${KIND_WORD[q.kind] ?? "request"} closes ${inAbout(q.deadline.getTime() - now.getTime())}`, body: `${verb} before then, or the money goes back.`, url: `/asks/${q.id}`, tag: `ask-${q.id}` },
     });
   }
 

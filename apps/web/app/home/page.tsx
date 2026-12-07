@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { and, eq, sum } from "drizzle-orm";
-import { avatarOf, formatAmount, formatCkb, formatTotals, isZeroTotals, sumByAsset, themeOf } from "@tsunagu/core";
+import { avatarOf, formatAmount, formatCkb, formatTotals, isZeroTotals, savedTimeZone, sumByAsset, themeOf } from "@tsunagu/core";
 import { paymentRequests, users } from "@tsunagu/db";
 import { listBlocks } from "@/lib/blocks";
 import { openAsksFor } from "@/lib/asks";
@@ -21,6 +21,7 @@ import { currentUser, db } from "@/lib/server";
 import { ICONS as HOME } from "../_boards/C_EmptyHome";
 import { avatarArt } from "../_ui/CreatorAvatar";
 import { CreatorNav } from "../_ui/CreatorNav";
+import { RememberTimeZone } from "../_ui/RememberTimeZone";
 import { Svg } from "../_ui/Svg";
 import { BlockList } from "./BlockList";
 import { DeskBuilder } from "./DeskBuilder";
@@ -63,7 +64,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     listBlocks(user.id, { liveOnly: false }),
     activePocket(user.id),
     db.select({ assetId: paymentRequests.assetId, total: sum(paymentRequests.assetAmount) }).from(paymentRequests).where(and(eq(paymentRequests.payeeUserId, user.id), eq(paymentRequests.status, "paid"))).groupBy(paymentRequests.assetId),
-    db.select({ theme: users.theme, avatar: users.avatar }).from(users).where(eq(users.id, user.id)),
+    db.select({ theme: users.theme, avatar: users.avatar, notifyPrefs: users.notifyPrefs }).from(users).where(eq(users.id, user.id)),
     builderBlocks(user.id),
   ]);
   const desk = deskBlocks.length > 0 ? await builderEditor(user, deskBlocks, (await searchParams).block) : null;
@@ -82,6 +83,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   ];
   return (
     <div className={`phone wide${desk ? " has-builder" : ""}`}>
+      {!savedTimeZone(profile?.notifyPrefs) && <RememberTimeZone />}
       <header className="home-scene">
         <img src="/art/boardcemptyhome-1.svg" alt="" />
         <Link href={`/${user.handle}`} aria-label="つなぐ, Tsunagu home" className="home-pill press top-left"><span lang="ja">つなぐ</span></Link>

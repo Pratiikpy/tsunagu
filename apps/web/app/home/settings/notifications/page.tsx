@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
-import { notifyPrefsFromJson } from "@tsunagu/core";
+import { notifyPrefsFromJson, savedTimeZone } from "@tsunagu/core";
 import { users } from "@tsunagu/db";
 import { currentUser, db } from "@/lib/server";
 import { NotifyCard } from "../../../_ui/NotifyCard";
@@ -24,7 +24,7 @@ export default async function NotificationsPage() {
       <main className="pocket-body" style={{ borderTop: 0, gap: 12 }}>
         <p className="lead" style={{ margin: 0 }}>Waiting money needs you. Payments wait up to a day for your key, then go back to the sender. Keep these on.</p>
         <NotifyCard />
-        <NotifyPrefsForm off={[...prefs.off]} quietHours={prefs.quietHours} />
+        <NotifyPrefsForm off={[...prefs.off]} quietHours={prefs.quietHours} timeZone={savedTimeZone(me?.prefs)} />
       </main>
     </div>
   );

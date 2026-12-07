@@ -32,6 +32,17 @@ export const IDLE_EVICT_MS = 10 * 60_000;
 const RECENT_MS = 24 * 60 * 60_000;
 const OPEN_STATES: PaymentRequestState[] = ["open", "waiting", "held"];
 
+/** The hub's `buffer_deadline` (ms since the epoch, hex or number) as a date, or null when absent or not a time. */
+export function hubDeadline(raw: string | number | undefined): Date | null {
+  if (raw === undefined) return null;
+  try {
+    const ms = Number(BigInt(raw));
+    return Number.isFinite(ms) && ms > 0 ? new Date(ms) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function isConnected(p: { lastSeenAt: Date | null }, now = Date.now()): boolean {
   return p.lastSeenAt !== null && now - p.lastSeenAt.getTime() < CONNECTED_MS;
 }
@@ -77,9 +88,15 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     const payment = payer?.tokenCiphertext
       ? ((await gateway.tenant("get_payment", [{ payment_hash: req.paymentHash }], tokens.decrypt(payer.tokenCiphertext)).catch(() => null)) as { status?: HubObservation["payer"] } | null)
       : null;
-    const delivery = (await gateway.paymentDelivery(req.paymentHash).catch(() => null)) as { status?: string } | null;
+    const delivery = (await gateway.paymentDelivery(req.paymentHash).catch(() => null)) as { status?: string; buffer_deadline?: string | number } | null;
     const deliveryStatus = delivery?.status === "deferred" ? "Deferred" : delivery?.status === "dispatching" ? "Dispatching" : delivery?.status === "in_flight" ? "InFlight"
       : delivery?.status === "failed" ? "Failed" : null;
+    // While the hub keeps the payment for an away payee, record when it gives it back (its own
+    // buffer deadline, never a guess): the "going back soon" push reads it (packages/notify).
+    const returnsAt = deliveryStatus === "Deferred" || deliveryStatus === "Dispatching" ? hubDeadline(delivery?.buffer_deadline) : null;
+    if (returnsAt && req.lockExpiresAt?.getTime() !== returnsAt.getTime()) {
+      await db.update(paymentRequests).set({ lockExpiresAt: returnsAt }).where(and(eq(paymentRequests.id, req.id), inArray(paymentRequests.status, ["open", "waiting"])));
+    }
     // The hub's own record that it gave up delivering is evidence enough, even with both pockets away.
     if (!invoice?.status && !payment?.status && deliveryStatus !== "Failed") return req.status;
     const obs: HubObservation = { invoice: invoice?.status ?? null, payer: payment?.status ?? null, delivery: deliveryStatus };

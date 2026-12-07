@@ -2,15 +2,16 @@ import { eq } from "drizzle-orm";
 import { AVATARS, NOTIFY_GROUPS, THEMES, validTimeZone } from "@tsunagu/core";
 import { users } from "@tsunagu/db";
 import { db, jsonError, requireUser } from "@/lib/server";
+import { rememberTimeZone } from "@/lib/time-zone";
 
 const NAME_MAX = 40;
 const BIO_MAX = 160;
 
-/** Update the signed-in person's look, picture, display name, bio or notification settings. */
+/** Update the signed-in person's look, picture, display name, bio, notification settings or time zone. */
 export async function PATCH(request: Request) {
   const { user, error } = await requireUser();
   if (!user) return error;
-  const body = (await request.json().catch(() => null)) as { theme?: unknown; avatar?: unknown; displayName?: unknown; bio?: unknown; notifyPrefs?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { theme?: unknown; avatar?: unknown; displayName?: unknown; bio?: unknown; notifyPrefs?: unknown; timeZone?: unknown } | null;
   if (!body) return jsonError(400, "Malformed request");
   const patch: Partial<typeof users.$inferInsert> = {};
   if (body.theme !== undefined) {
@@ -35,6 +36,12 @@ export async function PATCH(request: Request) {
     if (!p || !Array.isArray(p.off) || !p.off.every((g) => typeof g === "string" && groups.includes(g)) || typeof p.quietHours !== "boolean"
       || typeof p.timeZone !== "string" || !validTimeZone(p.timeZone)) return jsonError(400, "Those notification settings aren't valid");
     patch.notifyPrefs = { off: [...new Set(p.off as string[])], quietHours: p.quietHours, timeZone: p.timeZone };
+  }
+  // The time zone alone (Settings → Notifications saves this browser's when none was saved yet).
+  if (body.timeZone !== undefined && patch.notifyPrefs === undefined) {
+    if (typeof body.timeZone !== "string" || !validTimeZone(body.timeZone)) return jsonError(400, "That time zone isn't valid");
+    await rememberTimeZone(user.id, body.timeZone, "set");
+    if (Object.keys(patch).length === 0) return Response.json({ ok: true });
   }
   if (Object.keys(patch).length === 0) return jsonError(400, "Nothing to change");
   await db.update(users).set(patch).where(eq(users.id, user.id));

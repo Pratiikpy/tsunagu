@@ -1,6 +1,6 @@
 import "server-only";
 import { and, asc, eq } from "drizzle-orm";
-import { assetOf, type AssetId } from "@tsunagu/core";
+import { assetOf, HOLD_SOON_MS, type AssetId } from "@tsunagu/core";
 import { messages, paymentRequests, users } from "@tsunagu/db";
 import { openAsksFor } from "./asks";
 import { campaignView, liveCampaignIds, type CampaignView } from "./campaigns";
@@ -28,20 +28,8 @@ export interface WaitingPayment {
   arriving: boolean;
 }
 
-/**
- * "Going back soon" for money waiting at the hub (C_Expiring): its last 2 hours, or its last quarter
- * when the hub's whole window is shorter than 8 hours (a 1-hour window warns at 15 minutes).
- */
-export const WAITING_SOON_MS = 2 * 3_600_000;
-
-export function goesBackSoon(w: Pick<WaitingPayment, "since" | "returnsAt">, now: number): boolean {
-  if (!w.returnsAt) return false;
-  const until = Date.parse(w.returnsAt);
-  const window = until - Date.parse(w.since);
-  return until > now && until - now <= Math.min(WAITING_SOON_MS, window / 4);
-}
-/** How soon is "soon" for held money that needs her to act (answer, confirm): a day to do it. */
-export const HOLD_SOON_MS = 24 * 3_600_000;
+/** The going-back-soon windows live in @tsunagu/core, so the screens and the push warn at the same moment. */
+export { goesBackSoon, HOLD_SOON_MS, WAITING_SOON_MS } from "@tsunagu/core";
 
 /** Delivery states in which the hub no longer holds the payment for her (fiber-json-types `LspPaymentDeliveryStatus`). */
 const NOT_WAITING = new Set(["failed", "succeeded", "settling_upstream"]);

@@ -298,3 +298,23 @@ describe("a split share stays tied to its payment while that payment can still l
     expect(await s.payoutRow()).toMatchObject({ status: "pending", paymentRequestId: null });
   });
 });
+
+describe("waiting money records when the hub gives it back", () => {
+  test("the hub's own buffer deadline is stored while it waits, for the going-back-soon push", async () => {
+    const h = hub();
+    const deadline = Date.now() + 5 * 3_600_000;
+    const gateway = { ...h.gateway, paymentDelivery: async () => ({ status: "deferred", buffer_deadline: `0x${deadline.toString(16)}` }) } as unknown as Gateway;
+    const payments = createPayments({ db, gateway, tokens });
+    const creator = await person("away_x", { away: true });
+    const fan = await person("fan_x");
+    const ph = hash();
+    const [r] = await db.insert(paymentRequests).values({
+      payeeUserId: creator, payerUserId: fan, purpose: "tip", paymentHash: ph, invoiceAddress: "fibd1test", assetId: "ckb", assetAmount: 495_000_000n,
+      kind: "instant", expiresAt: new Date(Date.now() + 3_600_000), platformFee: 5_000_000n, idempotencyKey: `tip-${ph}`,
+    }).returning({ id: paymentRequests.id });
+    h.set(ph, { payment: "Inflight", delivery: "deferred" });
+    expect(await payments.reconcile(r!.id)).toBe("waiting");
+    const [row] = await db.select().from(paymentRequests).where(eq(paymentRequests.id, r!.id));
+    expect(row!.lockExpiresAt?.getTime()).toBe(deadline);
+  });
+});

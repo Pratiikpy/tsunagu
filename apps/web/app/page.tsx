@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { currentUser } from "@/lib/server";
+import { currentUser, pocketSettings } from "@/lib/server";
 import { Landing } from "./_landing/Landing";
 
 export const metadata: Metadata = {
@@ -11,5 +11,6 @@ export const metadata: Metadata = {
 /** Signed in: your page builder. Otherwise: what Tsunagu is. */
 export default async function Root() {
   if (await currentUser()) redirect("/home");
-  return <Landing />;
+  // Paying in RUSD is mentioned only where this deployment has it switched on.
+  return <Landing rusd={Boolean(pocketSettings.rusd)} />;
 }

@@ -15,7 +15,8 @@ export default async function NotFound() {
     <div className="phone pocket-page" style={{ background: "var(--fuji-light)" }}>
       <header className="pocket-scene nf">
         <Svg svg={fillPattern(NF[0])} />
-        <img src="/art/boardfnotfound-1.svg" alt="" />
+        {/* Lazy: Next keeps this page in every page's payload, and an eager image there is preloaded (unused) on every page. */}
+        <img src="/art/boardfnotfound-1.svg" alt="" loading="lazy" />
         <Link href="/" aria-label="Back to Tsunagu home" className="round-btn press top-left"><Svg svg={NF[1]} /></Link>
         <span lang="ja" aria-hidden="true" className="tate-tag display">迷子</span>
       </header>

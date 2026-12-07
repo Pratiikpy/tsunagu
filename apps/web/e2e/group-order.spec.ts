@@ -113,6 +113,9 @@ test("a group order that is closed early gives the held money back by itself", a
   const fanBefore = BigInt((await hubChannel(fanChannel))!.remote_balance);
   await join(fan.page, creator.handle, id);
   expect(fanBefore - BigInt((await hubChannel(fanChannel))!.remote_balance)).toBeGreaterThanOrEqual(0n);
+  // While it is held, the 15 CKB is not spendable: 385 of the 400.
+  await serve(fan.page);
+  await expect(fan.page.getByTestId("balance")).toContainText("385 CKB", { timeout: 60_000 });
 
   await creator.page.goto(`/home/orders/${id}`);
   await creator.page.getByRole("button", { name: "Close early and refund everyone" }).click();
@@ -124,6 +127,8 @@ test("a group order that is closed early gives the held money back by itself", a
   // fan's side exactly as before.
   await serve(fan.page);
   await expect.poll(async () => BigInt((await hubChannel(fanChannel))!.remote_balance), { timeout: 180_000 }).toBe(fanBefore);
+  // The pocket shows the refund once, exactly the hub's 400 (it showed 415 by counting it twice).
+  await expect(fan.page.getByTestId("balance")).toContainText("400 CKB", { timeout: 60_000 });
   await fan.page.goto(`/${creator.handle}/order/${id}`);
   await expect(fan.page.getByTestId("order-returned")).toBeVisible({ timeout: 120_000 });
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-38-returned.png`, fullPage: true });

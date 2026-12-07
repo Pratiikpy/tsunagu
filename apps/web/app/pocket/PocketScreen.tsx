@@ -148,6 +148,9 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
       const closed = pocket.channelId ? await pocket.isClosed() : false;
       if (closed && !reopen) {
         pocketRef.current = pocket;
+        // The CKB pocket is closed, but its RUSD pocket may still be open: read both, so the screen
+        // never says the money went back while RUSD is still here.
+        await refresh(pocket).catch(() => undefined);
         setPhase("closed");
         return;
       }
@@ -223,10 +226,25 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
           // (the closed-pocket screen) rather than opening straight away. The dev funder needs neither.
           <RecoverPocket settings={settings} rpId={rpId} resume={recovering} onNewPocket={() => (fromWallet ? setPhase("closed") : void handleOpen(true))} />
         ) : phase === "closed" ? (
-          <div className="card" data-testid="pocket-closed">
-            <span className="label">This pocket is closed</span>
-            <p className="lead">Its money went back to your wallet. Set up a new pocket to pay or receive again.</p>
-          </div>
+          <>
+            {balances?.token && !balances.token.closed ? (
+              <div className="card" data-testid="pocket-closed">
+                <span className="label">Your CKB pocket is closed</span>
+                <p className="lead">Its CKB went back to your wallet. Your RUSD is still here: take it out below, or set up a new pocket to keep using it.</p>
+              </div>
+            ) : (
+              <div className="card" data-testid="pocket-closed">
+                <span className="label">This pocket is closed</span>
+                <p className="lead">Its money went back to your wallet. Set up a new pocket to pay or receive again.</p>
+              </div>
+            )}
+            {settings.rusd && pocketRef.current && balances?.token && !balances.token.closed && (
+              <RusdPanel pocket={pocketRef.current} settings={settings} balances={balances}
+                wallet={async () => (fromWallet ? funding.source() : undefined)}
+                approval={null}
+                onChanged={() => { if (pocketRef.current) void refresh(pocketRef.current); router.refresh(); }} />
+            )}
+          </>
         ) : (
           <div className="card">
             <span className="label">Your money stays yours</span>

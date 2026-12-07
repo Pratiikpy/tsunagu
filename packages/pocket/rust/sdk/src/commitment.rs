@@ -238,6 +238,98 @@ pub(crate) fn invalid(message: &str) -> SignerError {
     SignerError::InvalidContent(format!("commitment validation: {message}"))
 }
 
+/// The most unresolved removals in one commitment whose outcomes are inferred exactly.
+const MAX_INFERRED_REMOVALS: usize = 12;
+
+/// What a commitment implies for one TLC it removes without a local resolution.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ImpliedOutcome {
+    /// The payment went to its recipient (an outbound TLC paid out, an inbound TLC collected).
+    Fulfilled,
+    /// The payment went back to its sender.
+    Refunded,
+    /// The balances fit more than one outcome, or none.
+    Unknown,
+}
+
+/// Infer each unresolved removal's outcome from the proposed balances. `base` is the lane's
+/// balances after every resolved removal, `debits` what the commitment's new TLCs take from
+/// (local, remote), and `proposed` the snapshot's balances. An outbound TLC credits the signer
+/// when refunded and the counterparty when fulfilled; an inbound TLC the reverse. The outcome is
+/// named only when exactly one assignment of outcomes reproduces the proposed balances.
+pub(crate) fn infer_outcomes(
+    unresolved: &[(bool, u128)],
+    base: (u128, u128),
+    debits: (u128, u128),
+    proposed: (u128, u128),
+) -> Vec<ImpliedOutcome> {
+    let unknown = vec![ImpliedOutcome::Unknown; unresolved.len()];
+    let need = |proposed: u128, debit: u128, base: u128| proposed.checked_add(debit).and_then(|v| v.checked_sub(base));
+    let (Some(need_local), Some(need_remote)) = (need(proposed.0, debits.0, base.0), need(proposed.1, debits.1, base.1)) else {
+        return unknown;
+    };
+    if unresolved.len() > MAX_INFERRED_REMOVALS {
+        return unknown;
+    }
+    let mut found: Option<u32> = None;
+    for mask in 0u32..(1u32 << unresolved.len()) {
+        // Bit set: this TLC credits the signer's side.
+        let (mut to_local, mut to_remote) = (0u128, 0u128);
+        for (i, (_, amount)) in unresolved.iter().enumerate() {
+            if mask & (1 << i) != 0 {
+                to_local = to_local.saturating_add(*amount);
+            } else {
+                to_remote = to_remote.saturating_add(*amount);
+            }
+        }
+        if to_local == need_local && to_remote == need_remote {
+            if found.is_some() {
+                return unknown;
+            }
+            found = Some(mask);
+        }
+    }
+    let Some(mask) = found else { return unknown };
+    unresolved
+        .iter()
+        .enumerate()
+        .map(|(i, (inbound, _))| {
+            let credits_local = mask & (1 << i) != 0;
+            if credits_local == *inbound {
+                ImpliedOutcome::Fulfilled
+            } else {
+                ImpliedOutcome::Refunded
+            }
+        })
+        .collect()
+}
+
+/// The refusal for a commitment that removes TLCs this wallet has not resolved yet. The message
+/// keeps its original prefix and names each payment hash with the outcome the balances imply,
+/// e.g. `TLC removed without a locally authorized resolution: 0xab… fulfilled`.
+fn unresolved_removals(
+    unresolved: &[TrackedTlc],
+    base: (u128, u128),
+    debits: (u128, u128),
+    proposed: (u128, u128),
+) -> SignerError {
+    let shape: Vec<(bool, u128)> = unresolved.iter().map(|t| (t.inbound, t.amount)).collect();
+    let outcomes = infer_outcomes(&shape, base, debits, proposed);
+    let named: Vec<String> = unresolved
+        .iter()
+        .zip(outcomes)
+        .map(|(t, o)| {
+            let word = match o {
+                ImpliedOutcome::Fulfilled => "fulfilled",
+                ImpliedOutcome::Refunded => "refunded",
+                ImpliedOutcome::Unknown => "unknown",
+            };
+            format!("{:#x} {}", t.hash, word)
+        })
+        .collect();
+    invalid(&format!("TLC removed without a locally authorized resolution: {}", named.join(", ")))
+}
+
 fn sum(a: u128, b: u128) -> Result<u128, SignerError> {
     a.checked_add(b).ok_or_else(|| invalid("amount overflow"))
 }
@@ -331,7 +423,7 @@ impl CommitmentState {
     pub fn resolve(&mut self, hash: Hash256, preimage: Option<Hash256>) -> Result<(), SignerError> {
         let payment = self
             .payments
-            .iter_mut()
+            .iter()
             .find(|p| p.terms.payment_hash == hash)
             .ok_or_else(|| invalid("unknown payment"))?;
         let resolution = match preimage {
@@ -344,8 +436,28 @@ impl CommitmentState {
             None => Resolution::Cancel,
         };
         if payment.resolution != Resolution::Pending && payment.resolution != resolution {
-            return Err(invalid("payment resolution cannot change after approval"));
+            // Tsunagu: an outbound payment whose refund was approved while its TLC is still live
+            // in both lanes may still be fulfilled with a verified preimage. Approving the refund
+            // signed nothing yet: no lane has retired this payment as refunded (checked below),
+            // and paying an authorized outbound payment is what the wallet approved in the first
+            // place. Every other change (a fulfilment withdrawn, an inbound payment's outcome
+            // reversed) stays refused.
+            let outbound_refund_to_fulfil = !payment.terms.inbound
+                && payment.resolution == Resolution::Cancel
+                && resolution == Resolution::Fulfill;
+            let refunded_somewhere = self.lanes.iter().flatten().any(|lane| {
+                lane.retired.iter().any(|r| r.tlc.hash == hash && r.resolution == Resolution::Cancel)
+                    || lane.compact.hash(&hash).is_some_and(|h| !h.fulfilled)
+            });
+            if !outbound_refund_to_fulfil || refunded_somewhere {
+                return Err(invalid("payment resolution cannot change after approval"));
+            }
         }
+        let payment = self
+            .payments
+            .iter_mut()
+            .find(|p| p.terms.payment_hash == hash)
+            .ok_or_else(|| invalid("unknown payment"))?;
         payment.resolution = resolution;
         Ok(())
     }
@@ -506,6 +618,7 @@ impl CommitmentState {
         let mut remote = previous.map_or(self.parameters.remote_amount, |p| p.remote_amount);
         let mut outbound = tlcs.iter().any(|t| !t.inbound);
         let mut retry_resets = Vec::new();
+        let mut unresolved: Vec<TrackedTlc> = Vec::new();
         // Process removals before additions so:
         // 1. TLCs settled as `Fulfill` in this commitment are already in `retired` before
         //    addition checks evaluate `lane_fulfilled_hash` (blocking combined
@@ -543,9 +656,12 @@ impl CommitmentState {
             let resolution = locked_resolution.unwrap_or(payment.resolution);
             let pay_local = match resolution {
                 Resolution::Pending => {
-                    return Err(invalid(
-                        "TLC removed without a locally authorized resolution",
-                    ))
+                    // Tsunagu: collect every unresolved removal and name it, with the outcome the
+                    // proposed balances imply, so the wallet approves exactly these TLCs and no
+                    // other live payment (approving a refund for an unrelated held payment made
+                    // its later fulfilment unsignable: "balances do not match", 7 Dec).
+                    unresolved.push(old.clone());
+                    continue;
                 }
                 Resolution::Fulfill => old.inbound,
                 Resolution::Cancel => !old.inbound,
@@ -560,6 +676,25 @@ impl CommitmentState {
                 tlc: old.clone(),
                 resolution,
             });
+        }
+        if !unresolved.is_empty() {
+            let added = tlcs
+                .iter()
+                .filter(|t| !old_tlcs.iter().any(|o| o.id == t.id && o.inbound == t.inbound));
+            let (mut debit_local, mut debit_remote) = (0u128, 0u128);
+            for t in added {
+                if t.inbound {
+                    debit_remote = sum(debit_remote, t.amount)?;
+                } else {
+                    debit_local = sum(debit_local, t.amount)?;
+                }
+            }
+            return Err(unresolved_removals(
+                &unresolved,
+                (local, remote),
+                (debit_local, debit_remote),
+                (snapshot.data.local_amount, snapshot.data.remote_amount),
+            ));
         }
         for tlc in &tlcs {
             let existing = old_tlcs

@@ -12,7 +12,7 @@ import { isToken, sameScript, sighashDep, TOKEN_FEE_RESERVE_SHANNONS, tokenChann
 import { lockTimes, platformFee } from "@tsunagu/core";
 import { ccc } from "@ckb-ccc/core";
 import { sealKit, type SealedKit } from "./kit.js";
-import { channelReserve, displayedBalance, onSignerRefusal, type ChannelView, type DisplayedBalance } from "./rules.js";
+import { channelReserve, decideRemoval, displayedBalance, onSignerRefusal, type ChannelView, type DisplayedBalance } from "./rules.js";
 import type { SignerStore } from "./idb-store.js";
 
 /** The subset of the generated WASM bindings the runtime uses. */
@@ -425,19 +425,34 @@ export class Pocket {
   private async resolveRefusal(channelId: string, message: string): Promise<void> {
     const channel = await this.channelById(channelId);
     const pending = channel?.pending_tlcs ?? [];
-    for (const tlc of pending) {
-      if (tlc.status.Outbound) {
-        const pay = (await this.api.tenant("get_payment", [{ payment_hash: tlc.payment_hash }], this.token()).catch(() => null)) as { payment_preimage?: string } | null;
-        const action = onSignerRefusal(message, { preimage: pay?.payment_preimage ?? null });
-        const preimage = pay?.payment_preimage;
-        if (action.kind === "approve_fulfillment" && preimage) {
-          await this.call((w) => w.authorizeFulfillment(channelId, tlc.payment_hash, preimage));
-        } else if (action.kind === "approve_refund") {
-          await this.call((w) => w.authorizeCancellation(channelId, tlc.payment_hash)).catch(() => undefined);
+    const action = onSignerRefusal(message);
+    if (action.kind === "resolve_removals") {
+      // Decide only the TLCs this commitment removes, each by what its balances show.
+      for (const removal of action.removals) {
+        const tlc = pending.find((t) => t.payment_hash === removal.paymentHash);
+        if (tlc && !tlc.status.Outbound) continue; // our own incoming payments are decided when we collect or refund them
+        const preimage = removal.outcome === "refunded" ? null
+          : ((await this.api.tenant("get_payment", [{ payment_hash: removal.paymentHash }], this.token()).catch(() => null)) as { payment_preimage?: string } | null)?.payment_preimage ?? null;
+        const decision = decideRemoval(removal, preimage);
+        if (decision === "approve_fulfillment" && preimage) {
+          await this.call((w) => w.authorizeFulfillment(channelId, removal.paymentHash, preimage));
+        } else if (decision === "approve_refund") {
+          await this.call((w) => w.authorizeCancellation(channelId, removal.paymentHash))
+            .catch((e: unknown) => this.trace(channelId, "refund-refused", String(e)));
         }
       }
+      return;
     }
-    const action = onSignerRefusal(message, { preimage: null });
+    if (action.kind === "record_proven_payouts") {
+      for (const tlc of pending.filter((t) => t.status.Outbound)) {
+        const preimage = ((await this.api.tenant("get_payment", [{ payment_hash: tlc.payment_hash }], this.token()).catch(() => null)) as { payment_preimage?: string } | null)?.payment_preimage;
+        if (preimage) {
+          await this.call((w) => w.authorizeFulfillment(channelId, tlc.payment_hash, preimage))
+            .catch((e: unknown) => this.trace(channelId, "payout-refused", String(e)));
+        }
+      }
+      return;
+    }
     if (action.kind === "refuse_unauthorized_incoming") {
       // A payment on one of our pool hashes: authorize it only if it matches the server's request,
       // in amount and in asset.

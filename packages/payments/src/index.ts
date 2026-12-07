@@ -292,7 +292,60 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     return { checked: live.length, moved };
   }
 
-  return { activePocket, pocketById, touchPocket, reconcile, servePaidCall, reconcileOpen, sweepIdleTenants, markEvicted, reconcileCampaign, reconcileCampaigns };
+  /**
+   * Give up a join whose payment never left the fan's pocket (the pocket failed to pay, or the page
+   * closed first), so the fan can join again. Without this the place stayed "joining" until the
+   * deadline: the order read 0 while the fan was told "You're already in this order" (7 Dec).
+   *
+   * Only the fan who made the join may give it up, and only while nothing is on its way: their
+   * pocket reports no payment for it, or a failed one, and the creator's invoice has not received
+   * it. The creator's invoice is cancelled at the hub first, so a late payment can never be held
+   * for a place that no longer exists. Returns the request's state afterwards: "failed" when given
+   * up, else what it is (a join that is on its way or held is never touched).
+   */
+  async function abandonJoin(requestId: string, payerUserId: string): Promise<PaymentRequestState | "not_yours"> {
+    const [req] = await db.select().from(paymentRequests).where(eq(paymentRequests.id, requestId));
+    if (!req || req.payerUserId !== payerUserId || req.kind !== "hold") return "not_yours";
+    const now = (await reconcile(req.id).catch(() => null)) ?? req.status;
+    if (now === "failed" || now === "expired" || now === "refunded") {
+      // The hub already says it never landed: the place goes with it.
+      await db.update(campaignParticipants).set({ status: now === "failed" ? "failed" : "refunded" })
+        .where(and(eq(campaignParticipants.paymentRequestId, req.id), eq(campaignParticipants.status, "joining")));
+      return now;
+    }
+    if (now !== "open") return now;
+    const payer = await activePocket(payerUserId);
+    const payment = payer?.tokenCiphertext
+      ? ((await gateway.tenant("get_payment", [{ payment_hash: req.paymentHash }], tokens.decrypt(payer.tokenCiphertext)).catch(() => null)) as { status?: string } | null)
+      : null;
+    if (payment?.status && payment.status !== "Failed") return now; // still on its way, or paid
+    const payee = req.payeePocketId ? await pocketById(req.payeePocketId) : await activePocket(req.payeeUserId);
+    if (!payee?.tokenCiphertext) return now;
+    const token = tokens.decrypt(payee.tokenCiphertext);
+    const invoice = (await gateway.tenant("get_invoice", [{ payment_hash: req.paymentHash }], token).catch(() => null)) as { status?: string } | null;
+    if (invoice?.status === "Received" || invoice?.status === "Paid") {
+      await reconcile(req.id).catch(() => null);
+      return (await db.select({ s: paymentRequests.status }).from(paymentRequests).where(eq(paymentRequests.id, req.id)))[0]?.s ?? now;
+    }
+    if (invoice?.status === "Open") {
+      try {
+        await gateway.tenant("cancel_invoice", [{ payment_hash: req.paymentHash }], token);
+      } catch (e) {
+        log("join_abandon_cancel_failed", { requestId, error: String(e) });
+        return now;
+      }
+    }
+    // Reading the invoice woke an away creator's hub runtime; put it back to sleep (T-16).
+    if (!isConnected(payee)) await gateway.evictTenant(payee.tenantId).then(() => markEvicted(payee.id)).catch(() => undefined);
+    await db.transaction(async (tx) => {
+      await moveRequest(tx, req, "failed", { actor: "payer", evidence: { abandoned: true, payment, invoice } });
+      await tx.update(campaignParticipants).set({ status: "failed" })
+        .where(and(eq(campaignParticipants.paymentRequestId, req.id), eq(campaignParticipants.status, "joining")));
+    });
+    return (await db.select({ s: paymentRequests.status }).from(paymentRequests).where(eq(paymentRequests.id, req.id)))[0]?.s ?? now;
+  }
+
+  return { activePocket, pocketById, touchPocket, reconcile, servePaidCall, reconcileOpen, sweepIdleTenants, markEvicted, reconcileCampaign, reconcileCampaigns, abandonJoin };
 }
 
 export type Payments = ReturnType<typeof createPayments>;

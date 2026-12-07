@@ -24,42 +24,77 @@ export interface DisplayedBalance {
 }
 
 /**
- * Fiber folds a confirmed refund into `local_balance` only at the next commitment update; until
- * then the TLC reads `Outbound: RemoveAckConfirmed` with nothing offered (T-12). The user must
- * never see that money as missing.
+ * What the user can spend, and what is under way, from the pocket's channel as Fiber v0.11.0-rc2
+ * reports it. Fiber keeps an outgoing payment inside `local_balance` until it is paid: the balance
+ * drops only when an offered TLC is removed as fulfilled (fiber-lib `channel.rs`
+ * `remove_tlc_with_reason`), and a refunded one never left it. `offered_tlc_balance` counts the
+ * outgoing payments not refunded (fiber-lib `get_inflight_offered_tlcs`). So what can be spent is
+ * `local_balance − offered_tlc_balance`; a refund is spendable as soon as it is confirmed, and is
+ * counted once. (An earlier rule added confirmed refunds on top of `local_balance`, which counted
+ * them twice until the TLC left the list: 384 shown against 382 on the hub, 7 Dec.) Incoming
+ * payments are not in `local_balance` until they are collected, so they show as held.
  */
 export function displayedBalance(channel: ChannelView): DisplayedBalance {
-  const refundedNotFolded = (channel.pending_tlcs ?? [])
-    .filter((t) => t.status.Outbound === "RemoveAckConfirmed")
-    .reduce((sum, t) => sum + BigInt(t.amount), 0n);
+  const local = BigInt(channel.local_balance);
+  const onTheWay = BigInt(channel.offered_tlc_balance);
   return {
-    spendable: BigInt(channel.local_balance) + refundedNotFolded,
-    onTheWay: BigInt(channel.offered_tlc_balance),
+    spendable: local > onTheWay ? local - onTheWay : 0n,
+    onTheWay,
     held: BigInt(channel.received_tlc_balance),
   };
 }
 
 export type RefusalAction =
-  | { readonly kind: "approve_fulfillment" }
-  | { readonly kind: "approve_refund" }
+  | { readonly kind: "resolve_removals"; readonly removals: readonly Removal[] }
+  | { readonly kind: "record_proven_payouts" }
   | { readonly kind: "refuse_unauthorized_incoming" }
   | { readonly kind: "stop"; readonly reason: string };
 
+/** A TLC the proposed commitment removes, and the outcome its balances imply (from the signer). */
+export interface Removal {
+  readonly paymentHash: string;
+  readonly outcome: "fulfilled" | "refunded" | "unknown";
+}
+
+/** How the pocket answers one removal of its own outgoing payment. */
+export type RemovalDecision = "approve_fulfillment" | "approve_refund" | "wait";
+
 /**
- * The signer refuses to sign until the pocket has decided an outcome locally. The pocket
- * decides from what the hub reports, never from a guess:
- * - our outgoing TLC is being removed: fulfilled if the payee's preimage is known (T-1),
- *   refunded otherwise (T-16); the SDK never lets a refund override a fulfillment;
- * - an incoming TLC nobody authorized: accept it by hash and refund it (T-12, LLD §6.3a).
+ * The signer refuses to sign until the pocket has decided an outcome locally, and names exactly
+ * the TLCs the proposed commitment removes. Only those are decided, never another live payment:
+ * deciding every pending payment approved a refund for a hold that was later paid, after which
+ * no commitment could be signed (7 Dec). An incoming TLC nobody authorized is accepted by hash
+ * and refunded (T-12, LLD §6.3a).
  */
-export function onSignerRefusal(message: string, payment: { readonly preimage: string | null }): RefusalAction {
+export function onSignerRefusal(message: string): RefusalAction {
   if (message.includes("without a locally authorized resolution")) {
-    return payment.preimage ? { kind: "approve_fulfillment" } : { kind: "approve_refund" };
+    const removals: Removal[] = [];
+    for (const m of message.matchAll(/(0x[0-9a-f]{64}) (fulfilled|refunded|unknown)/g)) {
+      removals.push({ paymentHash: m[1] as string, outcome: m[2] as Removal["outcome"] });
+    }
+    return { kind: "resolve_removals", removals };
   }
   if (message.includes("TLC has no local payment authorization")) {
     return { kind: "refuse_unauthorized_incoming" };
   }
+  // A pocket that approved a refund for a payment that was then paid (before 7 Dec) can't sign
+  // until the payout is recorded: record it for every outgoing payment the hub shows as paid
+  // (its preimage proves it); the signer accepts that only while no refund was ever signed.
+  if (message.includes("balances do not match authorized TLC transitions")) {
+    return { kind: "record_proven_payouts" };
+  }
   return { kind: "stop", reason: message.replace(/^.*commitment validation: /, "") };
+}
+
+/**
+ * One removal of our outgoing payment. A refund gives the money back to this pocket, so it is
+ * approved as soon as the commitment shows it. A payout needs the payee's preimage, which the hub
+ * reports once it has it; until then the pocket waits and asks again, and it never guesses a
+ * refund for a payment that may have been paid (T-1, T-16).
+ */
+export function decideRemoval(removal: Removal, preimage: string | null): RemovalDecision {
+  if (removal.outcome === "refunded") return "approve_refund";
+  return preimage ? "approve_fulfillment" : "wait";
 }
 
 /**
@@ -69,8 +104,8 @@ export function onSignerRefusal(message: string, payment: { readonly preimage: s
  */
 export function channelReserve(fundingShannons: bigint | null, channel: ChannelView): bigint | null {
   if (fundingShannons === null) return null;
-  const inChannel = BigInt(channel.local_balance) + BigInt(channel.remote_balance ?? "0")
-    + BigInt(channel.offered_tlc_balance) + BigInt(channel.received_tlc_balance);
+  // Payments in flight are inside the two balances already (see displayedBalance).
+  const inChannel = BigInt(channel.local_balance) + BigInt(channel.remote_balance ?? "0");
   const reserve = fundingShannons - inChannel;
   return reserve >= 0n ? reserve : null;
 }

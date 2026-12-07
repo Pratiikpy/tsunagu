@@ -1,4 +1,4 @@
-/* Generated from design/screens/V3Join.dc.html by scripts/board-to-tsx.py. Wire data by hand. */
+/* Icons from design/screens/V3Join.dc.html, by scripts/board-to-tsx.py --icons-only. The screen is built by hand from the board. */
 export const ICONS = [
   '<svg aria-hidden="true" width="390" height="300" viewBox="0 0 390 300" style="position: absolute; left: 0; top: 0; opacity: 0.55"><defs><pattern id="jn-sp" width="28" height="28" patternUnits="userSpaceOnUse"><g fill="none" stroke="#CBC3EC" stroke-width="1.2"><circle cx="0" cy="0" r="14.0"/><circle cx="28" cy="0" r="14.0"/><circle cx="0" cy="28" r="14.0"/><circle cx="28" cy="28" r="14.0"/><circle cx="14.0" cy="14.0" r="14.0"/></g></pattern></defs><rect width="390" height="300" fill="url(#jn-sp)"/></svg>',
   '<svg role="img" aria-label="Hana\'s avatar, a mochi bunny with a red bow" width="66" height="66" viewBox="0 0 100 100"><g style="animation: bob 3.2s ease-in-out infinite"><path d="M33 38C25 12 33 3 40 6s7 20 5 30z" fill="#FFFFFF" stroke="#2E2430" stroke-width="3.03" stroke-linejoin="round"/><path d="M67 38C75 12 67 3 60 6s-7 20-5 30z" fill="#FFFFFF" stroke="#2E2430" stroke-width="3.03" stroke-linejoin="round"/><path d="M37.5 30c.5-9 0-14 1.5-17M62.5 30c-.5-9 0-14-1.5-17" fill="none" stroke="#FBE3E8" stroke-width="4" stroke-linecap="round"/><ellipse cx="50" cy="61" rx="38" ry="30" fill="#FFFFFF" stroke="#2E2430" stroke-width="3.03"/><circle cx="36" cy="58" r="4.2" fill="#2E2430"/><circle cx="64" cy="58" r="4.2" fill="#2E2430"/><circle cx="37.5" cy="56.4" r="1.26" fill="#FFFFFF"/><circle cx="65.5" cy="56.4" r="1.26" fill="#FFFFFF"/><ellipse cx="27" cy="67" rx="6.5" ry="4" fill="#F4B6C2"/><ellipse cx="73" cy="67" rx="6.5" ry="4" fill="#F4B6C2"/><path d="M44 67q6 6.5 12 0" fill="none" stroke="#2E2430" stroke-width="3.4" stroke-linecap="round"/><path d="M63 31c-7-7-13-3-11 2s8 3 11-2zM63 31c7-7 13-3 11 2s-8 3-11-2z" fill="#D9434E" stroke="#2E2430" stroke-width="2.42" stroke-linejoin="round"/><circle cx="63" cy="31" r="2.8" fill="#D9434E" stroke="#2E2430" stroke-width="2.12"/></g></svg>',
@@ -11,41 +11,3 @@ export const ICONS = [
   '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0"><path d="M6 7V6a2 2 0 012-2h9v3"/><rect x="4" y="7" width="16" height="13" rx="3"/><circle cx="15.5" cy="13.5" r="1.3"/></svg>',
   '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>'
 ] as const;
-
-function Icon({ svg }: { svg: string }) {
-  return <span style={{ display: "inline-flex", lineHeight: 0 }} dangerouslySetInnerHTML={{ __html: svg }} />;
-}
-
-export function BoardV3Join() {
-  return (
-    <>
-
-<div style={{ width: '390px', height: '844px', boxSizing: 'border-box', background: '#ECE8F8', color: '#2E2430', fontFamily: "'Zen Maru Gothic', system-ui, sans-serif", fontWeight: '500', position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
-<Icon svg={ICONS[0]} />
-<img src="/art/boardv3join-1.svg" alt="" width={390} height={300} style={{ position: 'absolute', left: '0', top: '0', pointerEvents: 'none' }} /><div style={{ background: '#FBF6EE', borderTop: '2px solid #2E2430', borderRadius: '34px 34px 0 0', padding: '0 20px 22px', display: 'flex', flexDirection: 'column', gap: '14px', position: 'relative', flexShrink: '0' }}>
-<div style={{ display: 'flex', justifyContent: 'center', marginTop: '-46px' }}><div style={{ width: '88px', height: '88px', borderRadius: '50%', background: '#FCF0CC', border: '2px solid #2E2430', boxShadow: '0 4px 0 #2E2430', display: 'flex', alignItems: 'center', justifyContent: 'center', boxSizing: 'border-box', flexShrink: '0' }}><Icon svg={ICONS[1]} /></div></div>
-<a href="#" aria-label={"Close and go back to Hana's page"} className={'press'} style={{ position: 'absolute', right: '18px', top: '10px', width: '44px', height: '44px', borderRadius: '50%', background: '#FFFFFF', border: '2px solid #2E2430', boxShadow: '0 3px 0 #2E2430', display: 'flex', alignItems: 'center', justifyContent: 'center', boxSizing: 'border-box', zIndex: '3' }}><Icon svg={ICONS[2]} /></a>
-<div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', textAlign: 'center', marginTop: '-4px' }}>
-<h1 style={{ margin: '0', fontFamily: "'Mochiy Pop One', sans-serif", fontWeight: '400', fontSize: '21px', lineHeight: '1.2' }}>Join Hana's group order</h1>
-<div style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}><span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: '#E6F2E3', border: '2px solid #2E2430', borderRadius: '999px', padding: '3px 11px 3px 7px', fontSize: '12px', fontWeight: '900', whiteSpace: 'nowrap' }}><Icon svg={ICONS[3]} />3 orders filled</span><span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: '#FFFFFF', border: '2px solid #2E2430', borderRadius: '999px', padding: '3px 11px 3px 11px', fontSize: '12px', fontWeight: '900', whiteSpace: 'nowrap' }}>212 supporters</span></div>
-</div>
-<div style={{ background: '#FFFFFF', border: '2px solid #2E2430', borderRadius: '20px', boxShadow: '0 3px 0 #2E2430', padding: '10px 14px 10px 10px', display: 'flex', alignItems: 'center', gap: '12px' }}>
-<Icon svg={ICONS[4]} />
-<div style={{ flexGrow: '1', display: 'flex', flexDirection: 'column', gap: '2px' }}><span style={{ fontWeight: '900', fontSize: '14.5px', lineHeight: '1.25' }}>Sticker sheet set, batch 3</span><span style={{ fontSize: '12.5px', fontWeight: '700', color: '#6E5A68' }}>Closes 8 Dec, 9:00 pm</span></div>
-<span style={{ fontFamily: "'Mochiy Pop One', sans-serif", fontWeight: '400', fontSize: '16px', whiteSpace: 'nowrap' }}>1 × ₱350</span>
-</div>
-<div style={{ background: '#FFFFFF', border: '2px dashed #2E2430', borderRadius: '20px', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-<h2 style={{ margin: '0', fontSize: '14px', fontWeight: '900' }}>What happens to your money</h2>
-<ol style={{ listStyle: 'none', margin: '0', padding: '0', display: 'flex', flexDirection: 'column', gap: '9px' }}><li style={{ display: 'flex', alignItems: 'center', gap: '10px' }}><span style={{ width: '30px', height: '30px', borderRadius: '50%', background: '#FCF0CC', border: '2px solid #2E2430', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: '0', boxSizing: 'border-box' }}><Icon svg={ICONS[5]} /></span><span style={{ fontSize: '14px', fontWeight: '700', lineHeight: '1.35' }}><strong>Held now.</strong> Set aside, not sent to Hana.</span></li><li style={{ display: 'flex', alignItems: 'center', gap: '10px' }}><span style={{ width: '30px', height: '30px', borderRadius: '50%', background: '#E6F2E3', border: '2px solid #2E2430', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: '0', boxSizing: 'border-box' }}><Icon svg={ICONS[6]} /></span><span style={{ fontSize: '14px', fontWeight: '700', lineHeight: '1.35' }}><strong>30 people join,</strong> everyone is charged together.</span></li><li style={{ display: 'flex', alignItems: 'center', gap: '10px' }}><span style={{ width: '30px', height: '30px', borderRadius: '50%', background: '#ECE8F8', border: '2px solid #2E2430', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: '0', boxSizing: 'border-box' }}><Icon svg={ICONS[7]} /></span><span style={{ fontSize: '14px', fontWeight: '700', lineHeight: '1.35' }}><strong>Not enough by 8 Dec,</strong> it comes back by itself.</span></li></ol>
-</div>
-<div style={{ minHeight: '52px', borderRadius: '18px', background: '#ECE8F8', border: '2px solid #2E2430', display: 'flex', alignItems: 'center', gap: '10px', padding: '0 14px', boxSizing: 'border-box', fontSize: '13.5px', fontWeight: '700' }}>
-<Icon svg={ICONS[8]} /><span style={{ flexGrow: '1', lineHeight: '1.25' }}>Paying from: <strong>your Tsunagu pocket</strong><span style={{ fontFamily: "'Mochiy Pop One', sans-serif", fontWeight: '400', fontSize: '13.5px', whiteSpace: 'nowrap' }}>₱1,000</span></span><a href="#" style={{ minHeight: '44px', display: 'flex', alignItems: 'center', fontSize: '13px', fontWeight: '900', textDecoration: 'underline', textUnderlineOffset: '3px', whiteSpace: 'nowrap' }}>Add money</a>
-</div>
-<a href="#" className={'press'} style={{ height: '60px', borderRadius: '22px', background: '#F4B6C2', border: '2px solid #2E2430', boxShadow: '0 4px 0 #2E2430', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', fontFamily: "'Mochiy Pop One', sans-serif", fontWeight: '400', fontSize: '18.5px', textDecoration: 'none', boxSizing: 'border-box', flexShrink: '0' }}><Icon svg={ICONS[9]} />Hold ₱350 and join</a>
-<p style={{ margin: '-2px 0 0', fontSize: '12.5px', fontWeight: '700', color: '#6E5A68', textAlign: 'center', lineHeight: '1.4' }}>Total 1 × ₱350 = ₱350. Hana is paid only if 30 people join.</p>
-</div>
-</div>
-
-    </>
-  );
-}

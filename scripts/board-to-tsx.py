@@ -2,7 +2,10 @@
 exact: inline styles become style objects, large illustrations become files under public/art,
 and small icons stay inline as static markup. Data is wired in by hand afterwards.
 
-Usage: python scripts/board-to-tsx.py <board.dc.html> <ComponentName> <out.tsx> <art-dir> <art-url-prefix>
+Usage: python scripts/board-to-tsx.py <board.dc.html> <ComponentName> <out.tsx> <art-dir> <art-url-prefix> [--icons-only]
+
+With --icons-only the file holds only the board's icons: for a screen built by hand from the board,
+so no unused static copy of the board (with its placeholder links) is left in the app.
 """
 import html
 import os
@@ -156,7 +159,8 @@ class Converter(HTMLParser):
 
 
 def main():
-    src, name, out_path, art_dir, art_url = sys.argv[1:6]
+    icons_only = "--icons-only" in sys.argv[1:]
+    src, name, out_path, art_dir, art_url = [a for a in sys.argv[1:] if a != "--icons-only"][:5]
     s = open(src, encoding="utf-8").read()
     body = s[s.index("</helmet>") + len("</helmet>"): s.rindex("</x-dc>")]
     body = re.sub(r"<script.*?</script>", "", body, flags=re.S)
@@ -166,6 +170,15 @@ def main():
     c.feed(body)
     jsx = "".join(c.out)
     icons = ",\n  ".join(repr(i) for i in c.icons)
+    if icons_only:
+        tsx = f'''/* Icons from design/screens/{os.path.basename(src)}, by scripts/board-to-tsx.py --icons-only. The screen is built by hand from the board. */
+export const ICONS = [
+  {icons}
+] as const;
+'''
+        open(out_path, "w", encoding="utf-8", newline="\n").write(tsx)
+        print(f"{name}: {len(c.icons)} icons inline (icons only), {c.art_count} illustrations -> {art_dir}")
+        return
     tsx = f'''/* Generated from design/screens/{os.path.basename(src)} by scripts/board-to-tsx.py. Wire data by hand. */
 export const ICONS = [
   {icons}

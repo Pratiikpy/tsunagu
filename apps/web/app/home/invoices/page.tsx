@@ -1,3 +1,4 @@
+import { signInPath } from "@/lib/sign-in";
 import { formatAmount, type AssetId } from "@tsunagu/core";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -15,7 +16,7 @@ const STAMP = { open: "Open", paying: "Paying", paid: "Paid", overdue: "Overdue"
 /** Invoices (C_Invoices): what is still owed, what came in this month, and every bill. */
 export default async function InvoicesPage() {
   const user = await currentUser();
-  if (!user) redirect("/signin");
+  if (!user) redirect(await signInPath());
   if (!user.handle) redirect("/start");
   const all = await invoicesFor(user.id);
   const open = all.filter((i) => i.state === "open" || i.state === "paying" || i.state === "overdue");

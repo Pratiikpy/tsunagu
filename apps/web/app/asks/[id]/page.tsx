@@ -1,3 +1,4 @@
+import { signInPath } from "@/lib/sign-in";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { askView, askViewFor } from "@/lib/asks";
@@ -13,7 +14,7 @@ export const metadata: Metadata = { title: "Request" };
  */
 export default async function AskPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await currentUser();
-  if (!user) redirect("/signin");
+  if (!user) redirect(await signInPath());
   const view = await askView((await params).id);
   if (!view || (user.id !== view.askerId && user.id !== view.creatorId)) notFound();
   const role = user.id === view.creatorId ? "creator" : "asker";

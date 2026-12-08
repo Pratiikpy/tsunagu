@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { and, asc, eq } from "drizzle-orm";
@@ -12,8 +11,7 @@ import { listShopBlocks } from "@/lib/shop";
 import { listMembershipBlocks } from "@/lib/memberships";
 import { listMeteredBlocks } from "@/lib/metered";
 import { campaignView, liveCampaignIds } from "@/lib/campaigns";
-import { currentUser, db } from "@/lib/server";
-import { countVisit } from "@/lib/visits";
+import { db } from "@/lib/server";
 import { AmountBar } from "../_ui/AmountBar";
 import { CreatorAvatar } from "../_ui/CreatorAvatar";
 import { Thread } from "../_ui/Thread";
@@ -56,8 +54,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function CreatorPage({ params }: Props) {
   const c = await findCreator((await params).handle);
   if (!c) notFound();
-  // Counted for the creator's stats: the day and the referring site only.
-  void countVisit(c.id, (await currentUser())?.id ?? null, await headers());
   const [blocks, askBlocks, unlocks, shop, clubs, wall, orderIds] = await Promise.all([listBlocks(c.id, { liveOnly: true }), listAskBlocks(c.id, { liveOnly: true }), listUnlockBlocks(c.id, { liveOnly: true }), listShopBlocks(c.id, { liveOnly: true }), listMembershipBlocks(c.id, { liveOnly: true }), wallTeaser(c.id), liveCampaignIds(c.id)]);
   const [stories, recentNotes, order] = await Promise.all([listMeteredBlocks(c.id, { liveOnly: true }), wallPage(c.id, null),
     db.select({ id: blockTable.id }).from(blockTable).where(and(eq(blockTable.userId, c.id), eq(blockTable.status, "live"))).orderBy(asc(blockTable.position), asc(blockTable.createdAt))]);

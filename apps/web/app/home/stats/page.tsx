@@ -1,12 +1,14 @@
+import { signInPath } from "@/lib/sign-in";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Fragment } from "react";
 import { redirect } from "next/navigation";
 import { and, countDistinct, eq, gte, inArray, sql, sum } from "drizzle-orm";
-import { ASSET_INFO, EARNING_KIND_LABEL, formatAmount, formatTotals, splitByKind, sumByAsset, totalIn, totalsEntries, type AssetId } from "@tsunagu/core";
+import { addWeeksIn, ASSET_INFO, dayKeyIn, EARNING_KIND_LABEL, formatAmount, formatTotals, monthStartIn, splitByKind, sumByAsset, totalIn, totalsEntries, weekStartIn, type AssetId } from "@tsunagu/core";
 import { blocks, campaigns, pageVisits, paymentRequests } from "@tsunagu/db";
 import { earningsBetween, returnedBetween } from "@/lib/money";
 import { currentUser, db } from "@/lib/server";
+import { savedZoneOf } from "@/lib/time-zone";
 import { sourceName } from "@/lib/visits";
 import { CreatorNav } from "../../_ui/CreatorNav";
 import { EditHeader } from "../../_ui/Scene";
@@ -14,24 +16,21 @@ import { LocalPrice } from "../../_ui/LocalPrice";
 
 export const metadata: Metadata = { title: "Stats" };
 
-const WEEK_MS = 7 * 86_400_000;
 const WEEKS = 8;
-const DAY_FMT = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
-/** Monday 00:00 UTC of the week containing `t`. */
-function weekStart(t: number): number {
-  const d = new Date(t);
-  const day = (d.getUTCDay() + 6) % 7;
-  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day);
-}
-
-/** The creator's stats (design board C_Stats): what each block earned, by week, orders, refunds, visits. */
+/**
+ * The creator's stats (design board C_Stats): what each kind of block earned, by week, orders,
+ * refunds, visits. Weeks (Monday 00:00) and "this month" are cut in her saved zone (QA area F, finding 4).
+ */
 export default async function StatsPage() {
   const user = await currentUser();
-  if (!user?.handle) redirect("/signin");
+  if (!user?.handle) redirect(await signInPath());
   const now = Date.now();
-  const thisWeek = weekStart(now);
-  const monthStart = new Date(Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), 1));
+  const zone = await savedZoneOf(user.id);
+  const dayFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: zone });
+  const thisWeek = weekStartIn(new Date(now), zone);
+  const monthStart = monthStartIn(new Date(now), zone);
+  const monthDay = dayKeyIn(monthStart, zone);
   const received = and(eq(paymentRequests.payeeUserId, user.id), eq(paymentRequests.status, "paid"));
 
   const [earnings, orders, refunded, visits, payers] = await Promise.all([
@@ -41,7 +40,7 @@ export default async function StatsPage() {
       .where(and(eq(blocks.userId, user.id), inArray(campaigns.kind, ["group_order", "goal"]))).groupBy(campaigns.status),
     returnedBetween(user.id),
     db.select({ source: pageVisits.source, n: sum(pageVisits.visits) }).from(pageVisits)
-      .where(and(eq(pageVisits.userId, user.id), gte(pageVisits.day, monthStart.toISOString().slice(0, 10)))).groupBy(pageVisits.source),
+      .where(and(eq(pageVisits.userId, user.id), gte(pageVisits.day, monthDay))).groupBy(pageVisits.source),
     db.select({ n: countDistinct(paymentRequests.payerUserId) }).from(paymentRequests).where(and(received, gte(paymentRequests.updatedAt, monthStart))),
   ]);
 
@@ -51,8 +50,10 @@ export default async function StatsPage() {
     .map((p) => ({ label: EARNING_KIND_LABEL[p.kind], asset: s.asset, total: p.amount })));
   const earned = sumByAsset(kinds.map((k) => ({ assetId: k.asset, amount: k.total })));
   const weekly = Array.from({ length: WEEKS }, (_, i) => {
-    const start = thisWeek - (WEEKS - 1 - i) * WEEK_MS;
-    const rows = earnings.filter((e) => e.at.getTime() >= start && e.at.getTime() < start + WEEK_MS);
+    // Calendar weeks in her zone (a week with a clock change is 167 or 169 hours long).
+    const start = addWeeksIn(thisWeek, -(WEEKS - 1 - i), zone).getTime();
+    const end = addWeeksIn(thisWeek, -(WEEKS - 2 - i), zone).getTime();
+    const rows = earnings.filter((e) => e.at.getTime() >= start && e.at.getTime() < end);
     return { start, totals: sumByAsset(rows) };
   });
   const weeklyAssets = totalsEntries(sumByAsset(weekly.flatMap((w) => totalsEntries(w.totals).map(([asset, amount]) => ({ assetId: asset, amount }))))).map(([asset]) => asset);
@@ -67,7 +68,7 @@ export default async function StatsPage() {
   const people = refunded.people;
   const sources = visits.map((v) => ({ source: v.source, n: Number(v.n ?? 0) })).sort((a, b) => b.n - a.n);
   const visitTotal = sources.reduce((s, v) => s + v.n, 0);
-  const monthName = new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: "UTC" }).format(monthStart);
+  const monthName = new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: zone }).format(monthStart);
 
   return (
     <div className="phone wide">
@@ -75,7 +76,8 @@ export default async function StatsPage() {
       <main className="pocket-body" style={{ gap: 14, borderTop: 0 }} data-testid="stats">
 
         <section className="card" aria-labelledby="by-block" style={{ gap: 8 }} data-testid="stats-by-block">
-          <h2 id="by-block" className="label" style={{ margin: 0 }}>Earned by block</h2>
+          {/* Kinds of block (all tip jars are Treats), as Money splits them (QA area F, E8). */}
+          <h2 id="by-block" className="label" style={{ margin: 0 }}>Earned by kind</h2>
           {/* Each asset with its own worth beside it: "70.38 CKB ≈ $0.13 · 4.95 RUSD ≈ $4.95". */}
           <div className="display stat-total" style={{ fontSize: 26 }} data-testid="stats-earned">
             {totalsEntries(earned).length === 0 ? formatTotals(earned) : totalsEntries(earned).map(([asset, amount], i, all) => (
@@ -101,11 +103,11 @@ export default async function StatsPage() {
           {charts.map((chart) => (
             <Fragment key={chart.asset}>
             {charts.length > 1 && <span className="label">{ASSET_INFO[chart.asset].symbol}</span>}
-            <div className="week-chart" role="img" aria-label={`Earnings in ${ASSET_INFO[chart.asset].symbol} over the last ${WEEKS} weeks: ${chart.weeks.map((w) => `${DAY_FMT.format(w.start)} ${formatAmount(w.total, chart.asset)}`).join(", ")}`}>
+            <div className="week-chart" role="img" aria-label={`Earnings in ${ASSET_INFO[chart.asset].symbol} over the last ${WEEKS} weeks: ${chart.weeks.map((w) => `${dayFmt.format(w.start)} ${formatAmount(w.total, chart.asset)}`).join(", ")}`}>
               {chart.weeks.map((w) => (
                 <span key={w.start} className="week-col">
                   <span className="week-bar" style={{ height: `${chart.peak > 0n ? Math.max(4, Number((w.total * 100n) / chart.peak)) : 4}%` }} />
-                  <span className="week-label">{DAY_FMT.format(w.start)}</span>
+                  <span className="week-label">{dayFmt.format(w.start)}</span>
                 </span>
               ))}
             </div>

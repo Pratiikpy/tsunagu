@@ -1,3 +1,4 @@
+import { signInPath } from "@/lib/sign-in";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -10,7 +11,7 @@ export const metadata: Metadata = { title: "Settle up" };
 /** Shared tabs with friends. */
 export default async function SettlePage() {
   const user = await currentUser();
-  if (!user) redirect("/signin");
+  if (!user) redirect(await signInPath());
   const tabs = await myLedgers(user.id);
   return (
     <div className="phone">

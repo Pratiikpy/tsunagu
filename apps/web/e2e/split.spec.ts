@@ -62,7 +62,9 @@ test("a split tip jar sends the collaborator their share, exactly, and the recei
   // 6.93 CKB as "Paid to you" (QA area E, finding 7: 9.9 in Latest beside 6.93 with no share shown).
   const money = await owner.page.context().newPage();
   await money.goto("/money");
-  await expect(money.getByTestId("latest-shared")).toHaveText("2.97 CKB of it is your collaborators' split share; you keep 6.93 CKB");
+  await expect(money.getByTestId("latest-shared")).toHaveText("9.9 CKB came in; 2.97 CKB of it is your collaborators' split share");
+  // The row's own amount is what she kept, so paid rows add up to "Paid to you" (QA area F, finding 6).
+  await expect(money.locator(".m-latest li", { has: money.getByTestId("latest-shared") }).locator(".m-amount")).toHaveText("6.93 CKB");
   await money.screenshot({ path: `e2e-shots/${info.project.name}-52b-split-owner-money.png`, fullPage: true });
   await money.close();
   await stop();

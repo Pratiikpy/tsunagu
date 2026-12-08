@@ -1,6 +1,6 @@
 "use client";
 
-import { formatAmount, formatCkb } from "@tsunagu/core";
+import { formatAmount, formatCkb, HELD_LABEL } from "@tsunagu/core";
 import { TakeOutBlocked, TOKEN_FEE_RESERVE_SHANNONS, tokenChannelCkbReserve, type Pocket, type PocketBalances, type Script } from "@tsunagu/pocket";
 import { useState, type ReactNode } from "react";
 import { friendlyError, openTokenFunded, rusdAsset, type PocketSettings } from "@/lib/pocket-client";
@@ -78,7 +78,7 @@ export function RusdPanel({ pocket, settings, balances, wallet, approval, onChan
       {token ? (
         <>
           <div className="kv"><span>Ready to spend</span><span className="display" data-testid="rusd-balance" data-channel-id={token.channelId}>{formatAmount(token.balance.spendable, "rusd")}</span></div>
-          {token.balance.held > 0n && <div className="kv"><span>Waiting for you</span><strong>{formatAmount(token.balance.held, "rusd")}</strong></div>}
+          {token.balance.held > 0n && <div className="kv"><span>{HELD_LABEL}</span><strong>{formatAmount(token.balance.held, "rusd")}</strong></div>}
           {token.balance.onTheWay > 0n && <div className="kv"><span>On its way</span><strong>{formatAmount(token.balance.onTheWay, "rusd")}</strong></div>}
           <p className="sub" style={{ margin: 0 }}>
             {formatCkb(balances?.tokenChannelCkbLocked ?? 0n)} CKB and a {formatCkb(balances?.feeReserve ?? 0n)} CKB fee reserve stay set aside while you hold RUSD; both come back when you take it out.

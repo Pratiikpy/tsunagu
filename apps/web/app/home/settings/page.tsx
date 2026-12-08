@@ -1,3 +1,4 @@
+import { signInPath } from "@/lib/sign-in";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -19,7 +20,7 @@ const LOOK_NAME: Record<string, string> = { sticker: "Sticker", mochi: "Mochi", 
 /** Settings (design board C_Settings): the creator's profile, page and safety, in one place. */
 export default async function SettingsPage() {
   const user = await currentUser();
-  if (!user) redirect("/signin");
+  if (!user) redirect(await signInPath());
   if (!user.handle) redirect("/start");
   const [me] = await db.select({ name: users.displayName, bio: users.bio, theme: users.theme, prefs: users.notifyPrefs, avatar: users.avatar }).from(users).where(eq(users.id, user.id));
   const helper = await activePocket(user.id, "helper");

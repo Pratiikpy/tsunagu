@@ -1,3 +1,4 @@
+import { signInPath } from "@/lib/sign-in";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { campaignView } from "@/lib/campaigns";
@@ -12,7 +13,7 @@ export const metadata: Metadata = { title: "Share your order" };
  */
 export default async function ShareOrderPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await currentUser();
-  if (!user) redirect("/signin");
+  if (!user) redirect(await signInPath());
   const { id } = await params;
   await payments.reconcileCampaign(id).catch(() => null);
   const view = await campaignView(id);

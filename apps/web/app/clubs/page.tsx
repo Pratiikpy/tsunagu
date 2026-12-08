@@ -1,3 +1,4 @@
+import { signInPath } from "@/lib/sign-in";
 import { formatAmount } from "@tsunagu/core";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -15,7 +16,7 @@ const LABEL = { joining: "Not joined", active: "Member", renew_due: "Renew now",
 /** The clubs this person belongs to, with renewals that need their approval first. */
 export default async function ClubsPage() {
   const user = await currentUser();
-  if (!user) redirect("/signin");
+  if (!user) redirect(await signInPath());
   const mine = (await myMemberships(user.id)).filter((m) => m.member.monthsPaid > 0 || m.member.paying);
   const owners = await db.select({ id: users.id, handle: users.handle }).from(users).where(inArray(users.id, mine.length ? mine.map((m) => m.block.userId) : ["00000000-0000-0000-0000-000000000000"]));
   const handleOf = new Map(owners.map((o) => [o.id, o.handle]));

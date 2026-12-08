@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { ASSET_INFO, EARNING_KIND_COVERS, EARNING_KIND_LABEL, formatAmount, shareOf, type AssetMonths, type EarningKind, type KindSplit } from "@tsunagu/core";
+import { ASSET_INFO, EARNING_KIND_COVERS, EARNING_KIND_LABEL, formatAmount, HELD_LABEL, shareOf, WAITING_LABEL, type AssetMonths, type EarningKind, type KindSplit } from "@tsunagu/core";
 import type { IncomingRow, MoneyOrder, OrderPhase } from "@/lib/money";
 import { ICONS as DM } from "../_boards/S_DeskMoney";
 import { AmountBar } from "../_ui/AmountBar";
 import { LocalTime } from "../_ui/LocalTime";
 import { Svg } from "../_ui/Svg";
 import { Thread } from "../_ui/Thread";
+import { durationText } from "./waiting/time";
 
 /** One colour per kind of earning, the same in the bar, the chart, the donut and every legend. */
 export const KIND_COLOR: Readonly<Record<EarningKind, string>> = {
@@ -57,13 +58,11 @@ export function OrderSeal({ phase, tilt = -8 }: { phase: OrderPhase; tilt?: numb
   );
 }
 
+/** "closes in 2 days 18 h": rounded down, never more time than is left (QA area F, E2). */
 function daysLeft(iso: string): string {
   const ms = Date.parse(iso) - Date.now();
   if (ms <= 0) return "closing now";
-  const h = Math.round(ms / 3_600_000);
-  if (h < 48) return `closes in ${Math.max(1, h)} hour${h === 1 ? "" : "s"}`;
-  const d = Math.round(ms / 86_400_000);
-  return `closes in ${d} days`;
+  return `closes in ${durationText(ms)}`;
 }
 
 /** What an order's money is doing, in one line (phone card). */
@@ -232,7 +231,7 @@ export function KindLegend({ kinds }: { kinds: readonly EarningKind[] }) {
   );
 }
 
-const STATUS_WORD: Record<IncomingRow["status"], string> = { paid: "Paid", held: "Held", waiting: "Waiting for you", refunded: "Went back" };
+const STATUS_WORD: Record<IncomingRow["status"], string> = { paid: "Paid", held: HELD_LABEL, waiting: WAITING_LABEL, refunded: "Went back" };
 
 function ago(iso: string): string {
   const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
@@ -256,7 +255,8 @@ export function LatestList({ rows, icons }: { rows: readonly IncomingRow[]; icon
               <span className="row-title">{r.receipt ? <Link href={`/r/${r.receipt}`}>{r.title}</Link> : r.title}{r.note ? `: “${r.note.length > 60 ? `${r.note.slice(0, 60)}…` : r.note}”` : ""}</span>
               <span className="sub">{STATUS_WORD[r.status]} · {when || <LocalTime iso={r.at} style="date" />}</span>
               {/* A split payment: what went on to collaborators, so the row adds up with "Paid to you" (QA area E, finding 7). */}
-              {r.shared && <span className="sub" data-testid="latest-shared">{formatAmount(BigInt(r.shared), r.asset)} of it is your collaborators' split share; you keep {formatAmount(BigInt(r.amount) - BigInt(r.shared), r.asset)}</span>}
+              {/* The amount is what she keeps, so paid rows add up to "Paid to you" (QA area F, finding 6). */}
+              {r.shared && <span className="sub" data-testid="latest-shared">{formatAmount(BigInt(r.received), r.asset)} came in; {formatAmount(BigInt(r.shared), r.asset)} of it is your collaborators&apos; split share</span>}
             </span>
             <span className="display m-amount">{formatAmount(BigInt(r.amount), r.asset)}</span>
           </li>

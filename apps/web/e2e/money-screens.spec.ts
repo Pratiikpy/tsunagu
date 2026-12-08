@@ -68,7 +68,10 @@ test("money shows what was earned by kind, what is held, the orders and the late
     await expect(page.getByRole("img", { name: /^Earned in CKB by month/ })).toBeVisible();
     await expect(page.getByRole("img", { name: /by kind: Treats 100 percent/ })).toBeVisible();
     await expect(page.locator(".m-figures")).toContainText("Paid to you4.95 CKB");
-    await expect(page.locator(".m-figures")).toContainText("Held right now3 CKB");
+    // Held money: what reaches her (the pocket's own figure) with what the fan put in beside it (QA area F, finding 3).
+    await expect(page.getByTestId("money-held")).toContainText("Held for you");
+    await expect(page.getByTestId("money-held")).toContainText("Fans put in 3 CKB");
+    await expect(page.getByTestId("money-held").locator("dd")).toHaveText("2.97 CKB");
     await expect(page.getByTestId("money-order-row")).toContainText("Washi tape set, batch 4");
     await expect(page.getByTestId("money-order-row")).toContainText("1 of 5");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${width}px: no sideways scroll`).toBe(true);
@@ -80,5 +83,10 @@ test("money shows what was earned by kind, what is held, the orders and the late
   await expect(page.locator(".m-figures")).toContainText("Paid to you0 CKB");
   await page.goto("/money?month=1999-01");
   await expect(page.getByRole("heading", { name: /so far$/ })).toBeVisible();
+  // The pocket names the same money with the same words and the same amount as Money.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/pocket");
+  await page.getByRole("button", { name: "Open my pocket" }).click();
+  await expect(page.getByTestId("pocket-held")).toHaveText("Held for you: 2.97 CKB", { timeout: 180_000 });
   expect(errors).toEqual([]);
 });

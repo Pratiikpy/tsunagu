@@ -20,7 +20,13 @@ function formatter(timeZone: string): Intl.DateTimeFormat {
 /** The wall-clock date and time at `at` in `timeZone`. */
 export function zonedParts(at: Date, timeZone: string): Parts {
   const p = Object.fromEntries(formatter(timeZone).formatToParts(at).filter((x) => x.type !== "literal").map((x) => [x.type, Number(x.value)]));
-  return { year: p.year!, month: p.month!, day: p.day!, hour: (p.hour ?? 0) % 24, minute: p.minute ?? 0, second: p.second ?? 0 };
+  return { year: p.year ?? 1970, month: p.month ?? 1, day: p.day ?? 1, hour: (p.hour ?? 0) % 24, minute: p.minute ?? 0, second: p.second ?? 0 };
+}
+
+/** The first instant of the month `at` falls in, in `timeZone`. */
+export function monthStartIn(at: Date, timeZone: string): Date {
+  const p = zonedParts(at, timeZone);
+  return zonedInstant(timeZone, p.year, p.month, 1);
 }
 
 /** How far `timeZone` is ahead of UTC at `at`, in milliseconds. */

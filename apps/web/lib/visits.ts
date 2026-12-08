@@ -1,7 +1,9 @@
 import "server-only";
 import { sql } from "drizzle-orm";
+import { dayKeyIn } from "@tsunagu/core";
 import { pageVisits } from "@tsunagu/db";
 import { db, log } from "./server";
+import { savedZoneOf } from "./time-zone";
 
 const BOT = /bot|crawl|spider|slurp|preview|facebookexternalhit|embedly|headless/i;
 
@@ -26,7 +28,8 @@ export async function countVisit(creatorId: string, viewerId: string | null, h: 
   if (h.get("sec-fetch-dest") !== "document" || h.get("next-router-prefetch") || h.get("purpose") === "prefetch") return;
   if (BOT.test(h.get("user-agent") ?? "")) return;
   const source = visitSource(h.get("referer"), (h.get("host") ?? "").split(":")[0] ?? null);
-  const day = new Date().toISOString().slice(0, 10);
+  // Her day, in the zone she saved, as Stats cuts "this month" (QA area F, finding 4).
+  const day = dayKeyIn(new Date(), await savedZoneOf(creatorId).catch(() => "UTC"));
   await db.insert(pageVisits).values({ userId: creatorId, day, source, visits: 1 })
     .onConflictDoUpdate({ target: [pageVisits.userId, pageVisits.day, pageVisits.source], set: { visits: sql`${pageVisits.visits} + 1`, updatedAt: new Date() } })
     .catch((e) => log.error("visit_count_failed", { error: String(e) }));

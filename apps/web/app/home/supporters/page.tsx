@@ -1,3 +1,4 @@
+import { signInPath } from "@/lib/sign-in";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -33,7 +34,7 @@ type Props = { searchParams: Promise<{ page?: string }> };
  */
 export default async function SupportersPage({ searchParams }: Props) {
   const user = await currentUser();
-  if (!user) redirect("/signin");
+  if (!user) redirect(await signInPath());
   if (!user.handle) redirect("/start");
   const raw = Number.parseInt((await searchParams).page ?? "1", 10);
   const page = Number.isFinite(raw) && raw > 0 ? raw : 1;

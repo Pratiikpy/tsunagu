@@ -1,3 +1,4 @@
+import { signInPath } from "@/lib/sign-in";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { activePocket } from "@/lib/payments";
@@ -12,7 +13,7 @@ export const metadata: Metadata = { title: "Helper" };
  */
 export default async function HelperPage() {
   const user = await currentUser();
-  if (!user) redirect("/signin");
+  if (!user) redirect(await signInPath());
   const [main, helper] = await Promise.all([activePocket(user.id, "main"), activePocket(user.id, "helper")]);
   return <HelperScreen hasMain={Boolean(main)} hasHelper={Boolean(helper)} name={user.displayName || user.handle || ""} settings={pocketSettings} rpId={rp.id} />;
 }

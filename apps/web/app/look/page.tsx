@@ -1,3 +1,4 @@
+import { signInPath } from "@/lib/sign-in";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
@@ -15,7 +16,7 @@ export const metadata: Metadata = { title: "Pick a look" };
  */
 export default async function LookPage({ searchParams }: { searchParams: Promise<{ from?: string; next?: string }> }) {
   const user = await currentUser();
-  if (!user) redirect("/signin");
+  if (!user) redirect(await signInPath());
   const { from, next } = await searchParams;
   const [u] = await db.select({ theme: users.theme }).from(users).where(eq(users.id, user.id));
   return <LookPicker current={themeOf(u?.theme)} onboarding={from === undefined} returnTo={from === "settings" ? "/home/settings" : safeReturnTo(next) ?? "/home"} />;

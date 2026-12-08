@@ -81,7 +81,9 @@ test("a payment waiting for an away creator is pushed to her, once, readable onl
   expect(push.headers.urgency).toBe("high");
   expect(String(push.headers.authorization)).toMatch(/^vapid t=.+, k=.+/);
   const message = JSON.parse(decryptPush(push.body, ua, auth)) as { title: string; body: string; url: string };
-  expect(message.title).toBe(`${fan.handle} sent you 4.95 CKB`);
+  // What the fan sent, with what reaches her in the body (QA area F, finding 7).
+  expect(message.title).toBe(`${fan.handle} sent you a 5 CKB treat while you were away`);
+  expect(message.body).toContain("4.95 CKB to you");
   expect(message.url).toBe("/money/waiting");
   // Once: another worker pass does not send it again.
   await new Promise((r) => setTimeout(r, 70_000));

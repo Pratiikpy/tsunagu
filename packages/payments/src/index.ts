@@ -28,6 +28,13 @@ type RequestRow = typeof paymentRequests.$inferSelect;
 export const CONNECTED_MS = 25_000;
 /** A pocket unseen for this long has its hub runtime put to sleep. It wakes on its next call. */
 export const IDLE_EVICT_MS = 10 * 60_000;
+/**
+ * How often the reconciler may read an away payer's side of a payment. Each read wakes the payer's
+ * sleeping hub runtime (QA area F, finding 9), and an away payer's side rarely changes: the money
+ * lands when the payee takes it (read on the payee's side while she is connected, or from the hub's
+ * delivery record), and the payer's own pocket reports its payments when it opens.
+ */
+export const AWAY_PAYER_READ_MS = 15 * 60_000;
 /** Open requests older than this are left to the hourly sweep instead of the 30-second loop. */
 const RECENT_MS = 24 * 60 * 60_000;
 const OPEN_STATES: PaymentRequestState[] = ["open", "waiting", "held"];
@@ -71,6 +78,28 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
         sql`(${pockets.lastSeenAt} IS NULL OR ${pockets.lastSeenAt} < now() - interval '10 seconds' OR ${pockets.tenantEvictedAt} IS NOT NULL)`));
   }
 
+  /** When each away payer's side of each payment was last read here (this process only), by "pocket:request". */
+  const awayPayerReads = new Map<string, number>();
+
+  /** May an away payer's side be read now (at most once per AWAY_PAYER_READ_MS)? Records the read when it may. */
+  function mayWakeAwayPayer(key: string, now = Date.now()): boolean {
+    const last = awayPayerReads.get(key);
+    if (last !== undefined && now - last < AWAY_PAYER_READ_MS) return false;
+    awayPayerReads.set(key, now);
+    if (awayPayerReads.size > 10_000) for (const [id, at] of awayPayerReads) if (now - at >= AWAY_PAYER_READ_MS) awayPayerReads.delete(id);
+    return true;
+  }
+
+  /** Put a pocket's runtime back to sleep after a read woke it (the hub refuses while it is busy; the sweep retries then). */
+  async function putBackToSleep(p: { id: string; tenantId: string }): Promise<void> {
+    try {
+      await gateway.evictTenant(p.tenantId);
+      await markEvicted(p.id);
+    } catch {
+      // Busy (a payment in flight) or unreachable: tenant.sweep puts it to sleep on a later run.
+    }
+  }
+
   /** Read the hub, move the state machine, and record the evidence (LLD §3 invariant). */
   async function reconcile(requestId: string): Promise<PaymentRequestState | null> {
     const [req] = await db.select().from(paymentRequests).where(eq(paymentRequests.id, requestId));
@@ -78,8 +107,15 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     if (isFinal(req.status)) return req.status;
     // The pocket that receives it: a helper when the sale was routed to one, else the main pocket.
     const payee = req.payeePocketId ? await pocketById(req.payeePocketId) : await activePocket(req.payeeUserId);
-    const payer = req.payerUserId ? await activePocket(req.payerUserId) : null;
+    const payerPocket = req.payerUserId ? await activePocket(req.payerUserId) : null;
     if (!payee?.tokenCiphertext) return req.status;
+    // A tenant read wakes that pocket's sleeping hub runtime. Reading an away payer's side on every
+    // pass (each 30 s, for every request of the last day) kept ~35 runtimes waking and being put
+    // back to sleep each minute, and a creator who is also a payer was then awake when her own sale
+    // came, so it was handed over as "waiting" instead of held (QA area F, finding 9; ADR-50). An
+    // away payer is read at most every AWAY_PAYER_READ_MS, and put back to sleep straight after.
+    const payerAway = payerPocket !== null && !isConnected(payerPocket);
+    const payer = payerPocket?.tokenCiphertext && (!payerAway || mayWakeAwayPayer(`${payerPocket.id}:${req.id}`)) ? payerPocket : null;
     // Read the payee's invoice only while she is connected: a tenant call wakes her sleeping hub
     // runtime, and the hub would then hand the payment over instead of holding it (T-16).
     const invoice = isConnected(payee)
@@ -99,6 +135,7 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     // payer's pending payment is read for its expiry (QA area C, finding 1).
     const returnsAt = deliveryStatus === "Deferred" || deliveryStatus === "Dispatching" ? hubDeadline(delivery?.buffer_deadline)
       : deliveryStatus === "InFlight" && payeeAway && payer?.tokenCiphertext ? await payerTlcExpiry(tokens.decrypt(payer.tokenCiphertext), req.paymentHash) : null;
+    if (payer && payerAway) await putBackToSleep(payer);
     if (returnsAt && req.lockExpiresAt?.getTime() !== returnsAt.getTime()) {
       await db.update(paymentRequests).set({ lockExpiresAt: returnsAt }).where(and(eq(paymentRequests.id, req.id), inArray(paymentRequests.status, ["open", "waiting"])));
     }

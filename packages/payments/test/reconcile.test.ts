@@ -321,6 +321,55 @@ describe("waiting money records when the hub gives it back", () => {
   });
 });
 
+describe("the reconciler does not keep away pockets awake (QA area F, finding 9)", () => {
+  test("an away payer's side is read once per window, and their runtime is put back to sleep straight after", async () => {
+    const h = hub();
+    const woken: string[] = [];
+    const evicted: string[] = [];
+    const gateway = {
+      ...h.gateway,
+      tenant: async (method: string, params: Array<{ payment_hash: string }>, token: string) => { woken.push(token); return (h.gateway.tenant as (m: string, p: unknown[], t: string) => Promise<unknown>)(method, params, token); },
+      evictTenant: async (tenantId: string) => { evicted.push(tenantId); return null; },
+    } as unknown as Gateway;
+    const payments = createPayments({ db, gateway, tokens });
+    const creator = await person("maker_f9a", { away: true });
+    const fan = await person("fan_f9a", { away: true });
+    const o = await order(creator, "group_order", 3);
+    const j = await join(o, creator, fan);
+    await db.update(paymentRequests).set({ status: "held" }).where(eq(paymentRequests.id, j.requestId));
+    h.set(j.hash, { payment: "Inflight" });
+    for (let i = 0; i < 4; i++) await payments.reconcileOpen({ all: false });
+    // Four passes, one read of the away fan's side, and her runtime put back to sleep after it.
+    expect(woken.filter((t) => t === "token-fan_f9a")).toHaveLength(1);
+    expect(evicted).toContain("tenant-fan_f9a");
+    // The away creator's side is never read (her invoice read would wake her too).
+    expect(woken).not.toContain("token-maker_f9a");
+    const [fanPocket] = await db.select().from(pockets).where(eq(pockets.tenantId, "tenant-fan_f9a"));
+    expect(fanPocket!.tenantEvictedAt).not.toBeNull();
+  });
+
+  test("a payer whose pocket is open is read on every pass and left awake", async () => {
+    const h = hub();
+    const evicted: string[] = [];
+    let reads = 0;
+    const gateway = {
+      ...h.gateway,
+      tenant: async (method: string, params: Array<{ payment_hash: string }>, token: string) => { if (token === "token-fan_f9b") reads++; return (h.gateway.tenant as (m: string, p: unknown[], t: string) => Promise<unknown>)(method, params, token); },
+      evictTenant: async (tenantId: string) => { evicted.push(tenantId); return null; },
+    } as unknown as Gateway;
+    const payments = createPayments({ db, gateway, tokens });
+    const creator = await person("maker_f9b");
+    const fan = await person("fan_f9b");
+    const o = await order(creator, "group_order", 3);
+    const j = await join(o, creator, fan);
+    h.set(j.hash, { invoice: "Open" });
+    await payments.reconcile(j.requestId);
+    await payments.reconcile(j.requestId);
+    expect(reads).toBe(2);
+    expect(evicted).not.toContain("tenant-fan_f9b");
+  });
+});
+
 describe("a join whose payment never left the fan's pocket can be given up (final audit, 7 Dec)", () => {
   const place = async (requestId: string) => (await db.select({ s: campaignParticipants.status }).from(campaignParticipants).where(eq(campaignParticipants.paymentRequestId, requestId)))[0]!.s;
 

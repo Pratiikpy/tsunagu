@@ -22,6 +22,11 @@ export async function POST(_request: Request, { params }: { params: Promise<{ bl
     const opens = new Date(Date.parse(now.periodEnd as string) - RENEW_OPENS_MS);
     return jsonError(409, `You're a member until ${now.periodEnd?.slice(0, 10)}. Renewal opens on ${opens.toISOString().slice(0, 10)}.`);
   }
+  // Stopped with time left: that month is already paid. Keeping the membership charges nothing
+  // now (POST …/resume); the next month is approved when renewal opens (QA area C, finding 8).
+  if (now.state === "cancelled") {
+    return jsonError(409, `You've already paid until ${now.periodEnd?.slice(0, 10)}. Choose "Keep my membership" to resume renewing; nothing is charged now.`);
+  }
   const [creator] = await db.select({ handle: users.handle, name: users.displayName }).from(users).where(eq(users.id, block.userId));
   const creatorPocket = await receivingPocket(block.userId);
   if (!creatorPocket?.tokenCiphertext) return jsonError(409, `${creator?.name || creator?.handle} hasn't set up their pocket yet`);

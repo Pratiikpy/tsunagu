@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import type { MemberView } from "@/lib/memberships";
 import { getPocket, payRequest, pocketNow, spendable, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { PaymentFailed } from "../../_ui/PaymentFailed";
+import { WaitingNotice } from "../../_ui/WaitingNotice";
 import { LocalTime } from "../../_ui/LocalTime";
 import { LocalPrice } from "../../_ui/LocalPrice";
 import { Scene } from "../../_ui/Scene";
@@ -37,6 +38,8 @@ export function ClubView({ asset, handle, name, blockId, title, price, perks, de
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [paidHere, setPaidHere] = useState(false);
+  /** The request paid from this page, followed while it is on its way. */
+  const [paidRequest, setPaidRequest] = useState<string | null>(null);
   /** The hub read the payment as failed: the F_Failed screen, with what the pocket holds now. */
   const [failed, setFailed] = useState<{ pocketNow: bigint | null } | null>(null);
   const cost = formatAmount(BigInt(price), asset);
@@ -59,8 +62,9 @@ export function ClubView({ asset, handle, name, blockId, title, price, perks, de
       if (have < BigInt(price)) throw new PersonError(`Your pocket has ${formatAmount(have, asset)} ready; this needs ${formatAmount(BigInt(price), asset)}. ${asset === "ckb" ? "Add money" : "Add RUSD"} first.`);
       setStep(`Paying ${cost}…`);
       const r = await fetch(`/api/memberships/${blockId}/pay`, { method: "POST" });
-      const j = (await r.json().catch(() => ({}))) as { invoice?: string; paymentHash?: string; price?: string; payAsset?: string; error?: string };
+      const j = (await r.json().catch(() => ({}))) as { id?: string; invoice?: string; paymentHash?: string; price?: string; payAsset?: string; error?: string };
       if (!r.ok || !j.invoice || !j.paymentHash || !j.price) throw new PersonError(j.error ?? "That couldn't start. Nothing was charged.");
+      if (j.id) setPaidRequest(j.id);
       const status = await payRequest(pocket, { invoice: j.invoice, paymentHash: j.paymentHash, price: j.price, payAsset: j.payAsset });
       if (status === "Failed") { setStep(null); setFailed({ pocketNow: await pocketNow(pocket, asset) }); return; }
       setStep(null);
@@ -70,6 +74,17 @@ export function ClubView({ asset, handle, name, blockId, title, price, perks, de
       setStep(null);
       setError(friendlyError(e, "That didn't work. Try again."));
     }
+  }
+
+  /** Stopped with time left: resume renewing. Nothing is charged; the paid month runs on. */
+  async function handleResume() {
+    setError(null);
+    setStep("Keeping your membership…");
+    const r = await fetch(`/api/memberships/${blockId}/resume`, { method: "POST" }).catch(() => null);
+    const j = (await r?.json().catch(() => ({}))) as { error?: string };
+    setStep(null);
+    if (!r?.ok) { setError(j.error ?? "That didn't work. Try again."); return; }
+    router.refresh();
   }
 
   async function handleStop() {
@@ -87,7 +102,7 @@ export function ClubView({ asset, handle, name, blockId, title, price, perks, de
     return <PaymentFailed name={name} handle={handle} amount={cost} pocketNow={failed.pocketNow === null ? null : formatAmount(failed.pocketNow, asset)}
       retryLabel={`Try again: pay ${cost}`} onRetry={() => { setFailed(null); void handlePay(); }} testId="club-failed" />;
   }
-  const heading = state === "joining" || state === "lapsed" ? `Join ${title}` : due ? `Stay in ${title}?` : state === "cancelled" ? `${title}: you've stopped` : `You're in ${title}!`;
+  const heading = state === "joining" ? `Join ${title}` : state === "lapsed" ? `Your ${title} membership ended` : due ? `Stay in ${title}?` : state === "cancelled" ? `${title}: you've stopped` : `You're in ${title}!`;
   return (
     <>
     <Scene {...(member?.perks && !due && state !== "cancelled" ? CLUB_SCENES.joined : due || state === "cancelled" ? CLUB_SCENES.renew : CLUB_SCENES.join)}
@@ -104,25 +119,33 @@ export function ClubView({ asset, handle, name, blockId, title, price, perks, de
       </div>
       {member?.perks && end && (
         <div className="info-row yuzu" data-testid="club-period"><span className="dot-icon"><Svg svg={BELL} /></span><p>
-          {state === "cancelled" ? <>You&apos;ve stopped renewing. Your perks last until <LocalTime iso={end} style="date" />.</>
+          {state === "cancelled" ? <>You&apos;ve stopped renewing. Your perks last until <LocalTime iso={end} style="date" />. Keeping your membership charges nothing now: the next month waits for your approval when renewal opens.</>
             : state === "grace" ? <>Your month ended <LocalTime iso={end} style="date" />. Approve within three days to keep your perks.</>
             : due ? <>This month ends <LocalTime iso={end} style="date" />. Nothing is taken unless you approve.</>
             : <>Paid through <LocalTime iso={end} style="date" />. Renewal opens <LocalTime iso={renewOpens as string} style="date" /> and waits for your approval in My clubs, from your pocket. Nothing is taken automatically.</>}
         </p></div>
       )}
+      {state === "lapsed" && end && !watching && (
+        <div className="info-row yuzu" data-testid="club-lapsed"><span className="dot-icon"><Svg svg={BELL} /></span><p>
+          You were a member for {member?.monthsPaid} month{member?.monthsPaid === 1 ? "" : "s"}; your last month ended <LocalTime iso={end} style="date" />. Joining again starts a new month the day you pay.
+        </p></div>
+      )}
       {(state === "joining" || state === "lapsed") && !watching && <div className="info-row yuzu"><span className="dot-icon"><Svg svg={BELL} /></span><p><strong>You approve each month with one tap.</strong> Nothing is taken automatically.</p></div>}
-      {watching && <p className="hint" role="status">Your payment is on its way. This page updates when it lands.</p>}
+      {watching && (paidRequest
+        ? <WaitingNotice requestId={paidRequest} name={name} amount={cost} />
+        : <p className="hint" role="status">Your payment is on its way. This page updates when it lands.</p>)}
       {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
       {error && <div className="alert" role="alert">{error}</div>}
       <div className="status-actions">
       {isCreator ? <p className="hint">This is your own club.</p>
         : !signedIn ? <Link href="/start" className="btn">Get a Tsunagu pocket to join</Link>
         : watching ? null
-        : state === "joining" || state === "lapsed" ? <button type="button" className="btn" disabled={Boolean(step)} onClick={handlePay}>Join for {cost}</button>
-        : due || state === "cancelled" ? (
+        : state === "joining" || state === "lapsed" ? <button type="button" className="btn" disabled={Boolean(step)} onClick={handlePay}>{state === "lapsed" ? `Join again for ${cost}` : `Join for ${cost}`}</button>
+        : state === "cancelled" ? <button type="button" className="btn" disabled={Boolean(step)} onClick={handleResume}>Keep my membership</button>
+        : due ? (
           <>
-            <button type="button" className="btn" disabled={Boolean(step)} onClick={handlePay}>{state === "cancelled" ? `Rejoin for ${cost}` : `Approve ${cost}`}</button>
-            {due && <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={handleStop}>Not this month</button>}
+            <button type="button" className="btn" disabled={Boolean(step)} onClick={handlePay}>Approve {cost}</button>
+            <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={handleStop}>Not this month</button>
           </>
         ) : <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={handleStop}>Stop renewing</button>}
       </div>

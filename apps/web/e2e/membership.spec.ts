@@ -73,9 +73,26 @@ test("a membership is joined, renewed only by approval, and stopped with perks t
   await fan.page.getByRole("button", { name: "Stop renewing" }).click();
   await expect(fan.page.getByTestId("club")).toHaveAttribute("data-state", "cancelled");
   await expect(fan.page.getByTestId("club-period")).toContainText("Your perks last until");
+  // QA area C, finding 8: a stopped member is never charged again for the month already paid.
+  // The API refuses a charge, and "Keep my membership" resumes renewing with nothing taken.
+  expect((await fan.page.request.post(`/api/memberships/${blockId}/pay`)).status()).toBe(409);
+  await expect(fan.page.getByRole("button", { name: /^Rejoin/ })).toHaveCount(0);
+  await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-52-club-stopped.png`, fullPage: true });
+  const requestsBefore = Number((await db.query("select count(*) from payment_requests where block_id = $1", [blockId])).rows[0].count);
+  await fan.page.getByRole("button", { name: "Keep my membership" }).click();
+  await expect(fan.page.getByTestId("club")).toHaveAttribute("data-state", "active", { timeout: 30_000 });
+  expect(Number((await db.query("select count(*) from payment_requests where block_id = $1", [blockId])).rows[0].count)).toBe(requestsBefore);
+  expect(await gained()).toBe(594_000_000n);
+  await fan.page.getByRole("button", { name: "Stop renewing" }).click();
+  await expect(fan.page.getByTestId("club")).toHaveAttribute("data-state", "cancelled");
   await db.query("update memberships set current_period_end = now() - interval '1 day' where block_id = $1", [blockId]);
   await fan.page.reload();
   await expect(fan.page.getByTestId("club")).toHaveAttribute("data-state", "lapsed");
+  // A former member is told their membership ended, not shown the stranger's join screen (finding 10).
+  await expect(fan.page.getByRole("heading", { name: "Your Sticker club membership ended" })).toBeVisible();
+  await expect(fan.page.getByTestId("club-lapsed")).toContainText("You were a member for 2 months");
+  await expect(fan.page.getByRole("button", { name: "Join again for 3 CKB" })).toBeVisible();
+  await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-53-club-lapsed.png`, fullPage: true });
   // The creator's count follows: no one has perks now.
   await creator.page.goto("/home");
   await expect(creator.page.getByTestId("home-club-block")).toContainText("0 members");

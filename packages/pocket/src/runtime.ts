@@ -12,7 +12,7 @@ import { isToken, sameScript, sighashDep, TOKEN_FEE_RESERVE_SHANNONS, tokenChann
 import { lockTimes, MIN_POCKET_FUNDING_SHANNONS, platformFee, pocketFundingRefusal } from "@tsunagu/core";
 import { ccc } from "@ckb-ccc/core";
 import { sealKit, type SealedKit } from "./kit.js";
-import { channelReserve, decideRemoval, displayedBalance, movingPayments, onSignerRefusal, type ChannelView, type DisplayedBalance } from "./rules.js";
+import { channelReserve, decideRemoval, displayedBalance, movingPayments, onSignerRefusal, SETTLED_INBOUND, type ChannelView, type DisplayedBalance, type PendingTlcView } from "./rules.js";
 import type { SignerStore } from "./idb-store.js";
 
 /** The subset of the generated WASM bindings the runtime uses. */
@@ -214,6 +214,8 @@ export class Pocket {
   private tenantIdCache = "";
   /** Secrets for requests this pocket made or pooled; they never leave the device. */
   private readonly preimages = new Map<string, string>();
+  /** Secrets of fans' held payments, opened from their pledges to settle a filled order (never persisted). */
+  private readonly holdSecrets = new Map<string, string>();
   /** Pool hashes authorized for an arriving payment, waiting to be collected. */
   private readonly toCollect = new Set<string>();
   /** The channel each payment this pocket authorized travels in (CKB or the token channel). */
@@ -466,44 +468,70 @@ export class Pocket {
       return;
     }
     if (action.kind === "refuse_unauthorized_incoming") {
-      // A payment on one of our pool hashes: authorize it only if it matches the server's request,
-      // in amount and in asset.
-      for (const tlc of pending.filter((t) => t.status.Inbound && this.preimages.has(t.payment_hash) && !this.toCollect.has(t.payment_hash))) {
-        const terms = await this.api.requestTerms(tlc.payment_hash).catch(() => null);
-        if (!terms || BigInt(terms.amount) !== BigInt(tlc.amount) || !this.sameAsset(terms, channelId)) continue; // refused below as unauthorized
-        const now = Date.now();
-        await this.call((w) => w.authorizeInvoice(channelId, JSON.stringify({
-          payment_hash: tlc.payment_hash, hash_algorithm: "ckb_hash", inbound: true, amount: exactAmount(BigInt(tlc.amount)),
-          expires_at_ms: now + 600_000, min_tlc_expiry_delta_ms: 3_600_000, max_tlc_expiry_ms: lockTimes({ kind: "instant", nowMs: now }).payeeMaxTlcExpiryMs,
-        }), this.preimages.get(tlc.payment_hash) as string));
-        this.toCollect.add(tlc.payment_hash);
-        this.hashChannel.set(tlc.payment_hash, channelId);
-      }
-      for (const tlc of pending.filter((t) => t.status.Inbound && !this.preimages.has(t.payment_hash))) {
-        const now = Date.now();
-        if (this.held.has(tlc.payment_hash)) continue;
-        // A group-order hold on the fan's own hash: keep it, if it is exactly what the server recorded.
-        const terms = await this.api.requestTerms(tlc.payment_hash).catch(() => null);
-        const deadlineMs = terms?.kind === "hold" ? terms.deadlineMs : undefined;
-        if (terms && deadlineMs && BigInt(terms.amount) === BigInt(tlc.amount) && this.sameAsset(terms, channelId)) {
-          await this.call((w) => w.authorizeHoldInvoice(channelId, JSON.stringify({
-            payment_hash: tlc.payment_hash, hash_algorithm: terms.hashAlgorithm ?? "sha256", inbound: true, amount: exactAmount(BigInt(tlc.amount)),
-            expires_at_ms: now + 600_000, min_tlc_expiry_delta_ms: 1, max_tlc_expiry_ms: lockTimes({ kind: "hold", nowMs: now, deadlineMs }).payeeMaxTlcExpiryMs,
-          })));
-          this.held.add(tlc.payment_hash);
-          this.hashChannel.set(tlc.payment_hash, channelId);
-          continue;
+      // Only a payment still being announced can lack an authorization: one already committed, or
+      // removed, was authorized when it arrived, perhaps in a session whose in-memory records are
+      // gone. Each is decided on its own, so one that can't be decided now never keeps the others
+      // out. (Before, every incoming payment was authorized again with fresh times; the signer
+      // refuses to replace terms, and that refusal ended the round before the new payment was
+      // authorized. After one refunded hold, or one taken before a reload, nothing arriving was
+      // ever accepted again, and confirming or closing an order failed. QA area D, D-1.)
+      for (const tlc of pending.filter((t) => t.status.Inbound !== undefined && !SETTLED_INBOUND.has(t.status.Inbound))) {
+        try {
+          await this.authorizeArriving(channelId, tlc);
+        } catch (e) {
+          // "cannot be replaced": already authorized with the terms it arrived under; those stand.
+          if (!String(e).includes("cannot be replaced")) this.trace(channelId, "authorize-refused", `${tlc.payment_hash.slice(0, 12)} ${String(e)}`);
         }
-        await this.call((w) => w.authorizeHoldInvoice(channelId, JSON.stringify({
-          payment_hash: tlc.payment_hash, hash_algorithm: "ckb_hash", inbound: true, amount: exactAmount(BigInt(tlc.amount)),
-          expires_at_ms: now + 600_000, min_tlc_expiry_delta_ms: 1, max_tlc_expiry_ms: now + 15 * 86_400_000,
-        })));
-        this.refuseAfterCommit.add(tlc.payment_hash);
-        this.hashChannel.set(tlc.payment_hash, channelId);
       }
     } else if (action.kind === "stop") {
       throw new Error(action.reason);
     }
+  }
+
+  /**
+   * Authorize one payment the hub is announcing to this pocket, by what the server recorded for its
+   * hash: a sale on one of this pocket's pooled hashes is accepted to be collected, a group-order
+   * hold on the fan's hash is accepted to be held, and anything else is accepted only to be refunded
+   * (T-12). If the server can't be asked right now, nothing is decided and the next round asks again.
+   */
+  private async authorizeArriving(channelId: string, tlc: PendingTlcView): Promise<void> {
+    const hash = tlc.payment_hash;
+    if (this.held.has(hash) || this.toCollect.has(hash) || this.refuseAfterCommit.has(hash)) return;
+    let terms: RequestTerms | null;
+    try {
+      terms = await this.api.requestTerms(hash);
+    } catch {
+      return;
+    }
+    const now = Date.now();
+    const matches = !!terms && BigInt(terms.amount) === BigInt(tlc.amount) && this.sameAsset(terms, channelId);
+    const pooled = this.preimages.get(hash);
+    if (pooled && matches && terms?.kind !== "hold") {
+      await this.call((w) => w.authorizeInvoice(channelId, JSON.stringify({
+        payment_hash: hash, hash_algorithm: terms?.hashAlgorithm ?? "ckb_hash", inbound: true, amount: exactAmount(BigInt(tlc.amount)),
+        expires_at_ms: now + 600_000, min_tlc_expiry_delta_ms: 3_600_000, max_tlc_expiry_ms: lockTimes({ kind: "instant", nowMs: now }).payeeMaxTlcExpiryMs,
+      }), pooled));
+      this.toCollect.add(hash);
+      this.hashChannel.set(hash, channelId);
+      return;
+    }
+    const deadlineMs = terms?.kind === "hold" ? terms.deadlineMs : undefined;
+    if (matches && deadlineMs) {
+      // A group-order hold on the fan's own hash: keep it, exactly as the server recorded it.
+      await this.call((w) => w.authorizeHoldInvoice(channelId, JSON.stringify({
+        payment_hash: hash, hash_algorithm: terms?.hashAlgorithm ?? "sha256", inbound: true, amount: exactAmount(BigInt(tlc.amount)),
+        expires_at_ms: now + 600_000, min_tlc_expiry_delta_ms: 1, max_tlc_expiry_ms: lockTimes({ kind: "hold", nowMs: now, deadlineMs }).payeeMaxTlcExpiryMs,
+      })));
+      this.held.add(hash);
+      this.hashChannel.set(hash, channelId);
+      return;
+    }
+    await this.call((w) => w.authorizeHoldInvoice(channelId, JSON.stringify({
+      payment_hash: hash, hash_algorithm: "ckb_hash", inbound: true, amount: exactAmount(BigInt(tlc.amount)),
+      expires_at_ms: now + 600_000, min_tlc_expiry_delta_ms: 1, max_tlc_expiry_ms: now + 15 * 86_400_000,
+    })));
+    this.refuseAfterCommit.add(hash);
+    this.hashChannel.set(hash, channelId);
   }
 
   private readonly refuseAfterCommit = new Set<string>();
@@ -903,7 +931,9 @@ export class Pocket {
           if (opened.outcome === "preimage" && opened.preimage) {
             const preimage = opened.preimage.startsWith("0x") ? opened.preimage : `0x${opened.preimage}`;
             if (beforeCollect) await beforeCollect(h.paymentHash, preimage);
-            this.preimages.set(h.paymentHash, preimage);
+            // Kept apart from the pool: a hold's secret is the fan's, on a sha256 hash, and is never
+            // authorized as one of this pocket's own sales (QA area D, D-1).
+            this.holdSecrets.set(h.paymentHash, preimage);
             await this.collect(h.paymentHash);
             this.held.delete(h.paymentHash);
             out.push({ paymentHash: h.paymentHash, outcome: "settled" });
@@ -931,7 +961,10 @@ export class Pocket {
   async cancelHold(paymentHash: string): Promise<void> {
     const channelId = await this.channelOfHash(paymentHash);
     await this.call((w) => w.authorizeCancellation(channelId, paymentHash)).catch(() => undefined);
-    await this.api.tenant("cancel_invoice", [{ payment_hash: paymentHash }], this.token());
+    // Cancelled already (an earlier try, or the order's last look): only the signing is left. Asking
+    // the hub to cancel it again is refused, and every 30 s that refusal stopped the refund short.
+    const invoice = (await this.api.tenant("get_invoice", [{ payment_hash: paymentHash }], this.token()).catch(() => null)) as { status?: string } | null;
+    if (invoice?.status !== "Cancelled") await this.api.tenant("cancel_invoice", [{ payment_hash: paymentHash }], this.token());
     this.held.delete(paymentHash);
     await this.settle(async () => !(await this.carries(paymentHash)), 60_000);
   }
@@ -939,7 +972,7 @@ export class Pocket {
   /** Release the secret for a request whose payment has arrived (Received). */
   async collect(paymentHash: string): Promise<void> {
     const channelId = await this.channelOfHash(paymentHash);
-    const preimage = this.preimages.get(paymentHash);
+    const preimage = this.preimages.get(paymentHash) ?? this.holdSecrets.get(paymentHash);
     if (!preimage) throw new Error("This pocket did not create that request");
     await this.call((w) => w.authorizePreimageRelease(channelId, paymentHash, preimage, Date.now()));
     await this.api.tenant("settle_invoice", [{ payment_hash: paymentHash, payment_preimage: preimage }], this.token());

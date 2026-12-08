@@ -67,6 +67,11 @@ export function isMoving(tlc: PendingTlcView): boolean {
 }
 const KNOWN_OUTBOUND = new Set([...MOVING_OUTBOUND, "RemoteRemoved", "RemoveWaitPrevAck", "RemoveWaitAck", "RemoveAckConfirmed"]);
 const KNOWN_INBOUND = new Set([...MOVING_INBOUND, "LocalRemoved", "RemoveAckConfirmed"]);
+/**
+ * Incoming TLC states the signer has already accepted: a payment in one of these was authorized when
+ * it arrived, so it is never authorized again. Any other (or unknown) state may still be arriving.
+ */
+export const SETTLED_INBOUND: ReadonlySet<string> = new Set(["Committed", "LocalRemoved", "RemoveAckConfirmed"]);
 
 /** The payments still moving through a channel: what blocks taking money out or adding money. */
 export function movingPayments(channel: Pick<ChannelView, "pending_tlcs"> | null | undefined): readonly PendingTlcView[] {

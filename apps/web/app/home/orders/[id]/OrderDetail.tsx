@@ -49,28 +49,45 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
   const deadline = new Date(view.deadline);
   const s = view.status;
 
-  async function withPocket(label: string, action: (p: NonNullable<Awaited<ReturnType<typeof getPocket>>>) => Promise<void>) {
+  /**
+   * Runs one money action with the pocket. A failure says where the money is and the one thing to
+   * do, never just "reload": `stuck` is what the person reads if the pocket couldn't finish.
+   */
+  async function withPocket(label: string, stuck: string, action: (p: NonNullable<Awaited<ReturnType<typeof getPocket>>>) => Promise<void>) {
     setError(null);
+    let started = false;
     try {
       setStep("Unlocking your pocket…");
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
       if (!pocket?.channelId) throw new PersonError("Open your pocket on this device first.");
       setStep(label);
+      started = true;
       await action(pocket);
       setStep(null);
       router.refresh();
     } catch (e) {
       setStep(null);
-      setError(friendlyError(e, "That didn't work. Try again."));
+      // Before the pocket opened (the passkey, the network) the reason is shown as is; after, where
+      // the money stands and what to do.
+      setError(started && !(e instanceof PersonError) ? stuck : friendlyError(e, "That didn't work. Try again."));
+      if (started) router.refresh();
     }
   }
 
-  const handleConfirm = () => withPocket("Charging everyone together… keep this page open until it finishes.", async (p) => {
-    const out = await confirmGroupOrder(p, view.id);
-    const failed = out.filter((o) => o.outcome !== "settled").length;
-    if (failed) setError(`${failed} payment${failed === 1 ? "" : "s"} could not be taken and went back to the joiner.`);
-  });
-  const handleClose = () => withPocket("Giving everyone's money back…", async (p) => { await closeGroupOrder(p, view.id); });
+  const handleConfirm = () => withPocket("Charging everyone together… keep this page open until it finishes.",
+    "That didn't finish. Anyone not charged yet is still only held. Open your pocket, leave it open for a minute, then come back here and press the button again.",
+    async (p) => {
+      const out = await confirmGroupOrder(p, view.id);
+      const returned = out.filter((o) => o.outcome === "blame").length;
+      const unfinished = out.filter((o) => o.outcome === "failed").length;
+      const words: string[] = [];
+      if (returned) words.push(`${returned} payment${returned === 1 ? "" : "s"} couldn't be taken and went back to the joiner.`);
+      if (unfinished) words.push(`${unfinished} payment${unfinished === 1 ? " is" : "s are"} still held and not charged yet. Press Finish charging to take ${unfinished === 1 ? "it" : "them"}.`);
+      if (words.length) setError(words.join(" "));
+    });
+  const handleClose = () => withPocket("Giving everyone's money back…",
+    "The order is closed and nobody will be charged, but some money hasn't gone back yet. Open your pocket and leave it open for a minute: it gives everything back by itself.",
+    async (p) => { await closeGroupOrder(p, view.id); });
 
   /** Only the words for joiners change after publishing; the terms people joined on stay fixed. */
   async function handleSaveDescription() {

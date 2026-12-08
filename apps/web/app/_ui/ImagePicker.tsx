@@ -11,8 +11,23 @@ const QUALITY = 0.85;
  * Shrink a photo in the browser (and blur it, for a cover) so only the version the page shows is
  * ever uploaded. The result is WebP, or JPEG where the browser can't make WebP.
  */
+const NOT_A_PICTURE = "That file isn't a picture Tsunagu can read. Choose a JPEG, PNG or WebP photo.";
+
+/** Read the file as a picture, or say plainly that it isn't one (empty, corrupt, or another kind of file). */
+async function decode(file: File): Promise<ImageBitmap> {
+  if (file.size === 0) throw new PersonError("That file is empty. Choose a JPEG, PNG or WebP photo.");
+  if (file.type && !file.type.startsWith("image/")) throw new PersonError(NOT_A_PICTURE);
+  try {
+    return await createImageBitmap(file);
+  } catch (e) {
+    // eslint-disable-next-line no-console -- keep the decoder's detail for support
+    console.warn("picture not decoded:", e instanceof Error ? `${e.name}: ${e.message}` : e);
+    throw new PersonError(NOT_A_PICTURE);
+  }
+}
+
 async function prepare(file: File, blur: boolean): Promise<Blob> {
-  const bitmap = await createImageBitmap(file);
+  const bitmap = await decode(file);
   const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
   const w = Math.max(1, Math.round(bitmap.width * scale));
   const h = Math.max(1, Math.round(bitmap.height * scale));

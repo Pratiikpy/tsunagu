@@ -23,6 +23,15 @@ describe("outside failures become plain sentences with a next step", () => {
     expect(explainOutsideError("TypeError", "Failed to fetch")).toMatch(/couldn't be reached/);
     expect(explainOutsideError("TypeError", "NetworkError when attempting to fetch resource.")).toMatch(/couldn't be reached/);
   });
+  test("a passkey this device already holds is named only for the passkey's own words", () => {
+    // @simplewebauthn/browser's wording, and Chrome's own.
+    expect(explainOutsideError("InvalidStateError", "The authenticator was previously registered")).toMatch(/already has a Tsunagu passkey/);
+    expect(explainOutsideError("InvalidStateError", "The user attempted to register an authenticator that contains one of the credentials already registered with the relying party.")).toMatch(/already has a Tsunagu passkey/);
+  });
+  test("a picture the browser can't decode is never called a passkey problem (QA area B)", () => {
+    expect(explainOutsideError("InvalidStateError", "The source image could not be decoded.")).toBeNull();
+    expect(explainOutsideError("InvalidStateError", "")).toBeNull();
+  });
   test("anything unknown is left to the caller's fallback", () => {
     expect(explainOutsideError("Error", "Unexpected token < in JSON at position 0")).toBeNull();
     expect(explainOutsideError("", "")).toBeNull();

@@ -19,8 +19,14 @@ export async function POST(request: Request) {
   const endpoint = body?.endpoint, p256dh = body?.keys?.p256dh, auth = body?.keys?.auth;
   if (typeof endpoint !== "string" || typeof p256dh !== "string" || typeof auth !== "string" || !KEY.test(p256dh) || !KEY.test(auth)) return jsonError(400, "That isn't a push subscription");
   if (!allowedEndpoint(endpoint, pocketSettings.devChain)) return jsonError(400, "That push service isn't supported");
-  await db.insert(pushSubscriptions).values({ userId: user.id, endpoint, p256dh, auth })
-    .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: { userId: user.id, p256dh, auth, failures: 0, updatedAt: new Date() } });
+  // An endpoint already stored moves to whoever posts it only with the same keys: the browser that
+  // holds the subscription (someone signing in on a shared device) has them; someone who merely
+  // learned the endpoint URL does not, and must not divert another person's alerts (QA area G).
+  const [stored] = await db.insert(pushSubscriptions).values({ userId: user.id, endpoint, p256dh, auth })
+    .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: { userId: user.id, p256dh, auth, failures: 0, updatedAt: new Date() },
+      setWhere: and(eq(pushSubscriptions.p256dh, p256dh), eq(pushSubscriptions.auth, auth)) })
+    .returning({ userId: pushSubscriptions.userId });
+  if (!stored) return jsonError(409, "This browser's notifications belong to another account. Turn them off there first, or turn notifications off and on again in this browser.");
   return Response.json({ ok: true }, { status: 201 });
 }
 

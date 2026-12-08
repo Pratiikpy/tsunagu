@@ -26,6 +26,8 @@ export async function POST(request: Request) {
   } catch (e) {
     if (e instanceof HubError) {
       if (e.code !== "not_allowed") log.error("tenant_call_failed", { method: body.method, code: String(e.code), error: e.message });
+      // A tenant token the hub refuses is the caller's problem, not the hub's (QA area G).
+      if (/unauthori[sz]ed/i.test(e.message)) return jsonError(401, "This pocket's sign-in to the network has expired. Open your pocket again.");
       return jsonError(e.code === "not_allowed" ? 403 : 502, e.message);
     }
     throw e;

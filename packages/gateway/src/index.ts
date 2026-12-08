@@ -137,7 +137,7 @@ export function createGateway(config: HubConfig) {
           signal: controller.signal,
         });
       } catch (e) {
-        throw new HubError("timeout", e instanceof Error && e.name === "AbortError" ? `${method} timed out` : `${method}: hub unreachable`);
+        throw new HubError("timeout", e instanceof Error && e.name === "AbortError" ? `${method} timed out` : `${method}: ${url === config.ckbRpcUrl ? "CKB node" : "hub"} unreachable`);
       } finally {
         clearTimeout(timer);
       }

@@ -70,6 +70,12 @@ export async function POST(request: Request) {
     await sleepIfAway(payeePocket);
     return Response.json({ id: created.id, invoice: created.invoiceAddress, paymentHash: created.paymentHash, price: price.toString(), payAsset: created.assetId });
   } catch (e) {
+    // A double tap: the same request arrived twice at once and the other one stored it first.
+    // Answer with that one, as a repeat would be answered (QA area G).
+    if ((e as { code?: string; cause?: { code?: string } }).code === "23505" || (e as { cause?: { code?: string } }).cause?.code === "23505") {
+      const [first] = await db.select().from(paymentRequests).where(and(eq(paymentRequests.payerUserId, user.id), eq(paymentRequests.idempotencyKey, idem)));
+      if (first) return Response.json({ id: first.id, invoice: first.invoiceAddress, paymentHash: first.paymentHash, price: (first.assetAmount + first.platformFee).toString(), payAsset: first.assetId });
+    }
     if (e instanceof ChargeLimitError) return jsonError(429, e.message);
     if (e instanceof ReceiveLimitError || e instanceof AssetUnavailableError) return jsonError(409, e.message);
     if (e instanceof PayeeBusyError) return jsonError(503, e.message);

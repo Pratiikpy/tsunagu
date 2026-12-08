@@ -16,7 +16,10 @@ import { clientAddressFrom } from "@tsunagu/core";
 
 const LIMITS: Array<{ prefix: string; perMinute: number }> = [
   { prefix: "/api/auth/", perMinute: 30 },
-  { prefix: "/api/handles/", perMinute: 60 },
+  // No trailing slash: "/api/handles?h=" is the check strangers can hammer (QA area G).
+  { prefix: "/api/handles", perMinute: 60 },
+  // Reading an order calls the shared hub; a person's own pocket reads a few at a time.
+  { prefix: "/api/campaigns/", perMinute: 120 },
   { prefix: "/api/x/", perMinute: 60 },
   // The stream overlay polls every few seconds; a little headroom for a reload.
   { prefix: "/api/overlay/", perMinute: 40 },
@@ -115,5 +118,7 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   // Pages and API routes; not Next's static files, images or fonts.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|art/|pocket/).*)"],
+  // The pocket's WASM files are static and skip the proxy; the pocket's pages (/pocket/add, /out,
+  // /held) do not: they are where keys are used, so they get the same headers as every page.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|art/|pocket/tsunagu_pocket_wasm).*)"],
 };

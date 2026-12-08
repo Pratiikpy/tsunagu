@@ -4,7 +4,7 @@ import { DELIVERY_NOTE_MAX, formatAmount, type AssetId } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { getPocket, payRequest, pocketNow, spendable, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { abandonRequest, getPocket, payRequest, pocketNow, spendable, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { PaymentFailed } from "../../_ui/PaymentFailed";
 import { Scene } from "../../_ui/Scene";
 import { LocalPrice } from "../../_ui/LocalPrice";
@@ -14,12 +14,14 @@ type Option = { id: string; kind: "meetup" | "courier"; label: string; fee: stri
 type Props = {
   handle: string; name: string; blockId: string; title: string; description: string; photo: string | null; price: string; maxPerOrder: number; left: number | null;
   delivery: Option[]; signedIn: boolean; isCreator: boolean; settings: PocketSettings; rpId: string;
+  /** Units in someone's checkout that is not paid yet: back on sale if it isn't paid. */
+  inCheckout?: number;
   /** What the price is in. */
   asset: AssetId;
 };
 
 /** Choose how many and how to get it, then pay from the pocket (F_Shop). */
-export function ShopCheckout({ asset, handle, name, blockId, title, description, photo, price, maxPerOrder, left, delivery, signedIn, isCreator, settings, rpId }: Props) {
+export function ShopCheckout({ asset, handle, name, blockId, title, description, photo, price, maxPerOrder, left, inCheckout = 0, delivery, signedIn, isCreator, settings, rpId }: Props) {
   const router = useRouter();
   const most = Math.max(0, Math.min(maxPerOrder, left ?? maxPerOrder));
   const [quantity, setQuantity] = useState(Math.min(1, most));
@@ -50,10 +52,14 @@ export function ShopCheckout({ asset, handle, name, blockId, title, description,
         method: "POST", headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
         body: JSON.stringify({ quantity, deliveryId: choice, note: note.trim() }),
       });
-      const j = (await r.json().catch(() => ({}))) as { orderId?: string; invoice?: string; paymentHash?: string; price?: string; payAsset?: string; error?: string };
-      if (!r.ok || !j.orderId || !j.invoice || !j.paymentHash || !j.price) throw new PersonError(j.error ?? "The order couldn't be started. Nothing was charged.");
+      const j = (await r.json().catch(() => ({}))) as { id?: string; orderId?: string; invoice?: string; paymentHash?: string; price?: string; payAsset?: string; error?: string };
+      if (!r.ok || !j.id || !j.orderId || !j.invoice || !j.paymentHash || !j.price) throw new PersonError(j.error ?? "The order couldn't be started. Nothing was charged.");
       const status = await payRequest(pocket, { invoice: j.invoice, paymentHash: j.paymentHash, price: j.price, payAsset: j.payAsset });
-      if (status === "Failed") { setStep(null); setFailed({ pocketNow: await pocketNow(pocket, asset) }); return; }
+      if (status === "Failed") {
+        // Give the unit back at once rather than in a few minutes (QA area C, finding 3).
+        abandonRequest(j.id);
+        setStep(null); setFailed({ pocketNow: await pocketNow(pocket, asset) }); return;
+      }
       router.push(`/shop-orders/${j.orderId}`);
     } catch (e) {
       setStep(null);
@@ -78,7 +84,14 @@ export function ShopCheckout({ asset, handle, name, blockId, title, description,
         <span className="sub">{fmt(unit)} each{left !== null ? ` · ${left === 0 ? "sold out" : `${left} left`}` : ""}</span>
       </div>
       {description && <p style={{ margin: 0 }}>{description}</p>}
-      {soldOut ? <div className="card" data-testid="sold-out"><strong>Sold out</strong><span className="sub">{name} may add more later.</span></div> : (
+      {soldOut ? (
+        <div className="card" data-testid="sold-out">
+          <strong>Sold out{inCheckout > 0 ? " for now" : ""}</strong>
+          <span className="sub">{inCheckout > 0
+            ? `${inCheckout === 1 ? "One is" : `${inCheckout} are`} in someone's checkout. If it isn't paid, it's back here within a few minutes.`
+            : `${name} may add more later.`}</span>
+        </div>
+      ) : (
         <>
           <div className="kv"><strong>How many</strong>
             <span className="stepper">

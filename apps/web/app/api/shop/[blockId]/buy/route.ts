@@ -4,7 +4,7 @@ import { blocks, paymentRequests, shopOrders, users } from "@tsunagu/db";
 import { HubError } from "@tsunagu/gateway";
 import { PayeeBusyError, ChargeLimitError, createInstantCharge, receivingPocket, sleepIfAway , ReceiveLimitError} from "@/lib/charge";
 import { db, jsonError, log, requireUser } from "@/lib/server";
-import { shopBlock, unitsLeft, unitsTaken } from "@/lib/shop";
+import { releaseStaleCheckouts, shopBlock, unitsInCheckout, unitsLeft, unitsTaken } from "@/lib/shop";
 import { priced, RatesUnavailableError } from "@/lib/local-pricing";
 
 /**
@@ -41,11 +41,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
   const [creator] = await db.select({ handle: users.handle, name: users.displayName }).from(users).where(eq(users.id, block.userId));
   const creatorPocket = await receivingPocket(block.userId);
   if (!creatorPocket?.tokenCiphertext) return jsonError(409, `${creator?.name || creator?.handle} hasn't set up their pocket yet`);
+  // Checkouts nobody paid give their units back first, so stock reflects what is really sold.
+  await releaseStaleCheckouts(block.id);
   try {
     const created = await db.transaction(async (tx) => {
       await tx.select({ id: blocks.id }).from(blocks).where(eq(blocks.id, block.id)).for("update");
       const left = unitsLeft(block.config, await unitsTaken(block.id, tx));
-      if (left !== null && left < quantity) return { soldOut: left } as const;
+      if (left !== null && left < quantity) return { soldOut: left, inCheckout: await unitsInCheckout(block.id, tx) } as const;
       const req = await createInstantCharge(tx, {
         payeeUserId: block.userId, payeePocket: creatorPocket, payerUserId: user.id, blockId: block.id, purpose: "shop_item", price: total,
         description: `${block.title} × ${quantity}`, idempotencyKey: idem, asset: block.asset,
@@ -58,7 +60,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
       return { req, orderId: order?.id };
     });
     if (created === null) return jsonError(409, `${creator?.name || creator?.handle} needs to open Tsunagu before this can be bought`);
-    if ("soldOut" in created) return jsonError(409, created.soldOut === 0 ? "Sold out" : `Only ${created.soldOut} left`);
+    if ("soldOut" in created) {
+      // Units in someone's unpaid checkout are not sold: say so, and when they come back.
+      const inCheckout = created.inCheckout ?? 0;
+      const pending = inCheckout > 0 ? ` ${inCheckout === 1 ? "One more is" : `${inCheckout} more are`} in someone's checkout; if it isn't paid, it's back here within a few minutes.` : "";
+      return jsonError(409, `${created.soldOut === 0 ? "Sold out for now." : `Only ${created.soldOut} left.`}${pending}`);
+    }
     await sleepIfAway(creatorPocket);
     return Response.json({ id: created.req.id, orderId: created.orderId, invoice: created.req.invoiceAddress, paymentHash: created.req.paymentHash, price: total.toString(), payAsset: created.req.assetId });
   } catch (e) {

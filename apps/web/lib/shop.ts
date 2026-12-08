@@ -31,6 +31,36 @@ export async function shopBlock(id: string): Promise<ShopBlockView | null> {
 type Reader = Pick<typeof db, "select">;
 
 /**
+ * How long a checkout keeps its units while nothing has been paid. The buyer's pocket pays the
+ * moment the order is made, so a checkout still unpaid after this was walked away from or failed.
+ */
+export const CHECKOUT_HOLD_MS = 2 * 60_000;
+
+/**
+ * Give back the units of checkouts nobody paid (QA area C, finding 3: a walked-away checkout held a
+ * unit for an hour, so real buyers were told "Sold out"). Each one is given up only after the hub
+ * confirms nothing is on its way and the creator's invoice is cancelled, so a late payment can
+ * never take a unit that went to someone else (payments.abandonUnpaid). Checkouts the hub can't
+ * read keep their units until the next try.
+ */
+export async function releaseStaleCheckouts(blockId: string): Promise<void> {
+  const stale = await db.select({ id: paymentRequests.id }).from(shopOrders)
+    .innerJoin(paymentRequests, eq(shopOrders.paymentRequestId, paymentRequests.id))
+    .where(and(eq(shopOrders.blockId, blockId), eq(paymentRequests.status, "open"), gt(paymentRequests.expiresAt, new Date()),
+      sql`${paymentRequests.createdAt} < ${new Date(Date.now() - CHECKOUT_HOLD_MS)}`))
+    .limit(20);
+  for (const r of stale) await payments.abandonUnpaid(r.id).catch(() => undefined);
+}
+
+/** Units in checkouts that are not paid yet: what "Sold out" would hide. */
+export async function unitsInCheckout(blockId: string, reader: Reader = db): Promise<number> {
+  const [r] = await reader.select({ n: sql<string>`coalesce(sum(${shopOrders.quantity}), 0)` }).from(shopOrders)
+    .innerJoin(paymentRequests, eq(shopOrders.paymentRequestId, paymentRequests.id))
+    .where(and(eq(shopOrders.blockId, blockId), eq(paymentRequests.status, "open"), gt(paymentRequests.expiresAt, new Date())));
+  return Number(r?.n ?? 0);
+}
+
+/**
  * Units taken: paid orders plus payments still under way. An unpaid payment stops counting once it
  * expires, so an abandoned checkout frees its stock by itself.
  */
@@ -52,6 +82,8 @@ export interface ShopOrderView {
   id: string; blockId: string; title: string; quantity: number; delivery: { kind: string; label: string; fee: string } | null; note: string | null;
   status: "new" | "sent" | "received"; sentNote: string | null; sentAt: string | null; receivedAt: string | null;
   paid: "paid" | "waiting" | "failed"; paidAt: string | null; total: string; /** What `total` is in. */ assetId: AssetId;
+  /** The order's payment request, followed by the buyer's page while it is on its way. */
+  requestId: string;
   buyerId: string | null; buyerName: string; creatorId: string; creatorHandle: string; creatorName: string;
 }
 
@@ -67,6 +99,7 @@ export async function shopOrderView(id: string): Promise<ShopOrderView | null> {
   return {
     id: row.o.id, blockId: row.b.id, title: row.b.title, quantity: row.o.quantity, delivery: row.o.delivery as ShopOrderView["delivery"], note: row.o.deliveryNote,
     status: row.o.fulfilmentStatus as ShopOrderView["status"], sentNote: row.o.sentNote, sentAt: row.o.sentAt?.toISOString() ?? null, receivedAt: row.o.receivedAt?.toISOString() ?? null,
+    requestId: row.r.id,
     paid: status === "paid" ? "paid" : status === "failed" || status === "expired" || status === "refunded" ? "failed" : "waiting",
     paidAt: status === "paid" ? row.r.updatedAt.toISOString() : null, total: (row.r.assetAmount + row.r.platformFee).toString(), assetId: assetOf(row.r.assetId),
     buyerId: row.o.buyerUserId, buyerName: buyer?.name || buyer?.handle || "Someone",

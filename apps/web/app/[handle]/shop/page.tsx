@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { currentUser, pocketSettings, rp } from "@/lib/server";
-import { shopBlock, unitsLeft, unitsTaken, listShopBlocks } from "@/lib/shop";
+import { releaseStaleCheckouts, shopBlock, unitsInCheckout, unitsLeft, unitsTaken, listShopBlocks } from "@/lib/shop";
 import { findCreator } from "../data";
 import { ShopCheckout } from "./ShopCheckout";
 
@@ -27,12 +27,15 @@ export default async function ShopPage({ params, searchParams }: Props) {
   const block = b ? await shopBlock(b) : null;
   if (!block || block.userId !== c.id || block.status !== "live") notFound();
   const user = await currentUser();
+  // Checkouts nobody paid give their units back before stock is shown (QA area C, finding 3).
+  if (block.config.stock !== null) await releaseStaleCheckouts(block.id);
   const left = unitsLeft(block.config, await unitsTaken(block.id));
+  const inCheckout = left === 0 ? await unitsInCheckout(block.id) : 0;
   const cfg = block.config;
   return (
     <div className={`phone theme-${c.theme}`}>
       <ShopCheckout asset={block.asset} handle={c.handle} name={c.name} blockId={block.id} title={block.title} description={cfg.description} photo={cfg.photo} price={cfg.price.toString()}
-        maxPerOrder={cfg.maxPerOrder} left={left} delivery={cfg.delivery.map((d) => ({ ...d, fee: d.fee.toString() }))}
+        maxPerOrder={cfg.maxPerOrder} left={left} inCheckout={inCheckout} delivery={cfg.delivery.map((d) => ({ ...d, fee: d.fee.toString() }))}
         signedIn={Boolean(user)} isCreator={user?.id === c.id} settings={pocketSettings} rpId={rp.id} />
     </div>
   );

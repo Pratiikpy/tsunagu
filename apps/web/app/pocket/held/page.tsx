@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { formatAmount, formatTotals, MAX_HOLD_DAYS, sumByAsset } from "@tsunagu/core";
-import { heldForFan } from "@/lib/campaigns";
+import { heldForFan, releaseDeadJoins } from "@/lib/campaigns";
 import { currentUser } from "@/lib/server";
 import { ICONS as POCKET } from "../../_boards/F_Pocket";
 import { Svg } from "../../_ui/Svg";
@@ -14,6 +14,7 @@ export const metadata: Metadata = { title: "Held for you" };
 export default async function HeldPage() {
   const user = await currentUser();
   if (!user) redirect("/signin");
+  await releaseDeadJoins({ payerUserId: user.id }).catch(() => undefined);
   const held = await heldForFan(user.id);
   const total = sumByAsset(held.map((h) => ({ assetId: h.assetId, amount: BigInt(h.paid) })));
   return (
@@ -34,7 +35,7 @@ export default async function HeldPage() {
           <Link key={h.campaignId} href={`/${h.handle}/order/${h.campaignId}`} className="card press" style={{ textDecoration: "none", color: "var(--ink)", gap: 6 }} data-testid="held-item">
             <div className="kv"><strong style={{ textAlign: "left" }}>{h.title}</strong><span className="display">{formatAmount(BigInt(h.paid), h.assetId)}</span></div>
             <span className="stamp" style={{ alignSelf: "flex-start" }}>{h.status === "held" ? "Held" : "On its way"}</span>
-            <span className="sub">{h.joined} of {h.target} joined · waits for {h.target} people to join</span>
+            <span className="sub">{h.kind === "goal" ? `${h.joined} supporter${h.joined === 1 ? "" : "s"} · waits for the goal to be reached` : h.kind === "ask" ? "Waits for an answer" : `${h.joined} of ${h.target} joined · waits for ${h.target} people to join`}</span>
             <span className="sub">Else back by itself <LocalTime iso={new Date(Date.parse(h.deadline)).toISOString()} /></span>
           </Link>
         ))}

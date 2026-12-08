@@ -23,7 +23,7 @@ import { ShareButton } from "../../ShareButton";
 import { friendlyError, PersonError } from "@/lib/person-error";
 
 type Props = {
-  view: CampaignView; avatar: Avatar; hasTreat: boolean; place: { status: string; position: number } | null; signedIn: boolean; isCreator: boolean; settings: PocketSettings; rpId: string;
+  view: CampaignView; avatar: Avatar; hasTreat: boolean; place: { status: string; position: number; amount: string | null } | null; signedIn: boolean; isCreator: boolean; settings: PocketSettings; rpId: string;
   /** Set once the order no longer takes joins: why and when it closed, and where to go next (F_Expired). */
   closed: ClosedOrderData | null;
 };
@@ -58,6 +58,8 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
   const mine = place?.status;
   /** This person's bead is on the thread: their money is held and counted. */
   const onThread = mine === "held" && Boolean(place?.position) && (place?.position ?? 0) <= view.joined;
+  /** What this person holds or paid: their own share in a goal, not the share picker's default (D-3). */
+  const yours = place?.amount ? BigInt(place.amount) : price;
   const pageHref = `/${view.handle}`;
   const backTo = { href: pageHref, label: `Back to ${view.creatorName}'s page` };
 
@@ -127,12 +129,12 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
     // Set aside but not yet reached the creator (she is away): it doesn't count until it lands.
     const onItsWay = mine === "joining";
     const title: ReactNode = kind === "paid" ? <>It filled!<br />Your order is on.</>
-      : kind === "held" && onItsWay ? <>Almost in!<br />Your {fmt(price)} is set aside.</>
-      : kind === "held" && full ? <>{isGoal ? "It's reached!" : "It's full!"}<br />Your {fmt(price)} is safe.</>
-      : kind === "held" ? <>You&apos;re in!<br />Your {fmt(price)} is safe.</>
-      : closed?.facts.reason === "closed_early" ? <>{view.creatorName} closed it early,<br />so your {fmt(price)} {isBack}.</>
-      : closed?.facts.reason === "filled" ? <>Your {fmt(price)} couldn&apos;t<br />be taken, so it&apos;s back.</>
-      : <>It didn&apos;t {isGoal ? "reach its goal" : "fill"},<br />so your {fmt(price)} {isBack}.</>;
+      : kind === "held" && onItsWay ? <>Almost in!<br />Your {fmt(yours)} is set aside.</>
+      : kind === "held" && full ? <>{isGoal ? "It's reached!" : "It's full!"}<br />Your {fmt(yours)} is safe.</>
+      : kind === "held" ? <>You&apos;re in!<br />Your {fmt(yours)} is safe.</>
+      : closed?.facts.reason === "closed_early" ? <>{view.creatorName} closed it early,<br />so your {fmt(yours)} {isBack}.</>
+      : closed?.facts.reason === "filled" ? <>Your {fmt(yours)} couldn&apos;t<br />be taken, so it&apos;s back.</>
+      : <>It didn&apos;t {isGoal ? "reach its goal" : "fill"},<br />so your {fmt(yours)} {isBack}.</>;
     const heldLine = onItsWay ? `${view.joined} of ${view.target} linked · yours joins when ${view.creatorName} next opens Tsunagu`
       : `${view.joined} of ${view.target} linked${onThread ? " · you're the red circle" : ""}`;
     return (
@@ -148,40 +150,40 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
               <Thread joined={view.joined} target={view.target} ending={kind === "paid" ? "tied" : kind === "back" ? "cut" : undefined}
                 {...(kind === "held" && onThread ? { you: place?.position } : {})} />
               <div className="kv" data-testid="order-held-line">
-                <span>{kind === "paid" ? `${view.joined} of ${view.target} linked · everyone was charged together`
-                  : kind === "back" ? `${view.joined} of ${view.target} when it closed`
+                <span>{kind === "paid" ? `${view.joined} of ${view.target} linked · ${view.status === "partial" ? "charged together; anyone not charged got their money back" : "everyone was charged together"}`
+                  : kind === "back" ? `${view.everHeld} of ${view.target} when it closed`
                   : heldLine}</span>
                 {kind === "held" && <span className="sub">{full ? "Full" : `${Math.max(0, view.target - view.joined)} to go`}</span>}
               </div>
             </>}
-            {kind === "held" && <><hr className="rule" /><span className="sub">{full ? `${view.creatorName} is confirming it now` : <>Closes {closes}</>}</span></>}
+            {kind === "held" && (full || view.status === "filled" || !isGoal) && <><hr className="rule" /><span className="sub">{full || view.status === "filled" ? `${view.creatorName} is confirming it now` : <>Closes {closes}</>}</span></>}
           </div>
-          {mine === "joining" && (
+          {mine === "joining" && kind === "held" && (
             <div className="info-row yuzu" data-testid="order-on-its-way">
               <p>Your money is set aside and on its way to {view.creatorName}. It counts as soon as {view.creatorName} next opens Tsunagu; if it can&apos;t reach {view.creatorName} in time, it comes back by itself.</p>
             </div>
           )}
           {kind === "held" && <p className="hint">{full
-            ? `${isGoal ? "The goal is reached" : `All ${view.target} places are taken`}. When ${view.creatorName} confirms, everyone is charged together. If ${view.creatorName} doesn't, your ${fmt(price)} comes back by itself.`
-            : `If ${isGoal ? "the goal is reached" : `${view.target} people join`}, everyone is charged together. If not, your ${fmt(price)} comes back by itself.`}</p>}
+            ? `${isGoal ? "The goal is reached" : `All ${view.target} places are taken`}. When ${view.creatorName} confirms, everyone is charged together. If ${view.creatorName} doesn't, your ${fmt(yours)} comes back by itself.`
+            : `If ${isGoal ? "the goal is reached" : `${view.target} people join`}, everyone is charged together. If not, your ${fmt(yours)} comes back by itself.`}</p>}
           {kind === "paid" && (
             <div className="breakdown">
-              <div className="kv"><span>{view.title}</span><strong>1 × {fmt(price)}</strong></div>
+              <div className="kv"><span>{view.title}</span><strong>1 × {fmt(yours)}</strong></div>
               <div className="kv"><span>Paid to</span><strong>{view.creatorName}</strong></div>
-              <p className="sub" style={{ margin: 0 }}>Everyone was charged together. {view.creatorName} has your payment.</p>
+              <p className="sub" style={{ margin: 0 }}>{view.status === "partial" ? "You were charged together with everyone whose payment went through." : "Everyone was charged together."} {view.creatorName} has your payment.</p>
             </div>
           )}
           {kind === "back" && (
             <div className="info-row dashed">
               <span className="dot-icon matcha"><Svg svg={JOIN[7]} /></span>
-              <p><strong className="display" style={{ fontWeight: 400, fontSize: 16 }}>{fmt(price)} {heldButClosed ? "on its way back to your pocket" : "back in your pocket"}</strong><br />
+              <p><strong className="display" style={{ fontWeight: 400, fontSize: 16 }}>{fmt(yours)} {heldButClosed ? "on its way back to your pocket" : "back in your pocket"}</strong><br />
                 <span className="sub">{heldButClosed
                   ? `You won't be charged. ${view.creatorName}'s pocket gives it back the next time it opens, and it shows in yours after that.`
                   : "You weren't charged. It shows there as soon as you next open your pocket."}</span></p>
             </div>
           )}
           <div className="status-actions">
-            {kind === "held" && !full && <ShareButton name={view.creatorName} icon={HELD[3]} label="Share to fill it faster" wide />}
+            {kind === "held" && !full && view.status !== "filled" && <ShareButton name={view.creatorName} icon={HELD[3]} label="Share to fill it faster" wide />}
             {kind === "paid" && hasTreat && <Link href={`/${view.handle}/treat`} className="btn"><Svg svg={FILLED[2]} />Send a thank-you treat</Link>}
             <Link href={pageHref} className="btn second plain">Back to {view.creatorName}&apos;s page</Link>
           </div>

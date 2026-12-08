@@ -53,6 +53,9 @@ test("when the deadline passes unfilled, the creator's pocket gives the money ba
   await expect.poll(async () => (await (await creator.page.request.get(`/api/campaigns/${id}`)).json()).status, { timeout: 180_000 }).toBe("refunded");
   await fan.page.goto(`/${creator.handle}/order/${id}`);
   await expect(fan.page.getByTestId("order-returned")).toBeVisible({ timeout: 60_000 });
+  // One true state (D-4), and the count when it closed includes the fan whose money went back (M-3).
+  await expect(fan.page.getByTestId("order-on-its-way")).toHaveCount(0);
+  await expect(fan.page.getByTestId("order-held-line")).toContainText("1 of 4 when it closed");
   await serve(fan.page);
   await expect.poll(async () => BigInt((await hubChannel(fanChannel))!.remote_balance), { timeout: 180_000 }).toBe(fanBefore);
   await expect(fan.page.getByTestId("held-link")).toHaveCount(0);
@@ -113,7 +116,7 @@ test("a full order takes no one else: two fans racing for the last place get one
 test("a fan whose pledge does not open is refunded with a proof; the others are charged (partial)", async ({ browser }, info) => {
   test.skip(onTestnet, "Dev chain only: joins with a pledge that will not open, a dev-chain test hook");
   test.skip(info.project.name !== "phone", "one run per suite");
-  test.setTimeout(1_200_000);
+  test.setTimeout(2_400_000);
   const errors: string[] = [];
   const stop = startMining();
   const creator = await person(await browser.newContext(info.project.use), "o", errors);
@@ -138,6 +141,57 @@ test("a fan whose pledge does not open is refunded with a proof; the others are 
   await expect.poll(async () => BigInt((await hubChannel(creatorChannel))!.remote_balance) - before, { timeout: 120_000 }).toBe(2n * 990_000_000n);
   await fans[2]!.page.goto(`/${creator.handle}/order/${id}`);
   await expect(fans[2]!.page.getByTestId("order-returned")).toBeVisible({ timeout: 60_000 });
+  // A paid fan is not told everyone was charged, and the public proof shows it filled (M-4).
+  await fans[0]!.page.goto(`/${creator.handle}/order/${id}`);
+  await expect(fans[0]!.page.getByTestId("order-held-line")).toContainText("anyone not charged got their money back");
+  await fans[0]!.page.getByRole("button", { name: "Check the proof" }).click();
+  await expect(fans[0]!.page.getByTestId("proof-result")).toHaveAttribute("data-ok", "true", { timeout: 60_000 });
+  await expect(fans[0]!.page.getByTestId("proof-result")).toContainText("3 payments held of 3 needed when it was confirmed. 1 of them couldn't be taken");
+  await fans[0]!.page.screenshot({ path: `e2e-shots/${info.project.name}-41b-partial-proof.png`, fullPage: true });
+
+  // D-1: her pocket gave a hold back (the blamed fan's). Her next order must still take holds and
+  // charge them: before, every hold after a refund stuck half-way and Confirm failed.
+  const next = await startOrder(creator.page, "Risograph zine, second run", "10", 2);
+  // D-2: a fan's join is cut off after the server accepted it and before the pocket paid (the tab
+  // closed). It must not keep a place, and the fan must be told it didn't go through.
+  const cut = fans[2]!.page;
+  await cut.goto(`/${creator.handle}/order/${next}`);
+  await cut.route("**/api/hub/tenant", async (route) => {
+    if ((route.request().postData() ?? "").includes("send_payment")) return; // never answered: the tab closes first
+    await route.continue();
+  });
+  await cut.getByRole("button", { name: /Hold .* CKB and join/ }).click();
+  await expect.poll(async () => {
+    const db = new pg.Client({ connectionString: env.DATABASE_URL });
+    await db.connect();
+    try { return (await db.query("select count(*)::int as n from campaign_participants where campaign_id = $1", [next])).rows[0].n as number; } finally { await db.end(); }
+  }, { timeout: 120_000 }).toBe(1);
+  await cut.goto("about:blank");
+  await cut.unroute("**/api/hub/tenant");
+  await serve(creator.page);
+  // A minute on, the cut-off fan reopens the order: it didn't go through, with Try again, and
+  // nothing reads as set aside or held for them.
+  await new Promise((r) => setTimeout(r, 65_000));
+  await cut.goto(`/${creator.handle}/order/${next}`);
+  await expect(cut.getByTestId("order-join-failed")).toBeVisible({ timeout: 60_000 });
+  await expect(cut.getByRole("button", { name: /Try again: hold 10 CKB/ })).toBeVisible();
+  await expect(cut.getByText("set aside")).toHaveCount(0);
+  await cut.screenshot({ path: `e2e-shots/${info.project.name}-42-cut-off-join.png`, fullPage: true });
+  await cut.goto("/pocket/held");
+  await expect(cut.getByTestId("held-item")).toHaveCount(0);
+  // Its place is free again: both honest fans get in.
+  for (const f of fans.slice(0, 2)) {
+    await f.page.goto(`/${creator.handle}/order/${next}`);
+    await f.page.getByRole("button", { name: /Hold .* CKB and join/ }).click();
+    await expect(f.page.getByTestId("order-held")).toBeVisible({ timeout: 300_000 });
+    await expect(f.page.getByTestId("order-on-its-way")).toHaveCount(0);
+  }
+  const second = BigInt((await hubChannel(creatorChannel))!.remote_balance);
+  await creator.page.goto(`/home/orders/${next}`);
+  await creator.page.getByRole("button", { name: "Confirm and charge everyone" }).click();
+  await expect(creator.page.getByTestId("order-done")).toContainText("Everyone's charged!", { timeout: 300_000 });
+  await expect(creator.page.locator(".alert")).toHaveCount(0);
+  await expect.poll(async () => BigInt((await hubChannel(creatorChannel))!.remote_balance) - second, { timeout: 120_000 }).toBe(2n * 990_000_000n);
   await stop();
   expect(errors).toEqual([]);
 });

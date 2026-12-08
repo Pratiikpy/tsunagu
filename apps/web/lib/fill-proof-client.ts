@@ -7,7 +7,7 @@ export interface FillProof {
   oraclePubkey: string;
   committedNonce: string;
   attestation: { nonce: string; s: string };
-  holds: Array<{ paymentHash: string; status: string; gross: string }>;
+  holds: Array<{ paymentHash: string; status: string; gross: string; wasHeld?: boolean }>;
 }
 
 export interface FillCheck {
@@ -19,6 +19,10 @@ export interface FillCheck {
   reached: boolean;
   /** Payments taken or held, and their total. */
   paid: number;
+  /** Payments held when the oracle signed (some may have been given back since). */
+  heldAtSigning: number;
+  /** Of those, given back since (a pledge that did not open). */
+  returned: number;
   total: bigint;
   proof: FillProof;
 }
@@ -38,9 +42,12 @@ export async function checkFillProof(campaignId: string): Promise<FillCheck> {
   const signed = wasm.verifyAttestation(proof.oraclePubkey, JSON.stringify(proof.statement), JSON.stringify(proof.attestation));
   const committed = strip(proof.attestation.nonce) === strip(proof.committedNonce);
   const taken = proof.holds.filter((h) => h.status === "paid" || h.status === "held");
-  const total = taken.reduce((s, h) => s + BigInt(h.gross), 0n);
-  const reached = proof.kind === "goal" ? total >= BigInt(proof.statement.target) : taken.length >= proof.statement.target;
-  return { committed, signed, reached, paid: taken.length, total, proof };
+  // What filled it is what was held when the oracle signed; one given back later (its pledge did
+  // not open) still counted then.
+  const atSigning = proof.holds.filter((h) => h.wasHeld || h.status === "paid" || h.status === "held");
+  const total = atSigning.reduce((s, h) => s + BigInt(h.gross), 0n);
+  const reached = proof.kind === "goal" ? total >= BigInt(proof.statement.target) : atSigning.length >= proof.statement.target;
+  return { committed, signed, reached, paid: taken.length, heldAtSigning: atSigning.length, returned: atSigning.length - taken.length, total, proof };
 }
 
 /** Whether one payment (by its hash) is among an order's paid payments in its proof. */

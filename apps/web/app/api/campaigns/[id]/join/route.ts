@@ -2,7 +2,7 @@ import { and, count, eq, gt, inArray, or, sql } from "drizzle-orm";
 import { formatAmount, holdFinalExpiryDelta, platformFee, TIP_MAX } from "@tsunagu/core";
 import { asks, campaignParticipants, paymentRequests } from "@tsunagu/db";
 import { HubError } from "@tsunagu/gateway";
-import { campaignView } from "@/lib/campaigns";
+import { campaignView, releaseDeadJoins } from "@/lib/campaigns";
 import { activePocket, isConnected } from "@/lib/payments";
 import { quoteFor } from "@/lib/rates";
 import { db, decryptToken, gateway, jsonError, log, payments, pocketSettings, requireUser } from "@/lib/server";
@@ -56,6 +56,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   // A group order takes as many people as it needs, no more (ADR-34). A goal keeps taking support
   // until the creator confirms it: going past its amount is normal for a goal. Checked after the
   // fan's own unsent join was given up, which frees its place; the locked insert below checks again.
+  // Someone else's join cut off before it paid holds a place no money is coming for: give it up
+  // first, so a newcomer isn't told every place is taken (QA area D, D-2).
+  if (c.kind === "group_order") await releaseDeadJoins({ campaignId: c.id }).catch(() => undefined);
   const fresh = mine.length ? await campaignView(c.id) : c;
   if (c.kind === "group_order" && (!fresh || fresh.status === "filled" || fresh.joined >= fresh.target)) return jsonError(409, ORDER_FULL);
   // A question's hold is for the person who asked it, and no one else.
@@ -82,7 +85,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   let price = BigInt(c.unitPrice);
   if (c.kind === "goal") {
     const share = typeof body?.amount === "string" && /^\d{1,30}$/.test(body.amount) ? BigInt(body.amount) : null;
-    if (share === null || share < price || share > TIP_MAX) return jsonError(400, `Shares are at least ${formatAmount(price, asset)}`);
+    if (share === null || share < price) return jsonError(400, `Shares are at least ${formatAmount(price, asset)}`);
+    if (share > TIP_MAX) return jsonError(400, `Shares are at most ${formatAmount(TIP_MAX, asset)}`);
     price = share;
   }
   const { fee, payeeAmount } = platformFee(price, pocketSettings.platformFeeBasisPoints);

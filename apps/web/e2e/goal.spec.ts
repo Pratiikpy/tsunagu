@@ -31,6 +31,9 @@ test("a goal is reached by two supporters with different shares and settles exac
     await fan.page.getByRole("group", { name: "Your share" }).getByRole("button", { name: share, exact: true }).click();
     await fan.page.getByRole("button", { name: `Hold ${share} for the goal` }).click();
     await expect(fan.page.getByTestId("order-held")).toBeVisible({ timeout: 300_000 });
+    // Each supporter reads their own share, not the share picker default (D-3: 25 held read "10").
+    await fan.page.reload();
+    await expect(fan.page.getByTestId("order-held")).toContainText(`Your ${share}`);
     if (label === "v") {
       const anon = await (await browser.newContext(info.project.use)).newPage();
       await anon.goto(`/${creator.handle}`);
@@ -40,6 +43,12 @@ test("a goal is reached by two supporters with different shares and settles exac
   }
   await creator.page.goto(`/home/orders/${id}`);
   await expect(creator.page.getByTestId("order-count")).toHaveText("35 of 30 CKB", { timeout: 60_000 });
+  // A goal counts supporters and money, never places (M-2: it read "2 of 0 joined" and "It's full!").
+  await expect(creator.page.getByText("2 supporters · 35 CKB held")).toBeVisible();
+  await expect(creator.page.getByTestId("order-filled")).toContainText("Goal reached!");
+  await expect(creator.page.getByTestId("order-filled")).not.toContainText("full");
+  await expect(creator.page.getByText(/of 0 joined/)).toHaveCount(0);
+  await creator.page.screenshot({ path: `e2e-shots/${info.project.name}-44b-goal-reached-creator.png`, fullPage: true });
   await creator.page.getByRole("button", { name: "Confirm and charge everyone" }).click();
   await expect(creator.page.getByTestId("order-done")).toContainText("Everyone's charged", { timeout: 300_000 });
   // The joiners list shows each supporter's own share, not the smallest one.

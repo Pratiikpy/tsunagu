@@ -1,8 +1,8 @@
 import "server-only";
-import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { assetOf, type AssetId, type CampaignState } from "@tsunagu/core";
 import { auditLog, blocks, campaignParticipants, campaigns, paymentRequests, users } from "@tsunagu/db";
-import { db } from "./server";
+import { db, payments } from "./server";
 
 /** Everything a fan needs to see a group order and to build their pledge (ADR-5). */
 export interface CampaignView {
@@ -23,6 +23,11 @@ export interface CampaignView {
   target: number;
   /** People whose money is held (or already settled). */
   joined: number;
+  /**
+   * People whose money was ever held in it, including any given back since: what a closed order
+   * counts as joined when it closed (QA area D, M-3: it read "0 of 4" after two had joined).
+   */
+  everHeld: number;
   deadline: string;
   status: CampaignState;
   terms: { statement: { campaign_id: string; target: number; deadline_ms: number }; oracle_pubkey: string; oracle_nonce: string; creator_pubkey: string };
@@ -40,6 +45,9 @@ export async function campaignView(id: string): Promise<CampaignView | null> {
     .innerJoin(paymentRequests, eq(campaignParticipants.paymentRequestId, paymentRequests.id))
     .where(and(eq(campaignParticipants.campaignId, id), inArray(campaignParticipants.status, ["held", "paid"])));
   const n = { n: counted.length };
+  const [ever] = await db.select({ n: count() }).from(campaignParticipants)
+    .innerJoin(paymentRequests, eq(campaignParticipants.paymentRequestId, paymentRequests.id))
+    .where(and(eq(campaignParticipants.campaignId, id), isNotNull(paymentRequests.heldAt)));
   // One order is paid in one asset, the block's; total only that asset so two are never added.
   const assetId = assetOf(c.b.currency);
   const heldAmount = counted.filter((r) => assetOf(r.assetId) === assetId).reduce((s, r) => s + BigInt(r.gross), 0n);
@@ -47,7 +55,7 @@ export async function campaignView(id: string): Promise<CampaignView | null> {
   return {
     id: c.c.id, kind: c.c.kind, targetAmount: c.c.targetAmount?.toString() ?? null, heldAmount: heldAmount.toString(), blockId: c.b.id, creatorId: c.u.id, handle: c.u.handle, creatorName: c.u.displayName || c.u.handle,
     title: c.b.title, description: config.description ?? "", assetId, unitPrice: c.c.unitPriceMinor.toString(), target: c.c.kind === "ask" ? 1 : c.c.targetCount ?? 0,
-    joined: n?.n ?? 0, deadline: c.c.deadlineAt.toISOString(), status: c.c.status,
+    joined: n?.n ?? 0, everHeld: Math.max(n?.n ?? 0, ever?.n ?? 0), deadline: c.c.deadlineAt.toISOString(), status: c.c.status,
     terms: {
       statement: { campaign_id: c.c.id, target: Number(target), deadline_ms: c.c.deadlineAt.getTime() },
       oracle_pubkey: c.c.oraclePubkey, oracle_nonce: c.c.oracleNonce, creator_pubkey: c.c.creatorPledgeKey,
@@ -88,15 +96,18 @@ const LIVE_PLACE = new Set(["joining", "held", "paid"]);
  * failed can be tried again, so a live place (joining, held or paid) counts first; otherwise their
  * latest try. The bead number counts live places only, in the order they joined.
  */
-export async function myPlace(campaignId: string, userId: string): Promise<{ status: string; position: number } | null> {
-  const rows = await db.select({ payer: campaignParticipants.payerUserId, status: campaignParticipants.status }).from(campaignParticipants)
+export async function myPlace(campaignId: string, userId: string): Promise<{ status: string; position: number; amount: string | null } | null> {
+  const rows = await db.select({ payer: campaignParticipants.payerUserId, status: campaignParticipants.status, amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee })
+    .from(campaignParticipants).leftJoin(paymentRequests, eq(campaignParticipants.paymentRequestId, paymentRequests.id))
     .where(eq(campaignParticipants.campaignId, campaignId)).orderBy(asc(campaignParticipants.createdAt));
   const mine = rows.filter((r) => r.payer === userId);
   const row = mine.find((r) => LIVE_PLACE.has(r.status)) ?? mine.at(-1);
   if (!row) return null;
   const live = rows.filter((r) => LIVE_PLACE.has(r.status));
   const position = live.indexOf(row) + 1;
-  return { status: row.status, position: position > 0 ? position : live.length + 1 };
+  // What they hold or paid: their own share in a goal (QA area D, D-3), the price in an order.
+  const amount = row.amount === null || row.fee === null ? null : (row.amount + row.fee).toString();
+  return { status: row.status, position: position > 0 ? position : live.length + 1, amount };
 }
 
 /** Why and when a group order or goal stopped taking joins (F_Expired), read from its record. */
@@ -132,9 +143,35 @@ export async function otherOpenCampaigns(creatorId: string, exceptId: string): P
 }
 
 /** A fan's money waiting in group orders (F_HeldList): what each waits for and when it returns. */
+/**
+ * A join's payment starts within seconds of the join (the fan's pocket pays right after the server
+ * makes the creator's invoice). One still unsent after this was cut off: the tab closed, or the
+ * connection dropped, between the two.
+ */
+export const DEAD_JOIN_MS = 60_000;
+
+/**
+ * Give up joins whose payment never left the fan's pocket, so the fan sees "that didn't go through"
+ * with Try again instead of "set aside" for ever, and the place opens for someone else (QA area D,
+ * D-2). Each is given up only after the hub confirms nothing is on its way and the creator's
+ * invoice is cancelled, so a late payment can never be held for a place that is gone
+ * (payments.abandonUnpaid). Joins the hub can't read now keep their place until the next look.
+ */
+export async function releaseDeadJoins(where: { campaignId: string } | { payerUserId: string }): Promise<void> {
+  const rows = await db.select({ id: paymentRequests.id }).from(campaignParticipants)
+    .innerJoin(paymentRequests, eq(campaignParticipants.paymentRequestId, paymentRequests.id))
+    .where(and(
+      "campaignId" in where ? eq(campaignParticipants.campaignId, where.campaignId) : eq(campaignParticipants.payerUserId, where.payerUserId),
+      eq(campaignParticipants.status, "joining"), eq(paymentRequests.status, "open"),
+      sql`${paymentRequests.createdAt} < ${new Date(Date.now() - DEAD_JOIN_MS)}`,
+    ))
+    .limit(20);
+  for (const r of rows) await payments.abandonUnpaid(r.id).catch(() => undefined);
+}
+
 export async function heldForFan(userId: string) {
   const rows = await db.select({
-    campaignId: campaigns.id, title: blocks.title, handle: users.handle, target: campaigns.targetCount, deadline: campaigns.deadlineAt,
+    campaignId: campaigns.id, kind: campaigns.kind, title: blocks.title, handle: users.handle, target: campaigns.targetCount, deadline: campaigns.deadlineAt,
     asset: paymentRequests.assetId, amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee, status: paymentRequests.status,
   }).from(campaignParticipants)
     .innerJoin(campaigns, eq(campaignParticipants.campaignId, campaigns.id))
@@ -147,7 +184,7 @@ export async function heldForFan(userId: string) {
   for (const r of rows) {
     const [n] = await db.select({ n: count() }).from(campaignParticipants)
       .where(and(eq(campaignParticipants.campaignId, r.campaignId), inArray(campaignParticipants.status, ["held", "paid"])));
-    out.push({ campaignId: r.campaignId, title: r.title, handle: r.handle ?? "", target: r.target ?? 0, joined: n?.n ?? 0,
+    out.push({ campaignId: r.campaignId, kind: r.kind, title: r.title, handle: r.handle ?? "", target: r.target ?? 0, joined: n?.n ?? 0,
       deadline: r.deadline.toISOString(), paid: (r.amount + r.fee).toString(), assetId: assetOf(r.asset), status: r.status });
   }
   return out;

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { campaignView, joiners } from "@/lib/campaigns";
+import { campaignView, joiners, releaseDeadJoins } from "@/lib/campaigns";
 import { currentUser, payments, pocketSettings, rp } from "@/lib/server";
 import { OrderDetail } from "./OrderDetail";
 
@@ -11,6 +11,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const user = await currentUser();
   if (!user) redirect("/signin");
   const { id } = await params;
+  if (/^[0-9a-f-]{36}$/.test(id)) await releaseDeadJoins({ campaignId: id }).catch(() => undefined);
   await payments.reconcileCampaign(id).catch(() => null);
   const view = await campaignView(id);
   if (!view || view.creatorId !== user.id) notFound();

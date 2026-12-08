@@ -16,7 +16,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   if (!c || c.kind === "ask") return jsonError(404, "No such order");
   if (!c.attestation || !c.oraclePubkey || !c.oracleNonce) return jsonError(409, "This order hasn't been confirmed, so there is no proof yet");
   const target = c.kind === "goal" ? c.targetAmount : c.targetCount;
-  const holds = await db.select({ paymentHash: paymentRequests.paymentHash, status: paymentRequests.status, assetId: paymentRequests.assetId, amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee })
+  const holds = await db.select({ paymentHash: paymentRequests.paymentHash, status: paymentRequests.status, assetId: paymentRequests.assetId, amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee, heldAt: paymentRequests.heldAt })
     .from(campaignParticipants).innerJoin(paymentRequests, eq(campaignParticipants.paymentRequestId, paymentRequests.id))
     .where(eq(campaignParticipants.campaignId, c.id));
   return Response.json({
@@ -26,6 +26,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     committedNonce: c.oracleNonce,
     attestation: c.attestation,
     confirmedAt: c.confirmedAt?.toISOString() ?? null,
-    holds: holds.map((h) => ({ paymentHash: h.paymentHash, status: h.status, assetId: assetOf(h.assetId), gross: (h.amount + h.fee).toString() })),
+    // wasHeld: held when the oracle signed, even if given back since (a pledge that did not open), so
+    // a correctly settled partial order still shows it filled (QA area D, M-4).
+    holds: holds.map((h) => ({ paymentHash: h.paymentHash, status: h.status, assetId: assetOf(h.assetId), gross: (h.amount + h.fee).toString(),
+      wasHeld: h.heldAt !== null && (!c.confirmedAt || h.heldAt.getTime() <= c.confirmedAt.getTime()) })),
   }, { headers: { "cache-control": "no-store" } });
 }

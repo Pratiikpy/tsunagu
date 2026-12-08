@@ -38,7 +38,7 @@ export function FillProof({ campaignId, asset = "ckb" }: { campaignId: string; a
           <li>{mark(result.signed)}<span>Its signature on &ldquo;this order reached its target by its deadline&rdquo; is valid for key {result.proof.oraclePubkey.slice(0, 14)}….</span></li>
           <li>{mark(result.reached)}<span>{result.proof.kind === "goal"
             ? `${formatAmount(result.total, asset)} held of ${formatAmount(BigInt(result.proof.statement.target), asset)}.`
-            : `${result.paid} payments held of ${result.proof.statement.target} needed.`} The payments, by hash: {result.proof.holds.map((h) => h.paymentHash.slice(0, 10)).join(", ")}.</span></li>
+            : `${result.heldAtSigning} payments held of ${result.proof.statement.target} needed when it was confirmed.`}{result.returned ? ` ${result.returned} of them couldn't be taken and went back to the person who joined.` : ""} The payments, by hash: {result.proof.holds.map((h) => h.paymentHash.slice(0, 10)).join(", ")}.</span></li>
           <li className="sub">The held count comes from Tsunagu&apos;s records of the hub; the signature and commitment you checked here yourself.</li>
         </ul>
       )}

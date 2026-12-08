@@ -28,7 +28,10 @@ const CLOSE_ICONS = {
 /** Joiners listed before "See all" (C_OrderDetail shows the first few). */
 const JOINERS_SHOWN = 4;
 
-const STAMP: Record<string, string> = { joining: "Joining", held: "Held", paid: "Paid", refunded: "Returned", failed: "Failed" };
+/** "1 supporter", "3 supporters". */
+const people = (n: number) => `${n} supporter${n === 1 ? "" : "s"}`;
+
+const STAMP: Record<string, string> = { joining: "Joining", held: "Held", paid: "Paid", refunded: "Returned", failed: "Didn't go through" };
 
 export function OrderDetail({ view, joiners, settings, rpId }: Props) {
   const fmt = (v: bigint) => formatAmount(v, view.assetId);
@@ -121,7 +124,7 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
           <div className="status-head" {...(s === "complete" || s === "partial" ? { "data-testid": "order-done" } : {})}>
             <div>
               <h1 className="display" style={{ margin: 0, fontSize: 26, lineHeight: 1.2, overflowWrap: "anywhere" }}>{s === "filled" ? (isGoal ? "Goal reached!" : `${view.title} is full!`) : s === "complete" ? "Everyone's charged!" : "Charged, with some returned"}</h1>
-              <span className="sub">{s === "filled" ? `${view.joined} of ${view.target} joined` : `${view.title} · ${view.joined} paid together`}</span>
+              <span className="sub">{s === "filled" ? (isGoal ? `${people(view.joined)} · ${fmt(held)} held` : `${view.joined} of ${view.target} joined`) : `${view.title} · ${view.joined} paid together`}</span>
             </div>
             <div className="hanko inline" aria-hidden="true"><span className="display">{s === "filled" ? "Held" : "Paid"}</span></div>
             <span className="sr-only" data-testid="order-status">{STATUS[s]}</span>
@@ -130,7 +133,7 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
         <div className="card" style={{ gap: 10 }}>
           {isGoal ? <AmountBar held={held} target={BigInt(view.targetAmount as string)} /> : <Thread joined={view.joined} target={view.target} />}
           <div className="kv"><strong data-testid="order-count">{isGoal ? `${formatCkb(held)} of ${fmt(BigInt(view.targetAmount as string))}` : `${view.joined} of ${view.target}`}</strong><span>{fmt(held)} {s === "complete" || s === "partial" ? "paid" : "held"}</span></div>
-          {(s === "open" || s === "filled") && <p className="sub" style={{ margin: 0 }}>Closes <LocalTime iso={deadline.toISOString()} style="weekdayDateTime" />. Not full by then? Everyone is refunded by itself.</p>}
+          {(s === "open" || s === "filled") && <p className="sub" style={{ margin: 0 }}>Closes <LocalTime iso={deadline.toISOString()} style="weekdayDateTime" />. {s === "filled" ? "Not confirmed by then? Everyone is refunded by itself." : isGoal ? "Goal not reached by then? Everyone is refunded by itself." : "Not full by then? Everyone is refunded by itself."}</p>}
         </div>
         {(s === "open" || s === "filled") && (
           <div className="order-tools">
@@ -164,9 +167,9 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
         )}
         {s === "filled" && (
           <div className="card" style={{ gap: 8, background: "var(--yuzu-light)" }} data-testid="order-filled">
-            <strong className="display" style={{ fontSize: 17 }}>It&apos;s full! まんいん</strong>
-            <div className="kv"><span>{isGoal ? `Held from ${view.joined} supporters` : `Held, ${view.joined} × ${fmt(price)}`}</span><strong>{fmt(held)}</strong></div>
-            <div className="kv"><span>Fee, {settings.platformFeeBasisPoints / 100}% of a filled order</span><strong>− {fmt(fee)}</strong></div>
+            <strong className="display" style={{ fontSize: 17 }}>{isGoal ? "Goal reached!" : "It's full!"} <span lang="ja">{isGoal ? "たっせい" : "まんいん"}</span></strong>
+            <div className="kv"><span>{isGoal ? `Held from ${people(view.joined)}` : `Held, ${view.joined} × ${fmt(price)}`}</span><strong>{fmt(held)}</strong></div>
+            <div className="kv"><span>Fee, {settings.platformFeeBasisPoints / 100}% of {isGoal ? "a reached goal" : "a filled order"}</span><strong>− {fmt(fee)}</strong></div>
             <hr className="rule" />
             <div className="kv"><strong>You get</strong><span className="display" style={{ fontSize: 18 }}>{fmt(payeeAmount)}</span></div>
             <span className="sub">Confirm by <LocalTime iso={deadline.toISOString()} style="weekdayDateTime" />, or everyone is refunded. All are charged together, in one go.</span>
@@ -198,9 +201,9 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
             <div className="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="close-title" data-testid="close-early" onClick={(e) => e.stopPropagation()}>
               <span className="sheet-grip" aria-hidden="true" />
               <h2 id="close-title" className="display">Close {view.title} early?</h2>
-              <p className="sub" style={{ margin: 0 }}>{isGoal ? `It hasn't reached its goal: ${view.joined} supporters so far.` : `It hasn't filled yet: ${view.joined} of ${view.target} joined.`} Closing now means:</p>
+              <p className="sub" style={{ margin: 0 }}>{isGoal ? `It hasn't reached its goal: ${people(view.joined)} so far.` : `It hasn't filled yet: ${view.joined} of ${view.target} joined.`} Closing now means:</p>
               <ul className="close-list">
-                <li><span className="dot-icon matcha"><Svg svg={CLOSE_ICONS.back} /></span><span>{isGoal ? `All ${view.joined} supporters get their share back, ${fmt(held)} in all.` : `All ${view.joined} joiners get ${fmt(price)} back. ${fmt(held)} in total goes back by itself.`}</span></li>
+                <li><span className="dot-icon matcha"><Svg svg={CLOSE_ICONS.back} /></span><span>{view.joined === 0 ? "Nobody has joined yet, so there is nothing to give back." : isGoal ? `${view.joined === 1 ? "Your 1 supporter gets their" : `All ${view.joined} supporters get their`} share back, ${fmt(held)} in all.` : `${view.joined === 1 ? "Your 1 joiner gets" : `All ${view.joined} joiners get`} ${fmt(price)} back. ${fmt(held)} in total goes back by itself.`}</span></li>
                 <li><span className="dot-icon yuzu"><Svg svg={CLOSE_ICONS.cash} /></span><span>Nobody is charged, and you pay no fee.</span></li>
                 <li><span className="dot-icon fuji"><Svg svg={CLOSE_ICONS.link} /></span><span>The order link stops taking new joins.</span></li>
                 <li><span className="dot-icon sakura"><Svg svg={CLOSE_ICONS.lock} /></span><span>It can&apos;t be reopened. You can start a new one any time.</span></li>

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { formatAmount } from "@tsunagu/core";
 import { blocks } from "@tsunagu/db";
-import { campaignView, closedFacts, myPlace, otherOpenCampaigns, type CampaignView } from "@/lib/campaigns";
+import { campaignView, closedFacts, myPlace, otherOpenCampaigns, releaseDeadJoins, type CampaignView } from "@/lib/campaigns";
 import { currentUser, db, payments, pocketSettings, rp } from "@/lib/server";
 import { findCreator } from "../../data";
 import { listAskBlocks, listBlocks } from "@/lib/blocks";
@@ -72,6 +72,8 @@ export default async function OrderPage({ params }: Props) {
   const { handle, id } = await params;
   const c = await findCreator(handle);
   if (!c) notFound();
+  // A join cut off before its payment left the fan's pocket is given up first, so it reads as failed.
+  if (/^[0-9a-f-]{36}$/.test(id)) await releaseDeadJoins({ campaignId: id }).catch(() => undefined);
   await payments.reconcileCampaign(id).catch(() => null);
   const view = await campaignView(id);
   if (!view || view.creatorId !== c.id) notFound();

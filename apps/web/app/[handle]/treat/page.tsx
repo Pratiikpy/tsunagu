@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { CreatorAvatar } from "../../_ui/CreatorAvatar";
 import { notFound } from "next/navigation";
-import { pocketSettings, rp } from "@/lib/server";
+import { currentUser, pocketSettings, rp } from "@/lib/server";
 import { ICONS as TREAT } from "../../_boards/V3Treat";
 import { fillPattern, Svg } from "../../_ui/Svg";
 import { findCreator } from "../data";
@@ -24,16 +24,22 @@ export default async function TreatPage({ params, searchParams }: Props) {
   const live = await listBlocks(c.id, { liveOnly: true });
   const block = (wanted ? live.find((b) => b.id === wanted) : undefined) ?? live[0];
   if (!block) notFound();
+  // The creator's own prices, when she set them in her money: fans see them beside today's amount.
+  const listed = block.local?.fields.amounts;
+  const localAmounts = block.local && Array.isArray(listed) && listed.length === block.config.amounts.length
+    ? { currency: block.local.currency, minor: listed.map(String) } : null;
   const jar: TipJar = {
     id: block.id, title: block.title, amounts: block.config.amounts.map(String),
     anyAmount: block.config.anyAmount, messages: block.config.messages, thankYou: block.config.thankYou, asset: block.asset,
+    ...(localAmounts ? { local: localAmounts } : {}),
   };
+  const user = await currentUser();
   return (
     <div className={`phone sheet-page theme-${c.theme}`} style={{ background: "var(--sakura-light)" }}>
       <div className="sheet-backdrop"><Svg svg={fillPattern(TREAT[0])} /><img src="/art/boardv3treat-1.svg" alt="" /></div>
       <section className="sheet">
         <div className="sheet-avatar"><CreatorAvatar avatar={c.avatar} label={`${c.name}'s picture`} /></div>
-        <TreatSheet handle={c.handle} name={c.name} jar={jar} settings={pocketSettings} rpId={rp.id} closeIcon={TREAT[2]} heartIcon={TREAT[3]} />
+        <TreatSheet signedIn={Boolean(user)} handle={c.handle} name={c.name} jar={jar} settings={pocketSettings} rpId={rp.id} closeIcon={TREAT[2]} heartIcon={TREAT[3]} />
       </section>
     </div>
   );

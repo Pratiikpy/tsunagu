@@ -1,6 +1,6 @@
 "use client";
 
-import { formatAmount, INVOICE_DUE_DAYS, INVOICE_MAX_LINES, invoiceTotal, parseCkb, validateInvoiceDraft } from "@tsunagu/core";
+import { formatAmount, INVOICE_CONTACT_MAX, INVOICE_DUE_DAYS, INVOICE_MAX_LINES, invoiceTotal, parseCkb, validateInvoiceDraft } from "@tsunagu/core";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { LocalTime } from "../../../_ui/LocalTime";
@@ -49,7 +49,8 @@ export function NewInvoiceForm({ rusdAvailable }: { rusdAvailable: boolean }) {
       <EditHeader art="/art/boardcnewinvoice-1.svg" bg="var(--yuzu-light)" back={{ href: "/home/invoices", label: "Back to Invoices" }} title="New invoice" jp="せいきゅう" />
       <main className="pocket-body" style={{ gap: 14, borderTop: 0 }}>
         <label className="form-field"><span>Client</span><input value={client} maxLength={80} placeholder="Kumo Stationery" onChange={(e) => setClient(e.target.value)} /></label>
-        <label className="form-field"><span>Client contact (optional, only you see it)</span><input value={contact} maxLength={120} onChange={(e) => setContact(e.target.value)} /></label>
+        <label className="form-field"><span>Client contact (optional, only you see it)</span><input value={contact} maxLength={INVOICE_CONTACT_MAX} aria-describedby="contact-limit" onChange={(e) => setContact(e.target.value)} />
+          <span id="contact-limit" className="field-note" data-testid="contact-limit">{contact.length} of {INVOICE_CONTACT_MAX} characters</span></label>
         <label className="form-field"><span>What it&apos;s for</span><input value={title} maxLength={80} placeholder="Spring sticker sheet designs" onChange={(e) => setTitle(e.target.value)} /></label>
         {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} legend="Paid in" />}
         <fieldset className="form-field" style={{ gap: 8 }}>

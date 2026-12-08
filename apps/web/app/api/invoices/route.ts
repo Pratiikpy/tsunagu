@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
-import { invoiceTotal, parseCkb, validateInvoiceDraft, type InvoiceLine } from "@tsunagu/core";
+import { INVOICE_CONTACT_MAX, invoiceTotal, parseCkb, validateInvoiceDraft, type InvoiceLine } from "@tsunagu/core";
 import { invoices } from "@tsunagu/db";
 import { activePocket } from "@/lib/payments";
 import { db, jsonError, pocketSettings, requireUser } from "@/lib/server";
@@ -25,7 +25,11 @@ export async function POST(request: Request) {
   const draft = { client: body.client.trim(), title: body.title.trim(), note: typeof body.note === "string" ? body.note.trim() : "", dueDays: body.dueDays, lines };
   const check = validateInvoiceDraft(draft, asset === "ckb" ? "CKB" : "RUSD");
   if (!check.ok) return jsonError(400, check.reason);
-  const contact = typeof body.contact === "string" && body.contact.trim() ? body.contact.trim().slice(0, 120) : null;
+  // Refused rather than cut: a shortened email or phone number reaches nobody (QA area C, finding 10).
+  if (body.contact !== undefined && body.contact !== null && typeof body.contact !== "string") return jsonError(400, "The client contact is text: an email, a phone number or a handle");
+  const contactText = typeof body.contact === "string" ? body.contact.trim() : "";
+  if (contactText.length > INVOICE_CONTACT_MAX) return jsonError(400, `Keep the client contact to ${INVOICE_CONTACT_MAX} characters (this one has ${contactText.length})`);
+  const contact = contactText || null;
   // Numbers run per creator; a unique index guards against two creates racing for the same one.
   for (let attempt = 0; attempt < 3; attempt++) {
     const [{ next } = { next: 1 }] = await db.select({ next: sql<number>`coalesce(max(${invoices.number}), 0) + 1` }).from(invoices).where(eq(invoices.issuerUserId, user.id));

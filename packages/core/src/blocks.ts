@@ -447,6 +447,9 @@ export function validateInvoiceDraft(d: InvoiceDraft, symbol = "CKB"): Check {
   return { ok: true };
 }
 
+/** The most a bill's client contact (an email, a phone number, a handle) may hold. */
+export const INVOICE_CONTACT_MAX = 120;
+
 /** Readable invoice numbers per creator: TSG-B-0001, TSG-B-0002, … */
 export function invoiceNumber(n: number): string {
   return `TSG-B-${String(n).padStart(4, "0")}`;

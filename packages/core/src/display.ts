@@ -42,6 +42,31 @@ export function formatBalanceUnits(units: bigint): string {
   return fraction ? `${whole}.${fraction}` : whole;
 }
 
+/**
+ * A price as a person reads it before paying: exact when it has at most two decimals ("5",
+ * "100,000"), else rounded to the nearest hundredth and marked approximate ("≈ 49.02"). A price
+ * set in local money converts to eight decimals; the exact amount is still what is charged, shown
+ * in the payment's breakdown and kept on the receipt (QA area C: "49.02297217 CKB" on a button).
+ */
+export function formatPriceUnits(units: bigint): { text: string; exact: boolean } {
+  if (units < 0n) throw new RangeError("Amounts are never negative");
+  const step = 10n ** 6n;
+  if (units % step === 0n) return { text: groupedUnits(units), exact: true };
+  const rounded = ((units + step / 2n) / step) * step;
+  return { text: `≈ ${groupedUnits(rounded === 0n ? step : rounded)}`, exact: false };
+}
+
+/** "≈ 49.02 CKB" or "5 CKB": formatPriceUnits with its asset's symbol. */
+export function formatPrice(units: bigint, asset: AssetId): string {
+  return `${formatPriceUnits(units).text} ${ASSET_INFO[asset].symbol}`;
+}
+
+function groupedUnits(units: bigint): string {
+  const whole = (units / SHANNONS_PER_CKB).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const fraction = (units % SHANNONS_PER_CKB).toString().padStart(8, "0").replace(/0+$/, "");
+  return fraction ? `${whole}.${fraction}` : whole;
+}
+
 /** "383.84 CKB": a balance with its asset's symbol, rounded down to everyday precision. */
 export function formatBalance(units: bigint, asset: AssetId): string {
   return `${formatBalanceUnits(units)} ${ASSET_INFO[asset].symbol}`;

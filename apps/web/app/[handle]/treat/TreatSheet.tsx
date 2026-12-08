@@ -1,6 +1,6 @@
 "use client";
 
-import { ASSET_INFO, formatAmount, parseCkb, platformFee, TIP_MAX, TIP_MIN, type AssetId } from "@tsunagu/core";
+import { ASSET_INFO, formatAmount, formatLocalMinor, formatLocalMoney, formatPrice, formatPriceUnits, parseCkb, platformFee, TIP_MAX, TIP_MIN, type AssetId } from "@tsunagu/core";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { AssetChoice, Pocket } from "@tsunagu/pocket";
@@ -24,9 +24,13 @@ const POLL_MS = 3000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** The tip jar as the creator set it up (amounts as decimal shannon strings). */
-export interface TipJar { id: string; title: string; amounts: string[]; anyAmount: boolean; messages: boolean; thankYou: string; asset: AssetId }
+export interface TipJar { id: string; title: string; amounts: string[]; anyAmount: boolean; messages: boolean; thankYou: string; asset: AssetId;
+  /** The creator's own prices when she set them in her money (minor units, in the order of `amounts`). */
+  local?: { currency: string; minor: string[] } }
 
-type Props = { handle: string; name: string; jar: TipJar; settings: PocketSettings; rpId: string; closeIcon: string; heartIcon: string };
+type Props = { handle: string; name: string; jar: TipJar; settings: PocketSettings; rpId: string; closeIcon: string; heartIcon: string;
+  /** A visitor who isn't signed in is shown how to get a pocket, as the shop and audio pages do (QA area C, finding 2). */
+  signedIn: boolean };
 
 /** Typed amount → shannons, or null when it is not a valid amount for a tip. */
 function typedAmount(text: string): bigint | null {
@@ -39,10 +43,13 @@ function typedAmount(text: string): bigint | null {
 }
 
 /** Choose an amount, add a note, pay from the visitor's own pocket, then confirm with the server. */
-export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heartIcon }: Props) {
+export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heartIcon, signedIn }: Props) {
   const fmt = (v: bigint): string => formatAmount(v, jar.asset);
   const sym = ASSET_INFO[jar.asset].symbol;
   const offered = jar.amounts.map((a) => BigInt(a));
+  // The creator's own prices in her money ("₱5.00 · ₱20.00"), when she set them that way.
+  const local = jar.local;
+  const localPrices = local ? local.minor.map((m) => formatLocalMoney(Number(formatLocalMinor(BigInt(m), local.currency)), local.currency, "en-US")).join(" · ") : null;
   const [picked, setPicked] = useState<bigint | "own">(offered[Math.min(1, offered.length - 1)] ?? "own");
   const [own, setOwn] = useState("");
   const ownAmount = typedAmount(own);
@@ -167,10 +174,15 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
       {offered.length > 0 && (
         <div role="group" aria-label="Treat amount" className="amount-grid" style={{ gridTemplateColumns: `repeat(${offered.length}, minmax(0, 1fr))` }}>
           {offered.map((a) => (
-            <button key={a.toString()} type="button" aria-pressed={picked === a} className="amount press" disabled={busy}
-              onClick={() => { setPicked(a); setOwn(""); }}>{fmt(a)}</button>
+            <button key={a.toString()} type="button" aria-pressed={picked === a} className="amount press stacked" disabled={busy}
+              onClick={() => { setPicked(a); setOwn(""); }}><span className="amount-figure">{formatPriceUnits(a).text}</span> <span className="amount-unit">{sym}</span></button>
           ))}
         </div>
+      )}
+      {localPrices && offered.length > 0 && (
+        <p className="hint" data-testid="treat-local-prices" style={{ marginTop: -4 }}>
+          {name} prices these at {localPrices}, in {sym} at today&apos;s rate. You pay the exact amount below.
+        </p>
       )}
       {jar.anyAmount && (
         <div className={`own-amount${picked === "own" ? " on" : ""}`}>
@@ -201,9 +213,11 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
           {state.message} {state.needsPocket && <Link href="/pocket">Set up my pocket</Link>}
         </div>
       )}
-      <button type="button" className="btn" onClick={handleSend} disabled={busy || amount === 0n}>
-        <Svg svg={heartIcon} />{amount > 0n ? `Send ${fmt(amount)} treat` : "Choose an amount"}
-      </button>
+      {signedIn ? (
+        <button type="button" className="btn" onClick={handleSend} disabled={busy || amount === 0n}>
+          <Svg svg={heartIcon} />{amount > 0n ? `Send ${formatPrice(amount, jar.asset)} treat` : "Choose an amount"}
+        </button>
+      ) : <Link href="/start" className="btn"><Svg svg={heartIcon} />Get a pocket to send a treat</Link>}
       {jar.messages && <p className="hint" style={{ marginTop: -2 }}>Your note goes on {name}&apos;s thank-you wall.</p>}
     </>
   );

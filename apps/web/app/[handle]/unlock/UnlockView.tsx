@@ -2,7 +2,8 @@
 
 import { formatAmount, type AssetId, type UnlockKind } from "@tsunagu/core";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { Pocket } from "@tsunagu/pocket";
 import { getPocket, pocketNow, spendable, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { PaymentFailed } from "../../_ui/PaymentFailed";
 import { WaitingNotice } from "../../_ui/WaitingNotice";
@@ -42,6 +43,8 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
   const [failed, setFailed] = useState<{ pocketNow: bigint | null } | null>(null);
   /** Paid, but not landed yet (her pocket is away): followed here until it lands or comes back. */
   const [pending, setPending] = useState<{ id: string; paymentHash: string } | null>(null);
+  /** The pocket that paid, kept so the payment's outcome is read without asking for the passkey again. */
+  const payingPocket = useRef<Pocket | null>(null);
   const cost = formatAmount(BigInt(price), asset);
   useEffect(() => () => { if (opened) URL.revokeObjectURL(opened.url); }, [opened]);
 
@@ -64,6 +67,7 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
       }
       if (r.status !== "Success") {
         setStep(null);
+        payingPocket.current = pocket;
         setPending({ id: r.id, paymentHash: r.paymentHash });
         return;
       }
@@ -81,8 +85,8 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
   async function onPendingFinal(outcome: "paid" | "returned") {
     const was = pending;
     setPending(null);
+    const pocket = payingPocket.current;
     if (outcome === "returned") {
-      const pocket = await pocketLoader().catch(() => null);
       setFailed({ pocketNow: pocket ? await pocketNow(pocket, asset) : null });
       return;
     }
@@ -90,7 +94,7 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
     setError(null);
     try {
       setStep("Opening…");
-      setOpened(await openUnlock(blockId, pocketLoader, was ?? undefined));
+      setOpened(await openUnlock(blockId, pocket ? async () => pocket : pocketLoader, was ?? undefined));
       setStep(null);
     } catch (e) {
       setStep(null);

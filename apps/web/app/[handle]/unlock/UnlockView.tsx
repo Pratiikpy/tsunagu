@@ -165,9 +165,10 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
         {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
         {error && <div className="alert" role="alert">{error}</div>}
         <div className="status-actions">
-          {!paid && !opened && !isCreator && signedIn && <div className="kv"><span>1 × {cost} from your pocket</span><LocalPrice shannons={price} asset={asset} /></div>}
+          {/* The price is shown to everyone; only who pays for it differs (QA area H). */}
+          {!paid && !opened && !isCreator && <div className="kv"><span>{signedIn ? `1 × ${cost} from your pocket` : `Unlocks for ${cost}`}</span><LocalPrice shannons={price} asset={asset} /></div>}
           {isCreator ? <p className="hint">This is your own unlock.</p>
-            : !signedIn ? <Link href="/start" className="btn">Get a Tsunagu pocket to unlock</Link>
+            : !signedIn ? <Link href={`/start?next=${encodeURIComponent(`/${handle}/unlock?b=${blockId}`)}`} className="btn">Get a Tsunagu pocket to unlock</Link>
             : opened ? null
             : paid ? <button type="button" className="btn" disabled={Boolean(step)} onClick={handleOpen}><Svg svg={PLAY_SMALL} />Open it</button>
             : <button type="button" className="btn" disabled={Boolean(step)} onClick={handleBuy}><Svg svg={LOCK} />Unlock for {cost}</button>}

@@ -29,7 +29,8 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60))
 export function Player({ asset, handle, name, blockId, title, kind, price, firstFree, chapters, signedIn, isCreator, settings, rpId }: Props) {
   const unit = BigInt(price);
   const fmt = (v: bigint) => formatAmount(v, asset);
-  const [owned, setOwned] = useState(chapters.map((c) => c.owned));
+  // The free first chapter is everyone's, signed in or not (QA area H: a visitor could not play it).
+  const [owned, setOwned] = useState(chapters.map((c, i) => c.owned || (i === 0 && firstFree)));
   const [urls, setUrls] = useState<Array<string | null>>(chapters.map(() => null));
   const [current, setCurrent] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -92,7 +93,8 @@ export function Player({ asset, handle, name, blockId, title, kind, price, first
     if (raiseCapBy > 0n) setCap(formatCkb(effectiveCap).replace(/,/g, ""));
     capOverride.current = raiseCapBy > 0n ? effectiveCap : null;
     try {
-      if (!pocket.current) {
+      // A visitor without a pocket plays the free first chapter as it is; nothing is paid.
+      if (!pocket.current && !(owned[startAt] && !signedIn)) {
         setStep("Unlocking your pocket…");
         pocket.current = await getPocket(settings, await unlockKitKey(rpId), false);
         if (!pocket.current?.channelId) throw new PersonError("Open your pocket and add money first.");
@@ -132,6 +134,7 @@ export function Player({ asset, handle, name, blockId, title, kind, price, first
     setHeard((h) => Math.max(h, current + 1));
     const next = current + 1;
     if (next >= chapters.length) { setPlaying(false); setDone("finished"); return; }
+    if (!signedIn) { setPlaying(false); setDone("stopped"); return; }
     const url = paying ? await ensure(next).catch(() => null) : null;
     if (!url) { setPlaying(false); setDone(paying ? "cap" : "stopped"); return; }
     setCurrent(next);
@@ -150,9 +153,17 @@ export function Player({ asset, handle, name, blockId, title, kind, price, first
     return (
       <>
       <Scene height={252} bg="var(--matcha-light)" patternArt="/art/boardfplayerdone-1.svg" art="/art/boardfplayerdone-2.svg" tate="おわり"
-        back={{ href: `/${handle}`, label: `Back to ${name}'s page` }} seal={{ en: "Paid", ja: "支払済" }} />
+        back={{ href: `/${handle}`, label: `Back to ${name}'s page` }} {...(signedIn ? { seal: { en: "Paid", ja: "支払済" } } : {})} />
       <main className="status-body" data-testid="player-done" data-spent={spent.toString()}>
         <h1 className="display status-title beside-seal">Thanks for listening!</h1>
+        {!signedIn && (
+          <>
+            <p style={{ margin: 0 }}>That was the free chapter. The rest is {fmt(unit)} a chapter, paid as you listen from a Tsunagu pocket.</p>
+            <Link href={`/start?next=${encodeURIComponent(`/${handle}/listen?b=${blockId}`)}`} className="btn">Get a pocket to keep listening</Link>
+            <Link href={`/${handle}`} className="btn second plain">{name}&apos;s page</Link>
+          </>
+        )}
+        {signedIn && <>
         <p style={{ margin: 0 }}>{fmt(spent)} paid this time.</p>
         <div className="card" style={{ gap: 6 }}>
           <div className="kv"><span>Chapters heard</span><strong>{Math.max(heard, 1)} of {chapters.length}</strong></div>
@@ -169,6 +180,7 @@ export function Player({ asset, handle, name, blockId, title, kind, price, first
           }}>Resume at chapter {current + 2}{owned[current + 1] ? "" : ` · ${fmt(unit)}`}</button>
         )}
         <Link href={`/${handle}`} className="btn second plain">{name}&apos;s page</Link>
+        </>}
       </main>
       </>
     );
@@ -202,9 +214,9 @@ export function Player({ asset, handle, name, blockId, title, kind, price, first
       {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
       {error && <div className="alert" role="alert">{error}</div>}
       {isCreator ? <p className="hint">This is your own story.</p>
-        : !signedIn ? <Link href="/start" className="btn">Get a Tsunagu pocket to listen</Link>
+        : !signedIn && !(owned[current] && current === 0) ? <Link href={`/start?next=${encodeURIComponent(`/${handle}/listen?b=${blockId}`)}`} className="btn">Get a Tsunagu pocket to listen</Link>
         : playing ? <button type="button" className="btn second plain" onClick={handleStop}>Pause · stop paying</button>
-        : <button type="button" className="btn" disabled={Boolean(step)} onClick={() => void handleStart()}>{owned[current] ? "Play" : `Play · ${fmt(unit)}`}</button>}
+        : <button type="button" className="btn" disabled={Boolean(step)} onClick={() => void handleStart()}>{owned[current] ? (!signedIn ? "Play the free chapter" : "Play") : `Play · ${fmt(unit)}`}</button>}
     </main>
     </>
   );

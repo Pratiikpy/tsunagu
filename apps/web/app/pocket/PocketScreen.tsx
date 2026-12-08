@@ -35,8 +35,11 @@ const REFRESH_MS = 3000;
 const DUTIES_MS = 30_000;
 const STAMP: Record<ActivityRow["status"], string> = { paid: "Paid", held: "Held", waiting: "Waiting", refunded: "Returned", failed: "Failed" };
 
-function signed(amount: string, asset: AssetId): string {
+/** A "+" only for money that came in: a failed or returned payment moved nothing (QA area H). */
+function signed(amount: string, asset: AssetId, status: ActivityRow["status"]): string {
   const n = BigInt(amount);
+  const abs = n < 0n ? -n : n;
+  if (status === "failed" || status === "refunded") return formatAmount(abs, asset);
   return n >= 0n ? `+${formatAmount(n, asset)}` : formatAmount(-n, asset);
 }
 
@@ -330,7 +333,7 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
                     {a.receipt ? <Link href={`/r/${a.receipt}`} className="row-title">{a.title}</Link> : <span className="row-title">{a.title}</span>}
                     <span className="sub">{a.detail} · <LocalTime iso={new Date(a.at).toISOString()} style="date" /></span>
                   </span>
-                  <span className="display act-amount">{signed(a.amount, a.asset)}</span>
+                  <span className="display act-amount">{signed(a.amount, a.asset, a.status)}</span>
                   <span className={`stamp ${a.status}`}>{STAMP[a.status]}</span>
                 </li>
               ))}

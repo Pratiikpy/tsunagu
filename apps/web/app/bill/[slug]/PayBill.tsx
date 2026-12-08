@@ -16,7 +16,7 @@ import { friendlyError, PersonError } from "@/lib/person-error";
 const POLL_MS = 4000;
 
 /** Pay a bill from the pocket. It turns Paid for both sides, with a receipt anyone can check. */
-export function PayBill({ view, signedIn, isIssuer, settings, rpId }: { view: InvoiceView; signedIn: boolean; isIssuer: boolean; settings: PocketSettings; rpId: string }) {
+export function PayBill({ view, signedIn, isIssuer, isPayer, settings, rpId }: { view: InvoiceView; signedIn: boolean; isIssuer: boolean; isPayer: boolean; settings: PocketSettings; rpId: string }) {
   const router = useRouter();
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -70,7 +70,10 @@ export function PayBill({ view, signedIn, isIssuer, settings, rpId }: { view: In
       <span className="scene-pattern" style={{ backgroundImage: "url(/art/boardfinvoicepay-bg.svg)", opacity: 0.5 }} />
       <header className="receipt-top">
         <Link href={`/${view.issuerHandle}`} aria-label={`Back to ${view.issuerName}'s page`} className="round-btn press"><Svg svg={RECEIPT[1]} /></Link>
-        <h1 style={{ margin: 0, fontWeight: 900, fontSize: 15, flexGrow: 1 }}>{view.state === "paid" ? `You paid ${view.issuerName}'s bill` : `Pay ${view.issuerName}'s bill`}</h1>
+        <h1 style={{ margin: 0, fontWeight: 900, fontSize: 15, flexGrow: 1 }}>{/* The title is true for whoever opens it: the payer, the issuer, or anyone with the link (QA area H). */}
+          {view.state === "paid" ? (isPayer ? `You paid ${view.issuerName}'s bill` : `${view.issuerName}'s bill · paid`)
+            : view.state === "void" ? `${view.issuerName}'s bill · cancelled`
+            : isIssuer ? `Your bill` : `Pay ${view.issuerName}'s bill`}</h1>
         <span lang="ja" aria-hidden="true" className="tate-tag display" style={{ position: "static" }}>請求</span>
       </header>
       <article className="ticket bill-ticket">

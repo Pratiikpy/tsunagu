@@ -14,6 +14,9 @@ type Availability = { state: "idle" | "checking" } | { state: "ok" } | { state: 
 function explain(e: unknown): string {
   if (e instanceof WebAuthnError && e.code === "ERROR_CEREMONY_ABORTED") return "You closed the prompt. Your link is still free, so try again when you're ready.";
   if (e instanceof Error && e.name === "NotAllowedError") return "You closed the prompt. Your link is still free, so try again when you're ready.";
+  // Signing up makes a new passkey: a device that can't make one is not "missing your passkey" (QA area H).
+  if (e instanceof Error && (e.name === "NotSupportedError" || /not supported|no available authenticator/i.test(e.message)))
+    return "This browser can't make a passkey. Open this page in Chrome, Safari or Edge on a recent phone or computer. Your link is still free.";
   return friendlyError(e, "Something went wrong. Your link is still free; please try again.");
 }
 

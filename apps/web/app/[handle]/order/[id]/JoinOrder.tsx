@@ -142,7 +142,8 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
         <Scene {...s} back={backTo} seal={mine === "joining" || heldButClosed ? undefined : s.seal} />
         <main className="status-body">
           <div data-testid={`order-${kind === "paid" ? "paid" : kind === "back" ? "returned" : "held"}`}>
-            <h1 className="display status-title">{title}</h1>
+            {/* The stamp sits over the top right: the title leaves it room (QA area H). */}
+            <h1 className={`display status-title${mine === "joining" || heldButClosed || !s.seal ? "" : " beside-seal"}`}>{title}</h1>
           </div>
           <div className="card thread-card" style={{ gap: 10 }}>
             <strong>{view.title}</strong>

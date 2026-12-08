@@ -33,7 +33,7 @@ function linkSafe(raw: string): string {
  * Step 1 (claim the link) and step 2 (make the key). `typed` is what someone typed on the landing
  * page before it was made link-safe, so this screen can say what it became and why.
  */
-export function StartFlow({ initialHandle = "", typed = "" }: { initialHandle?: string; typed?: string }) {
+export function StartFlow({ initialHandle = "", typed = "", returnTo = null }: { initialHandle?: string; typed?: string; /** Where to go once the look is picked (an invite opened signed out). */ returnTo?: string | null }) {
   const router = useRouter();
   const [step, setStep] = useState<1 | 2>(1);
   const [handle, setHandle] = useState(initialHandle);
@@ -60,7 +60,7 @@ export function StartFlow({ initialHandle = "", typed = "" }: { initialHandle?: 
       const optionsJSON = await post<Parameters<typeof startRegistration>[0]["optionsJSON"]>("/api/auth/register/options", { handle, displayName: handle });
       const response = await startRegistration({ optionsJSON });
       await post("/api/auth/register/verify", { response, handle, displayName: handle, timeZone: browserTimeZone() });
-      router.push("/look");
+      router.push(returnTo ? `/look?next=${encodeURIComponent(returnTo)}` : "/look");
     } catch (e) {
       setError(explain(e));
       setBusy(false);
@@ -148,7 +148,7 @@ export function StartFlow({ initialHandle = "", typed = "" }: { initialHandle?: 
         <button type="button" className="btn" disabled={avail.state !== "ok"} onClick={() => setStep(2)}>
           {handle ? `Claim tsunagu/${handle}` : "Claim your link"}
         </button>
-        <Link href="/signin" className="btn second"><Art name="signIn" />I already have a page</Link>
+        <Link href={returnTo ? `/signin?next=${encodeURIComponent(returnTo)}` : "/signin"} className="btn second"><Art name="signIn" />I already have a page</Link>
       </main>
     </div>
   );

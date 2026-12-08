@@ -11,7 +11,7 @@ import { friendlyError, PersonError } from "@/lib/person-error";
 /** QA area A, finding 10: with no passkey on the device the screen said "You closed the prompt". */
 const NO_KEY_HERE = "Sign-in didn't finish: the prompt was closed, or this device has no passkey for Tsunagu. Sign in on the device where you made your key, or on one your passkeys sync to (the same Apple or Google account). New here? Claim a link below.";
 
-export function SignIn() {
+export function SignIn({ returnTo = null }: { returnTo?: string | null }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -25,7 +25,7 @@ export function SignIn() {
       const v = await fetch("/api/auth/login/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ response, timeZone: browserTimeZone() }) });
       const j = (await v.json().catch(() => ({}))) as { error?: string };
       if (!v.ok) throw new PersonError(j.error ?? "Sign-in failed. Please try again.");
-      router.push("/home");
+      router.push(returnTo ?? "/home");
     } catch (e) {
       // The browser reports a closed prompt and "no passkey for this site on this device" the same
       // way (NotAllowedError, by WebAuthn's design), so the sentence covers both and says what to do.
@@ -46,7 +46,7 @@ export function SignIn() {
         <p className="lead">Use the same face, fingerprint or screen lock you made your key with.</p>
         {error && <div className="alert" role="alert">{error}</div>}
         <button type="button" className="btn" onClick={signIn} disabled={busy}><Art name="keyButton" />{busy ? "Checking your key…" : "Sign in with my key"}</button>
-        <Link href="/start" className="btn second">Claim a new link</Link>
+        <Link href={returnTo ? `/start?next=${encodeURIComponent(returnTo)}` : "/start"} className="btn second">Claim a new link</Link>
       </main>
     </div>
   );

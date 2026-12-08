@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
-import { themeOf } from "@tsunagu/core";
+import { safeReturnTo, themeOf } from "@tsunagu/core";
 import { users } from "@tsunagu/db";
 import { currentUser, db } from "@/lib/server";
 import { LookPicker } from "./LookPicker";
@@ -11,12 +11,12 @@ export const metadata: Metadata = { title: "Pick a look" };
 /**
  * Onboarding step 3 of 3, where the sign-up lands, and later a settings screen (design board
  * V3Themes): opened from Settings or the desktop builder (`?from=`), it has no step, and Back and
- * Use return to where it was opened from.
+ * Use return to where it was opened from. A sign-up that began at an invite (`?next=`) goes back to it.
  */
-export default async function LookPage({ searchParams }: { searchParams: Promise<{ from?: string }> }) {
+export default async function LookPage({ searchParams }: { searchParams: Promise<{ from?: string; next?: string }> }) {
   const user = await currentUser();
   if (!user) redirect("/signin");
-  const { from } = await searchParams;
+  const { from, next } = await searchParams;
   const [u] = await db.select({ theme: users.theme }).from(users).where(eq(users.id, user.id));
-  return <LookPicker current={themeOf(u?.theme)} onboarding={from === undefined} returnTo={from === "settings" ? "/home/settings" : "/home"} />;
+  return <LookPicker current={themeOf(u?.theme)} onboarding={from === undefined} returnTo={from === "settings" ? "/home/settings" : safeReturnTo(next) ?? "/home"} />;
 }

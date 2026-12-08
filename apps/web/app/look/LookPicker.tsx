@@ -13,7 +13,7 @@ const LOOKS: Array<{ id: Theme; name: string; desc: string; art: string }> = [
   { id: "notebook", name: "Notebook", desc: "Lined paper, tape and doodles. Feels like a handmade zine.", art: LOOK[4] },
 ];
 
-export function LookPicker({ current, onboarding, returnTo }: { current: Theme; onboarding: boolean; returnTo: "/home" | "/home/settings" }) {
+export function LookPicker({ current, onboarding, returnTo }: { current: Theme; onboarding: boolean; returnTo: string }) {
   const router = useRouter();
   const [picked, setPicked] = useState<Theme>(current);
   const [busy, setBusy] = useState(false);

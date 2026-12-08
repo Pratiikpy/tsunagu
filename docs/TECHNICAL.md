@@ -113,7 +113,7 @@ pocket runtime 53 (3 more are live dev-chain tests that skip without a chain), p
 15, notify 10, auth 7, worker 7, db 6, oracle 2; the database-backed ones ran against PostgreSQL 17,
 each on a fresh database with every migration applied. The Rust
 crates' own tests (holds, the SDK and the chain crate) were not re-run for this count; their last
-recorded results are in BUILD-LOG. There are 53 end-to-end spec files in `apps/web/e2e`. They drive
+recorded results are in BUILD-LOG. There are 60 end-to-end spec files in `apps/web/e2e`. They drive
 real pockets in Chromium with a virtual passkey authenticator, on a Fiber dev chain and on the public
 testnet, and check every amount against the hub or the chain. A spec marked dev-chain-only skips
 itself on testnet.

@@ -38,6 +38,8 @@ It then starts the hub, records its node id and prints the hub's testnet address
 
    Use one proxy in front of the app, and have it pass the visitor's address in `X-Forwarded-For` (Caddy and nginx both do). The app rate-limits per visitor using the last address in that header, which is the one your proxy adds; with a second proxy or a CDN in front, rate limits would see that proxy instead.
 
+   `docker-compose.yml` sets `TRUST_PROXY_HEADERS: "true"` for this. Keep it: without it every visitor and every app is one client, so one busy app uses up the apps API's unpaid-quote limit (3 open quotes per client per creator) for all the others, and everyone shares each rate limit. The web app logs `trust_proxy_headers_unset` at start when `RP_ORIGIN` is https and the setting is off.
+
 ## Keep `deploy/.env` and the media volume safe
 
 It holds the hub's funding key. Back it up somewhere private: losing it loses the hub's funds, and anyone holding it can spend them. It is git-ignored; never commit it.
@@ -93,7 +95,7 @@ Every variable the code reads is listed here, grouped by who sets it. `docker co
 | `HUB_RPC_URL` | `http://hub:8227` | The hub's RPC, reachable only inside the compose network |
 | `CKB_NETWORK` | `testnet` | Network the wallet, invoices and RUSD script are chosen for. Not read from `.env` |
 | `DEV_CHAIN` | `false` | Must stay false: true switches on the dev-chain funder and test paths |
-| `TRUST_PROXY_HEADERS` | `true` | Rate limits read the visitor's address from `X-Forwarded-For`; set it only behind a proxy you control |
+| `TRUST_PROXY_HEADERS` | `true` | Rate limits and the apps API's per-client quote limit read the visitor's address from `X-Forwarded-For`; set it only behind a proxy you control. Without it every app counts as one client (the app warns at start) |
 | `TSUNAGU_BASE_URL` | `RP_ORIGIN` | Passed through, but only the Playwright config reads it; the app does not |
 | `ORACLE_BIN`, `ORACLE_STATE` | `/usr/local/bin/tsunagu-oracle`, `/data/oracle/state` | The oracle binary and its state (Dockerfile; the web app refuses to start without them) |
 | `MEDIA_DIR` | `/data/media` | Where encrypted unlock files and page pictures are stored (Dockerfile; the `media` volume) |

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { clientAddressFrom } from "../src/client-address.js";
+import { clientAddressFrom, proxySettingWarning } from "../src/client-address.js";
 
 describe("client address for rate limits", () => {
   test("without a trusted proxy, everyone is one client (headers can be forged)", () => {
@@ -11,5 +11,17 @@ describe("client address for rate limits", () => {
     expect(clientAddressFrom("203.0.113.9", null, "true")).toBe("203.0.113.9");
     expect(clientAddressFrom(null, "198.51.100.2", "true")).toBe("198.51.100.2");
     expect(clientAddressFrom(" , ", null, "1")).toBe("direct");
+  });
+});
+
+describe("the trusted-proxy setting at startup (QA area E, finding 8)", () => {
+  test("a public deployment without it is warned: every app and visitor would share one rate limit", () => {
+    expect(proxySettingWarning({ RP_ORIGIN: "https://tsunagu.example" })).toMatch(/TRUST_PROXY_HEADERS/);
+    expect(proxySettingWarning({ RP_ORIGIN: "https://tsunagu.example", TRUST_PROXY_HEADERS: "false" })).toMatch(/TRUST_PROXY_HEADERS/);
+  });
+  test("set, or a local server with no proxy, is quiet", () => {
+    expect(proxySettingWarning({ RP_ORIGIN: "https://tsunagu.example", TRUST_PROXY_HEADERS: "true" })).toBeNull();
+    expect(proxySettingWarning({ RP_ORIGIN: "https://tsunagu.example", TRUST_PROXY_HEADERS: "1" })).toBeNull();
+    expect(proxySettingWarning({ RP_ORIGIN: "http://localhost:3715" })).toBeNull();
   });
 });

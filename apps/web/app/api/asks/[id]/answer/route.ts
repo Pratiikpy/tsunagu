@@ -23,7 +23,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const raw = typeof body?.answer === "string" ? body.answer : "";
   const text = view.kind === "booking" && !raw.trim() ? SESSION_DONE : raw;
   const check = validateAnswer(text);
-  if (!check.ok) return jsonError(400, view.kind === "commission" ? "Write a message to go with your piece" : check.reason);
+  if (!check.ok) return jsonError(400, view.kind === "commission" && !text.trim() ? "Write a message to go with your piece" : check.reason);
   if (view.kind === "booking" && view.slotAt && Date.parse(view.slotAt) > Date.now()) return jsonError(409, "You can mark the session done once it has started");
   if (Date.parse(view.deadline) <= Date.now()) return jsonError(409, "The time has passed; the money goes back");
   if (!view.answer) await db.update(asks).set({ answer: text.trim(), answeredAt: new Date(), status: "answered" }).where(eq(asks.id, view.id));

@@ -22,6 +22,8 @@ export interface AskView {
   paymentRequestId: string | null;
   question: string;
   answer: string | null;
+  /** The creator delivered, but the payment for it has not finished yet (the asker sees only this, not the answer). */
+  deliveredUnpaid?: boolean;
   askedAt: string;
   answeredAt: string | null;
   deadline: string;
@@ -44,7 +46,9 @@ export interface AskView {
 /**
  * What one side may see. The asker never gets the creator's own key wrap, and gets the file key's
  * wrap only once the request is paid (it is useless before then anyway: their secret arrives with
- * their payment's success).
+ * their payment's success). The answer itself is shown to the asker only once it is paid, so a
+ * delivery whose payment was cut off is never read for free (QA area D, D-5); until then the asker
+ * is told it was delivered and the payment is finishing.
  */
 export function askViewFor(view: AskView, role: "asker" | "creator"): AskView {
   if (role === "creator") return view;
@@ -52,6 +56,9 @@ export function askViewFor(view: AskView, role: "asker" | "creator"): AskView {
     ...view,
     delivery: view.delivery ? { ...view.delivery, creatorWrap: null } : null,
     deliveryWrap: view.state === "answered" ? view.deliveryWrap : null,
+    answer: view.state === "answered" ? view.answer : null,
+    answeredAt: view.state === "answered" ? view.answeredAt : null,
+    deliveredUnpaid: view.state !== "answered" && view.answer !== null,
   };
 }
 

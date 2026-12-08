@@ -65,7 +65,8 @@ export function AskThread({ view, role, hasTreat, settings, rpId }: { view: AskV
   }
 
   async function handleDeliver() {
-    if (!check.ok) { setError(view.kind === "commission" ? "Write a message to go with your piece" : check.reason); return; }
+    // Already delivered and saved: only the payment is left to finish, so there is nothing to write.
+    if (!view.answer && !check.ok) { setError(view.kind === "commission" && !answer.trim() ? "Write a message to go with your piece" : check.reason); return; }
     setError(null);
     try {
       setStep("Unlocking your pocket…");
@@ -191,6 +192,9 @@ export function AskThread({ view, role, hasTreat, settings, rpId }: { view: AskV
         opened
           ? <a href={opened.url} download={opened.fileName} className="btn" data-testid="ask-download">Save {opened.fileName}</a>
           : <button type="button" className="btn" disabled={Boolean(step)} onClick={handleOpenPiece}>Open your piece</button>
+      )}
+      {view.state === "held" && role === "asker" && view.deliveredUnpaid && (
+        <p className="hint" data-testid="ask-delivered-unpaid">{view.creatorName} {w.delivered}. You can read it as soon as your {price} finishes reaching {view.creatorName}. If it hasn&apos;t by {when(view.deadline)}, your {price} comes back by itself.</p>
       )}
       {view.state === "held" && role === "asker" && (
         <>

@@ -44,7 +44,22 @@ test("a question is held, answered, and the creator is paid exactly; no one else
   await creator.page.goto("/home");
   await creator.page.getByTestId("home-question").click();
   await creator.page.getByLabel("Your answer").fill("180 gsm pearl sticker paper, from the shop behind Tenjinbashi-suji.");
+  // D-5: the answer is saved, then the connection drops before the payment is taken.
+  const cut = "**/api/campaigns/*/confirm";
+  await creator.page.route(cut, (route) => route.abort("internetdisconnected"), { times: 1 });
   await creator.page.getByRole("button", { name: "Send answer and get paid 9.9 CKB" }).click();
+  await expect(creator.page.locator(".alert")).toContainText("couldn't be reached", { timeout: 300_000 });
+  await creator.page.unroute(cut);
+  errors.splice(0, errors.length, ...errors.filter((e) => !/Failed to load resource/.test(e)));
+  // Nothing is paid yet, so the asker can't read the answer: only that it was delivered.
+  await fan.page.reload();
+  await expect(fan.page.getByTestId("ask-delivered-unpaid")).toBeVisible();
+  await expect(fan.page.getByTestId("ask-answer")).toHaveCount(0);
+  await expect(fan.page.getByText("180 gsm pearl")).toHaveCount(0);
+  await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-45b-ask-delivered-unpaid.png`, fullPage: true });
+  // Reopening the question, the creator finishes getting paid without writing anything again.
+  await creator.page.reload();
+  await creator.page.getByRole("button", { name: "Finish getting paid 9.9 CKB" }).click();
   await expect(creator.page.getByTestId("ask-paid").or(creator.page.locator(".alert"))).toBeVisible({ timeout: 300_000 });
   await expect(creator.page.locator(".alert")).toHaveCount(0);
   // 10 CKB less the 1% fee reaches the creator, exactly.

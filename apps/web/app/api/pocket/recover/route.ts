@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { pockets } from "@tsunagu/db";
 import { HubError } from "@tsunagu/gateway";
 import { db, decryptToken, encryptToken, gateway, jsonError, log, pocketSettings, requireUser } from "@/lib/server";
@@ -112,11 +112,23 @@ export async function POST(request: Request) {
   }
 }
 
-/** Whether this account has a working pocket and whether a recovery is under way. */
-export async function GET() {
+/**
+ * Whether this account has a working pocket and whether a recovery is under way. With `?tenant=`,
+ * also what became of the pocket a device holds (`device`): "active" while it is the account's
+ * working pocket; "recovering" or "recovered" once it was closed from another device with the
+ * backup; "closed" when it was closed otherwise; "unknown" when it isn't this account's.
+ */
+export async function GET(request: Request) {
   const { user, error } = await requireUser();
   if (!user) return error;
   const rows = await db.select({ status: pockets.status, recovery: pockets.recovery }).from(pockets)
     .where(and(eq(pockets.userId, user.id), eq(pockets.role, "main"), inArray(pockets.status, ["active", "closing"])));
-  return Response.json({ active: rows.some((r) => r.status === "active"), recovering: rows.some((r) => r.status === "closing" && r.recovery) });
+  const tenant = new URL(request.url).searchParams.get("tenant");
+  let device: "active" | "recovering" | "recovered" | "closed" | "unknown" | undefined;
+  if (tenant) {
+    const [own] = await db.select({ status: pockets.status, recovery: pockets.recovery }).from(pockets)
+      .where(and(eq(pockets.userId, user.id), eq(pockets.role, "main"), eq(pockets.tenantId, tenant))).orderBy(desc(pockets.createdAt)).limit(1);
+    device = !own ? "unknown" : own.status === "active" ? "active" : own.recovery ? (own.status === "closing" ? "recovering" : "recovered") : "closed";
+  }
+  return Response.json({ active: rows.some((r) => r.status === "active"), recovering: rows.some((r) => r.status === "closing" && r.recovery), ...(device ? { device } : {}) });
 }

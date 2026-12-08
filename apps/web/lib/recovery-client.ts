@@ -4,11 +4,17 @@ import { RecoveryPocket, type RecoveryApi, type RecoveryWasm, type SealedKit } f
 import { loadWasm, type PocketSettings } from "./pocket-client";
 import { PersonError } from "./person-error";
 
-/** Whether this account has a working pocket elsewhere, and whether a recovery is already running. */
-export async function recoveryStatus(): Promise<{ active: boolean; recovering: boolean }> {
-  const r = await fetch("/api/pocket/recover", { cache: "no-store" });
+/** What became of the pocket this device holds (see GET /api/pocket/recover). */
+export type DevicePocketStanding = "active" | "recovering" | "recovered" | "closed" | "unknown";
+
+/**
+ * Whether this account has a working pocket elsewhere, and whether a recovery is already running;
+ * given this device's pocket (its tenant id), also what became of that pocket.
+ */
+export async function recoveryStatus(tenantId?: string): Promise<{ active: boolean; recovering: boolean; device?: DevicePocketStanding }> {
+  const r = await fetch(`/api/pocket/recover${tenantId ? `?tenant=${encodeURIComponent(tenantId)}` : ""}`, { cache: "no-store" });
   if (!r.ok) return { active: false, recovering: false };
-  return (await r.json()) as { active: boolean; recovering: boolean };
+  return (await r.json()) as { active: boolean; recovering: boolean; device?: DevicePocketStanding };
 }
 
 async function json<T>(r: Response, fallback: string): Promise<T> {

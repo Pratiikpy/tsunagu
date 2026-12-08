@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import pg from "pg";
 import { addTipJar, env, hubChannel, onTestnet, person, rpc, startMining } from "./helpers";
 
@@ -13,6 +13,43 @@ import { addTipJar, env, hubChannel, onTestnet, person, rpc, startMining } from 
  * Limit: Chrome's virtual authenticator can't export a passkey's PRF secret, so the "new phone" is
  * this same browser with its pocket storage removed. Cross-device PRF stays NOT VERIFIED (ADR-14).
  */
+const POCKET_DBS = ["tsunagu-pocket", "tsunagu-pocket-meta"];
+
+/** Copy whole IndexedDB databases inside the page (src → dst, replacing dst), stores and records alike. */
+async function copyDatabases(page: Page, pairs: Array<[string, string]>): Promise<void> {
+  await page.evaluate(async (pairs) => {
+    const open = (name: string, version?: number, upgrade?: (db: IDBDatabase) => void) => new Promise<IDBDatabase>((res, rej) => {
+      const r = version ? indexedDB.open(name, version) : indexedDB.open(name);
+      if (upgrade) r.onupgradeneeded = () => upgrade(r.result);
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    });
+    const drop = (name: string) => new Promise<void>((res) => { const r = indexedDB.deleteDatabase(name); r.onsuccess = r.onerror = r.onblocked = () => res(); });
+    for (const [src, dst] of pairs) {
+      const from = await open(src);
+      const stores = [...from.objectStoreNames].map((n) => { const st = from.transaction(n).objectStore(n); return { n, keyPath: st.keyPath as string | null, auto: st.autoIncrement }; });
+      const data: Record<string, { keys: IDBValidKey[]; values: unknown[] }> = {};
+      for (const { n } of stores) {
+        data[n] = await new Promise((res) => {
+          const st = from.transaction(n).objectStore(n);
+          const k = st.getAllKeys(); const v = st.getAll();
+          v.onsuccess = () => res({ keys: k.result, values: v.result });
+        });
+      }
+      const version = from.version; from.close();
+      await drop(dst);
+      const to = await open(dst, version, (db) => { for (const x of stores) db.createObjectStore(x.n, { keyPath: x.keyPath ?? undefined, autoIncrement: x.auto }); });
+      for (const x of stores) {
+        await new Promise<void>((res, rej) => {
+          const tx = to.transaction(x.n, "readwrite"); const st = tx.objectStore(x.n);
+          data[x.n]!.values.forEach((v, i) => (x.keyPath ? st.put(v) : st.put(v, data[x.n]!.keys[i])));
+          tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error);
+        });
+      }
+      to.close();
+    }
+  }, pairs);
+}
+
 test("a lost phone's pocket money comes back to the owner's wallet from a new device", async ({ browser }, info) => {
   test.skip(info.project.name !== "phone", "one run per suite");
   // Testnet waits out the real safety wait (one epoch, about 4 hours); the dev chain mines it.
@@ -36,8 +73,10 @@ test("a lost phone's pocket money comes back to the owner's wallet from a new de
   // The hub's view: its remote side is the pocket's own balance.
   const pocketBalance = BigInt((await hubChannel(channel))!.remote_balance);
 
-  // The phone is lost: this device keeps the passkey but no pocket.
+  // The phone is lost: this device keeps the passkey but no pocket. Its storage is kept aside, so
+  // "the old phone" can come back at the end.
   await creator.page.goto("/home");
+  await copyDatabases(creator.page, POCKET_DBS.map((n) => [n, `lost-phone-${n}`]));
   await creator.page.evaluate(async () => {
     for (const name of ["tsunagu-pocket", "tsunagu-pocket-meta"]) {
       await new Promise<void>((resolve) => { const r = indexedDB.deleteDatabase(name); r.onsuccess = r.onerror = r.onblocked = () => resolve(); });
@@ -103,6 +142,18 @@ test("a lost phone's pocket money comes back to the owner's wallet from a new de
   }
   await expect(creator.page.getByTestId("balance")).toBeVisible({ timeout: onTestnet ? 900_000 : 240_000 });
   expect(await creator.page.getByTestId("balance").getAttribute("data-channel-id")).not.toBe(channel);
+
+  // The old phone comes back online with its old pocket (QA area A, finding 5: it said "Something
+  // went wrong" with a 404). It says plainly that the pocket was closed from another device.
+  await creator.page.goto("/home");
+  await copyDatabases(creator.page, POCKET_DBS.map((n) => [`lost-phone-${n}`, n]));
+  await creator.page.goto("/pocket");
+  await creator.page.getByRole("button", { name: "Open my pocket" }).click();
+  await expect(creator.page.getByTestId("pocket-replaced")).toBeVisible({ timeout: 60_000 });
+  await expect(creator.page.getByTestId("pocket-replaced")).toContainText("Its money went back to your wallet");
+  await expect(creator.page.getByTestId("pocket-replaced")).toContainText("Your pocket now lives on that other device");
+  await expect(creator.page.locator(".alert")).toHaveCount(0);
+  await creator.page.screenshot({ path: `e2e-shots/${info.project.name}-recover-5-old-phone-back.png`, fullPage: true });
   await stopMining();
   expect(errors).toEqual([]);
 });

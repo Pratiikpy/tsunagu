@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { and, eq, inArray } from "drizzle-orm";
 import { blocks, campaigns } from "@tsunagu/db";
+import { isConnected } from "@tsunagu/payments";
 import { activePocket } from "@/lib/payments";
 import { currentUser, db } from "@/lib/server";
 import { SettingsHeader } from "../SettingsHeader";
@@ -16,6 +17,9 @@ export default async function DevicesPage() {
   if (!user) redirect("/signin");
   if (!user.handle) redirect("/start");
   const helper = await activePocket(user.id, "helper");
+  // "On" only while the helper page is really open and talking to the hub, the same test the
+  // server uses to route a sale to it (isConnected).
+  const helperState = !helper ? "none" : isConnected(helper) ? "on" : "off";
   const open = await db.select({ id: campaigns.id, title: blocks.title }).from(campaigns).innerJoin(blocks, eq(campaigns.blockId, blocks.id))
     .where(and(eq(blocks.userId, user.id), inArray(campaigns.status, ["open", "filled"]), inArray(campaigns.kind, ["group_order", "goal"])));
   return (
@@ -38,7 +42,8 @@ export default async function DevicesPage() {
         </section>
         <section className="card" aria-labelledby="helper-title" style={{ gap: 8 }}>
           <h2 id="helper-title" className="label" style={{ margin: 0 }}>Helper</h2>
-          <p className="lead" style={{ margin: 0 }} data-testid="helper-status">{helper ? "On" : "Not set up"}</p>
+          <p className="lead" style={{ margin: 0 }} data-testid="helper-status" data-state={helperState}>{helperState === "on" ? "On" : helperState === "off" ? "Set up, not running now" : "Not set up"}</p>
+          {helperState === "off" && <p className="sub" style={{ margin: 0 }} data-testid="helper-off-hint">Open the helper page on that computer and leave it open: it is on only while that page is open.</p>}
           <p className="sub" style={{ margin: 0 }}>A helper is a second pocket on a computer you leave on. While your phone is away, sales of unlocks, chapters and app access land there instead of waiting for you.</p>
           <Link href="/helper" className="btn second">{helper ? "Open the helper" : "Set up a helper"}</Link>
         </section>

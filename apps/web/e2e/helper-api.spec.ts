@@ -108,8 +108,17 @@ test("an app pays per request over HTTP 402 and the creator's helper receives it
   expect(agentBefore - (await agentCkb())).toBe(9_900_000n + 99_000n);
   await page.screenshot({ path: `e2e-shots/${info.project.name}-55-helper-on.png`, fullPage: true });
 
+  // Settings tells the truth about the helper (QA area A, finding 7: "On" with no helper page open).
+  const settings = await page.context().newPage();
+  await settings.goto("/home/settings/devices");
+  await expect(settings.getByTestId("helper-status")).toHaveText("On");
+
   // The helper's money goes out to the creator's own wallet, on chain.
   await page.goto("/pocket/out?from=helper");
+  await expect.poll(async () => { await settings.reload(); return settings.getByTestId("helper-status").textContent(); }, { timeout: 15_000 }).toBe("Set up, not running now");
+  await expect(settings.getByTestId("helper-off-hint")).toBeVisible();
+  await settings.screenshot({ path: `e2e-shots/${info.project.name}-56-devices-helper-off.png`, fullPage: true });
+  await settings.close();
   await page.getByRole("button", { name: "Check my pocket" }).click();
   await expect(page.getByTestId("takeout-amount")).toContainText("CKB", { timeout: 60_000 });
   if (onTestnet) {

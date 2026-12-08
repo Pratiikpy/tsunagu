@@ -15,11 +15,13 @@ import { useWalletFunding, WalletPanel } from "../_ui/WalletFunding";
 import { sealUnlockKeys } from "@/lib/unlock-client";
 import { ICONS as POCKET } from "../_boards/F_Pocket";
 import { Svg } from "../_ui/Svg";
+import { LocalTime } from "../_ui/LocalTime";
 import type { ActivityRow } from "./activity";
 import { CurrencyPicker, LocalPrice } from "../_ui/LocalPrice";
 import { PersonError } from "@/lib/person-error";
+import { useReportAwayWhenGone } from "@/lib/pocket-presence";
 
-type Phase = "locked" | "working" | "ready" | "closed" | "elsewhere" | "error";
+type Phase = "locked" | "working" | "ready" | "closed" | "elsewhere" | "replaced" | "error";
 
 const DEV_FUNDING = 50_000_000_000n;
 /** What a first pocket can be filled with from the person's wallet, in CKB. */
@@ -32,7 +34,6 @@ const EXPECTED_RESERVE = 100n * 100_000_000n;
 const REFRESH_MS = 3000;
 const DUTIES_MS = 30_000;
 const STAMP: Record<ActivityRow["status"], string> = { paid: "Paid", held: "Held", waiting: "Waiting", refunded: "Returned", failed: "Failed" };
-const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
 
 function signed(amount: string, asset: AssetId): string {
   const n = BigInt(amount);
@@ -50,6 +51,7 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>("locked");
   const [recovering, setRecovering] = useState(false);
+  const [replaced, setReplaced] = useState<{ standing: "recovering" | "recovered"; activeElsewhere: boolean } | null>(null);
   // A recovery of an older pocket still running: offer to continue it beside this one.
   const [oldPocketReturning, setOldPocketReturning] = useState(false);
   useEffect(() => { void recoveryStatus().then((st) => setOldPocketReturning(st.recovering)); }, []);
@@ -63,6 +65,7 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
   const pocketRef = useRef<Pocket | null>(null);
   const kitKeyRef = useRef<CryptoKey | null>(null);
   const stopped = useRef(false);
+  const serveLoop = useRef<Promise<void> | null>(null);
   const lastSpendable = useRef<bigint | null>(null);
   const funding = useWalletFunding(settings);
   // On testnet a pocket is always filled from the person's wallet; on the dev chain from the dev
@@ -75,10 +78,11 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
   // While this screen is open the pocket keeps receiving: it signs, collects arriving payments
   // and keeps its pool of request hashes full (LLD §6.3).
   useEffect(() => () => { stopped.current = true; }, []);
+  useReportAwayWhenGone("main", phase === "ready", serveLoop);
   useEffect(() => {
     if (phase !== "ready" || !pocketRef.current) return;
     const pocket = pocketRef.current;
-    void pocket.serve(() => stopped.current);
+    serveLoop.current = pocket.serve(() => stopped.current);
     const t = setInterval(() => { void refresh(pocket); }, REFRESH_MS);
     // Duties only this pocket can do: give back held payments of orders that closed.
     const runDuties = async () => {
@@ -136,11 +140,23 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
       setStep("Opening your pocket…");
       // No pocket on this device, but the account has one (or a recovery is under way): that pocket
       // lives on another phone. Offer recovery instead of failing to create a second one.
-      if (!reopen && !(await getPocket(settings, kitKey, false))) {
+      const onDevice = reopen ? null : await getPocket(settings, kitKey, false);
+      if (!reopen && !onDevice) {
         const status = await recoveryStatus();
         if (status.active || status.recovering) {
           setRecovering(status.recovering && !status.active);
           setPhase("elsewhere");
+          return;
+        }
+      }
+      // The pocket on this device was closed from another device with the backup (lost phone,
+      // ADR-14) and this phone came back: say so plainly instead of failing on a pocket the
+      // server no longer serves (QA area A, finding 5).
+      if (onDevice) {
+        const status = await recoveryStatus(onDevice.tenantId);
+        if (status.device === "recovering" || status.device === "recovered") {
+          setReplaced({ standing: status.device, activeElsewhere: status.active });
+          setPhase("replaced");
           return;
         }
       }
@@ -226,6 +242,20 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
           // A new pocket filled from a wallet needs the amount and the wallet first: show that step
           // (the closed-pocket screen) rather than opening straight away. The dev funder needs neither.
           <RecoverPocket settings={settings} rpId={rpId} resume={recovering} onNewPocket={() => (fromWallet ? setPhase("closed") : void handleOpen(true))} />
+        ) : phase === "replaced" && replaced ? (
+          <div className="card" data-testid="pocket-replaced" data-standing={replaced.standing}>
+            <span className="label">This pocket was closed from another device</span>
+            <p className="lead">
+              {replaced.standing === "recovering"
+                ? "Your backup was used on another device to close it (“I lost that phone”). Its money is on its way back to your wallet; that device shows when it arrives."
+                : "Your backup was used on another device to close it (“I lost that phone”). Its money went back to your wallet."}
+            </p>
+            <p className="sub" style={{ margin: 0 }}>
+              {replaced.activeElsewhere
+                ? "Your pocket now lives on that other device: use Tsunagu there. Nothing more happens on this phone."
+                : "Nothing more happens on this phone. Set up your new pocket on the device you recovered it on."}
+            </p>
+          </div>
         ) : phase === "closed" ? (
           <>
             {balances?.token && !balances.token.closed ? (
@@ -252,7 +282,7 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
             <p className="lead">Only your key can move it. Unlock with the same face, fingerprint or screen lock you signed in with.</p>
           </div>
         )}
-        {!ready && phase !== "elsewhere" && fromWallet && needsFilling && (phase !== "working" || funding.approval) && (
+        {!ready && phase !== "elsewhere" && phase !== "replaced" && fromWallet && needsFilling && (phase !== "working" || funding.approval) && (
           <>
             {phase !== "working" && (
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -272,7 +302,7 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
             <WalletPanel funding={funding} settings={settings} amount={amount} />
           </>
         )}
-        {!ready && phase !== "elsewhere" && settings.devChain && needsFilling && phase !== "working" && (
+        {!ready && phase !== "elsewhere" && phase !== "replaced" && settings.devChain && needsFilling && phase !== "working" && (
           <button type="button" className="see-all" style={{ alignSelf: "flex-start", background: "none", border: 0, padding: 0 }} onClick={() => setFromWallet((w) => !w)}>
             {fromWallet ? "Use the development funder instead" : "Fill it from a CKB wallet instead"}
           </button>
@@ -280,7 +310,7 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
         {phase === "working" && <p className="lead" role="status" aria-live="polite">{step}</p>}
         {dutyNote && phase === "ready" && <p className="hint" role="status" aria-live="polite" data-testid="duty-note">{dutyNote}</p>}
         {error && <div className="alert" role="alert">{error}</div>}
-        {!ready && phase !== "elsewhere" && (
+        {!ready && phase !== "elsewhere" && phase !== "replaced" && (
           <button type="button" className="btn" onClick={() => handleOpen(phase === "closed")} disabled={phase === "working" || (fromWallet && needsFilling && hasChannel === false && !funding.wallet)}>
             {phase === "working" ? "Working…" : phase === "closed" ? "Set up a new pocket" : "Open my pocket"}
           </button>
@@ -298,7 +328,7 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
                   </span>
                   <span className="grow">
                     {a.receipt ? <Link href={`/r/${a.receipt}`} className="row-title">{a.title}</Link> : <span className="row-title">{a.title}</span>}
-                    <span className="sub">{a.detail} · {DAY.format(new Date(a.at))}</span>
+                    <span className="sub">{a.detail} · <LocalTime iso={new Date(a.at).toISOString()} style="date" /></span>
                   </span>
                   <span className="display act-amount">{signed(a.amount, a.asset)}</span>
                   <span className={`stamp ${a.status}`}>{STAMP[a.status]}</span>

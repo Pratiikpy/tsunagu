@@ -8,6 +8,7 @@ import { friendlyError, getPocket, openFunded, unlockKitKey, type PocketSettings
 import { useWalletFunding, WalletPanel } from "../_ui/WalletFunding";
 import { sealUnlockKeys } from "@/lib/unlock-client";
 import { PersonError } from "@/lib/person-error";
+import { useReportAwayWhenGone } from "@/lib/pocket-presence";
 
 const DEV_FUNDING = 300n * 100_000_000n;
 /** The helper's pocket filled from the person's wallet: 100 CKB reserve plus a little. */
@@ -33,13 +34,15 @@ export function HelperScreen({ hasMain, hasHelper, name, settings, rpId }: Props
   const pocket = useRef<Pocket | null>(null);
   const kit = useRef<CryptoKey | null>(null);
   const stopped = useRef(false);
+  const serveLoop = useRef<Promise<void> | null>(null);
 
   useEffect(() => () => { stopped.current = true; }, []);
+  useReportAwayWhenGone("helper", phase === "on", serveLoop);
   useEffect(() => {
     if (phase !== "on" || !pocket.current || !kit.current) return;
     const p = pocket.current;
     const k = kit.current;
-    void p.serve(() => stopped.current);
+    serveLoop.current = p.serve(() => stopped.current);
     let lock: WakeLockSentinel | null = null;
     void navigator.wakeLock?.request("screen").then((l) => { lock = l; }).catch(() => undefined);
     const refresh = async () => {

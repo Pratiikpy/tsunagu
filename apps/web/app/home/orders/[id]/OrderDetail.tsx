@@ -29,7 +29,6 @@ const CLOSE_ICONS = {
 const JOINERS_SHOWN = 4;
 
 const STAMP: Record<string, string> = { joining: "Joining", held: "Held", paid: "Paid", refunded: "Returned", failed: "Failed" };
-const WHEN = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true });
 
 export function OrderDetail({ view, joiners, settings, rpId }: Props) {
   const fmt = (v: bigint) => formatAmount(v, view.assetId);
@@ -114,7 +113,7 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
         <div className="card" style={{ gap: 10 }}>
           {isGoal ? <AmountBar held={held} target={BigInt(view.targetAmount as string)} /> : <Thread joined={view.joined} target={view.target} />}
           <div className="kv"><strong data-testid="order-count">{isGoal ? `${formatCkb(held)} of ${fmt(BigInt(view.targetAmount as string))}` : `${view.joined} of ${view.target}`}</strong><span>{fmt(held)} {s === "complete" || s === "partial" ? "paid" : "held"}</span></div>
-          {(s === "open" || s === "filled") && <p className="sub" style={{ margin: 0 }}>Closes {WHEN.format(deadline)}. Not full by then? Everyone is refunded by itself.</p>}
+          {(s === "open" || s === "filled") && <p className="sub" style={{ margin: 0 }}>Closes <LocalTime iso={deadline.toISOString()} style="weekdayDateTime" />. Not full by then? Everyone is refunded by itself.</p>}
         </div>
         {(s === "open" || s === "filled") && (
           <div className="order-tools">
@@ -135,7 +134,7 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
                 <strong>Fixed once published</strong>
                 <ul className="close-list">
                   <li><span className="dot-icon sakura"><Svg svg={CLOSE_ICONS.lock} /></span><span>{isGoal ? `Goal: ${fmt(BigInt(view.targetAmount as string))}, shares from ${fmt(price)}` : `${fmt(price)} each, ${view.target} people needed`}</span></li>
-                  <li><span className="dot-icon sakura"><Svg svg={CLOSE_ICONS.lock} /></span><span>Closes {WHEN.format(deadline)}</span></li>
+                  <li><span className="dot-icon sakura"><Svg svg={CLOSE_ICONS.lock} /></span><span>Closes <LocalTime iso={deadline.toISOString()} style="weekdayDateTime" /></span></li>
                   <li><span className="dot-icon sakura"><Svg svg={CLOSE_ICONS.lock} /></span><span>The name, {view.title}</span></li>
                 </ul>
                 <p className="sub" style={{ margin: 0 }}>Everyone {isGoal ? "supports" : "joins"} on the same terms, so these stay as they are. To change them, close this one early and start a new one.</p>
@@ -153,7 +152,7 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
             <div className="kv"><span>Fee, {settings.platformFeeBasisPoints / 100}% of a filled order</span><strong>− {fmt(fee)}</strong></div>
             <hr className="rule" />
             <div className="kv"><strong>You get</strong><span className="display" style={{ fontSize: 18 }}>{fmt(payeeAmount)}</span></div>
-            <span className="sub">Confirm by {WHEN.format(deadline)}, or everyone is refunded. All are charged together, in one go.</span>
+            <span className="sub">Confirm by <LocalTime iso={deadline.toISOString()} style="weekdayDateTime" />, or everyone is refunded. All are charged together, in one go.</span>
           </div>
         )}
         {(s === "complete" || s === "partial") && (

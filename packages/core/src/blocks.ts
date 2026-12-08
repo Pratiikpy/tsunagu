@@ -3,7 +3,7 @@
  * with their features. Every rule here is enforced again by the server before money moves.
  */
 import { SHANNONS_PER_CKB } from "./money.js";
-import { MAX_HOLD_DEADLINE_MS, type Check } from "./rules.js";
+import { MAX_HOLD_DAYS, MAX_HOLD_DEADLINE_MS, type Check } from "./rules.js";
 
 export const THEMES = ["sticker", "mochi", "notebook"] as const;
 export type Theme = (typeof THEMES)[number];
@@ -136,7 +136,7 @@ export function validateGroupOrderDraft(d: GroupOrderDraft, nowMs: number, symbo
   if (!Number.isInteger(d.target) || d.target < 2 || d.target > 500) return fail("target", "Between 2 and 500 people");
   const ahead = d.deadlineMs - nowMs;
   if (ahead < HOUR_MS) return fail("deadline", "The deadline must be at least an hour away");
-  if (ahead > MAX_HOLD_DEADLINE_MS) return fail("deadline", "The deadline can be at most 12 days away");
+  if (ahead > MAX_HOLD_DEADLINE_MS) return fail("deadline", `The deadline can be at most ${MAX_HOLD_DAYS} days away`);
   return { ok: true };
 }
 
@@ -160,7 +160,7 @@ export function validateGoalDraft(d: GoalDraft, nowMs: number, symbol = "CKB"): 
   if (d.minShare < TIP_MIN || d.minShare > d.target) return fail("minShare", `The smallest share is at least 1 ${symbol} and at most the target`);
   const ahead = d.deadlineMs - nowMs;
   if (ahead < HOUR_MS) return fail("deadline", "The deadline must be at least an hour away");
-  if (ahead > MAX_HOLD_DEADLINE_MS) return fail("deadline", "The deadline can be at most 12 days away");
+  if (ahead > MAX_HOLD_DEADLINE_MS) return fail("deadline", `The deadline can be at most ${MAX_HOLD_DAYS} days away`);
   return { ok: true };
 }
 
@@ -233,7 +233,7 @@ export function validateAskConfig(c: AskConfig, nowMs = Date.now(), symbol = "CK
       if (requestDeadline(c, nowMs, t) - nowMs > MAX_HOLD_DEADLINE_MS) return fail("slots", "Offer times within the next 11 days, so the money can wait safely");
     }
   }
-  if (!Number.isInteger(c.daysToAnswer) || c.daysToAnswer < 1 || c.daysToAnswer > 12) return fail("daysToAnswer", "Answer within 1 to 12 days");
+  if (!Number.isInteger(c.daysToAnswer) || c.daysToAnswer < 1 || c.daysToAnswer > MAX_HOLD_DAYS) return fail("daysToAnswer", `Answer within 1 to ${MAX_HOLD_DAYS} days`);
   if (!Number.isInteger(c.maxOpen) || c.maxOpen < 1 || c.maxOpen > 20) return fail("maxOpen", "Between 1 and 20 questions open at once");
   if (!/^0[23][0-9a-f]{64}$/.test(c.creatorPledgeKey)) return fail("creatorPledgeKey", "Open your pocket on this device to set this up");
   return { ok: true };

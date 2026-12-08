@@ -1,6 +1,6 @@
 "use client";
 
-import { ASSET_INFO, formatAmount, parseCkb, validateGoalDraft, type AssetId } from "@tsunagu/core";
+import { ASSET_INFO, formatAmount, MAX_HOLD_DAYS, parseCkb, validateGoalDraft, type AssetId } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -72,7 +72,7 @@ export function NewGoalForm({ settings, rpId }: { settings: PocketSettings; rpId
           <div className="amount-grid" role="group" aria-label="Ends in">
             {DAYS.map((d) => <button key={d} type="button" className="amount press" aria-pressed={days === d} onClick={() => setDays(d)}>{d} days</button>)}
           </div>
-          <span className="sub" style={{ paddingLeft: 4 }}>12 days at most: that&apos;s how long money can stay safely held.</span>
+          <span className="sub" style={{ paddingLeft: 4 }}>{MAX_HOLD_DAYS} days at most: that&apos;s how long money can stay safely held.</span>
         </fieldset>
         <div className="card" style={{ gap: 6 }}>
           <strong>If the goal is…</strong>

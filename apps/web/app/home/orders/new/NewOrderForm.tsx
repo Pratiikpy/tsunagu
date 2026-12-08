@@ -1,6 +1,6 @@
 "use client";
 
-import { ASSET_INFO, formatAmount, formatCkb, parseCkb, platformFee, validateGroupOrderDraft, type AssetId } from "@tsunagu/core";
+import { ASSET_INFO, formatAmount, MAX_HOLD_DAYS, formatCkb, parseCkb, platformFee, validateGroupOrderDraft, type AssetId } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -9,6 +9,7 @@ import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-clien
 import { ICONS as NEW } from "../../../_boards/V3NewOrder";
 import { AssetChoice } from "../../../_ui/AssetChoice";
 import { Svg } from "../../../_ui/Svg";
+import { LocalTime } from "../../../_ui/LocalTime";
 import { friendlyError, PersonError } from "@/lib/person-error";
 
 const DAYS = [3, 5, 7, 12];
@@ -38,7 +39,7 @@ export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpI
   const check = validateGroupOrderDraft({ title, description, unitPrice, target: Number.isFinite(people) ? people : 0, deadlineMs }, Date.now(), sym);
   const total = Number.isFinite(people) && unitPrice > 0n ? unitPrice * BigInt(people) : 0n;
   const youGet = total > 0n ? platformFee(total, settings.platformFeeBasisPoints).payeeAmount : 0n;
-  const closes = new Date(deadlineMs).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  const closes = <LocalTime iso={new Date(Math.floor(deadlineMs / 60_000) * 60_000).toISOString()} style="weekdayDateTime" />;
 
   async function handlePublish() {
     if (!check.ok) { setError(check.reason); return; }
@@ -81,7 +82,7 @@ export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpI
           <div className="amount-grid" role="group" aria-label="Closes in">
             {DAYS.map((d) => <button key={d} type="button" className="amount press" aria-pressed={days === d} onClick={() => setDays(d)}>{d} days</button>)}
           </div>
-          <span className="sub" style={{ paddingLeft: 4 }}>12 days at most: that&apos;s how long money can stay safely held.</span>
+          <span className="sub" style={{ paddingLeft: 4 }}>{MAX_HOLD_DAYS} days at most: that&apos;s how long money can stay safely held.</span>
         </fieldset>
         <div className="card" style={{ gap: 6 }}>
           <span className="sub">If it fills, you get</span>

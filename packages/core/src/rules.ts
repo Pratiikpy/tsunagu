@@ -24,6 +24,8 @@ export function validateHandle(handle: string): Check {
   if (!/^[a-z0-9_]{3,30}$/.test(handle)) {
     return fail("handle", "3 to 30 characters: lowercase letters, digits and underscores");
   }
+  // "___" (three spaces typed) passed the pattern and was claimable (QA area A, 8 Dec).
+  if (!/[a-z0-9]/.test(handle)) return fail("handle", "Use at least one letter or number");
   return RESERVED_HANDLES.has(handle) ? fail("handle", "This name belongs to a Tsunagu page. Try another") : ok;
 }
 
@@ -59,7 +61,7 @@ export function validateGroupOrder(o: GroupOrderInput): Check {
   }
   const ahead = o.deadlineMs - o.nowMs;
   if (ahead < HOUR || ahead > MAX_HOLD_DEADLINE_MS) {
-    return fail("deadline", "Between 1 hour and 12 days from now");
+    return fail("deadline", `Between 1 hour and ${MAX_HOLD_DAYS} days from now`);
   }
   if (o.unitPrice <= o.dustLimit) {
     return fail("unitPrice", "The price is too small to send on this asset");
@@ -96,6 +98,8 @@ export const TRAMPOLINE_MARGIN_MS = 20 * HOUR;
 export const MAX_TLC_EXPIRY_LIMIT_MS = 14 * DAY;
 /** So the longest order still fits: 12 days + 1 day grace + 20 h margin is under 14 days. */
 export const MAX_HOLD_DEADLINE_MS = 12 * DAY;
+/** The same limit in whole days, for anything a person reads: every promise names this one number. */
+export const MAX_HOLD_DAYS = MAX_HOLD_DEADLINE_MS / DAY;
 
 /** The `final_expiry_delta` of a group order's hold invoice, created `nowMs`. */
 export function holdFinalExpiryDelta(deadlineMs: number, nowMs: number): number {

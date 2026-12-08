@@ -1,15 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { formatAmount, formatTotals, HOLD_GRACE_MS, sumByAsset } from "@tsunagu/core";
+import { formatAmount, formatTotals, MAX_HOLD_DAYS, sumByAsset } from "@tsunagu/core";
 import { heldForFan } from "@/lib/campaigns";
 import { currentUser } from "@/lib/server";
 import { ICONS as POCKET } from "../../_boards/F_Pocket";
 import { Svg } from "../../_ui/Svg";
+import { LocalTime } from "../../_ui/LocalTime";
 
 export const metadata: Metadata = { title: "Held for you" };
-
-const WHEN = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true });
 
 /** Everything held for this person (design board F_HeldList): none of it sent yet. */
 export default async function HeldPage() {
@@ -36,10 +35,10 @@ export default async function HeldPage() {
             <div className="kv"><strong style={{ textAlign: "left" }}>{h.title}</strong><span className="display">{formatAmount(BigInt(h.paid), h.assetId)}</span></div>
             <span className="stamp" style={{ alignSelf: "flex-start" }}>{h.status === "held" ? "Held" : "On its way"}</span>
             <span className="sub">{h.joined} of {h.target} joined · waits for {h.target} people to join</span>
-            <span className="sub">Else back by itself {WHEN.format(new Date(Date.parse(h.deadline)))}</span>
+            <span className="sub">Else back by itself <LocalTime iso={new Date(Date.parse(h.deadline)).toISOString()} /></span>
           </Link>
         ))}
-        <p className="hint">Money is never held more than {Math.round(12 + HOLD_GRACE_MS / 86_400_000)} days. After that it always comes back by itself.</p>
+        <p className="hint">Every deadline is at most {MAX_HOLD_DAYS} days away. Money not used by its deadline comes back by itself.</p>
       </main>
     </div>
   );

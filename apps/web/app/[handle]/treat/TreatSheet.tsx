@@ -7,6 +7,7 @@ import type { AssetChoice, Pocket } from "@tsunagu/pocket";
 import { assetChoice, getPocket, pocketNow, requestStatus, tip, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { PaymentFailed } from "../../_ui/PaymentFailed";
 import { Svg } from "../../_ui/Svg";
+import { LocalTime } from "../../_ui/LocalTime";
 import { LocalPrice } from "../../_ui/LocalPrice";
 import { friendlyError } from "@/lib/person-error";
 
@@ -20,7 +21,6 @@ type State =
   | { kind: "error"; message: string; needsPocket: boolean };
 
 const POLL_MS = 3000;
-const TIME = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** The tip jar as the creator set it up (amounts as decimal shannon strings). */
@@ -108,7 +108,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
           <p>Your {fmt(amount)} treat is safely on its way. {name}&apos;s app has to be open to accept it.</p>
         </div>
         <div className="card">
-          <div className="kv"><span>If not accepted by</span><strong>{state.returnsAt ? TIME.format(new Date(state.returnsAt)) : "its time limit"}</strong></div>
+          <div className="kv"><span>If not accepted by</span><strong>{state.returnsAt ? <LocalTime iso={new Date(state.returnsAt).toISOString()} /> : "its time limit"}</strong></div>
           <p className="lead" style={{ color: "var(--sub)" }}>It comes back to your pocket by itself. Nothing is lost. Keep this page open and it turns Paid the moment {name} accepts.</p>
         </div>
         <Link href={`/${handle}`} className="btn second">Back to {name}&apos;s page</Link>

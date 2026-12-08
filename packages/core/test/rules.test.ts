@@ -22,6 +22,12 @@ describe("handle", () => {
     expect(validateHandle("api").ok).toBe(false);
     for (const route of ["start", "signin", "home", "pocket", "r"]) expect(validateHandle(route).ok).toBe(false);
   });
+  test("a name with no letter or digit is refused (three spaces typed became ___)", () => {
+    expect(validateHandle("___")).toEqual({ ok: false, field: "handle", reason: "Use at least one letter or number" });
+    expect(validateHandle("_".repeat(30)).ok).toBe(false);
+    expect(validateHandle("_a_").ok).toBe(true);
+    expect(validateHandle("_or_11__").ok).toBe(true);
+  });
   test("the audit's claimable app pages are reserved", () => {
     for (const route of ["money", "look", "clubs", "helper", "settle", "bill", "asks", "embed", "overlay", "shop_orders"]) {
       expect(validateHandle(route)).toEqual({ ok: false, field: "handle", reason: "This name belongs to a Tsunagu page. Try another" });

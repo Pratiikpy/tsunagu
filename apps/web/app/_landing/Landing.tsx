@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { Theme } from "@tsunagu/core";
+import { MAX_HOLD_DAYS, type Theme } from "@tsunagu/core";
 import { ICONS as LD } from "../_boards/V3Landing";
 import { Svg } from "../_ui/Svg";
 import { ClaimLink } from "./ClaimLink";
@@ -35,13 +35,13 @@ const STEPS = [
 
 const KINDS = [
   { icon: LD[26], bg: "var(--sakura-light)", title: "Group orders", body: "Charge only if enough people join. Fan merch, events, local buying groups and drops." },
-  { icon: LD[27], bg: "var(--yuzu-light)", title: "Goals and crowdfunding", body: "Pledges wait until the goal is reached, for up to 12 days." },
+  { icon: LD[27], bg: "var(--yuzu-light)", title: "Goals and crowdfunding", body: `Pledges wait until the goal is reached, for up to ${MAX_HOLD_DAYS} days.` },
   { icon: LD[28], bg: "var(--matcha-light)", title: "Reply or refund", body: "Questions, commissions and bookings are paid only when delivered on time." },
 ];
 
 const FACTS = [
   { icon: LD[29], title: "Nobody holds it in between", body: "Not the organizer and not Tsunagu. It stays locked to the deal until it happens or comes back." },
-  { icon: LD[30], title: "Never waits more than 12 days", body: "Every deal has a deadline you can see before you pay." },
+  { icon: LD[30], title: `Never waits more than ${MAX_HOLD_DAYS} days`, body: "Every deal has a deadline you can see before you pay." },
   { icon: LD[31], title: "Nothing to claim", body: "If it doesn't happen, the money comes back to each pocket. Nobody has to ask for it." },
 ];
 

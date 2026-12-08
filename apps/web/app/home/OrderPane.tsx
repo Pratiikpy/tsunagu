@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { formatAmount } from "@tsunagu/core";
+import { formatAmount, MAX_HOLD_DAYS } from "@tsunagu/core";
 import type { CampaignView } from "@/lib/campaigns";
 import { ICONS as DB } from "../_boards/S_DeskBuilder";
 import { AmountBar } from "../_ui/AmountBar";
@@ -33,7 +33,7 @@ export function OrderPane({ order, split }: { order: CampaignView; split: Array<
       <div className="form-field">
         <span>Closes</span>
         <div className="pane-value"><LocalTime iso={order.deadline} style="weekdayDateTime" /></div>
-        <span className="pane-hint">Money is held until then, and never longer than 12 days from opening.</span>
+        <span className="pane-hint">Money is held until then, and never longer than {MAX_HOLD_DAYS} days from opening.</span>
       </div>
       <div className="pane-note">
         <span className="pane-note-icon"><Svg svg={DB[27]} /></span>

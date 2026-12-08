@@ -1,6 +1,7 @@
 import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import { pockets } from "@tsunagu/db";
+import { pocketFundingRefusal } from "@tsunagu/core";
 import { db, gateway, log, pocketSettings, type ChainScript } from "./server";
 
 /**
@@ -65,10 +66,14 @@ async function tenantKey(userId: string, role: "main" | "helper"): Promise<strin
 export async function refuseTokenOpening(userId: string, role: "main" | "helper", request: unknown): Promise<string | null> {
   const r = request as { funding_udt_type_script?: ChainScript; funding_amount?: unknown } | null;
   const script = r?.funding_udt_type_script;
-  if (!script) return null;
-  if (typeof r?.funding_amount !== "string" || !/^(0x[0-9a-f]+|\d+)$/i.test(r.funding_amount)) return "That RUSD amount isn't valid.";
+  const raw = r?.funding_amount;
+  const amount = typeof raw === "string" && /^(0x[0-9a-f]+|\d+)$/i.test(raw) ? BigInt(raw) : null;
+  // A CKB opening below the hub's minimum would wait at the hub forever (QA area A finding 6: 502
+  // after 63 s with the hub's raw text): refused here, before the hub sees it or anything is signed.
+  if (!script) return amount !== null ? pocketFundingRefusal(amount) : "That CKB amount isn't valid. Nothing was taken.";
+  if (amount === null) return "That RUSD amount isn't valid.";
   if (!pocketSettings.rusd || !sameScript(script, pocketSettings.rusd)) return "Only RUSD can be added to a pocket.";
-  if (BigInt(r.funding_amount) < MIN_POCKET_TOKEN_FUNDING) return "Add at least 1 RUSD.";
+  if (amount < MIN_POCKET_TOKEN_FUNDING) return "Add at least 1 RUSD.";
   const key = await tenantKey(userId, role);
   if (!key) return null;
   const live = await liveTokenChannels(key, script);

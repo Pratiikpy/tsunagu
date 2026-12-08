@@ -75,6 +75,52 @@ test("a pocket is filled from the person's own wallet, after one approval", asyn
   expect(errors).toEqual([]);
 });
 
+/**
+ * QA area A (8 Dec): "Not now" on the wallet's approval showed "Something went wrong" instead of
+ * saying nothing left the wallet (finding 8); and a pocket opening below the hub's minimum, sent
+ * straight to the API, waited 63 s for a 502 with the hub's raw text instead of being refused
+ * (finding 6).
+ */
+test("Not now on the wallet says nothing left it; an opening below 200 CKB is refused at once", async ({ browser }, info) => {
+  test.skip(onTestnet, "Dev chain only: uses the dev chain funder key");
+  test.skip(info.project.name !== "phone", "one run per suite");
+  test.setTimeout(400_000);
+  const errors: string[] = [];
+  const stop = startMining();
+  const { page } = await signUp(await browser.newContext(info.project.use), "wn", errors);
+  await page.goto("/pocket");
+  await page.getByRole("button", { name: "Fill it from a CKB wallet instead" }).click();
+  await page.getByRole("button", { name: "200 CKB", exact: true }).click();
+  await page.getByRole("button", { name: "Use the test wallet (development chain)" }).click();
+  const connected = page.getByTestId("wallet-connected");
+  await expect(connected).toBeVisible({ timeout: 60_000 });
+  const walletBefore = await connected.getByTestId("wallet-balance").textContent();
+  await page.getByRole("button", { name: "Open my pocket" }).click();
+  await expect(page.getByRole("button", { name: "Approve in the test wallet" })).toBeVisible({ timeout: 180_000 });
+  await page.getByRole("button", { name: "Not now" }).click();
+  await expect(page.locator(".alert")).toHaveText("You didn't approve it, so nothing left your wallet.", { timeout: 30_000 });
+  await page.screenshot({ path: `e2e-shots/${info.project.name}-93-wallet-not-now.png`, fullPage: true });
+  await expect(connected.getByTestId("wallet-balance")).toHaveText(walletBefore!);
+
+  // The API refuses a 150 CKB opening before the hub sees it, in the person's words.
+  const started = Date.now();
+  const refused = await page.evaluate(async () => {
+    const r = await fetch("/api/hub/tenant", { method: "POST", headers: { "content-type": "application/json", "x-pocket-role": "main" },
+      body: JSON.stringify({ method: "open_channel_with_external_funding", params: [{ funding_amount: `0x${(150n * 100_000_000n).toString(16)}` }] }) });
+    return { status: r.status, body: await r.json() as { error?: string } };
+  });
+  expect(refused.status).toBe(409);
+  expect(refused.body.error).toBe("A pocket needs at least 200 CKB to open. Nothing was taken.");
+  expect(Date.now() - started).toBeLessThan(5_000);
+  // Malformed amounts are refused too; exactly 200 CKB is not refused by this check.
+  const status = (amount: unknown) => page.evaluate(async (a) => (await fetch("/api/hub/tenant", { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ method: "open_channel_with_external_funding", params: [{ funding_amount: a }] }) })).status, amount);
+  expect(await status("lots")).toBe(409);
+  expect(await status(-5)).toBe(409);
+  await stop();
+  expect(errors.filter((e) => !e.includes("409"))).toEqual([]);
+});
+
 test("the wallet's chain endpoint is read-only and needs sign-in", async ({ request, page }) => {
   test.skip(onTestnet, "Dev chain only: uses the dev chain funder key; testnet funding is covered by every testnet journey");
   expect((await request.post("/api/ckb-rpc", { data: { jsonrpc: "2.0", id: 1, method: "get_tip_block_number", params: [] } })).status()).toBe(401);

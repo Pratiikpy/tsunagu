@@ -4,7 +4,7 @@ import { formatCkb } from "@tsunagu/core";
 import { useRef, useState } from "react";
 import type { PocketSettings } from "@/lib/pocket-client";
 import { connectWallet, walletFunding, type ConnectedWallet, type FundingSource, type WalletKind } from "@/lib/wallet";
-import { friendlyError } from "@/lib/person-error";
+import { friendlyError, PersonError } from "@/lib/person-error";
 
 const WALLET_NAME: Record<WalletKind, string> = { joyid: "JoyID", "test-key": "the test wallet" };
 
@@ -45,7 +45,7 @@ export function useWalletFunding(settings: PocketSettings) {
 
   function decline() {
     setApproval(null);
-    cancel.current?.(new Error("You didn't approve it, so nothing left your wallet."));
+    cancel.current?.(new PersonError("You didn't approve it, so nothing left your wallet."));
     cancel.current = null;
   }
 

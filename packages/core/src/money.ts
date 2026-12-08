@@ -4,6 +4,23 @@
  */
 
 export const SHANNONS_PER_CKB = 100_000_000n;
+
+/**
+ * The smallest CKB pocket the hub opens. Fiber sets aside the closing cell for every channel: its
+ * occupied capacity with the 58-byte commitment-lock args (8 + 32 + 1 + 58 = 99 CKB) plus 1 CKB
+ * shutdown fee, so 100 CKB for any wallet lock with args up to 58 bytes (fiber-lib channel.rs
+ * `reserved_capacity`, v0.11.0-rc2). The hub then auto-accepts only openings that bring at least
+ * its `open_channel_auto_accept_min_ckb_funding_amount` after that: 100 CKB (Fiber's default, read
+ * from the dev hub's node_info on 8 Dec). Below 200 CKB the opening waits at the hub forever.
+ */
+export const MIN_POCKET_FUNDING_SHANNONS = 200n * SHANNONS_PER_CKB;
+
+/** Why an opening of this many shannons is refused, or null when it may go ahead. */
+export function pocketFundingRefusal(fundingShannons: bigint): string | null {
+  return fundingShannons < MIN_POCKET_FUNDING_SHANNONS
+    ? `A pocket needs at least ${MIN_POCKET_FUNDING_SHANNONS / SHANNONS_PER_CKB} CKB to open. Nothing was taken.`
+    : null;
+}
 const CKB_DECIMALS = 8;
 const DECIMAL = /^(\d*)(?:\.(\d*))?$/;
 

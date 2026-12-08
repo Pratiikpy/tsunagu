@@ -1,4 +1,4 @@
-import { explainOutsideError } from "@tsunagu/core";
+import { explainOutsideError, pocketFundingRefusal, MIN_POCKET_FUNDING_SHANNONS } from "@tsunagu/core";
 
 /**
  * What a person sees when something goes wrong. It is an allow-list: only sentences Tsunagu wrote
@@ -23,6 +23,8 @@ const POCKET_SENTENCES: ReadonlySet<string> = new Set([
   "The CKB network isn't answering right now, so your pocket couldn't be set up. Nothing was taken. Please try again in a few minutes.",
   "The CKB network didn't answer while setting up your pocket. Nothing was taken; please try again in a minute.",
   "The CKB network is slow right now. Still working on it; nothing has been taken.",
+  // The pocket's own refusal of an opening below the hub's minimum (Pocket.openChannel).
+  pocketFundingRefusal(MIN_POCKET_FUNDING_SHANNONS - 1n) as string,
 ]);
 
 /** The message to show a person for an error, never raw text from outside Tsunagu. */

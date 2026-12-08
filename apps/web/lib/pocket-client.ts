@@ -3,7 +3,7 @@
 import { POCKET_INTEGRITY } from "./pocket-integrity";
 import type { FundingSource, WalletNetwork } from "./wallet";
 import { devTokenAsset, installHost, KIT_PRF_SALT, kitKeyFromPrf, openSignerStore, Pocket, sameScript, TESTNET_RUSD, type AssetChoice, type PayOutcome, type PocketApi, type PocketAsset, type RequestTerms, type Script, type WasmModule } from "@tsunagu/pocket";
-import { formatAmount, type AssetId } from "@tsunagu/core";
+import { formatAmount, pocketFundingRefusal, type AssetId } from "@tsunagu/core";
 import { PersonError } from "./person-error";
 
 export interface PocketSettings {
@@ -179,6 +179,8 @@ export async function devSignFunding(unsignedFundingTx: unknown): Promise<unknow
  */
 export async function openFunded(pocket: Pocket, settings: PocketSettings, amount: bigint, onStep: (step: string) => void, wallet?: FundingSource): Promise<void> {
   if (!wallet && !settings.devChain) throw new PersonError("Connect your CKB wallet first. It pays for your pocket.");
+  const tooSmall = pocketFundingRefusal(amount);
+  if (tooSmall) throw new PersonError(tooSmall);
   // The hub can refuse to sign its own side of a funding after the wallet signed (a race in Fiber's
   // hosted LSP, ADR-27: "peer-added input has the local funding source lock args"). Nothing is
   // spent then, so a fresh attempt is safe.

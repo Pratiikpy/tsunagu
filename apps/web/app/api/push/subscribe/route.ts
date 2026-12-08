@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { pushSubscriptions } from "@tsunagu/db";
-import { allowedEndpoint } from "@tsunagu/notify";
+import { allowedEndpoint, subscriptionKeysProblem } from "@tsunagu/notify";
 import { vapid } from "@/lib/push";
 import { db, jsonError, pocketSettings, requireUser } from "@/lib/server";
 
@@ -19,6 +19,8 @@ export async function POST(request: Request) {
   const endpoint = body?.endpoint, p256dh = body?.keys?.p256dh, auth = body?.keys?.auth;
   if (typeof endpoint !== "string" || typeof p256dh !== "string" || typeof auth !== "string" || !KEY.test(p256dh) || !KEY.test(auth)) return jsonError(400, "That isn't a push subscription");
   if (!allowedEndpoint(endpoint, pocketSettings.devChain)) return jsonError(400, "That push service isn't supported");
+  // Keys that can't encrypt a message would fail every send until retired (QA area F, E3): refuse them now.
+  if (subscriptionKeysProblem({ p256dh, auth })) return jsonError(400, "That isn't a push subscription");
   await db.insert(pushSubscriptions).values({ userId: user.id, endpoint, p256dh, auth })
     .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: { userId: user.id, p256dh, auth, failures: 0, updatedAt: new Date() } });
   return Response.json({ ok: true }, { status: 201 });

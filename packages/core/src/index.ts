@@ -17,3 +17,5 @@ export * from "./notify-prefs.js";
 export * from "./client-address.js";
 export * from "./recovery.js";
 export * from "./return-to.js";
+export * from "./calendar.js";
+export * from "./held-money.js";

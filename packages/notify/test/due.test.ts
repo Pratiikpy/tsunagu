@@ -68,7 +68,7 @@ describe("money landing is pushed to the person it landed for", () => {
     const sales = (await dueNotifications(db, now)).filter((d) => d.kind === "sale.new");
     const of = (id: string) => sales.find((d) => d.subject === id);
     const [treatReceipt] = await db.select({ slug: receipts.publicSlug }).from(receipts).where(eq(receipts.paymentRequestId, treat));
-    expect(of(treat)).toMatchObject({ userId: maker, message: { title: "fan_s sent you a 4.95 CKB treat", url: `/r/${treatReceipt!.slug}` } });
+    expect(of(treat)).toMatchObject({ userId: maker, message: { title: "fan_s sent you a 5 CKB treat", url: `/r/${treatReceipt!.slug}` } });
     expect(of(order)?.message).toMatchObject({ title: "New order: Washi tape set from fan_s", url: "/home/shop-orders" });
     expect(of(bill)?.message).toMatchObject({ title: "fan_s paid your bill: Logo work", url: `/home/invoices/${inv!.id}` });
     for (const id of [chapter, app, unpaid]) expect(of(id)).toBeUndefined();
@@ -93,7 +93,7 @@ describe("waiting money about to go back", () => {
     expect(expiring).toContain(shortSoon);
     for (const id of [later, shortLater, unknown]) expect(expiring).not.toContain(id);
     const msg = (await dueNotifications(db, now)).find((d) => d.subject === soon && d.kind === "payment.expiring")!.message;
-    expect(msg).toMatchObject({ title: "fan_w's 4.95 CKB goes back in about 60 minutes", url: "/money/waiting", tag: "waiting" });
+    expect(msg).toMatchObject({ title: "fan_w's 5 CKB goes back in about 60 minutes", url: "/money/waiting", tag: "waiting" });
   });
 });
 
@@ -136,15 +136,16 @@ describe("each person's choices decide what is sent", () => {
     const goingBack = await payment({ payee: manila, payer: fan, purpose: "tip", status: "waiting", createdAt: new Date(night.getTime() - 6 * 24 * HOUR), lockExpiresAt: new Date(night.getTime() + HOUR) });
 
     await runNotifications(db, sender, night);
-    const logged = async (id: string, kind = "sale.new") => (await db.select().from(notificationLog).where(and(eq(notificationLog.subject, id), eq(notificationLog.kind, kind)))).length;
-    expect(await logged(muted)).toBe(0);
-    expect(await logged(sale)).toBe(0); // held for the morning, not dropped
-    expect(sent).toContain("fan_q's 4.95 CKB goes back in about 60 minutes");
-    expect(await logged(goingBack, "payment.expiring")).toBe(1);
+    const outcomes = async (id: string, kind = "sale.new") => (await db.select().from(notificationLog).where(and(eq(notificationLog.subject, id), eq(notificationLog.kind, kind)))).map((r) => r.outcome);
+    expect(await outcomes(muted)).toEqual(["muted"]);
+    expect(await outcomes(sale)).toEqual([]); // held for the morning, not dropped
+    expect(sent).toContain("fan_q's 5 CKB goes back in about 60 minutes");
+    expect(await outcomes(goingBack, "payment.expiring")).toEqual(["sent"]);
     // 07:30 in Manila: the held sale goes out.
     await runNotifications(db, sender, new Date("2026-12-06T23:30:00Z"));
-    expect(sent).toContain("fan_q sent you a 4.95 CKB treat");
-    expect(await logged(sale)).toBe(1);
-    expect(await logged(muted)).toBe(0);
+    expect(sent).toContain("fan_q sent you a 5 CKB treat");
+    expect(await outcomes(sale)).toEqual(["sent"]);
+    expect(await outcomes(muted)).toEqual(["muted"]);
+    expect(sent.filter((t) => t === "fan_q sent you a 5 CKB treat")).toHaveLength(1);
   });
 });

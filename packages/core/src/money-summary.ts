@@ -1,4 +1,5 @@
 import { ASSETS, assetOf, type AssetId } from "./assets.js";
+import { monthKeyIn, zonedInstant, zonedParts } from "./calendar.js";
 
 /**
  * What a creator earned, split the way she thinks of it: by the kind of block that took the money.
@@ -93,33 +94,40 @@ export function splitByKind(rows: Iterable<EarningRow>): KindSplit[] {
 }
 
 /** "2026-12": a moment's month, in UTC. */
-export function monthKey(at: Date): string {
-  return `${at.getUTCFullYear()}-${String(at.getUTCMonth() + 1).padStart(2, "0")}`;
+export function monthKey(at: Date, timeZone = "UTC"): string {
+  return monthKeyIn(at, timeZone);
 }
 
-/** The `n` months up to and including `now`'s, oldest first. */
-export function lastMonths(now: Date, n: number): string[] {
-  return Array.from({ length: n }, (_, i) => monthKey(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (n - 1 - i), 1))));
+/** The `n` months up to and including `now`'s month in `timeZone`, oldest first. */
+export function lastMonths(now: Date, n: number, timeZone = "UTC"): string[] {
+  const p = zonedParts(now, timeZone);
+  return Array.from({ length: n }, (_, i) => {
+    const d = new Date(Date.UTC(p.year, p.month - 1 - (n - 1 - i), 1));
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+  });
 }
 
-/** The first instant of a month and of the month after it (UTC), or null for anything that isn't "YYYY-MM". */
-export function monthRange(month: string): { start: Date; end: Date } | null {
+/**
+ * The first instant of a month and of the month after it, each at midnight in `timeZone` (the
+ * creator's own), or null for anything that isn't "YYYY-MM".
+ */
+export function monthRange(month: string, timeZone = "UTC"): { start: Date; end: Date } | null {
   const m = /^(\d{4})-(\d{2})$/.exec(month);
   if (!m) return null;
   const year = Number(m[1]);
   const index = Number(m[2]) - 1;
   if (index < 0 || index > 11) return null;
-  return { start: new Date(Date.UTC(year, index, 1)), end: new Date(Date.UTC(year, index + 1, 1)) };
+  return { start: zonedInstant(timeZone, year, index + 1, 1), end: zonedInstant(timeZone, year, index + 2, 1) };
 }
 
 export interface MonthEarnings { readonly month: string; readonly total: bigint; readonly parts: readonly KindPart[] }
 /** One asset's months, oldest first, and the biggest month (to scale a chart). */
 export interface AssetMonths { readonly asset: AssetId; readonly months: readonly MonthEarnings[]; readonly peak: bigint }
 
-/** Earnings per month for the months given, one chart per asset that earned in any of them. */
-export function earningsByMonth(rows: Iterable<EarningRow & { readonly at: Date }>, months: readonly string[]): AssetMonths[] {
+/** Earnings per month (cut in `timeZone`) for the months given, one chart per asset that earned in any of them. */
+export function earningsByMonth(rows: Iterable<EarningRow & { readonly at: Date }>, months: readonly string[], timeZone = "UTC"): AssetMonths[] {
   const byMonth = new Map<string, EarningRow[]>(months.map((m) => [m, []]));
-  for (const row of rows) byMonth.get(monthKey(row.at))?.push(row);
+  for (const row of rows) byMonth.get(monthKey(row.at, timeZone))?.push(row);
   const splits = months.map((month) => ({ month, splits: splitByKind(byMonth.get(month) ?? []) }));
   return ASSETS.flatMap((asset) => {
     const series = splits.map(({ month, splits: s }) => {

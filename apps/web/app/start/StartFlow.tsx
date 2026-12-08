@@ -121,7 +121,10 @@ export function StartFlow({ initialHandle = "", typed = "" }: { initialHandle?: 
               value={handle} onChange={(e) => {
                 const raw = e.target.value;
                 const safe = linkSafe(raw).slice(0, 30);
-                setChangedNote(safe !== raw.toLowerCase() ? "Links use only lowercase letters, numbers and _, so spaces and symbols are changed or left out." : null);
+                // Once something typed was changed, the note stays until the field is emptied: a
+                // later clean keystroke doesn't make the earlier change go away.
+                const note = "Links use only lowercase letters, numbers and _, so spaces and symbols are changed or left out.";
+                setChangedNote((prev) => (safe !== raw.toLowerCase() ? note : safe ? prev : null));
                 setHandle(safe);
               }}
               aria-describedby="claim-status" placeholder="yourname" />

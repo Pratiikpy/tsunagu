@@ -234,7 +234,7 @@ export function RecoverPocket({ settings, rpId, resume, onNewPocket }: { setting
       {view.kind === "working" && <p className="lead" role="status" aria-live="polite">{view.step}</p>}
       {error && <div className="alert" role="alert">{error}</div>}
       {view.kind !== "working" && (resume || view.kind === "confirm" ? (
-        <button type="button" className="btn" onClick={() => void handleRecover()}>{resume ? "Continue" : "Close it and bring my money back"}</button>
+        <button type="button" className="btn long" onClick={() => void handleRecover()}>{resume ? "Continue" : "Close it and bring my money back"}</button>
       ) : (
         <button type="button" className="btn" onClick={() => setView({ kind: "confirm" })}>I lost that phone</button>
       ))}

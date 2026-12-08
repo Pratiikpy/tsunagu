@@ -93,7 +93,17 @@ test("a taken name, a reserved name and a malformed name are refused before any 
   await page.getByLabel("Claim your link").pressSequentially("Hana-Draws!");
   await expect(page.getByLabel("Claim your link")).toHaveValue("hana_draws");
   await expect(page.getByTestId("claim-changed")).toContainText("Links use only lowercase letters, numbers and _");
-  expect(errors).toEqual([]);
+  // A clean last keystroke keeps the note about the earlier change (QA area A, finding 9).
+  await page.getByLabel("Claim your link").pressSequentially("x");
+  await expect(page.getByTestId("claim-changed")).toBeVisible();
+  // Three spaces become ___, which has no letter or digit: refused, not "Available".
+  await page.getByLabel("Claim your link").fill("");
+  await page.getByLabel("Claim your link").pressSequentially("   ");
+  await expect(page.getByLabel("Claim your link")).toHaveValue("___");
+  await expect(page.locator("#claim-status")).toHaveText("Use at least one letter or number");
+  await expect(page.getByRole("button", { name: "Claim tsunagu/___" })).toBeDisabled();
+  expect((await page.request.post("/api/auth/register/options", { data: { handle: "___" } })).status()).toBe(409);
+  expect(errors.filter((e) => !e.includes("409"))).toEqual([]);
 });
 
 test("cancelling the passkey prompt keeps the person on the key step with a kind message", async ({ page }) => {
@@ -108,6 +118,20 @@ test("cancelling the passkey prompt keeps the person on the key step with a kind
   await expect(page.getByRole("alert").filter({ hasText: "You closed the prompt" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Make your key" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Make my key" })).toBeEnabled();
+  expect(errors.filter((e) => !/NotAllowedError|aborted/i.test(e))).toEqual([]);
+});
+
+test("signing in on a device with no passkey for the site says so and how to sign in", async ({ page }) => {
+  test.setTimeout(150_000);
+  const errors = watchErrors(page);
+  await addPasskeyDevice(page); // an authenticator holding no Tsunagu passkey
+  await page.goto("/signin");
+  await page.getByRole("button", { name: "Sign in with my key" }).click();
+  const alert = page.getByRole("alert").filter({ hasText: "this device has no passkey for Tsunagu" });
+  await expect(alert).toBeVisible({ timeout: 120_000 });
+  await expect(alert).toContainText("Sign in on the device where you made your key");
+  await expect(page.getByRole("alert").filter({ hasText: "You closed the prompt" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Sign in with my key" })).toBeEnabled();
   expect(errors.filter((e) => !/NotAllowedError|aborted/i.test(e))).toEqual([]);
 });
 

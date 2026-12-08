@@ -8,6 +8,9 @@ import { browserTimeZone } from "@/lib/browser-time-zone";
 import { Art } from "../Art";
 import { friendlyError, PersonError } from "@/lib/person-error";
 
+/** QA area A, finding 10: with no passkey on the device the screen said "You closed the prompt". */
+const NO_KEY_HERE = "Sign-in didn't finish: the prompt was closed, or this device has no passkey for Tsunagu. Sign in on the device where you made your key, or on one your passkeys sync to (the same Apple or Google account). New here? Claim a link below.";
+
 export function SignIn() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -24,7 +27,9 @@ export function SignIn() {
       if (!v.ok) throw new PersonError(j.error ?? "Sign-in failed. Please try again.");
       router.push("/home");
     } catch (e) {
-      setError(e instanceof Error && e.name === "NotAllowedError" ? "You closed the prompt. Try again when you're ready." : friendlyError(e, "Sign-in didn't finish. Please try again."));
+      // The browser reports a closed prompt and "no passkey for this site on this device" the same
+      // way (NotAllowedError, by WebAuthn's design), so the sentence covers both and says what to do.
+      setError(e instanceof Error && e.name === "NotAllowedError" ? NO_KEY_HERE : friendlyError(e, "Sign-in didn't finish. Please try again."));
       setBusy(false);
     }
   }

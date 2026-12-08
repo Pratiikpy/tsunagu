@@ -14,7 +14,7 @@ test("the landing page explains Tsunagu and hands a claimed name to sign-up", as
   await expect(page.locator(".ld-split")).toHaveCount(4);
   await expect(page.locator(".ld-look")).toHaveCount(3);
   await expect(page.getByRole("heading", { name: "Tie your first knot" })).toBeVisible();
-  await expect(page.getByRole("contentinfo")).toContainText("Names and amounts on this page are examples.");
+  await expect(page.getByRole("contentinfo")).toContainText("Names and amounts on these pages are examples.");
   // The looks are drawn with the product's own look styles.
   for (const look of ["sticker", "mochi", "notebook"]) await expect(page.locator(`.ld-look .ld-sample.theme-${look}`)).toHaveCount(1);
   // Nothing wider than the screen.

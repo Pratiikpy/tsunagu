@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, type MouseEvent, type ReactNode, type RefObject } from "react";
 import type { BuilderBlock } from "@/lib/page-blocks";
 import { ICONS as DB } from "../_boards/S_DeskBuilder";
 import { BLOCK_ICON } from "../_ui/kindIcons";
 import { Svg } from "../_ui/Svg";
 import { EditorPaneContext, type EditorPane } from "./blocks/[id]/EditorShell";
+import { send } from "@/lib/send";
 
 /** The builder takes over from the phone flow at the desktop breakpoint (globals.css, 1100 px). */
 const DESK = "(min-width: 1100px)";
@@ -37,6 +38,65 @@ function sealOf(b: BuilderBlock): { en: string; ja: string } {
 }
 
 type SaveState = "saved" | "saving" | "error";
+
+/**
+ * What the editor's form holds right now: every field's value, every pressed choice and every
+ * picture. Compared with what it held before the first touch, it tells whether there are changes
+ * that aren't saved, whatever kind of block is open.
+ */
+function formSnapshot(root: HTMLElement): string {
+  const parts: string[] = [];
+  for (const el of root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("input, textarea, select")) {
+    if (el instanceof HTMLInputElement && el.type === "file") parts.push(`f:${el.files?.length ?? 0}`);
+    else if (el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio")) parts.push(`c:${el.checked}`);
+    else parts.push(`v:${el.value}`);
+  }
+  for (const el of root.querySelectorAll("[aria-pressed], [aria-checked]")) parts.push(`p:${el.getAttribute("aria-pressed") ?? el.getAttribute("aria-checked")}`);
+  for (const el of root.querySelectorAll("img")) parts.push(`i:${el.getAttribute("src")}`);
+  return parts.join("\u0001");
+}
+
+const START_EVENTS = ["pointerdown", "keydown", "focusin"] as const;
+const CHANGE_EVENTS = ["input", "change", "click"] as const;
+
+/**
+ * Whether the editor inside `box` has changes that aren't saved (QA area B: clicking another block
+ * dropped them while the header said "Saved"). The starting point is taken at the first touch, so
+ * a form that fills itself in as it loads doesn't count as a change.
+ */
+function useUnsavedChanges(box: RefObject<HTMLDivElement | null>, editorKey: string): [boolean, () => void] {
+  const [dirty, setDirty] = useState(false);
+  const baseline = useRef<string | null>(null);
+  const [shownKey, setShownKey] = useState(editorKey);
+  // A different block, or the same one after a save: nothing typed into it yet.
+  if (shownKey !== editorKey) { setShownKey(editorKey); setDirty(false); }
+  const forget = useCallback(() => { baseline.current = null; setDirty(false); }, []);
+  useEffect(() => {
+    baseline.current = null;
+    const el = box.current;
+    if (!el) return;
+    let frame = 0;
+    const start = () => { if (baseline.current === null) baseline.current = formSnapshot(el); };
+    const check = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => { if (baseline.current !== null) setDirty(formSnapshot(el) !== baseline.current); });
+    };
+    for (const t of START_EVENTS) el.addEventListener(t, start, true);
+    for (const t of CHANGE_EVENTS) el.addEventListener(t, check, true);
+    // Pictures that finish uploading, rows added or removed: changes that come without an event.
+    const mo = new MutationObserver(check);
+    mo.observe(el, { subtree: true, childList: true, attributes: true, attributeFilter: ["src", "aria-pressed", "aria-checked"] });
+    return () => {
+      cancelAnimationFrame(frame); mo.disconnect();
+      for (const t of START_EVENTS) el.removeEventListener(t, start, true);
+      for (const t of CHANGE_EVENTS) el.removeEventListener(t, check, true);
+    };
+  }, [box, editorKey]);
+  return [dirty, forget];
+}
+
+/** Where the creator asked to go while the open editor had changes that aren't saved. */
+type Leaving = { kind: "block"; id: string } | { kind: "link"; href: string };
 
 type Props = {
   handle: string;
@@ -70,6 +130,17 @@ function Builder({ handle, lookName, avatarSvg, blocks, selectedId, editor }: Pr
   // what was stored (and its buttons are no longer busy) once the new figures arrive.
   const [editorVersion, setEditorVersion] = useState(0);
   const selected = blocks.find((b) => b.id === selectedId) ?? null;
+  const editorBox = useRef<HTMLDivElement>(null);
+  const [dirty, forgetChanges] = useUnsavedChanges(editorBox, `${selected?.id ?? ""}-${editorVersion}`);
+  const [leaving, setLeaving] = useState<Leaving | null>(null);
+
+  // Closing or reloading the tab with changes that aren't saved asks first, in the browser's words.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
 
   const refresh = useCallback(() => {
     setPreviewVersion((v) => v + 1);
@@ -88,9 +159,31 @@ function Builder({ handle, lookName, avatarSvg, blocks, selectedId, editor }: Pr
     },
   }), [router]);
 
+  function go(to: Leaving) {
+    setLeaving(null);
+    if (to.kind === "block") startTransition(() => router.replace(`/home?block=${to.id}`, { scroll: false }));
+    else router.push(to.href);
+  }
+
   function select(id: string) {
     if (id === selectedId) return;
-    startTransition(() => router.replace(`/home?block=${id}`, { scroll: false }));
+    if (dirty) { setLeaving({ kind: "block", id }); return; }
+    go({ kind: "block", id });
+  }
+
+  /** A link inside the builder while changes aren't saved: ask before leaving them. */
+  function guardLinks(e: MouseEvent) {
+    if (!dirty || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = (e.target as Element).closest("a[href]");
+    if (!a || a.getAttribute("target") === "_blank") return;
+    e.preventDefault();
+    setLeaving({ kind: "link", href: a.getAttribute("href") ?? "/home" });
+  }
+
+  function discardAndGo() {
+    if (!leaving) return;
+    forgetChanges();
+    go(leaving);
   }
 
   async function handleShare() {
@@ -100,12 +193,12 @@ function Builder({ handle, lookName, avatarSvg, blocks, selectedId, editor }: Pr
   }
 
   return (
-    <div className="desk-builder" data-testid="desk-builder">
+    <div className="desk-builder" data-testid="desk-builder" onClickCapture={guardLinks}>
       <header className="db-head">
         <h1 className="display">My page</h1>
         <Link href={`/${handle}`} className="db-handle"><Svg svg={avatarSvg} />tsunagu/{handle}</Link>
-        <span className={`db-saved ${save}`} role="status" data-testid="builder-saved">
-          {save === "saved" ? <><Svg svg={DB[6]} />Saved</> : save === "saving" ? "Saving…" : "Not saved"}
+        <span className={`db-saved ${save === "saved" && dirty ? "unsaved" : save}`} role="status" data-testid="builder-saved">
+          {save === "saving" ? "Saving…" : save === "error" ? "Not saved" : dirty ? "Changes not saved yet" : <><Svg svg={DB[6]} />Saved</>}
         </span>
         <span className="db-head-actions">
           <Link href="/look?from=home" className="btn second plain db-btn press"><Svg svg={DB[7]} />Look: {lookName}</Link>
@@ -113,11 +206,25 @@ function Builder({ handle, lookName, avatarSvg, blocks, selectedId, editor }: Pr
           <button type="button" className="btn db-btn db-share press" onClick={handleShare}><Svg svg={DB[9]} />{shared ? "Link copied" : "Share my link"}</button>
         </span>
       </header>
-      {error && <div className="alert db-error" role="alert">{error}</div>}
+      {error && !leaving && <div className="alert db-error" role="alert">{error}</div>}
+      {leaving && selected && (
+        <div className="alert db-error db-leave" role="alertdialog" aria-labelledby="db-leave-text" data-testid="builder-unsaved">
+          <span id="db-leave-text">Your changes to “{selected.title}” aren&apos;t saved yet. Save them first, or leave them?</span>
+          <span className="db-leave-actions">
+            <button type="button" className="btn second plain small" onClick={() => setLeaving(null)} autoFocus>Keep editing</button>
+            <button type="button" className="btn second plain small danger" onClick={discardAndGo}>Leave without saving</button>
+          </span>
+        </div>
+      )}
       <BlockColumn blocks={blocks} selectedId={selectedId} onSelect={select}
         onSaving={() => { setSave("saving"); setError(null); }}
         onSaved={() => { setSave("saved"); refresh(); }}
-        onFailed={(message) => { setSave("error"); setError(message); startTransition(() => router.refresh()); }} />
+        onFailed={(message, answered) => {
+          setSave("error"); setError(message);
+          // Show what is stored now, but only when Tsunagu answered: offline, a refresh would leave
+          // the builder for the browser's no-connection page (QA area B).
+          if (answered) startTransition(() => router.refresh());
+        }} />
       <section className="db-pane db-editor" aria-labelledby="db-edit-title" data-testid="builder-editor">
         {selected ? (
           <>
@@ -127,7 +234,7 @@ function Builder({ handle, lookName, avatarSvg, blocks, selectedId, editor }: Pr
               <Seal block={selected} big />
             </div>
             <EditorPaneContext.Provider value={pane}>
-              <div key={`${selected.id}-${editorVersion}`} className="db-editor-body">{editor}</div>
+              <div key={`${selected.id}-${editorVersion}`} ref={editorBox} className="db-editor-body">{editor}</div>
             </EditorPaneContext.Provider>
             <p className="hint">Saved changes show on your page right away.</p>
           </>
@@ -149,7 +256,8 @@ type ColumnProps = {
   onSelect(id: string): void;
   onSaving(): void;
   onSaved(): void;
-  onFailed(message: string): void;
+  /** `answered`: Tsunagu replied (a refusal), as opposed to not being reached at all. */
+  onFailed(message: string, answered: boolean): void;
 };
 
 /** The left pane: the blocks in page order. Drag a handle, or focus it and press the arrow keys. */
@@ -165,11 +273,10 @@ function BlockColumn({ blocks, selectedId, onSelect, onSaving, onSaved, onFailed
 
   async function commit(next: BuilderBlock[], moved?: BuilderBlock) {
     onSaving();
-    const r = await fetch("/api/blocks/reorder", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids: next.map((b) => b.id), scope: "page" }) }).catch(() => null);
-    if (!r?.ok) {
+    const r = await send("/api/blocks/reorder", { json: { ids: next.map((b) => b.id), scope: "page" }, fallback: "The new order didn't save. Try again." });
+    if (!r.ok) {
       setRows(stored);
-      const j = (await r?.json().catch(() => ({}))) as { error?: string } | undefined;
-      onFailed(j?.error ?? "The new order didn't save. Check your connection and try again.");
+      onFailed(r.status === null ? "The new order didn't save: Tsunagu couldn't be reached. Your blocks are back in their saved order; check your connection and try again." : r.error, r.status !== null);
       return;
     }
     if (moved) setAnnounce(`${moved.title} is now number ${next.findIndex((b) => b.id === moved.id) + 1} of ${next.length} on your page.`);
@@ -210,10 +317,9 @@ function BlockColumn({ blocks, selectedId, onSelect, onSaving, onSaved, onFailed
   async function toggle(b: BuilderBlock) {
     const status = b.status === "live" ? "hidden" : "live";
     onSaving();
-    const r = await fetch(`/api/blocks/${b.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ status }) }).catch(() => null);
-    if (!r?.ok) {
-      const j = (await r?.json().catch(() => ({}))) as { error?: string } | undefined;
-      onFailed(j?.error ? `${b.title}: ${j.error}` : "That didn't save. Check your connection and try again.");
+    const r = await send(`/api/blocks/${b.id}`, { method: "PATCH", json: { status }, fallback: "That didn't save. Try again." });
+    if (!r.ok) {
+      onFailed(r.status === null ? `“${b.title}” wasn't ${status === "live" ? "shown" : "hidden"}: Tsunagu couldn't be reached. Check your connection and try again.` : `${b.title}: ${r.error}`, r.status !== null);
       return;
     }
     setRows((rs) => rs.map((x) => (x.id === b.id ? { ...x, status } : x)));

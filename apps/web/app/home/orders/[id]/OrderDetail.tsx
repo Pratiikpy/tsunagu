@@ -115,7 +115,7 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
         <header className="edit-scene" style={{ background: "var(--sakura-light)" }}>
           <img src="/art/boardcorderdetail-1.svg" alt="" />
           <Link href="/home" aria-label="Back" className="round-btn press top-left"><Svg svg={DETAIL[0]} /></Link>
-          <div className="hanko scene-hanko" aria-hidden="true"><span className="display">{STATUS[s]}</span></div>
+          <div className={`hanko scene-hanko${(STATUS[s] ?? "").length > 6 ? " long" : ""}`} aria-hidden="true"><span className="display">{STATUS[s]}</span></div>
           <div className="edit-title"><h1 className="display" style={{ overflowWrap: "anywhere" }}>{view.title}</h1><span lang="ja">みんなで買う</span></div>
         </header>
       )}

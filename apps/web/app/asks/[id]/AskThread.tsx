@@ -161,7 +161,7 @@ export function AskThread({ view, role, hasTreat, settings, rpId }: { view: AskV
 
   const badge = view.state === "answered" ? ["Paid", "支払済", "ok"] : view.state === "refunded" ? ["Refunded", "返金済", ""] : view.state === "held" ? ["Held", "預かり", ""] : ["On its way", "送金中", ""];
   const heading = view.state === "answered" ? (role === "creator" ? `You ${w.delivered}` : `${view.creatorName} ${w.delivered}`)
-    : view.state === "refunded" ? (view.declined ? (role === "creator" ? "You said you couldn't, so the money went back" : `${view.creatorName} couldn't do it, so your money is back`) : "The money went back")
+    : view.state === "refunded" ? (view.declined ? (role === "creator" ? "You declined, so it went back" : `${view.creatorName} couldn't do it, so your money is back`) : "The money went back")
     : role === "creator" ? `${other} ${w.asked} you`
     : view.state === "waiting" ? `Your ${w.thing} is on its way` : `Your ${w.thing} is held`;
   return (

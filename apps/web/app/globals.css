@@ -99,7 +99,7 @@ ul.points li { display: flex; align-items: center; gap: 12px; font-size: 14.5px;
 /* A figure with its unit beneath, so "100,000 CKB" never wraps mid-figure on a phone. */
 .amount.stacked { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; line-height: 1.1; padding: 0 4px; }
 .amount.stacked .amount-figure { white-space: nowrap; }
-.amount.stacked .amount-unit { font-family: var(--font-body); font-weight: 700; font-size: 11px; opacity: .72; }
+.amount.stacked .amount-unit { font-family: var(--font-body); font-weight: 700; font-size: 11px; opacity: 1; }
 .amount[aria-pressed="true"] { background: var(--sakura); transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
 .note { border-radius: 18px; background: var(--white); border: var(--outline); padding: 11px 14px; font-family: var(--font-body); font-weight: 700; font-size: 15px; color: var(--ink); resize: none; box-sizing: border-box; width: 100%; line-height: 1.4; }
 .note:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
@@ -245,6 +245,10 @@ a.row-title { text-underline-offset: 3px; }
 .theme-mochi .wall-teaser, .theme-mochi .breakdown { background: rgba(255, 255, 255, 0.7); box-shadow: var(--s1); }
 .theme-mochi .btn, .theme-mochi .amount, .theme-mochi .round-btn, .theme-mochi .home-pill, .theme-mochi .note, .theme-mochi .field-row, .theme-mochi .pill, .theme-mochi .tile, .theme-mochi .tate-tag { border-color: transparent; }
 .theme-mochi .sheet { border-top: 0; background: #FDF4F6; }
+/* Mochi keeps its soft look, but anything a person types into, taps or reads progress from keeps an
+   edge of at least 3:1 against the page (WCAG 1.4.11; QA area H: fields and steppers were invisible). */
+.theme-mochi .note, .theme-mochi .field-row, .theme-mochi .round-btn, .theme-mochi .amount-bar, .theme-mochi input:not([type=checkbox]):not([type=radio]), .theme-mochi textarea, .theme-mochi select { border: 2px solid #A06F84; }
+.theme-mochi .amount-bar { background: #F4E4EA; }
 
 .theme-notebook { --ink: #24417A; --outline: 2px solid #24417A; --s1: 3px 3px 0 rgba(36, 65, 122, 0.9); --s2: 4px 4px 0 rgba(36, 65, 122, 0.9);
   --font-body: var(--font-klee), "Klee One", var(--font-zen), sans-serif; color: #24417A; font-family: var(--font-body);
@@ -292,12 +296,14 @@ a.row-title { text-underline-offset: 3px; }
 .block-list { display: flex; flex-direction: column; gap: 10px; }
 .block-list ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .builder-row { background: var(--white); border: var(--outline); border-radius: 20px; box-shadow: var(--s1); display: flex; align-items: center; gap: 10px; padding: 8px 10px; }
-.mover { display: flex; flex-direction: column; gap: 2px; }
+/* Reorder arrows: at least 24 px each with space between, so a thumb moves the block it meant to
+   (WCAG 2.5.8; QA area H found 28×22 px with no gap). */
+.mover { display: flex; flex-direction: column; gap: 6px; }
 /* The phone builder's row: movers outside, the rest one link to the block's editor. */
 .builder-row-body { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; border-radius: 14px; }
 .builder-row-body .tile svg, .block-row span.tile svg { width: 20px; height: 20px; }
 .builder-row-body .edit-chevron { display: grid; place-items: center; width: 28px; flex-shrink: 0; }
-.mover button { width: 28px; height: 22px; border: 0; background: transparent; cursor: pointer; font-size: 12px; color: var(--ink); border-radius: 6px; }
+.mover button { width: 32px; height: 28px; border: 0; background: transparent; cursor: pointer; font-size: 12px; color: var(--ink); border-radius: 6px; }
 .mover button:disabled { opacity: .25; cursor: default; }
 .mover button:focus-visible { outline: 3px solid var(--ink); }
 .add-block { height: 52px; border-radius: 18px; border: 2px dashed var(--ink); background: var(--sakura-light); display: flex; align-items: center; justify-content: center; gap: 8px; font-family: var(--font-display); font-size: 16px; text-decoration: none; }
@@ -545,7 +551,10 @@ html:has(.overlay-root), body:has(.overlay-root) { background: transparent !impo
 /* The wall mascots carry their own round frame: they fill the avatar circle edge to edge. */
 .avatar:not(.avatar-bunny) { background: var(--white); overflow: hidden; padding: 0; }
 .avatar:not(.avatar-bunny) > span, .avatar:not(.avatar-bunny) svg { width: 100%; height: 100%; }
-.avatar-pick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; border: 0; margin: 0; padding: 0; }
+/* minmax(0, 1fr): the five pictures share the width instead of pushing the page sideways at 320 px (QA area H). */
+.avatar-pick { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; border: 0; margin: 0; padding: 0; min-width: 0; }
+.avatar-pick label svg { max-width: 100%; height: auto; }
+.avatar-pick label { overflow-wrap: anywhere; text-align: center; }
 .avatar-pick legend { font-weight: 900; font-size: 14px; margin-bottom: 8px; padding: 0; }
 .avatar-pick label { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border: var(--outline); border-radius: 16px; background: var(--white); font-size: 12px; font-weight: 700; cursor: pointer; }
 .avatar-pick label:has(input:checked) { background: var(--sakura-light); box-shadow: var(--s1); }
@@ -582,6 +591,7 @@ html:has(.overlay-root), body:has(.overlay-root) { background: transparent !impo
 .scene-seal .hanko { right: 18px; top: -42px; transform: rotate(-10deg); }
 .scene-title { position: absolute; left: 20px; bottom: 18px; max-width: 60%; display: flex; flex-direction: column; gap: 2px; z-index: 2; }
 .scene-title h1 { margin: 0; font-size: 24px; line-height: 1.15; overflow-wrap: anywhere; }
+.scene-title h1.long { font-size: 19px; }
 .scene-title [lang] { font-size: 12px; font-weight: 900; color: var(--sub); letter-spacing: .08em; }
 .scene-title-sub { font-size: 12.5px; font-weight: 900; margin-top: 4px; }
 .status-body { background: var(--washi); flex-grow: 1; display: flex; flex-direction: column; gap: 12px; padding: 18px 20px 22px; }
@@ -661,6 +671,8 @@ html:has(.overlay-root), body:has(.overlay-root) { background: transparent !impo
 .status-title { padding-right: 0; }
 .status-title.beside-seal { padding-right: 80px; }
 .hanko.long .display { font-size: 10px; letter-spacing: -.02em; }
+/* A stamp's word always stays inside its circle (QA area H: "Refunded", "Refunding" spilled out). */
+.hanko .display { text-align: center; white-space: nowrap; }
 .btn.second.danger { color: var(--seal); font-family: var(--font-display); font-size: 16px; }
 .btn.second.danger svg path { stroke: var(--seal); }
 /* A destructive choice beside its plain twin ("Keep it" / "Yes, remove it"): same type, seal-red words. */

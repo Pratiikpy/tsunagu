@@ -60,7 +60,8 @@ export function TitleScene({ title, jp, sub, ...scene }: Props & { title: string
   return (
     <Scene {...scene}>
       <div className="scene-title">
-        <h1 className="display">{title}</h1>
+        {/* A long title is set smaller so it stays inside the band, clear of the back button (QA area H). */}
+        <h1 className={`display${title.length > 30 ? " long" : ""}`}>{title}</h1>
         {jp && <span lang="ja">{jp}</span>}
         {sub && <span className="scene-title-sub">{sub}</span>}
       </div>

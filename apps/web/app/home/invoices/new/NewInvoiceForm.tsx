@@ -7,6 +7,7 @@ import { LocalTime } from "../../../_ui/LocalTime";
 import { AssetChoice } from "../../../_ui/AssetChoice";
 import { EditHeader } from "../../../_ui/Scene";
 import type { AssetId } from "@tsunagu/core";
+import { send } from "@/lib/send";
 
 interface Line { description: string; quantity: string; unitPrice: string }
 const DAY_MS = 86_400_000;
@@ -35,13 +36,9 @@ export function NewInvoiceForm({ rusdAvailable }: { rusdAvailable: boolean }) {
   async function handleSend() {
     if (!check.ok) { setError(check.reason); return; }
     setBusy(true); setError(null);
-    const r = await fetch("/api/invoices", {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ client, contact, title, note, dueDays, asset, lines: lines.map((l) => ({ description: l.description, quantity: Number(l.quantity), unitPrice: l.unitPrice })) }),
-    }).catch(() => null);
-    const j = (await r?.json().catch(() => ({}))) as { id?: string; error?: string };
-    if (!r?.ok || !j.id) { setBusy(false); setError(j.error ?? "That didn't work. Try again."); return; }
-    router.push(`/home/invoices/${j.id}`);
+    const r = await send<{ id?: string }>("/api/invoices", { json: { client, contact, title, note, dueDays, asset, lines: lines.map((l) => ({ description: l.description, quantity: Number(l.quantity), unitPrice: l.unitPrice })) }, fallback: "That invoice wasn't made. Try again." });
+    if (!r.ok || !r.data.id) { setBusy(false); setError(r.ok ? "That invoice wasn't made. Try again." : r.error); return; }
+    router.push(`/home/invoices/${r.data.id}`);
   }
 
   return (

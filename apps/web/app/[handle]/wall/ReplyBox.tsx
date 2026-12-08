@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { send as sendRequest } from "@/lib/send";
 
 /** The creator's reply to one note on their own wall: write, change or take back. */
 export function ReplyBox({ id, from, reply }: { id: string; from: string; reply: string | null }) {
@@ -14,12 +15,9 @@ export function ReplyBox({ id, from, reply }: { id: string; from: string; reply:
 
   async function send(method: "PUT" | "DELETE") {
     setBusy(true); setError(null);
-    const r = await fetch(`/api/messages/${id}/reply`, {
-      method, headers: { "content-type": "application/json" }, body: method === "PUT" ? JSON.stringify({ reply: text }) : undefined,
-    }).catch(() => null);
-    const j = (await r?.json().catch(() => ({}))) as { error?: string };
+    const r = await sendRequest(`/api/messages/${id}/reply`, { method, json: method === "PUT" ? { reply: text } : undefined, fallback: "That didn't save. Try again." });
     setBusy(false);
-    if (!r?.ok) { setError(j.error ?? "That didn't save. Check your connection and try again."); return; }
+    if (!r.ok) { setError(r.error); return; }
     setOpen(false);
     if (method === "DELETE") setText("");
     router.refresh();

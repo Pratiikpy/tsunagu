@@ -7,6 +7,7 @@ import type { ShopOrderView } from "@/lib/shop";
 import { Scene } from "../../_ui/Scene";
 import { LocalTime } from "../../_ui/LocalTime";
 import { WaitingNotice } from "../../_ui/WaitingNotice";
+import { send } from "@/lib/send";
 
 const POLL_MS = 4000;
 
@@ -25,10 +26,9 @@ export function OrderStatus({ view, role }: { view: ShopOrderView; role: "buyer"
 
   async function act(action: "send" | "receive") {
     setBusy(true); setError(null);
-    const r = await fetch(`/api/shop/orders/${view.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, note: note.trim() }) }).catch(() => null);
-    const j = (await r?.json().catch(() => ({}))) as { error?: string };
+    const r = await send(`/api/shop/orders/${view.id}`, { method: "PATCH", json: { action, note: note.trim() } });
     setBusy(false);
-    if (!r?.ok) { setError(j.error ?? "That didn't work. Try again."); return; }
+    if (!r.ok) { setError(r.error); return; }
     router.refresh();
   }
 

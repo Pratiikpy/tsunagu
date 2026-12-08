@@ -9,6 +9,7 @@ import { ShareTools } from "../../_ui/ShareTools";
 import { Scene } from "../../_ui/Scene";
 import { LocalPrice } from "../../_ui/LocalPrice";
 import { friendlyError, PersonError } from "@/lib/person-error";
+import { send } from "@/lib/send";
 
 const POLL_MS = 4000;
 
@@ -35,10 +36,9 @@ export function Tab({ view, me, inviteUrl, settings, rpId }: { view: LedgerView;
 
   async function addExpense() {
     setError(null); setStep("Adding…");
-    const r = await fetch(`/api/ledgers/${view.id}/entries`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ description, amount, paidBy, sharedBy: [...sharedBy] }) }).catch(() => null);
-    const j = (await r?.json().catch(() => ({}))) as { error?: string };
+    const r = await send(`/api/ledgers/${view.id}/entries`, { json: { description, amount, paidBy, sharedBy: [...sharedBy] } });
     setStep(null);
-    if (!r?.ok) { setError(j.error ?? "That didn't work. Try again."); return; }
+    if (!r.ok) { setError(r.error); return; }
     setDescription(""); setAmount("");
     router.refresh();
   }

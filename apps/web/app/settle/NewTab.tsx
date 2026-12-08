@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { send } from "@/lib/send";
 
 export function NewTab() {
   const router = useRouter();
@@ -10,10 +11,9 @@ export function NewTab() {
   const [error, setError] = useState<string | null>(null);
   async function handleCreate() {
     setBusy(true); setError(null);
-    const r = await fetch("/api/ledgers", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title }) }).catch(() => null);
-    const j = (await r?.json().catch(() => ({}))) as { id?: string; error?: string };
-    if (!r?.ok || !j.id) { setBusy(false); setError(j.error ?? "That didn't work. Try again."); return; }
-    router.push(`/settle/${j.id}`);
+    const r = await send<{ id?: string }>("/api/ledgers", { json: { title } });
+    if (!r.ok || !r.data.id) { setBusy(false); setError(r.ok ? "That didn't work. Try again." : r.error); return; }
+    router.push(`/settle/${r.data.id}`);
   }
   return (
     <div className="card" style={{ gap: 8 }}>

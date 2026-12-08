@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { send } from "@/lib/send";
 
 export function JoinTab({ slug, title, signedIn }: { slug: string; title: string; signedIn: boolean }) {
   const router = useRouter();
@@ -10,10 +11,9 @@ export function JoinTab({ slug, title, signedIn }: { slug: string; title: string
   const [busy, setBusy] = useState(false);
   async function handleJoin() {
     setBusy(true); setError(null);
-    const r = await fetch(`/api/ledgers/join/${slug}`, { method: "POST" }).catch(() => null);
-    const j = (await r?.json().catch(() => ({}))) as { id?: string; error?: string };
-    if (!r?.ok || !j.id) { setBusy(false); setError(j.error ?? "That didn't work. Try again."); return; }
-    router.push(`/settle/${j.id}`);
+    const r = await send<{ id?: string }>(`/api/ledgers/join/${slug}`);
+    if (!r.ok || !r.data.id) { setBusy(false); setError(r.ok ? "That didn't work. Try again." : r.error); return; }
+    router.push(`/settle/${r.data.id}`);
   }
   return (
     <main className="pocket-body" style={{ gap: 14 }}>

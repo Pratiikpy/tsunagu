@@ -8,13 +8,15 @@ import { AssetChoice } from "../../../_ui/AssetChoice";
 import { ICONS as EDIT } from "../../../_boards/C_EditTip";
 import { Svg } from "../../../_ui/Svg";
 import { EditorShell, useEditorExit } from "./EditorShell";
+import { RemoveBlock, useBlockSave } from "./blockSave";
 import { usePriceUnit } from "../../../_ui/PriceUnit";
 
-type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; title: string; price: string; perks: string[]; description: string; members: number; asset: AssetId; rusdAvailable: boolean; /** Why the asset can no longer change (the block has taken money), or null. */ assetLocked?: string | null };
+type Props = { id: string; version: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; title: string; price: string; perks: string[]; description: string; members: number; asset: AssetId; rusdAvailable: boolean; /** Why the asset can no longer change (the block has taken money), or null. */ assetLocked?: string | null };
 
 /** Set up a membership (design board C_EditClub). */
-export function ClubEditor({ asset: initialAsset, rusdAvailable, assetLocked = null, id, local, status, title: initialTitle, price: initialPrice, perks: initialPerks, description: initialDescription, members }: Props) {
+export function ClubEditor({ asset: initialAsset, rusdAvailable, assetLocked = null, id, version, local, status, title: initialTitle, price: initialPrice, perks: initialPerks, description: initialDescription, members }: Props) {
   const exit = useEditorExit();
+  const blockSave = useBlockSave(id, version);
   const [title, setTitle] = useState(initialTitle);
   const [asset, setAsset] = useState<AssetId>(initialAsset);
   const pu = usePriceUnit(local, { ckbExample: "10" }, asset);
@@ -32,19 +34,9 @@ export function ClubEditor({ asset: initialAsset, rusdAvailable, assetLocked = n
   async function handleSave(nextStatus: "live" | "hidden") {
     if (problem || shannons === null) { setError(problem); return; }
     setBusy(true); setError(null);
-    const r = await fetch(`/api/blocks/${id}`, {
-      method: "PATCH", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ title, asset, status: nextStatus, config: { price: shannons.toString(), perks: clean, description: description.trim(), local: pu.local({ price }) } }),
-    }).catch(() => null);
-    const j = (await r?.json().catch(() => ({}))) as { error?: string };
-    if (!r?.ok) { setBusy(false); setError(j.error ?? "That didn't save. Try again."); return; }
+    const r = await blockSave.save({ title, asset, status: nextStatus, config: { price: shannons.toString(), perks: clean, description: description.trim(), local: pu.local({ price }) } });
+    if (!r.ok) { setBusy(false); setError(r.error); return; }
     exit("saved");
-  }
-  async function handleRemove() {
-    setBusy(true);
-    const r = await fetch(`/api/blocks/${id}`, { method: "DELETE" }).catch(() => null);
-    if (!r?.ok) { setBusy(false); setError("That didn't work. Try again."); return; }
-    exit("removed");
   }
 
   return (
@@ -76,7 +68,7 @@ export function ClubEditor({ asset: initialAsset, rusdAvailable, assetLocked = n
         </button>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
           {status === "live" && <button type="button" className="btn second plain" disabled={busy} onClick={() => handleSave("hidden")}>Hide from page</button>}
-          <button type="button" className="btn second plain" disabled={busy} onClick={handleRemove} style={{ gridColumn: status === "live" ? undefined : "1 / -1" }}>Remove</button>
+          <RemoveBlock id={id} title={title} disabled={busy} style={{ gridColumn: status === "live" ? undefined : "1 / -1" }} onRemoved={() => exit("removed")} onError={setError} />
         </div>
     </EditorShell>
   );

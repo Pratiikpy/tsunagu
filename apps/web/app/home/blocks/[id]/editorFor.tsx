@@ -6,10 +6,11 @@ import { and, eq } from "drizzle-orm";
 import { mediaAssets } from "@tsunagu/db";
 import { db, pocketSettings, rp } from "@/lib/server";
 import { listUnlockBlocks } from "@/lib/unlocks";
-import { listShopBlocks, unitsLeft, unitsTaken } from "@/lib/shop";
+import { listShopBlocks, unitsTaken } from "@/lib/shop";
 import { listMembershipBlocks, memberCount } from "@/lib/memberships";
 import { listMeteredBlocks } from "@/lib/metered";
 import { apiMonth, listApiBlocks } from "@/lib/api-access";
+import { storedBlockVersion } from "@/lib/block-version";
 import { AskEditor } from "./AskEditor";
 import { UnlockEditor } from "./UnlockEditor";
 import { ShopEditor } from "./ShopEditor";
@@ -25,36 +26,39 @@ interface Owner { id: string; handle: string | null; displayName: string }
  * hers or isn't an editable block. Used by the block's own page and by the desktop builder.
  */
 export async function editorFor(user: Owner, id: string): Promise<ReactNode | null> {
+  // What the editor opens on: its save is refused if the block changes elsewhere meanwhile.
+  const version = await storedBlockVersion(user.id, id);
+  if (!version) return null;
   const api = (await listApiBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
   if (api) {
     const month = await apiMonth(api.id);
-    return <ApiEditor assetLocked={await assetLockReason(api.id, api.asset)} local={api.local ?? null} asset={api.asset} rusdAvailable={Boolean(pocketSettings.rusd)} id={api.id} status={api.status} title={api.title} price={api.config.pricePerRequest.toString()} scopes={[...api.config.scopes]} description={api.config.description}
+    return <ApiEditor version={version} assetLocked={await assetLockReason(api.id, api.asset)} local={api.local ?? null} asset={api.asset} rusdAvailable={Boolean(pocketSettings.rusd)} id={api.id} status={api.status} title={api.title} price={api.config.pricePerRequest.toString()} scopes={[...api.config.scopes]} description={api.config.description}
       address={`${rp.origin}/api/x/${user.handle}`} month={{ calls: month.calls, earned: formatTotals(month.totals) }} />;
   }
   const story = (await listMeteredBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
   if (story) {
     const first = story.config.chapters[0]?.assetId;
     const [wrap] = first ? await db.select({ creatorWrap: mediaAssets.creatorWrap }).from(mediaAssets).where(and(eq(mediaAssets.id, first), eq(mediaAssets.userId, user.id))) : [];
-    return <MeteredEditor firstChapterWrap={wrap?.creatorWrap ?? null} assetLocked={await assetLockReason(story.id, story.asset)} local={story.local ?? null} asset={story.asset} rusdAvailable={Boolean(pocketSettings.rusd)} id={story.id} status={story.status} title={story.title} config={{ ...story.config, pricePerChapter: story.config.pricePerChapter.toString() }} settings={pocketSettings} rpId={rp.id} />;
+    return <MeteredEditor version={version} firstChapterWrap={wrap?.creatorWrap ?? null} assetLocked={await assetLockReason(story.id, story.asset)} local={story.local ?? null} asset={story.asset} rusdAvailable={Boolean(pocketSettings.rusd)} id={story.id} status={story.status} title={story.title} config={{ ...story.config, pricePerChapter: story.config.pricePerChapter.toString() }} settings={pocketSettings} rpId={rp.id} />;
   }
   const club = (await listMembershipBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
   if (club) {
-    return <ClubEditor assetLocked={await assetLockReason(club.id, club.asset)} local={club.local ?? null} asset={club.asset} rusdAvailable={Boolean(pocketSettings.rusd)} id={club.id} status={club.status} title={club.title} price={club.config.price.toString()} perks={[...club.config.perks]} description={club.config.description} members={await memberCount(club.id)} />;
+    return <ClubEditor version={version} assetLocked={await assetLockReason(club.id, club.asset)} local={club.local ?? null} asset={club.asset} rusdAvailable={Boolean(pocketSettings.rusd)} id={club.id} status={club.status} title={club.title} price={club.config.price.toString()} perks={[...club.config.perks]} description={club.config.description} members={await memberCount(club.id)} />;
   }
   const shop = (await listShopBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
   if (shop) {
     const c = shop.config;
-    return <ShopEditor assetLocked={await assetLockReason(shop.id, shop.asset)} local={shop.local ?? null} asset={shop.asset} rusdAvailable={Boolean(pocketSettings.rusd)} id={shop.id} status={shop.status} title={shop.title} left={unitsLeft(c, await unitsTaken(shop.id))}
+    return <ShopEditor version={version} assetLocked={await assetLockReason(shop.id, shop.asset)} local={shop.local ?? null} asset={shop.asset} rusdAvailable={Boolean(pocketSettings.rusd)} id={shop.id} status={shop.status} title={shop.title} taken={await unitsTaken(shop.id)}
       payUrl={`${rp.origin}/${user.handle}/shop?b=${shop.id}`} embedUrl={`${rp.origin}/embed/${user.handle}/${shop.id}`}
       config={{ price: c.price.toString(), stock: c.stock, description: c.description, maxPerOrder: c.maxPerOrder, photo: c.photo, delivery: c.delivery.map((d) => ({ ...d, fee: d.fee.toString() })) }} />;
   }
   const unlock = (await listUnlockBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
   if (unlock) {
-    return <UnlockEditor assetLocked={await assetLockReason(unlock.id, unlock.asset)} local={unlock.local ?? null} asset={unlock.asset} rusdAvailable={Boolean(pocketSettings.rusd)} id={unlock.id} status={unlock.status} title={unlock.title} config={{ ...unlock.config, price: unlock.config.price.toString() }} settings={pocketSettings} rpId={rp.id} />;
+    return <UnlockEditor version={version} assetLocked={await assetLockReason(unlock.id, unlock.asset)} local={unlock.local ?? null} asset={unlock.asset} rusdAvailable={Boolean(pocketSettings.rusd)} id={unlock.id} status={unlock.status} title={unlock.title} config={{ ...unlock.config, price: unlock.config.price.toString() }} settings={pocketSettings} rpId={rp.id} />;
   }
   const ask = (await listAskBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
   if (ask) {
-    return <AskEditor assetLocked={await assetLockReason(ask.id, ask.asset)} local={ask.local ?? null} asset={ask.asset} rusdAvailable={Boolean(pocketSettings.rusd)} id={ask.id} status={ask.status} name={user.displayName || user.handle || "me"} initial={{
+    return <AskEditor version={version} assetLocked={await assetLockReason(ask.id, ask.asset)} local={ask.local ?? null} asset={ask.asset} rusdAvailable={Boolean(pocketSettings.rusd)} id={ask.id} status={ask.status} name={user.displayName || user.handle || "me"} initial={{
       title: ask.title, price: ask.config.price.toString(), daysToAnswer: ask.config.daysToAnswer, maxOpen: ask.config.maxOpen, creatorPledgeKey: ask.config.creatorPledgeKey,
       // Times that have passed drop off, so saving never trips over them.
       kind: ask.config.kind, sessionMinutes: ask.config.sessionMinutes, slots: ask.config.slots.filter((s) => Date.parse(s) > Date.now()),
@@ -63,7 +67,7 @@ export async function editorFor(user: Owner, id: string): Promise<ReactNode | nu
   const block = (await listBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
   if (!block) return null;
   return (
-    <TipEditor assetLocked={await assetLockReason(block.id, block.asset)} local={block.local ?? null} id={block.id} status={block.status} name={user.displayName || user.handle || "me"}
+    <TipEditor version={version} assetLocked={await assetLockReason(block.id, block.asset)} local={block.local ?? null} id={block.id} status={block.status}
       asset={block.asset} rusdAvailable={Boolean(pocketSettings.rusd)} initial={{
       title: block.title, amounts: block.config.amounts.map(String), anyAmount: block.config.anyAmount,
       messages: block.config.messages, thankYou: block.config.thankYou,

@@ -11,10 +11,11 @@ import { ICONS as EDIT } from "../../../_boards/C_EditTip";
 import { ImagePicker } from "../../../_ui/ImagePicker";
 import { Svg } from "../../../_ui/Svg";
 import { EditorShell, useEditorExit } from "./EditorShell";
+import { RemoveBlock, useBlockSave } from "./blockSave";
 import { usePriceUnit } from "../../../_ui/PriceUnit";
 import { friendlyError, PersonError } from "@/lib/person-error";
 
-type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; title: string; config: Omit<UnlockConfig, "price"> & { price: string }; settings: PocketSettings; rpId: string; asset: AssetId; rusdAvailable: boolean; /** Why the asset can no longer change (the block has taken money), or null. */ assetLocked?: string | null };
+type Props = { id: string; version: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; title: string; config: Omit<UnlockConfig, "price"> & { price: string }; settings: PocketSettings; rpId: string; asset: AssetId; rusdAvailable: boolean; /** Why the asset can no longer change (the block has taken money), or null. */ assetLocked?: string | null };
 
 const sizeLabel = (n: number) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
@@ -22,8 +23,9 @@ const sizeLabel = (n: number) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} 
  * Set up an unlock (design board C_EditUnlock). The file is encrypted in this browser before it is
  * uploaded; Tsunagu stores only ciphertext and cannot open it.
  */
-export function UnlockEditor({ asset: initialAsset, rusdAvailable, assetLocked = null, id, local, status, title: initialTitle, config, settings, rpId }: Props) {
+export function UnlockEditor({ asset: initialAsset, rusdAvailable, assetLocked = null, id, version, local, status, title: initialTitle, config, settings, rpId }: Props) {
   const exit = useEditorExit();
+  const blockSave = useBlockSave(id, version);
   const [title, setTitle] = useState(initialTitle);
   const [asset, setAsset] = useState<AssetId>(initialAsset);
   const pu = usePriceUnit(local, { ckbExample: "5" }, asset);
@@ -50,18 +52,14 @@ export function UnlockEditor({ asset: initialAsset, rusdAvailable, assetLocked =
         const pocket = await getPocket(settings, kitKey, false);
         if (!pocket?.channelId) throw new PersonError("Set up your pocket first: that is where unlocks are paid.");
         setStep(`Encrypting ${file.name} on this device…`);
-        await uploadUnlockFile(id, file, kitKey);
+        blockSave.carryOn((await uploadUnlockFile(id, file, kitKey)).version);
         setStep("Getting it ready to sell…");
         await pocket.fillHashPool();
         await sealUnlockKeys(pocket, kitKey);
       }
       setStep("Saving…");
-      const r = await fetch(`/api/blocks/${id}`, {
-        method: "PATCH", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ title, asset, config: { price: shannons.toString(), description, cover, local: pu.local({ price }) }, status: nextStatus }),
-      });
-      const j = (await r.json().catch(() => ({}))) as { error?: string };
-      if (!r.ok) throw new PersonError(j.error ?? "That didn't save. Try again.");
+      const r = await blockSave.save({ title, asset, config: { price: shannons.toString(), description, cover, local: pu.local({ price }) }, status: nextStatus });
+      if (!r.ok) throw new PersonError(r.error);
       exit("saved");
     } catch (e) {
       setStep(null);
@@ -69,12 +67,6 @@ export function UnlockEditor({ asset: initialAsset, rusdAvailable, assetLocked =
     }
   }
 
-  async function handleRemove() {
-    setStep("Removing…");
-    const r = await fetch(`/api/blocks/${id}`, { method: "DELETE" }).catch(() => null);
-    if (!r?.ok) { setStep(null); setError("That didn't work. Try again."); return; }
-    exit("removed");
-  }
 
   return (
     <EditorShell art="/art/boardceditunlock-1.svg" title="Unlock" jp="ひらく" backIcon={EDIT[0]}>
@@ -107,7 +99,7 @@ export function UnlockEditor({ asset: initialAsset, rusdAvailable, assetLocked =
         </button>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
           {status === "live" && <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={() => handleSave("hidden")}>Hide from page</button>}
-          <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={handleRemove} style={{ gridColumn: status === "live" ? undefined : "1 / -1" }}>Remove</button>
+          <RemoveBlock id={id} title={title} disabled={Boolean(step)} style={{ gridColumn: status === "live" ? undefined : "1 / -1" }} onRemoved={() => exit("removed")} onError={setError} />
         </div>
     </EditorShell>
   );

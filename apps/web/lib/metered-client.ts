@@ -31,11 +31,11 @@ function mediaDuration(file: File): Promise<number> {
 }
 
 /** Encrypt a chapter here and upload only ciphertext; a free first chapter also sends its key. */
-export async function uploadChapter(blockId: string, file: File, title: string, kitKey: CryptoKey, free: boolean): Promise<void> {
+export async function uploadChapter(blockId: string, file: File, title: string, kitKey: CryptoKey, free: boolean): Promise<{ version: string | null }> {
   const durationMs = await mediaDuration(file);
   const key = newContentKey();
   const sealed = await encryptFile(new Uint8Array(await file.arrayBuffer()), key);
-  await json(await fetch(`/api/metered/${blockId}/chapters`, {
+  const j = await json<{ version?: string | null }>(await fetch(`/api/metered/${blockId}/chapters`, {
     method: "POST",
     headers: {
       "content-type": "application/octet-stream", "x-creator-wrap": await wrapForCreator(kitKey, key), "x-chapter-title": encodeURIComponent(title),
@@ -43,6 +43,7 @@ export async function uploadChapter(blockId: string, file: File, title: string, 
     },
     body: new Blob([new Uint8Array(sealed)]),
   }));
+  return { version: j.version ?? null };
 }
 
 /** Pay for one chapter from this pocket. */

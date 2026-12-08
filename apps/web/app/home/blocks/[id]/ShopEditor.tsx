@@ -9,27 +9,33 @@ import { ImagePicker } from "../../../_ui/ImagePicker";
 import { ShareTools } from "../../../_ui/ShareTools";
 import { Svg } from "../../../_ui/Svg";
 import { EditorShell, useEditorExit } from "./EditorShell";
+import { RemoveBlock, useBlockSave } from "./blockSave";
 import { usePriceUnit } from "../../../_ui/PriceUnit";
 
 interface DraftOption { id: string; kind: "meetup" | "courier"; label: string; fee: string }
 type Props = {
   local?: LocalPricing | null;
-  id: string; status: "draft" | "live" | "hidden"; title: string; config: { price: string; stock: number | null; description: string; maxPerOrder: number; photo: string | null; delivery: DraftOption[] };
-  payUrl: string; embedUrl: string; left: number | null;
+  id: string; version: string; status: "draft" | "live" | "hidden"; title: string; config: { price: string; stock: number | null; description: string; maxPerOrder: number; photo: string | null; delivery: DraftOption[] };
+  payUrl: string; embedUrl: string; /** Units bought or held right now, which count against the stock. */ taken: number;
   asset: AssetId; rusdAvailable: boolean; /** Why the asset can no longer change (the block has taken money), or null. */ assetLocked?: string | null;
 };
 
 
 /** Edit a shop item (design board C_EditShop). Once it is live, its link, QR code and embed appear. */
-export function ShopEditor({ asset: initialAsset, rusdAvailable, assetLocked = null, id, status, title: initialTitle, config, payUrl, embedUrl, left, local }: Props) {
+export function ShopEditor({ asset: initialAsset, rusdAvailable, assetLocked = null, id, version, status, title: initialTitle, config, payUrl, embedUrl, taken, local }: Props) {
   const [asset, setAsset] = useState<AssetId>(initialAsset);
   const pu = usePriceUnit(local, { noun: "Prices and fees", ckbExample: "12 or 2.5" }, asset);
   const ckb = (t: string): bigint | null => pu.parse(t);
   const exit = useEditorExit();
+  const blockSave = useBlockSave(id, version);
   const [title, setTitle] = useState(initialTitle);
   const [price, setPrice] = useState(() => pu.initialText(config.price, "price"));
   const [limited, setLimited] = useState(config.stock !== null);
   const [stock, setStock] = useState(String(config.stock ?? 10));
+  // Worked out from what is typed, so it never disagrees with the stock beside it (QA area B).
+  const typedStock = /^\d+$/.test(stock.trim()) ? Number(stock.trim()) : null;
+  const stockLine = taken === 0 || typedStock === null ? "Sells out when this many are bought"
+    : `${taken} sold or held, so ${Math.max(0, typedStock - taken)} left to sell`;
   const [maxPerOrder, setMaxPerOrder] = useState(String(config.maxPerOrder));
   const [description, setDescription] = useState(config.description);
   const [photo, setPhoto] = useState<string | null>(config.photo);
@@ -53,19 +59,9 @@ export function ShopEditor({ asset: initialAsset, rusdAvailable, assetLocked = n
   async function handleSave(nextStatus: "live" | "hidden") {
     if (problem || !draft) { setError(problem); return; }
     setBusy(true); setError(null);
-    const r = await fetch(`/api/blocks/${id}`, {
-      method: "PATCH", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ title, asset, status: nextStatus, config: { ...draft, price: draft.price.toString(), delivery: draft.delivery.map((d) => ({ ...d, fee: d.fee.toString() })), local: pu.local({ price, "delivery[].fee": options.map((o) => (o.kind === "meetup" ? "0" : o.fee)) }) } }),
-    }).catch(() => null);
-    const j = (await r?.json().catch(() => ({}))) as { error?: string };
-    if (!r?.ok) { setBusy(false); setError(j.error ?? "That didn't save. Try again."); return; }
+    const r = await blockSave.save({ title, asset, status: nextStatus, config: { ...draft, price: draft.price.toString(), delivery: draft.delivery.map((d) => ({ ...d, fee: d.fee.toString() })), local: pu.local({ price, "delivery[].fee": options.map((o) => (o.kind === "meetup" ? "0" : o.fee)) }) } });
+    if (!r.ok) { setBusy(false); setError(r.error); return; }
     exit("saved");
-  }
-  async function handleRemove() {
-    setBusy(true);
-    const r = await fetch(`/api/blocks/${id}`, { method: "DELETE" }).catch(() => null);
-    if (!r?.ok) { setBusy(false); setError("That didn't work. Try again."); return; }
-    exit("removed");
   }
 
   return (
@@ -81,7 +77,7 @@ export function ShopEditor({ asset: initialAsset, rusdAvailable, assetLocked = n
           <label className="form-field"><span>Most per order</span><input inputMode="numeric" value={maxPerOrder} onChange={(e) => setMaxPerOrder(e.target.value)} max={SHOP_MAX_PER_ORDER} /></label>
         </div>
         <div className="card toggles">
-          <label><span><strong>Limited stock</strong><span className="sub">{limited ? (left === null ? "Sells out when this many are bought" : `${left} left to sell right now`) : "No limit"}</span></span>
+          <label><span><strong>Limited stock</strong><span className="sub">{limited ? stockLine : "No limit"}</span></span>
             <input type="checkbox" checked={limited} onChange={(e) => setLimited(e.target.checked)} /></label>
         </div>
         {limited && <label className="form-field"><span>In stock</span><input inputMode="numeric" value={stock} onChange={(e) => setStock(e.target.value)} /></label>}
@@ -110,7 +106,7 @@ export function ShopEditor({ asset: initialAsset, rusdAvailable, assetLocked = n
         </button>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
           {status === "live" && <button type="button" className="btn second plain" disabled={busy} onClick={() => handleSave("hidden")}>Hide from page</button>}
-          <button type="button" className="btn second plain" disabled={busy} onClick={handleRemove} style={{ gridColumn: status === "live" ? undefined : "1 / -1" }}>Remove</button>
+          <RemoveBlock id={id} title={title} disabled={busy} style={{ gridColumn: status === "live" ? undefined : "1 / -1" }} onRemoved={() => exit("removed")} onError={setError} />
         </div>
     </EditorShell>
   );

@@ -28,6 +28,11 @@ describe("when she changes the name on her page", () => {
   test("other kinds of block have no name in their title", () => {
     expect(renamedBlockTitle("Something special", "unlock", ["audmxd7r51f"], "Hana")).toBeNull();
   });
+  test("a commission or booking title made from the handle follows the new name (QA area B)", () => {
+    expect(renamedBlockTitle("Commission bcmxebo1vy", "ask", ["", "bcmxebo1vy"], "Hana's Matcha Stall")).toBe("Commission Hana's Matcha Stall");
+    expect(renamedBlockTitle("Book a session with bcmxebo1vy", "ask", ["bcmxebo1vy"], "Hana")).toBe("Book a session with Hana");
+    expect(renamedBlockTitle("Commission Kei", "ask", ["bcmxebo1vy"], "Hana")).toBeNull();
+  });
   test("the same name again changes nothing", () => {
     expect(renamedBlockTitle("Send Hana a treat", "tip", ["Hana"], "Hana")).toBeNull();
   });

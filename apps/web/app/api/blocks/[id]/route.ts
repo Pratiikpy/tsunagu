@@ -2,6 +2,7 @@ import { and, eq, ne } from "drizzle-orm";
 import { localPricingFromJson, apiAccessConfigFromJson, apiAccessConfigToJson, validateApiAccessConfig, meteredConfigFromJson, meteredConfigToJson, validateMeteredConfig, membershipConfigFromJson, membershipConfigToJson, validateMembershipConfig, shopConfigFromJson, shopConfigToJson, validateShopConfig, askConfigFromJson, askConfigToJson, tipConfigFromJson, tipConfigToJson, unlockConfigFromJson, unlockConfigToJson, validateAskConfig, validateBlockTitle, validateTipConfig, validateUnlockConfig, imageIdOf } from "@tsunagu/core";
 import { blocks, images } from "@tsunagu/db";
 import { assetLockReason } from "@/lib/blocks";
+import { BLOCK_CHANGED, blockVersion } from "@/lib/block-version";
 import { db, jsonError, pocketSettings, requireUser } from "@/lib/server";
 
 /**
@@ -31,8 +32,11 @@ export async function PATCH(request: Request, { params }: Params) {
   if (!user) return error;
   const block = await ownBlock(user.id, (await params).id);
   if (!block) return jsonError(404, "No such block");
-  const body = (await request.json().catch(() => null)) as { title?: unknown; config?: unknown; status?: unknown; asset?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { title?: unknown; config?: unknown; status?: unknown; asset?: unknown; version?: unknown } | null;
   if (!body) return jsonError(400, "Malformed request");
+  // An editor sends the version it opened; a newer save from elsewhere refuses this one rather
+  // than being quietly undone by it. (Showing or hiding alone sends none: it changes nothing typed.)
+  if (body.version !== undefined && body.version !== blockVersion(block)) return Response.json({ error: BLOCK_CHANGED, code: "changed" }, { status: 409 });
   const patch: Partial<typeof blocks.$inferInsert> = {};
   // Limits are stated in what the block is priced in: the asset being set, else its own.
   const sym = (body.asset === "rusd" || (body.asset === undefined && block.currency === "rusd")) ? "RUSD" : "CKB";
@@ -146,7 +150,8 @@ export async function PATCH(request: Request, { params }: Params) {
   }
   if (Object.keys(patch).length === 0) return jsonError(400, "Nothing to change");
   await db.update(blocks).set(patch).where(eq(blocks.id, block.id));
-  return Response.json({ ok: true });
+  // The version this save leaves, so an editor that stays open carries on from it.
+  return Response.json({ ok: true, version: blockVersion({ title: patch.title ?? block.title, config: patch.config ?? block.config, currency: patch.currency ?? block.currency }) });
 }
 
 /** Remove a block from the page. Its past payments and receipts are kept. */

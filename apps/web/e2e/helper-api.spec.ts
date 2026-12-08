@@ -41,16 +41,24 @@ test("an app pays per request over HTTP 402 and the creator's helper receives it
   const creator = await person(await browser.newContext(info.project.use), "u", errors);
   const page = creator.page;
 
+  // Access for apps with nothing to read can't be turned on, and nobody can be charged for it (QA area E, finding 4).
+  await page.goto("/home/add");
+  await page.getByRole("button", { name: /^Access for apps/ }).click();
+  await expect(page).toHaveURL(/\/home\/blocks\/[0-9a-f-]{36}$/);
+  const editor = page.url();
+  const address = new URL((await page.getByTestId("api-address").textContent())!).pathname;
+  await page.getByRole("button", { name: "Save and turn it on" }).click();
+  await expect(page.locator(".alert")).toContainText("nothing for apps to read");
+  await page.screenshot({ path: `e2e-shots/${info.project.name}-55a-api-nothing-to-read.png`, fullPage: true });
+  expect((await page.request.get(address)).status(), "access that is off sells nothing").toBe(404);
+
   // Something to sell, and access for apps at 0.1 CKB a request (catalogue and stock).
   await page.goto("/home/add");
   await page.getByRole("button", { name: /^Shop item/ }).click();
   await page.getByLabel("Item name").fill("Winter sticker pack");
   await page.getByRole("button", { name: "Save and put it on my page" }).click();
   await expect(page.getByTestId("home-shop-block")).toBeVisible({ timeout: 60_000 });
-  await page.goto("/home/add");
-  await page.getByRole("button", { name: /^Access for apps/ }).click();
-  await expect(page).toHaveURL(/\/home\/blocks\/[0-9a-f-]{36}$/);
-  const address = new URL((await page.getByTestId("api-address").textContent())!).pathname;
+  await page.goto(editor);
   await page.getByRole("button", { name: "Save and turn it on" }).click();
   await expect(page.getByTestId("home-api-block")).toContainText("On");
 
@@ -77,8 +85,11 @@ test("an app pays per request over HTTP 402 and the creator's helper receives it
   const quote = await page.request.get(address);
   expect(quote.status()).toBe(402);
   expect(quote.headers()["www-authenticate"]).toContain("Payment");
-  const q = (await quote.json()) as { invoice: string; paymentHash: string; priceCkb: string; maxFeeAmount: string; maxFeeRate: string };
+  const q = (await quote.json()) as { invoice: string; paymentHash: string; priceCkb: string; maxFeeAmount: string; maxFeeRate: string; returns: { description: string; counts: { items: number } } };
   expect(q.priceCkb).toBe("0.1");
+  // The unpaid quote says what paying buys.
+  expect(q.returns.counts.items).toBe(1);
+  expect(q.returns.description).toContain("1 shop item");
   // The request is routed to the helper pocket, not the away phone.
   const db = new pg.Client({ connectionString: env.DATABASE_URL });
   await db.connect();
@@ -106,6 +117,17 @@ test("an app pays per request over HTTP 402 and the creator's helper receives it
   await expect(page.getByTestId("helper-received")).toHaveText("0.099 CKB", { timeout: 30_000 });
   // The app paid at most the quoted 0.1 CKB: the creator's 0.099 plus Tsunagu's 1% of it.
   expect(agentBefore - (await agentCkb())).toBe(9_900_000n + 99_000n);
+  // The receipt names the fee as the cap it is: the app's node chose the routing fee (QA area E, finding 7).
+  const rdb = new pg.Client({ connectionString: env.DATABASE_URL });
+  await rdb.connect();
+  const slug = (await rdb.query<{ slug: string }>("select r.public_slug as slug from receipts r join payment_requests p on p.id = r.payment_request_id where p.payment_hash = $1", [q.paymentHash])).rows[0]!.slug;
+  await rdb.end();
+  const receiptPage = await page.context().newPage();
+  await receiptPage.goto(`/r/${slug}`);
+  await expect(receiptPage.getByTestId("receipt-app-fee")).toContainText("never more than 0.001 CKB");
+  await expect(receiptPage.locator(".ticket-row").filter({ hasText: "Paid" })).toContainText("At most 0.1 CKB");
+  await receiptPage.screenshot({ path: `e2e-shots/${info.project.name}-55b-api-receipt.png`, fullPage: true });
+  await receiptPage.close();
   await page.screenshot({ path: `e2e-shots/${info.project.name}-55-helper-on.png`, fullPage: true });
 
   // Settings tells the truth about the helper (QA area A, finding 7: "On" with no helper page open).

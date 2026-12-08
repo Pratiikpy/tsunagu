@@ -111,6 +111,12 @@ test.describe("RUSD access for apps (dev chain)", () => {
     const stop = startMining();
     const creator = await rusdPerson(browser, info, "rah", errors);
     const page = creator.page;
+    // Something for apps to read: access with nothing to read can't be turned on (QA area E, finding 4).
+    await page.goto("/home/add");
+    await page.getByRole("button", { name: /^Shop item/ }).click();
+    await page.getByLabel("Item name").fill("Winter sticker pack");
+    await page.getByRole("button", { name: "Save and put it on my page" }).click();
+    await expect(page.getByTestId("home-shop-block")).toBeVisible({ timeout: 60_000 });
     await page.goto("/home/add");
     await page.getByRole("button", { name: /^Access for apps/ }).click();
     await expect(page).toHaveURL(/\/home\/blocks\/[0-9a-f-]{36}$/);

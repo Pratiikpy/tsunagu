@@ -43,6 +43,32 @@ export async function apiPayload(userId: string, handle: string, config: ApiAcce
   return out;
 }
 
+/** How many of each thing a paid call would return now, by the names the answer uses. */
+export function apiCounts(payload: Record<string, unknown>): { items: number; unlocks: number; groupOrders: number } {
+  const n = (v: unknown) => (Array.isArray(v) ? v.length : 0);
+  return { items: n(payload.items), unlocks: n(payload.unlocks), groupOrders: n(payload.groupOrders) };
+}
+
+/**
+ * True when a paid call would return nothing to read: no item, unlock or group order in the scopes
+ * the creator shares. An app is never charged for that (QA area E, finding 4).
+ */
+export function apiServesNothing(payload: Record<string, unknown>): boolean {
+  const c = apiCounts(payload);
+  return c.items + c.unlocks + c.groupOrders === 0;
+}
+
+/** What a paid call returns, in words, for the unpaid quote. */
+export function apiReturnsSentence(config: ApiAccessConfig, payload: Record<string, unknown>): string {
+  const c = apiCounts(payload);
+  const parts: string[] = [];
+  if (config.scopes.includes("catalogue")) parts.push(`${c.items} shop item${c.items === 1 ? "" : "s"} with prices and pay links, ${c.unlocks} unlock${c.unlocks === 1 ? "" : "s"}`);
+  else if (config.scopes.includes("stock")) parts.push(`${c.items} shop item${c.items === 1 ? "" : "s"}`);
+  if (config.scopes.includes("stock")) parts.push("stock left for each item");
+  if (config.scopes.includes("group_orders")) parts.push(`${c.groupOrders} group order${c.groupOrders === 1 ? "" : "s"} with how many joined and the deadline`);
+  return `One JSON answer, as of the moment of the call: ${parts.join("; ")}.`;
+}
+
 /**
  * Paid calls served this calendar month, and what reached the creator for them: `totals` per asset
  * (never added together), and `earned`, the CKB part of it, which is what the editor shows today.

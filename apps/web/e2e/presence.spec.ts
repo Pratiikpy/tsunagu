@@ -64,6 +64,12 @@ test("a pocket that is left, hidden or closed stops counting as connected at onc
   const other = await context.newPage();
   await page.close({ runBeforeUnload: true });
   await expect.poll(connected, { timeout: 4_000, intervals: [250] }).toBe(false);
+  // Something for apps to read: access with nothing to read can't be turned on (QA area E, finding 4).
+  await other.goto("/home/add");
+  await other.getByRole("button", { name: /^Shop item/ }).click();
+  await other.getByLabel("Item name").fill("Winter sticker pack");
+  await other.getByRole("button", { name: "Save and put it on my page" }).click();
+  await expect(other.getByTestId("home-shop-block")).toBeVisible({ timeout: 60_000 });
   await other.goto("/home/add");
   await other.getByRole("button", { name: /^Access for apps/ }).click();
   await expect(other).toHaveURL(/\/home\/blocks\/[0-9a-f-]{36}$/);

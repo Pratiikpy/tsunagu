@@ -1,6 +1,7 @@
 import { and, eq, ne } from "drizzle-orm";
 import { localPricingFromJson, apiAccessConfigFromJson, apiAccessConfigToJson, validateApiAccessConfig, meteredConfigFromJson, meteredConfigToJson, validateMeteredConfig, membershipConfigFromJson, membershipConfigToJson, validateMembershipConfig, shopConfigFromJson, shopConfigToJson, validateShopConfig, askConfigFromJson, askConfigToJson, tipConfigFromJson, tipConfigToJson, unlockConfigFromJson, unlockConfigToJson, validateAskConfig, validateBlockTitle, validateTipConfig, validateUnlockConfig, imageIdOf } from "@tsunagu/core";
 import { blocks, images } from "@tsunagu/db";
+import { apiPayload, apiServesNothing } from "@/lib/api-access";
 import { assetLockReason } from "@/lib/blocks";
 import { db, jsonError, pocketSettings, requireUser } from "@/lib/server";
 
@@ -142,6 +143,13 @@ export async function PATCH(request: Request, { params }: Params) {
     // An unlock goes on the page only once it has its file.
     if (body.status === "live" && block.type === "metered" && (meteredConfigFromJson(patch.config ?? block.config)?.chapters.length ?? 0) < 2) return jsonError(400, "Add at least two chapters");
     if (body.status === "live" && block.type === "unlock" && !unlockConfigFromJson(patch.config ?? block.config)?.assetId) return jsonError(400, "Choose the file fans unlock");
+    // Apps pay for what they read: access with nothing to read would sell an empty answer (QA area E, finding 4).
+    if (body.status === "live" && block.type === "api_access") {
+      const config = apiAccessConfigFromJson(patch.config ?? block.config);
+      if (config && apiServesNothing(await apiPayload(user.id, user.handle ?? "", config))) {
+        return jsonError(400, "There's nothing for apps to read yet. Put a shop item, an unlock or a group order on your page first, or choose what they can read to match.");
+      }
+    }
     patch.status = body.status;
   }
   if (Object.keys(patch).length === 0) return jsonError(400, "Nothing to change");

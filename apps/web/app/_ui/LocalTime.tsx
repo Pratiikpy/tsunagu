@@ -28,8 +28,10 @@ const subscribe = () => () => undefined;
 export function LocalTime({ iso, style = "dateTime" }: { iso: string; style?: Style }) {
   const onClient = useSyncExternalStore(subscribe, () => true, () => false);
   const date = new Date(iso);
+  // A moment in another year says which (QA area B: a 2020 booking time read "1 Jan, 10:00", as if to come).
+  const options = date.getUTCFullYear() === new Date().getUTCFullYear() ? OPTIONS[style] : { ...OPTIONS[style], year: "numeric" as const };
   const text = onClient
-    ? date.toLocaleString(HOUSE_LOCALE, OPTIONS[style])
-    : `${date.toLocaleString(HOUSE_LOCALE, { ...OPTIONS[style], timeZone: "UTC" })}${style === "date" ? "" : " UTC"}`;
+    ? date.toLocaleString(HOUSE_LOCALE, options)
+    : `${date.toLocaleString(HOUSE_LOCALE, { ...options, timeZone: "UTC" })}${style === "date" ? "" : " UTC"}`;
   return <time dateTime={iso}>{text}</time>;
 }

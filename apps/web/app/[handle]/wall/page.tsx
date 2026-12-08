@@ -8,6 +8,7 @@ import { Svg } from "../../_ui/Svg";
 import { mascotFor } from "../../_ui/SupporterFace";
 import { findCreator, publicSupporters, WALL_PAGE, wallPage, wallTeaser } from "../data";
 import { currentUser } from "@/lib/server";
+import { listBlocks } from "@/lib/blocks";
 import { ReplyBox } from "./ReplyBox";
 
 type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ before?: string }> };
@@ -34,7 +35,9 @@ export default async function WallPage({ params, searchParams }: Props) {
   if (!c) notFound();
   const raw = (await searchParams).before;
   const before = raw && !Number.isNaN(Date.parse(raw)) ? new Date(raw) : null;
-  const [entries, { total }, supporters, viewer] = await Promise.all([wallPage(c.id, before), wallTeaser(c.id), publicSupporters(c.id), currentUser()]);
+  const [entries, { total }, supporters, viewer, tipJars] = await Promise.all([wallPage(c.id, before), wallTeaser(c.id), publicSupporters(c.id), currentUser(), listBlocks(c.id, { liveOnly: true })]);
+  // A treat needs a tip jar on the page; without one, the wall points to the page instead of a dead end.
+  const canTreat = tipJars.length > 0;
   const isOwner = viewer?.id === c.id;
   const levelOf = new Map(supporters.map((s) => [s.payerId, supporterLevel(s.total)]));
   const top = supporters.slice(0, TOP_SUPPORTERS);
@@ -63,7 +66,8 @@ export default async function WallPage({ params, searchParams }: Props) {
               {top.map((s, i) => {
                 const level = supporterLevel(s.total);
                 return (
-                  <li key={s.payerId}>
+                  // Keyed by place, not by account: the page sends its keys, and account ids are never public.
+                  <li key={i}>
                     <span className="rank display" aria-hidden="true">{i + 1}</span>
                     <Svg svg={mascotFor(s.name)} />
                     <span className="grow"><strong>{s.name}</strong><span className="sub">{s.notes} {s.notes === 1 ? "note" : "notes"} · {formatTotals(s.totals)}</span></span>
@@ -76,7 +80,7 @@ export default async function WallPage({ params, searchParams }: Props) {
         )}
         {entries.length === 0 ? (
           <p className="lead" style={{ color: "var(--sub)", textAlign: "center", padding: "24px 0" }}>
-            {before ? "That's every note." : `No notes yet. Send ${c.name} a treat and yours will be the first.`}
+            {before ? "That's every note." : canTreat ? `No notes yet. Send ${c.name} a treat and yours will be the first.` : `No notes yet. Notes left with payments on ${c.name}'s page show here.`}
           </p>
         ) : (
           <ul aria-label="Supporter notes" className="wall-list">
@@ -106,8 +110,8 @@ export default async function WallPage({ params, searchParams }: Props) {
         {entries.length === WALL_PAGE && last && (
           <Link href={`/${c.handle}/wall?before=${encodeURIComponent(last.at.toISOString())}`} className="btn second">Older notes</Link>
         )}
-        <Link href={`/${c.handle}/treat`} className="btn" style={{ marginTop: 8 }}><Svg svg={WALL[9]} />Send {c.name} a treat</Link>
-        <Link href={`/${c.handle}`} className="btn second plain"><Svg svg={WALL[10]} />Back to {c.name}&apos;s page</Link>
+        {canTreat && <Link href={`/${c.handle}/treat`} className="btn" style={{ marginTop: 8 }}><Svg svg={WALL[9]} />Send {c.name} a treat</Link>}
+        <Link href={`/${c.handle}`} className={canTreat ? "btn second plain" : "btn"} style={canTreat ? undefined : { marginTop: 8 }}><Svg svg={WALL[10]} />{canTreat ? "Back to" : "See"} {c.name}&apos;s page</Link>
       </main>
     </div>
   );

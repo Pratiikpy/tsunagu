@@ -39,6 +39,19 @@ function limited(key: string, perMinute: number, now: number): boolean {
 function clientAddress(request: NextRequest): string {
   return clientAddressFrom(request.headers.get("x-forwarded-for"), request.headers.get("x-real-ip"), process.env.TRUST_PROXY_HEADERS);
 }
+/**
+ * The same path with its handle in lowercase, or null when it already is (or has none). A handle is
+ * the first part of a public page's path (`/Hana/wall`), or the second of an embed card or a stream
+ * overlay (`/embed/Hana/…`). QA area B: `/BCMXEBO1VY` said "There's no page" for a page that exists.
+ */
+function canonicalHandlePath(pathname: string): string | null {
+  const parts = pathname.split("/");
+  const at = parts[1] === "embed" || parts[1] === "overlay" ? 2 : 1;
+  const part = parts[at];
+  if (!part || !/^[A-Za-z0-9_]{3,30}$/.test(part) || part === part.toLowerCase()) return null;
+  return parts.map((p, i) => (i === at ? p.toLowerCase() : p)).join("/");
+}
+
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const method = request.method.toUpperCase();
@@ -57,6 +70,14 @@ export function proxy(request: NextRequest) {
       return NextResponse.json({ error: "Too many requests. Wait a minute and try again." }, { status: 429, headers: { "retry-after": "60" } });
     }
     return NextResponse.next();
+  }
+
+  // Handles are lowercase, but people type and share them with capitals: send those to the page.
+  const canonical = method === "GET" || method === "HEAD" ? canonicalHandlePath(pathname) : null;
+  if (canonical) {
+    const url = request.nextUrl.clone();
+    url.pathname = canonical;
+    return NextResponse.redirect(url, 308);
   }
 
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");

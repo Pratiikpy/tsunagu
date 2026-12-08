@@ -76,9 +76,24 @@ test("three friends settle a tab: debts simplify and a real payment clears one e
   const tab = tabUrl.replace("/settle/", "");
   const both = await Promise.all([1, 2].map(() => ren.page.request.post(`/api/ledgers/${tab}/settle`, { data: { to: youId }, headers: { "idempotency-key": crypto.randomUUID() } })));
   expect(both.map((r) => r.status()).sort()).toEqual([200, 409]);
-  expect((await both.find((r) => r.status() === 409)!.json()) as { error: string }).toMatchObject({ error: "Your last payment here is still on its way" });
-  const started = await db.query("select count(*)::int as n from ledger_settlements where ledger_id = $1 and from_user_id = (select id from users where handle = $2)", [tab, ren.handle]);
-  expect(started.rows[0].n).toBe(1);
+  expect((await both.find((r) => r.status() === 409)!.json()) as { error: string }).toMatchObject({ error: "Your last payment here is still on its way. Pay again once it lands" });
+  const started = await db.query("select s.payment_request_id as id from ledger_settlements s where s.ledger_id = $1 and s.from_user_id = (select id from users where handle = $2)", [tab, ren.handle]);
+  expect(started.rows).toHaveLength(1);
+  // The one that was started was never sent from ren's pocket (QA area E, finding 3). While it is new
+  // it reads as on its way, with the reason Pay waits; once the hub confirms after a minute that
+  // nothing left ren's pocket, it is given up: no "paid" line, and Pay is back. (Time moved in the DB.)
+  await ren.page.reload();
+  await expect(ren.page.locator("[data-testid='settlement'][data-status='paying']")).toHaveCount(1);
+  await expect(ren.page.getByTestId("settle-wait")).toBeVisible();
+  await ren.page.screenshot({ path: `e2e-shots/${info.project.name}-53b-settle-started.png`, fullPage: true });
+  await db.query("update payment_requests set created_at = created_at - interval '2 minutes' where id = $1", [started.rows[0].id]);
+  await ren.page.reload();
+  await expect(ren.page.locator("[data-testid='settlement'][data-status='paying']")).toHaveCount(0);
+  await expect(ren.page.getByTestId("settlement")).toHaveCount(1); // mika's payment only
+  await expect(ren.page.getByTestId("settle-wait")).toHaveCount(0);
+  await expect(ren.page.getByRole("button", { name: /^Pay 2\.02020202 CKB to / })).toBeEnabled();
+  expect((await db.query("select status from payment_requests where id = $1", [started.rows[0].id])).rows[0].status).toBe("failed");
+  await ren.page.screenshot({ path: `e2e-shots/${info.project.name}-53c-settle-unsent-cleared.png`, fullPage: true });
   await db.end();
   const outsider = await person(await browser.newContext(info.project.use), "d", errors);
   expect((await outsider.page.request.get(tabUrl)).status()).toBe(404);

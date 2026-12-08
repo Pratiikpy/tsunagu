@@ -1,24 +1,52 @@
 import "server-only";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
-import { balances, naivePaymentCount, simplify, type LedgerEntry, type Settlement } from "@tsunagu/core";
+import { balances, naivePaymentCount, parseCkb, simplify, TIP_MAX, type LedgerEntry, type Settlement } from "@tsunagu/core";
 import { ledgerEntries, ledgerMembers, ledgers, ledgerSettlements, paymentRequests, users } from "@tsunagu/db";
 import { db, payments } from "./server";
 
 export interface LedgerView {
   id: string; title: string; inviteSlug: string; ownerId: string;
   members: Array<{ id: string; handle: string; name: string }>;
-  entries: Array<{ id: string; description: string; amount: string; paidBy: string; sharedBy: string[]; at: string }>;
+  entries: Array<{ id: string; description: string; amount: string; paidBy: string; sharedBy: string[]; createdBy: string; at: string }>;
   balances: Record<string, string>;
   /** The simplified payments that clear everything, after the settlements already paid. */
   plan: Array<{ from: string; to: string; amount: string }>;
   naiveCount: number;
+  /**
+   * Payments made in the tab. "paying" is a payment on its way; "failed" one that moved nothing (kept
+   * for the rules, never shown as a payment: QA area E, finding 2).
+   */
   settlements: Array<{ id: string; from: string; to: string; amount: string; status: "paid" | "paying" | "failed"; at: string }>;
 }
+
+/**
+ * How long a settle-up payment may stay asked-for with nothing sent before it is given up, once the
+ * hub confirms the payer's pocket never sent it (the same rule as an unpaid join, ADR-58). A pocket
+ * that pays sends within seconds of the request, so a minute is never a payment still leaving.
+ */
+export const UNSENT_SETTLE_GRACE_MS = 60_000;
 
 export async function isMember(ledgerId: string, userId: string): Promise<boolean> {
   if (!/^[0-9a-f-]{36}$/.test(ledgerId)) return false;
   const [m] = await db.select({ id: ledgerMembers.id }).from(ledgerMembers).where(and(eq(ledgerMembers.ledgerId, ledgerId), eq(ledgerMembers.userId, userId)));
   return Boolean(m);
+}
+
+type RequestStatus = string;
+
+/**
+ * Where one settle-up payment stands, read from the hub. A request still asked-for after the grace
+ * period is given up if the payer's pocket never sent it (payments.abandonUnpaid cancels the
+ * receiver's invoice first, so a late payment can't land): before this, two settle requests at the
+ * same moment left one that was never sent reading "On its way" and locking Pay for an hour (QA area
+ * E, finding 3). One on its way, held or paid is never touched.
+ */
+async function settlementStatus(reqId: string, dbStatus: RequestStatus, createdAt: Date): Promise<RequestStatus> {
+  if (!["open", "waiting", "held"].includes(dbStatus)) return dbStatus;
+  const now = (await payments.reconcile(reqId).catch(() => null)) ?? dbStatus;
+  if (now !== "open" || Date.now() - createdAt.getTime() < UNSENT_SETTLE_GRACE_MS) return now;
+  const after = await payments.abandonUnpaid(reqId).catch(() => now);
+  return after === "not_yours" ? now : after;
 }
 
 /** Everything about one tab, with settlement payments recomputed from the hub first. */
@@ -28,11 +56,11 @@ export async function ledgerView(ledgerId: string): Promise<LedgerView | null> {
   const members = await db.select({ id: users.id, handle: users.handle, name: users.displayName }).from(ledgerMembers)
     .innerJoin(users, eq(ledgerMembers.userId, users.id)).where(eq(ledgerMembers.ledgerId, l.id)).orderBy(asc(ledgerMembers.createdAt));
   const entries = await db.select().from(ledgerEntries).where(eq(ledgerEntries.ledgerId, l.id)).orderBy(desc(ledgerEntries.createdAt));
-  const settleRows = await db.select({ s: ledgerSettlements, status: paymentRequests.status, reqId: paymentRequests.id }).from(ledgerSettlements)
+  const settleRows = await db.select({ s: ledgerSettlements, status: paymentRequests.status, reqId: paymentRequests.id, reqAt: paymentRequests.createdAt }).from(ledgerSettlements)
     .innerJoin(paymentRequests, eq(ledgerSettlements.paymentRequestId, paymentRequests.id)).where(eq(ledgerSettlements.ledgerId, l.id)).orderBy(desc(ledgerSettlements.createdAt));
   const settlements = [];
   for (const r of settleRows) {
-    const status = ["open", "waiting", "held"].includes(r.status) ? ((await payments.reconcile(r.reqId).catch(() => null)) ?? r.status) : r.status;
+    const status = await settlementStatus(r.reqId, r.status, r.reqAt);
     settlements.push({ id: r.s.id, from: r.s.fromUserId, to: r.s.toUserId, amount: r.s.amount.toString(), at: r.s.createdAt.toISOString(),
       status: status === "paid" ? "paid" as const : ["open", "waiting", "held"].includes(status) ? "paying" as const : "failed" as const });
   }
@@ -43,11 +71,29 @@ export async function ledgerView(ledgerId: string): Promise<LedgerView | null> {
   return {
     id: l.id, title: l.title, inviteSlug: l.inviteSlug, ownerId: l.ownerUserId,
     members: members.map((m) => ({ id: m.id, handle: m.handle ?? "", name: m.name || m.handle || "" })),
-    entries: entries.map((e) => ({ id: e.id, description: e.description, amount: e.amount.toString(), paidBy: e.paidByUserId, sharedBy: e.sharedBy, at: e.createdAt.toISOString() })),
+    entries: entries.map((e) => ({ id: e.id, description: e.description, amount: e.amount.toString(), paidBy: e.paidByUserId, sharedBy: e.sharedBy, createdBy: e.createdByUserId, at: e.createdAt.toISOString() })),
     balances: Object.fromEntries([...bal].map(([k, v]) => [k, v.toString()])),
     plan: simplify(bal).map((s) => ({ from: s.from, to: s.to, amount: s.amount.toString() })),
     naiveCount: naivePaymentCount(ledgerEntriesCore), settlements,
   };
+}
+
+/** An expense as sent by the tab screen, checked against the tab's members. */
+export type ExpenseInput = { description: string; amount: bigint; paidBy: string; sharedBy: string[] };
+
+/** Read and check an expense from a request body: the expense, or the sentence saying what is wrong. */
+export async function readExpense(ledgerId: string, body: { description?: unknown; amount?: unknown; paidBy?: unknown; sharedBy?: unknown } | null): Promise<ExpenseInput | string> {
+  const description = typeof body?.description === "string" ? body.description.trim() : "";
+  if (!description || description.length > 80) return "What was it for? Up to 80 characters";
+  let amount: bigint;
+  try { amount = parseCkb(String(body?.amount ?? "")); } catch { return "The amount is a number of CKB, like 12 or 2.5"; }
+  if (amount <= 0n || amount > TIP_MAX * 10n) return "Between 0.00000001 and 1,000,000 CKB";
+  const members = new Set((await db.select({ id: ledgerMembers.userId }).from(ledgerMembers).where(eq(ledgerMembers.ledgerId, ledgerId))).map((m) => m.id));
+  const paidBy = typeof body?.paidBy === "string" ? body.paidBy : "";
+  const sharedBy = Array.isArray(body?.sharedBy) ? [...new Set((body.sharedBy as unknown[]).filter((s): s is string => typeof s === "string"))] : [];
+  if (!members.has(paidBy)) return "Who paid must be in the tab";
+  if (sharedBy.length === 0 || sharedBy.some((s) => !members.has(s))) return "Pick who shares it, from the tab";
+  return { description, amount, paidBy, sharedBy };
 }
 
 export async function myLedgers(userId: string): Promise<Array<{ id: string; title: string; members: number }>> {

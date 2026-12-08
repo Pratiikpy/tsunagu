@@ -109,8 +109,20 @@ export const HOLD_ROOM_WINDOW_MS = 10 * 60_000;
  */
 export async function reserveRoom(tx: Tx, payeeUserId: string, pocket: PocketRow, amount: bigint, asset: AssetId = "ckb"): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`receive:${pocket.id}:${asset}`}))`);
+  const room = await roomLeft(tx, payeeUserId, pocket, asset);
+  if (room === null) return; // The hub couldn't say: let the payment try, as before.
+  if (amount > room) throw new ReceiveLimitError(room, asset);
+}
+
+/**
+ * The most one new payment to this pocket can carry now: what the hub holds on its side of the
+ * payee's channel, less every payment already promised to it (see reserveRoom). Null when the hub
+ * couldn't say. Read without the lock it is a forecast for the screen (a settle-up names it before
+ * the payer presses Pay); reserveRoom is what decides.
+ */
+export async function roomLeft(q: Tx | typeof Db, payeeUserId: string, pocket: PocketRow, asset: AssetId = "ckb"): Promise<bigint | null> {
   const limit = await receivable(pocket, asset);
-  if (limit === null) return; // The hub couldn't say: let the payment try, as before.
+  if (limit === null) return null;
   const helperFilter = pocket.role === "helper" ? eq(paymentRequests.payeePocketId, pocket.id) : isNull(paymentRequests.payeePocketId);
   const now = new Date();
   const promised = or(
@@ -118,10 +130,10 @@ export async function reserveRoom(tx: Tx, payeeUserId: string, pocket: PocketRow
     and(eq(paymentRequests.status, "open"), eq(paymentRequests.kind, "instant")),
     and(eq(paymentRequests.status, "open"), eq(paymentRequests.kind, "hold"), gt(paymentRequests.createdAt, new Date(now.getTime() - HOLD_ROOM_WINDOW_MS))),
   );
-  const [pending] = await tx.select({ sum: sql<string | null>`sum(${paymentRequests.assetAmount})` }).from(paymentRequests)
+  const [pending] = await q.select({ sum: sql<string | null>`sum(${paymentRequests.assetAmount})` }).from(paymentRequests)
     .where(and(eq(paymentRequests.payeeUserId, payeeUserId), helperFilter, eq(paymentRequests.assetId, asset), promised, gt(paymentRequests.expiresAt, now)));
   const room = limit - BigInt(pending?.sum ?? 0);
-  if (amount > room) throw new ReceiveLimitError(room > 0n ? room : 0n, asset);
+  return room > 0n ? room : 0n;
 }
 
 /**

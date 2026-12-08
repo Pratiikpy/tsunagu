@@ -61,6 +61,42 @@ export function simplify(bal: ReadonlyMap<string, bigint>): Settlement[] {
   return out;
 }
 
+/**
+ * Why a settle-up payment of `amount` (what the receiver gets) toward a debt of `owed` is refused, or
+ * null. Any part of the debt may be paid: a debt larger than the receiver's pocket can take in one
+ * payment is cleared in parts, and the tab counts each part exactly (QA area E, finding 1).
+ */
+export function settleAmountRefusal(owed: bigint, amount: bigint): string | null {
+  if (amount <= 0n) return "Pay an amount more than 0";
+  if (amount > owed) return "That's more than you owe them now";
+  return null;
+}
+
+/**
+ * The largest debt part a pocket holding `have` can pay when the payer covers Tsunagu's fee: the
+ * receiver's amount of a payment of exactly `have` (the receiver's amount only grows with the payment).
+ */
+export function netThatFits(have: bigint, feeBasisPoints: number): bigint {
+  if (have <= 0n) return 0n;
+  return have - (have * BigInt(feeBasisPoints)) / 10_000n;
+}
+
+/** A settle-up payment as the expense rule reads it: when it was made and where it stands. */
+export interface SettlementMoment { readonly at: Date; readonly status: "paid" | "paying" | "failed" }
+
+/**
+ * Why `who` may not correct or remove an expense now, or null. Only the person who added it may, and
+ * only while it is unpaid: no settle-up payment is on its way in the tab (it was worked out from the
+ * expenses as they stand), and none has been paid since the expense was added (that payment settled
+ * against it). A failed attempt moved nothing and doesn't count (QA area E, finding 5).
+ */
+export function expenseChangeRefusal(entry: { readonly createdBy: string; readonly createdAt: Date }, who: string, settlements: readonly SettlementMoment[]): string | null {
+  if (entry.createdBy !== who) return "Only the person who added this expense can change it";
+  if (settlements.some((s) => s.status === "paying")) return "A payment is on its way in this tab. Change it once that lands";
+  if (settlements.some((s) => s.status === "paid" && s.at > entry.createdAt)) return "Someone has paid toward this tab since this was added, so it can't change now. Add another expense to correct it";
+  return null;
+}
+
 /** How many payments everyone would make if each debt were paid separately, for "3 instead of 6". */
 export function naivePaymentCount(entries: readonly LedgerEntry[]): number {
   const pairs = new Set<string>();

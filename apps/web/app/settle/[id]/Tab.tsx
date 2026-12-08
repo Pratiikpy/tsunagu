@@ -1,66 +1,82 @@
 "use client";
 
-import { formatCkb, grossForNet, parseCkb } from "@tsunagu/core";
+import { expenseChangeRefusal, formatCkb, parseCkb } from "@tsunagu/core";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { LedgerView } from "@/lib/ledgers";
-import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import type { PocketSettings } from "@/lib/pocket-client";
 import { ShareTools } from "../../_ui/ShareTools";
 import { Scene } from "../../_ui/Scene";
-import { LocalPrice } from "../../_ui/LocalPrice";
-import { friendlyError, PersonError } from "@/lib/person-error";
+import { DebtCard } from "./DebtCard";
 
 const POLL_MS = 4000;
 
-export function Tab({ view, me, inviteUrl, settings, rpId }: { view: LedgerView; me: string; inviteUrl: string; settings: PocketSettings; rpId: string }) {
+type Entry = LedgerView["entries"][number];
+
+export function Tab({ view, me, fits, inviteUrl, settings, rpId }: { view: LedgerView; me: string; fits: Record<string, string | null>; inviteUrl: string; settings: PocketSettings; rpId: string }) {
   const router = useRouter();
   const name = (id: string) => (id === me ? "you" : view.members.find((m) => m.id === id)?.name ?? "someone");
+  const everyone = () => new Set(view.members.map((m) => m.id));
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
   const [paidBy, setPaidBy] = useState(me);
-  const [sharedBy, setSharedBy] = useState<Set<string>>(new Set(view.members.map((m) => m.id)));
+  const [sharedBy, setSharedBy] = useState<Set<string>>(everyone);
+  /** The expense being corrected, or null when the form adds a new one. */
+  const [editing, setEditing] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const paying = view.settlements.some((s) => s.status === "paying");
+  // A failed attempt moved nothing: it is not a payment, and the tab doesn't list it (QA area E, finding 2).
+  const shown = view.settlements.filter((s) => s.status !== "failed");
+  const paying = shown.some((s) => s.status === "paying");
+  const myPaying = shown.some((s) => s.from === me && s.status === "paying");
   useEffect(() => {
     if (!paying) return;
     const t = setInterval(() => router.refresh(), POLL_MS);
     return () => clearInterval(t);
   }, [paying, router]);
+  // Coming back to the tab shows what the others changed meanwhile.
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === "visible") router.refresh(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [router]);
 
   const mine = BigInt(view.balances[me] ?? "0");
   const myDebts = view.plan.filter((p) => p.from === me);
   const others = view.plan.filter((p) => p.from !== me);
   const parsed = ((): bigint | null => { try { return parseCkb(amount); } catch { return null; } })();
+  const moments = view.settlements.map((s) => ({ at: new Date(s.at), status: s.status }));
+  const canChange = (e: Entry) => expenseChangeRefusal({ createdBy: e.createdBy, createdAt: new Date(e.at) }, me, moments) === null;
 
-  async function addExpense() {
-    setError(null); setStep("Adding…");
-    const r = await fetch(`/api/ledgers/${view.id}/entries`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ description, amount, paidBy, sharedBy: [...sharedBy] }) }).catch(() => null);
+  function resetForm() {
+    setEditing(null); setDescription(""); setAmount(""); setPaidBy(me); setSharedBy(everyone());
+  }
+
+  function startEdit(e: Entry) {
+    setError(null); setRemoving(null);
+    setEditing(e.id); setDescription(e.description); setAmount(formatCkb(BigInt(e.amount)).replace(/,/g, "")); setPaidBy(e.paidBy); setSharedBy(new Set(e.sharedBy));
+  }
+
+  async function saveExpense() {
+    setError(null); setStep(editing ? "Saving…" : "Adding…");
+    const url = editing ? `/api/ledgers/${view.id}/entries/${editing}` : `/api/ledgers/${view.id}/entries`;
+    const r = await fetch(url, { method: editing ? "PATCH" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ description, amount, paidBy, sharedBy: [...sharedBy] }) }).catch(() => null);
     const j = (await r?.json().catch(() => ({}))) as { error?: string };
     setStep(null);
-    if (!r?.ok) { setError(j.error ?? "That didn't work. Try again."); return; }
-    setDescription(""); setAmount("");
+    if (!r?.ok) { setError(j.error ?? "That didn't save. Try again."); return; }
+    resetForm();
     router.refresh();
   }
 
-  async function pay(to: string, owed: bigint) {
-    setError(null);
-    try {
-      setStep("Unlocking your pocket…");
-      const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
-      if (!pocket?.channelId || (await pocket.isClosed())) throw new PersonError("Open your pocket and add money first.");
-      setStep(`Paying ${name(to)} ${formatCkb(owed)} CKB…`);
-      const r = await fetch(`/api/ledgers/${view.id}/settle`, { method: "POST", headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() }, body: JSON.stringify({ to }) });
-      const j = (await r.json().catch(() => ({}))) as { invoice?: string; paymentHash?: string; price?: string; error?: string };
-      if (!r.ok || !j.invoice || !j.paymentHash || !j.price) throw new PersonError(j.error ?? "The payment couldn't start. Nothing was charged.");
-      const status = await pocket.pay(j.invoice, j.paymentHash, BigInt(j.price));
-      if (status === "Failed") throw new PersonError("The payment didn't go through. Nothing was taken.");
-      setStep(null);
-      router.refresh();
-    } catch (e) {
-      setStep(null);
-      setError(friendlyError(e, "That didn't work. Try again."));
-    }
+  async function removeExpense(id: string) {
+    setError(null); setStep("Removing…");
+    const r = await fetch(`/api/ledgers/${view.id}/entries/${id}`, { method: "DELETE" }).catch(() => null);
+    const j = (await r?.json().catch(() => ({}))) as { error?: string };
+    setStep(null); setRemoving(null);
+    if (!r?.ok) { setError(j.error ?? "That wasn't removed. Try again."); return; }
+    if (editing === id) resetForm();
+    router.refresh();
   }
 
   return (
@@ -76,34 +92,28 @@ export function Tab({ view, me, inviteUrl, settings, rpId }: { view: LedgerView;
         {view.plan.length > 0 && <span className="sub">Simplified: {view.plan.length} payment{view.plan.length === 1 ? "" : "s"}{view.naiveCount > view.plan.length ? ` instead of ${view.naiveCount}` : ""}. Nobody&apos;s total changes.</span>}
       </div>
       {myDebts.map((p) => {
-        const owed = BigInt(p.amount);
-        const gross = grossForNet(owed, settings.platformFeeBasisPoints);
-        return (
-          <div key={p.to} className="card" style={{ gap: 8 }} data-testid="my-debt">
-            <div className="kv"><strong>You owe {name(p.to)}</strong><strong>{formatCkb(owed)} CKB<LocalPrice shannons={owed} /></strong></div>
-            {/* What leaves the pocket is exactly `gross`: the debt plus Tsunagu's 1% fee, which the payer covers. */}
-            <span className="sub" data-testid="settle-breakdown">{name(p.to)} gets the full {formatCkb(owed)} CKB. You pay {formatCkb(gross)} CKB: that plus Tsunagu&apos;s 1% fee ({formatCkb(gross - owed)} CKB). This really sends the money.</span>
-            <button type="button" className="btn" disabled={Boolean(step) || paying} onClick={() => pay(p.to, owed)}>Pay {formatCkb(gross)} CKB to {name(p.to)}</button>
-          </div>
-        );
+        const fit = fits[p.to] ?? null;
+        // Keyed by what it owes and what fits, so a paid part or a refreshed limit starts the card afresh.
+        return <DebtCard key={`${p.to}:${p.amount}:${fit ?? "?"}`} ledgerId={view.id} to={p.to} toName={name(p.to)} owed={BigInt(p.amount)} fits={fit === null ? null : BigInt(fit)}
+          myPaying={myPaying} settings={settings} rpId={rpId} onPaid={() => router.refresh()} />;
       })}
       {others.length > 0 && (
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 4 }}>
           {others.map((p) => <li key={`${p.from}${p.to}`} className="kv sub"><span>{name(p.from)} owes {name(p.to)}</span><span>{formatCkb(BigInt(p.amount))} CKB</span></li>)}
         </ul>
       )}
-      {view.settlements.length > 0 && (
+      {shown.length > 0 && (
         <section aria-label="Payments" style={{ display: "grid", gap: 4 }}>
           <strong style={{ fontSize: 14 }}>Payments</strong>
-          {view.settlements.map((s) => (
-            <div key={s.id} className="kv sub" data-testid="settlement" data-status={s.status}><span>{name(s.from)} paid {name(s.to)}</span><span>{formatCkb(BigInt(s.amount))} CKB · {s.status === "paid" ? "Paid" : s.status === "paying" ? "On its way" : "Didn't go through"}</span></div>
+          {shown.map((s) => (
+            <div key={s.id} className="kv sub" data-testid="settlement" data-status={s.status}><span>{name(s.from)} {s.status === "paid" ? "paid" : s.from === me ? "are paying" : "is paying"} {name(s.to)}</span><span>{formatCkb(BigInt(s.amount))} CKB · {s.status === "paid" ? "Paid" : "On its way"}</span></div>
           ))}
         </section>
       )}
       {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
       {error && <div className="alert" role="alert">{error}</div>}
-      <section className="card" aria-label="Add an expense" style={{ gap: 8 }}>
-        <strong>Add an expense</strong>
+      <section className="card" aria-label={editing ? "Correct an expense" : "Add an expense"} style={{ gap: 8 }} data-testid="expense-form">
+        <strong>{editing ? "Correct this expense" : "Add an expense"}</strong>
         <label className="form-field"><span>What for</span><input value={description} maxLength={80} placeholder="Dinner and the train" onChange={(e) => setDescription(e.target.value)} /></label>
         <label className="form-field"><span>Amount (CKB)</span><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
         <label className="form-field"><span>Paid by</span>
@@ -116,12 +126,30 @@ export function Tab({ view, me, inviteUrl, settings, rpId }: { view: LedgerView;
             </label>
           ))}
         </fieldset>
-        <button type="button" className="btn second plain" disabled={Boolean(step) || !description.trim() || parsed === null || parsed <= 0n || sharedBy.size === 0} onClick={addExpense}>Add expense</button>
+        <button type="button" className="btn second plain" disabled={Boolean(step) || !description.trim() || parsed === null || parsed <= 0n || sharedBy.size === 0} onClick={saveExpense}>{editing ? "Save changes" : "Add expense"}</button>
+        {editing && <button type="button" className="btn second plain small" onClick={resetForm}>Cancel</button>}
       </section>
       {view.entries.length > 0 && (
-        <section aria-label="Expenses" style={{ display: "grid", gap: 4 }}>
+        <section aria-label="Expenses" style={{ display: "grid", gap: 6 }}>
           <strong style={{ fontSize: 14 }}>Expenses</strong>
-          {view.entries.map((e) => <div key={e.id} className="kv sub" data-testid="expense"><span>{e.description} · {name(e.paidBy)} paid</span><span>{formatCkb(BigInt(e.amount))} CKB</span></div>)}
+          {view.entries.map((e) => (
+            <div key={e.id} style={{ display: "grid", gap: 4 }} data-testid="expense">
+              <div className="kv sub"><span>{e.description} · {name(e.paidBy)} paid</span><span>{formatCkb(BigInt(e.amount))} CKB</span></div>
+              {canChange(e) && (removing === e.id ? (
+                <span style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                  <span className="sub">Remove it for everyone?</span>
+                  <button type="button" className="btn second plain small" disabled={Boolean(step)} onClick={() => removeExpense(e.id)}>Yes, remove</button>
+                  <button type="button" className="btn second plain small" onClick={() => setRemoving(null)}>Keep it</button>
+                </span>
+              ) : (
+                <span style={{ display: "flex", gap: 8 }}>
+                  <button type="button" className="btn second plain small" aria-label={`Correct ${e.description}`} onClick={() => startEdit(e)}>Correct</button>
+                  <button type="button" className="btn second plain small" aria-label={`Remove ${e.description}`} onClick={() => { setRemoving(e.id); setError(null); }}>Remove</button>
+                </span>
+              ))}
+            </div>
+          ))}
+          <span className="sub">Whoever added an expense can correct or remove it until someone pays toward the tab.</span>
         </section>
       )}
       <ShareTools url={inviteUrl} title={`Join ${view.title}`} heading="Invite friends" hint="Anyone with this link can join the tab and add expenses." />

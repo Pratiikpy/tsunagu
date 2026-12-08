@@ -125,7 +125,7 @@ test("a group order fills with three pockets and settles: the oracle signs, the 
 
 test("a group order that is closed early gives the held money back by itself", async ({ browser }, info) => {
   test.skip(info.project.name !== "phone", "one run per suite");
-  test.setTimeout(900_000);
+  test.setTimeout(1_500_000);
   const errors: string[] = [];
   const stop = startMining();
   const creator = await person(await browser.newContext(info.project.use), "m", errors);
@@ -155,6 +155,24 @@ test("a group order that is closed early gives the held money back by itself", a
   await fan.page.goto(`/${creator.handle}/order/${id}`);
   await expect(fan.page.getByTestId("order-returned")).toBeVisible({ timeout: 120_000 });
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-38-returned.png`, fullPage: true });
+
+  // QA area A (8 Dec): with the refund done and the hub showing the fan whole, adding money and
+  // taking out both said "A payment is still on its way" for minutes, because the refunded payment
+  // still sits in the channel's list in a removed state. A removed payment moves nothing.
+  const states = ((await hubChannel(fanChannel)) as unknown as { pending_tlcs?: Array<{ status: Record<string, string> }> }).pending_tlcs ?? [];
+  info.annotations.push({ type: "hub-tlcs-after-refund", description: JSON.stringify(states.map((t) => t.status)) });
+  await fan.page.goto("/pocket/add");
+  await fan.page.getByRole("button", { name: "Check my pocket" }).click();
+  await expect(fan.page.getByTestId("add-current")).toHaveText("400 CKB", { timeout: 90_000 });
+  await expect(fan.page.getByTestId("add-blocked")).toHaveCount(0);
+  await fan.page.goto("/pocket/out");
+  await fan.page.getByRole("button", { name: "Check my pocket" }).click();
+  await expect(fan.page.getByTestId("takeout-amount")).toHaveText("400 CKB", { timeout: 90_000 });
+  await expect(fan.page.getByTestId("takeout-blocked")).toHaveCount(0);
+  await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-38b-out-after-refund.png`, fullPage: true });
+  await fan.page.getByRole("button", { name: "Take out 400 CKB and close my pocket" }).click();
+  await expect(fan.page.getByTestId("takeout-done")).toBeVisible({ timeout: 360_000 });
+  await expect.poll(async () => ((await hubChannel(fanChannel)) as unknown as { state: { state_name: string } }).state.state_name, { timeout: 120_000 }).toBe("Closed");
   await stop();
   expect(errors).toEqual([]);
 });

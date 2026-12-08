@@ -44,6 +44,35 @@ export function displayedBalance(channel: ChannelView): DisplayedBalance {
   };
 }
 
+/**
+ * TLC states in which the payment is still moving: offered or received and not yet removed (Fiber
+ * v0.11.0-rc2, fiber-types `channel.rs` OutboundTlcStatus / InboundTlcStatus). In every other state
+ * the payment's outcome is decided and its removal sent: RemoteRemoved, RemoveWaitPrevAck,
+ * RemoveWaitAck, LocalRemoved, RemoveAckConfirmed. Fiber keeps such a TLC in the channel's list until
+ * a later commitment round cleans it up (`clean_up_failed_tlcs`), and the hub can show a refunded
+ * hold as `{"Inbound":"LocalRemoved"}` for hours (QA area A, 8 Dec: take-out and add money were
+ * refused for 7 minutes after a refund, until another payment ran a round). Fiber itself waits for
+ * those last acknowledgements before it closes (`progress_close_v2`, `any_tlc_pending`), so a
+ * take-out with only decided payments left finishes once the pocket signs that round.
+ */
+const MOVING_OUTBOUND = new Set(["LocalAnnounced", "Committed"]);
+const MOVING_INBOUND = new Set(["RemoteAnnounced", "AnnounceWaitPrevAck", "AnnounceWaitAck", "Committed"]);
+
+/** Is this payment still moving through the channel (not yet decided)? Unknown states count as moving. */
+export function isMoving(tlc: PendingTlcView): boolean {
+  const { Outbound, Inbound } = tlc.status;
+  if (Outbound !== undefined) return MOVING_OUTBOUND.has(Outbound) || !KNOWN_OUTBOUND.has(Outbound);
+  if (Inbound !== undefined) return MOVING_INBOUND.has(Inbound) || !KNOWN_INBOUND.has(Inbound);
+  return true;
+}
+const KNOWN_OUTBOUND = new Set([...MOVING_OUTBOUND, "RemoteRemoved", "RemoveWaitPrevAck", "RemoveWaitAck", "RemoveAckConfirmed"]);
+const KNOWN_INBOUND = new Set([...MOVING_INBOUND, "LocalRemoved", "RemoveAckConfirmed"]);
+
+/** The payments still moving through a channel: what blocks taking money out or adding money. */
+export function movingPayments(channel: Pick<ChannelView, "pending_tlcs"> | null | undefined): readonly PendingTlcView[] {
+  return (channel?.pending_tlcs ?? []).filter(isMoving);
+}
+
 export type RefusalAction =
   | { readonly kind: "resolve_removals"; readonly removals: readonly Removal[] }
   | { readonly kind: "record_proven_payouts" }

@@ -9,10 +9,10 @@
  */
 import { takeOpeningContext } from "./host.js";
 import { isToken, sameScript, sighashDep, TOKEN_FEE_RESERVE_SHANNONS, tokenChannelCkbReserve, type AssetChoice, type PocketAsset, type Script } from "./assets.js";
-import { lockTimes, platformFee } from "@tsunagu/core";
+import { lockTimes, MIN_POCKET_FUNDING_SHANNONS, platformFee, pocketFundingRefusal } from "@tsunagu/core";
 import { ccc } from "@ckb-ccc/core";
 import { sealKit, type SealedKit } from "./kit.js";
-import { channelReserve, decideRemoval, displayedBalance, onSignerRefusal, type ChannelView, type DisplayedBalance } from "./rules.js";
+import { channelReserve, decideRemoval, displayedBalance, movingPayments, onSignerRefusal, type ChannelView, type DisplayedBalance } from "./rules.js";
 import type { SignerStore } from "./idb-store.js";
 
 /** The subset of the generated WASM bindings the runtime uses. */
@@ -191,11 +191,8 @@ export class TakeOutBlocked extends Error {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** How often an idle receiving pocket asks the hub for signing work, and how often while busy. */
-/**
- * The smallest opening the hub accepts: Fiber's default auto-accept minimum (100 CKB, after the
- * set-aside) plus the ~100 CKB it sets aside for closing (seen on testnet: 150 CKB showed 50).
- */
-export const MIN_POCKET_FUNDING_SHANNONS = 200n * 100_000_000n;
+/** The smallest opening the hub accepts (defined with its reasons in @tsunagu/core). */
+export { MIN_POCKET_FUNDING_SHANNONS };
 /** Fiber's funding lock and its auth contract: the deps a close pays for before the token's own. */
 const FUNDING_LOCK_DEPS = 2;
 /** Token amounts travel to the signer as JSON numbers, so they must stay exact in a double. */
@@ -647,6 +644,11 @@ export class Pocket {
     return ch ? channelReserve(funding ? BigInt(fromUtf8(funding)) : null, ch) : null;
   }
 
+  /** Is any payment still moving through this asset's channel (so taking out or adding money must wait)? */
+  async paymentsMoving(asset: AssetChoice = "ckb"): Promise<boolean> {
+    return movingPayments(await this.channel(asset)).length > 0;
+  }
+
   /** Is this channel closed (money taken out), so a new one must be set up to pay again? */
   async isClosed(asset: AssetChoice = "ckb"): Promise<boolean> {
     const name = (await this.channel(asset))?.state?.state_name;
@@ -667,7 +669,9 @@ export class Pocket {
     if (exit.channelId !== channelId) throw new Error("This pocket's exit record is for another channel");
     const ch = await this.channelById(channelId);
     if (ch?.state?.state_name !== "ChannelReady") throw new Error("This pocket is not open, so there is nothing to take out");
-    if (ch.pending_tlcs?.length) throw new TakeOutBlocked();
+    // Only payments still moving block it; decided ones (a refunded hold) are acknowledged in the
+    // round the settle loop below signs before Fiber closes (rules.ts movingPayments).
+    if (movingPayments(ch).length) throw new TakeOutBlocked();
     const udt = isToken(asset) ? JSON.stringify(asset.typeScript) : "";
     const deps = FUNDING_LOCK_DEPS + (isToken(asset) ? asset.cellDeps.length : 0);
     const fee = JSON.parse(await this.call((w) => w.authorizeCloseAsset(channelId, JSON.stringify(exit.local), JSON.stringify(exit.remote), udt, deps, feeRatePerKb, 0))) as { local_fee_share: number };
@@ -704,9 +708,8 @@ export class Pocket {
   async openChannel(opts: { fundingShannons: bigint; shutdownScript: unknown; fundingLockScript: unknown; fundingLockScriptCellDeps?: unknown[]; fundingFeeRate?: bigint; sign: FundingSigner }): Promise<void> {
     // Below this the hub never answers: Fiber sets ~100 CKB aside and auto-accepts only openings
     // that bring at least 100 CKB after that, so a smaller one waits in NegotiatingFunding forever.
-    if (opts.fundingShannons < MIN_POCKET_FUNDING_SHANNONS) {
-      throw new Error(`A pocket needs at least ${MIN_POCKET_FUNDING_SHANNONS / 100_000_000n} CKB to open. Nothing was taken.`);
-    }
+    const refused = pocketFundingRefusal(opts.fundingShannons);
+    if (refused) throw new Error(refused);
     const material = JSON.parse(await this.call((w) => w.allocatePendingChannel()));
     const network = await this.openingNetwork();
     const opened = JSON.parse(await this.call((w) => w.openTenantChannel(JSON.stringify({

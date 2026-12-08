@@ -44,12 +44,12 @@ export function TakeOut({ settings, rpId, role = "main" }: { settings: PocketSet
         setView({ kind: "error", message: "There is no open pocket to take money out of." });
         return;
       }
-      const [ckbChannel, tokenChannel] = await Promise.all([ckbOpen ? p.channel() : null, rusdOpen && p.tokenAsset ? p.channel(p.tokenAsset) : null]);
       const destination = shortScript(await p.exitScript());
       setPocket(p);
       const amount = ckbOpen ? all.ckb?.balance.spendable ?? 0n : null;
       const rusd = rusdOpen ? all.token?.balance.spendable ?? 0n : null;
-      const moving = Boolean(ckbChannel?.pending_tlcs?.length || tokenChannel?.pending_tlcs?.length);
+      // A payment still moving blocks it; a decided one (a refunded hold still listed) does not.
+      const moving = (ckbOpen && await p.paymentsMoving()) || (rusdOpen && p.tokenAsset ? await p.paymentsMoving(p.tokenAsset) : false);
       setView({ kind: moving ? "blocked" : "ready", amount, rusd, destination });
     } catch (e) {
       setView({ kind: "error", message: friendlyError(e, "Something went wrong") });

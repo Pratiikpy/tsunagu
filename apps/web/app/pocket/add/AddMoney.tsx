@@ -40,10 +40,9 @@ export function AddMoney({ settings, rpId }: { settings: PocketSettings; rpId: s
         setView({ kind: "error", message: "There is no open pocket yet. Set one up from your pocket screen." });
         return;
       }
-      const ch = await p.channel();
       const current = (await p.balance())?.spendable ?? 0n;
       setPocket(p);
-      if (ch?.pending_tlcs?.length) { setView({ kind: "blocked", current }); return; }
+      if (await p.paymentsMoving()) { setView({ kind: "blocked", current }); return; }
       // The new channel keeps the same reserve aside (same shutdown script), so fund it on top.
       const reserve = (await p.reserve()) ?? FALLBACK_RESERVE;
       setView({ kind: "ready", current, reserve });

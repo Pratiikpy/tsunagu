@@ -1,0 +1,63 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { LOCAL_CURRENCIES, MAX_HOLD_DAYS, MIN_POCKET_FUNDING_SHANNONS } from "@tsunagu/core";
+import { pocketSettings } from "@/lib/server";
+import { SitePage, SiteSection } from "../_landing/SiteChrome";
+
+export const metadata: Metadata = {
+  title: "Tsunagu help: common questions",
+  description: "Answers to the questions people ask most about Tsunagu: pockets, paying, money that waits, fees, lost phones and taking money out.",
+};
+
+type QA = { q: string; a: ReactNode };
+
+/** Help: short answers, each true of the product today (numbers from core and this deployment). */
+export default function Help() {
+  const pct = pocketSettings.platformFeeBasisPoints / 100;
+  const minPocket = (MIN_POCKET_FUNDING_SHANNONS / 100_000_000n).toString();
+  const currencies = Object.keys(LOCAL_CURRENCIES).length;
+  const groups: Array<{ id: string; title: string; items: QA[] }> = [
+    { id: "start", title: "Getting started", items: [
+      { q: "What is Tsunagu?", a: <p>One link where people pay you every way you need: tips, a shop, unlocks, chapters, memberships, group orders, paid questions, invoices, settling up with friends, and paid access for apps. <Link href="/for">See the ways to use it</Link>.</p> },
+      { q: "What do I need to start?", a: <p>A phone or computer with a passkey (your face, fingerprint or screen lock). Claim your link, then open your pocket with at least {minPocket} CKB from a CKB wallet such as JoyID.</p> },
+      { q: "Do the people paying me need anything?", a: <p>A Tsunagu pocket with money in it. Anyone can look at your page and see prices without one; the page shows them how to get one when they want to pay.</p> },
+    ]},
+    { id: "paying", title: "Getting paid", items: [
+      { q: "How fast does money arrive?", a: <p>Usually within a few seconds. It moves over the Fiber Network straight from their pocket to yours.</p> },
+      { q: "What if I'm offline when someone pays?", a: <p>The payment waits for you instead of failing. It shows under Money as waiting and lands when you next open your pocket. A helper on a computer can take payments for you while your phone is off.</p> },
+      { q: "Which currencies can I price in?", a: <p>CKB{pocketSettings.rusd ? ", RUSD (a dollar stablecoin)" : ""}, or any of {currencies} everyday currencies. A price in your own money is converted at the moment someone pays, and they see it in theirs.</p> },
+      { q: "What does it cost?", a: <p>{pct}% of each payment, and nothing per month. <Link href="/fees">See every fee</Link>.</p> },
+    ]},
+    { id: "waits", title: "Money that waits", items: [
+      { q: "What does held mean?", a: <p>For group orders, goals, questions, commissions and bookings, the payer&apos;s money is locked in their own pocket for that deal. It becomes yours when the deal happens and goes back to them if it doesn&apos;t. <Link href="/how-it-works#waits">How money waits</Link>.</p> },
+      { q: "How long can money wait?", a: <p>Never more than {MAX_HOLD_DAYS} days. Every deal shows its deadline before anyone pays.</p> },
+      { q: "Do I have to give refunds?", a: <p>Not for held money: if a deal doesn&apos;t happen, each payer&apos;s money goes back to them by itself. Ordinary payments, like tips and shop sales, are final once they land.</p> },
+    ]},
+    { id: "safety", title: "Your money and your phone", items: [
+      { q: "Can Tsunagu take or freeze my money?", a: <p>No. The keys that sign payments stay on your device. Tsunagu&apos;s server shows your page and keeps receipts; it cannot move anyone&apos;s money.</p> },
+      { q: "What if I lose my phone?", a: <p>Sign in on a new phone with the same passkey and choose &quot;I lost that phone&quot;. Your pocket is closed on the CKB blockchain and its money goes back to your own wallet.</p> },
+      { q: "How do I take money out?", a: <p>From your pocket, choose Take money out. It goes back to your own CKB wallet.</p> },
+    ]},
+    { id: "apps", title: "Apps and developers", items: [
+      { q: "Can apps and AI agents pay me?", a: <p>Yes. Switch on access for apps, set a price per request, and apps pay each call from their own Fiber node. <Link href="/developers">Read the developer guide</Link>.</p> },
+    ]},
+  ];
+  return (
+    <SitePage current="/help" kicker="Help" tate="てつだい" title="Questions people ask"
+      lede="Short answers to the questions that come up most. Each one links to the page that explains more.">
+      {groups.map((g) => (
+        <SiteSection key={g.id} id={g.id} title={g.title}>
+          <div className="site-faq">
+            {g.items.map((x) => (
+              <details key={x.q}>
+                <summary>{x.q}</summary>
+                <div>{x.a}</div>
+              </details>
+            ))}
+          </div>
+        </SiteSection>
+      ))}
+    </SitePage>
+  );
+}

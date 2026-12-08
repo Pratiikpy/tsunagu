@@ -4,6 +4,7 @@ import { ICONS as LD } from "../_boards/V3Landing";
 import { Svg } from "../_ui/Svg";
 import { ClaimLink } from "./ClaimLink";
 import { SamplePhone } from "./SamplePage";
+import { SiteFooter, SiteHeader } from "./SiteChrome";
 import "./landing.css";
 
 /** Ways to get paid (board V3Landing): every claim here is something the product does today. */
@@ -56,19 +57,7 @@ export function Landing({ rusd }: { rusd: boolean }) {
   return (
     <div className="ld">
       <a href="#main" className="ld-skip">Skip to the page</a>
-      <header className="ld-nav">
-        <Link href="/" className="ld-brand"><span lang="ja" className="ld-pill">つなぐ</span><span className="display ld-word">Tsunagu</span></Link>
-        <nav aria-label="Main" className="ld-links">
-          <a href="#ways">Ways to get paid</a>
-          <a href="#waits">Money that waits</a>
-          <a href="#closer">How each works</a>
-          <a href="#looks">Looks</a>
-        </nav>
-        <div className="ld-nav-actions">
-          <Link href="/signin" className="ld-signin press">Sign in</Link>
-          <Link href="/start" className="ld-cta-small press">Claim your link</Link>
-        </div>
-      </header>
+      <SiteHeader />
 
       <main id="main">
         <section className="ld-hero" aria-labelledby="ld-title">
@@ -102,7 +91,7 @@ export function Landing({ rusd }: { rusd: boolean }) {
           <div className="ld-wrap">
             <div className="ld-head">
               <h2 id="ways-title" className="display">Every way to get paid, on one page</h2>
-              <p>Add blocks like stickers. Each one takes payment its own way, and they all live on one link.</p>
+              <p>Add blocks like stickers. Each one takes payment its own way, and they all live on one link. <Link href="/for">See every way to use it</Link>.</p>
             </div>
             <div className="ld-ways">
               {ways(rusd).map((w) => (
@@ -126,7 +115,7 @@ export function Landing({ rusd }: { rusd: boolean }) {
             <div className="ld-head">
               <span className="ld-badge">The Tsunagu signature</span>
               <h2 id="waits-title" className="display">Money that waits</h2>
-              <p>Some payments shouldn&apos;t land until something happens. Tsunagu holds them, not sent to anyone, and gives them back by themselves if it doesn&apos;t happen.</p>
+              <p>Some payments shouldn&apos;t land until something happens. Tsunagu holds them, not sent to anyone, and gives them back by themselves if it doesn&apos;t happen. <Link href="/how-it-works#waits">How money waits</Link>.</p>
             </div>
             <ol className="ld-steps">
               {STEPS.map((s) => (
@@ -266,16 +255,7 @@ export function Landing({ rusd }: { rusd: boolean }) {
         </section>
       </main>
 
-      <footer className="ld-foot">
-        <div className="ld-foot-brand">
-          <span className="ld-brand"><span lang="ja" className="ld-pill light">つなぐ</span><span className="display ld-word">Tsunagu</span></span>
-          <span>One link. Every way to get paid. Payments run on the Fiber Network, on CKB.</span>
-        </div>
-        <nav aria-label="Footer" className="ld-foot-links">
-          <a href="#ways">Ways to get paid</a><a href="#waits">Money that waits</a><a href="#looks">Looks</a><Link href="/start">Claim your link</Link>
-        </nav>
-        <span className="ld-foot-note">Names and amounts on this page are examples.</span>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

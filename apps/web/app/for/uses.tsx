@@ -1,0 +1,123 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { MAX_HOLD_DAYS } from "@tsunagu/core";
+
+/**
+ * The ways to use Tsunagu, one page each. Every claim is something the product does today; the
+ * numbers come from the code (MAX_HOLD_DAYS) or from decisions recorded in docs/DECISIONS.md.
+ */
+export interface Use {
+  slug: string; tate: string; bg: string; mark: string;
+  name: string; who: string; title: string; lede: string;
+  blocks: ReadonlyArray<{ title: string; body: ReactNode }>;
+  steps: ReadonlyArray<{ title: string; body: ReactNode }>;
+  good: ReadonlyArray<string>;
+}
+
+export const USES: ReadonlyArray<Use> = [
+  {
+    slug: "selling", tate: "うる", bg: "var(--sakura-light)", mark: "売", name: "Selling",
+    who: "Makers, artists and small shops",
+    title: "Sell things, files and stories from one link",
+    lede: "Physical items with stock, digital files that open the moment they're paid, stories sold a chapter at a time, and invoices for clients.",
+    blocks: [
+      { title: "Shop items", body: "Set a price and stock. Buyers choose meet-up or courier, the stock counts itself down, and a unit someone walks away from is released after two minutes." },
+      { title: "Unlocks", body: "Files, photos, audio and video, encrypted in your browser before they're uploaded. They open for the buyer the moment the payment lands, and for nobody else." },
+      { title: "Chapters", body: "Audio or video sold one chapter at a time. Listeners set a spend cap and can stop whenever they like; stopping costs at most one chapter. The first chapter can be free for anyone, even without a pocket." },
+      { title: "Invoices", body: "Send a client a bill with its own link. It shows paid, overdue or cancelled, and can be paid only once." },
+    ],
+    steps: [
+      { title: "Add the block", body: "Pick Shop, Unlock, Chapters or Invoice and fill in the price." },
+      { title: "Share the link or QR code", body: "Each item has its own pay link and QR code, and can be embedded on your own site." },
+      { title: "Get paid as it sells", body: "Money lands in your pocket in seconds, and the receipt names exactly what was bought." },
+    ],
+    good: ["Price in your own currency; buyers see theirs", "Receipts name the item, file or chapter", "Ten buyers racing for the last unit: exactly one gets it"],
+  },
+  {
+    slug: "group-orders", tate: "みんなで", bg: "var(--yuzu-light)", mark: "集", name: "Group orders and goals",
+    who: "Organizers of group buys, events and drops",
+    title: "Charge only if enough people join",
+    lede: "Everyone's money is held while the order fills. If it fills, everyone is charged together. If it doesn't, everyone's money goes back by itself.",
+    blocks: [
+      { title: "Group orders", body: "Set how many people you need, a price each and a deadline. Nobody can join past the number you set, and two people racing for the last place can't both get it." },
+      { title: "Goals", body: `Raise towards an amount. Supporters can give more than the minimum and the goal keeps taking support until you confirm it. Nothing waits more than ${MAX_HOLD_DAYS} days.` },
+      { title: "Closing early", body: "Change your mind before it fills? Close it, and every joiner's money goes back. Nothing was taken from anyone." },
+    ],
+    steps: [
+      { title: "Publish the order", body: "Name it, set the price, the number of people and the deadline." },
+      { title: "People join and their money is held", body: "Their faces link up on the order as they join. The money stays in their own pockets, locked to this order." },
+      { title: "Confirm when it fills", body: "Press Confirm and everyone is charged at once. Miss the deadline and it all goes back." },
+    ],
+    good: ["No refunds to chase, ever", "The deadline is shown before anyone pays", "Works for strangers: nobody has to trust the organizer with their money"],
+  },
+  {
+    slug: "replies", tate: "こたえる", bg: "var(--matcha-light)", mark: "答", name: "Questions, commissions and bookings",
+    who: "Experts, artists and coaches",
+    title: "Get paid when you deliver, on time",
+    lede: "Someone pays to ask a question, order a commission or book a session. Their money is held until you deliver, and goes back if you don't.",
+    blocks: [
+      { title: "Questions", body: "A fan asks and holds the price. You answer before the deadline and you're paid; they read the answer once the payment has gone through." },
+      { title: "Commissions", body: "Deliver a file. The buyer can open it once it's paid, and only they can." },
+      { title: "Bookings", body: "Offer times. Once the session is over, mark it done and you're paid. Can't make it? Decline, and the money goes back straight away." },
+    ],
+    steps: [
+      { title: "Add the block", body: "Choose Questions, Commission or Booking, set the price and how long you take." },
+      { title: "Requests arrive with the money held", body: "You see exactly what's waiting for you and when each one is due." },
+      { title: "Deliver and get paid", body: "If the connection drops halfway, finishing the payment still works later." },
+    ],
+    good: ["Fans don't risk paying for silence", "You see every deadline on Home", "Declining is one tap and refunds itself"],
+  },
+  {
+    slug: "tips-and-members", tate: "おうえん", bg: "var(--fuji-light)", mark: "応", name: "Tips, members and splits",
+    who: "Streamers, writers and anyone with supporters",
+    title: "Let people support you, and share it fairly",
+    lede: "Tips with a note, monthly members, a thank-you wall, and income shared automatically with the people you make things with.",
+    blocks: [
+      { title: "Tip jar", body: "Fans pick an amount or type their own and can leave a note. Notes can appear on your thank-you wall." },
+      { title: "Memberships", body: "A monthly price for members. A member who stops renewing keeps the month they paid for and isn't charged again for it." },
+      { title: "Splits", body: "Give a collaborator a share of any block, even access for apps. Their share is sent to them when the sale lands, and waits for them if they're away." },
+      { title: "Stream overlay", body: "Show new treats on your stream with a browser source." },
+    ],
+    steps: [
+      { title: "Add a tip jar or membership", body: "Pick amounts in CKB or in your own currency." },
+      { title: "Share your page", body: "One link holds everything: tips, members and the wall." },
+      { title: "Watch it come in", body: "Home, Money and Stats show the same totals, after splits." },
+    ],
+    good: ["Supporters see their own name on the wall", "Splits are exact to the smallest unit", "Totals you can trust: every screen agrees"],
+  },
+  {
+    slug: "settle-up", tate: "わりかん", bg: "var(--drop)", mark: "割", name: "Settle up with friends",
+    who: "Friends on a trip, flatmates and teams",
+    title: "Split costs and settle up with real money",
+    lede: "Add what each person paid, see who owes whom, and settle it in a tap. Not an IOU: the money actually moves.",
+    blocks: [
+      { title: "Shared tab", body: "Invite friends with a link. Anyone in the tab can add an expense, and whoever added one can fix it until someone pays." },
+      { title: "Few payments", body: "The tab works out who pays whom, so everyone ends up even with as few payments as it can." },
+      { title: "Pay in parts", body: "A big debt can be paid in parts. The tab shows what can go through right now and keeps the rest owed." },
+    ],
+    steps: [
+      { title: "Start a tab and invite people", body: "They join from the link, signed in or not." },
+      { title: "Add expenses as you go", body: "Hotel, dinner, tickets: who paid and who shares it." },
+      { title: "Settle up", body: "Each person pays what they owe from their pocket, and the tab marks it paid." },
+    ],
+    good: ["Nobody has to chase anyone", "Partial payments are counted exactly", "Everyone sees the same tab"],
+  },
+];
+
+export function useBySlug(slug: string): Use | undefined {
+  return USES.find((u) => u.slug === slug);
+}
+
+export function UseLinks({ except }: { except?: string }) {
+  return (
+    <ul className="site-cards">
+      {USES.filter((u) => u.slug !== except).map((u) => (
+        <li key={u.slug} className="site-card">
+          <span className="site-card-mark display" style={{ background: u.bg }} aria-hidden="true">{u.mark}</span>
+          <h3 className="display">{u.name}</h3>
+          <div className="site-card-body"><p>{u.who}. {u.lede}</p><Link className="site-more" href={`/for/${u.slug}`}>Read about {u.name.toLowerCase()}</Link></div>
+        </li>
+      ))}
+    </ul>
+  );
+}

@@ -1,0 +1,87 @@
+/* The landing page's subpages (How it works, Ways to use it, Fees, For developers, Help): the same
+   washi, ink outlines and sticker shadows as the landing page, laid out for reading. */
+
+/* Phone menu: the page links fold into a <details> until the desktop nav has room. */
+.site-menu { position: relative; }
+.site-menu summary { list-style: none; cursor: pointer; }
+.site-menu summary::-webkit-details-marker { display: none; }
+.site-menu-list { position: absolute; right: 0; top: 52px; z-index: 20; display: flex; flex-direction: column; min-width: 220px; padding: 8px; background: var(--white); border: var(--outline); border-radius: 18px; box-shadow: var(--s2); }
+.site-menu-list a { min-height: 44px; display: flex; align-items: center; padding: 0 12px; border-radius: 12px; font-weight: 900; text-decoration: none; }
+.site-menu-list a[aria-current="page"], .ld-links a[aria-current="page"] { text-decoration: underline; text-decoration-thickness: 3px; text-decoration-color: var(--seal); text-underline-offset: 6px; }
+.site-menu-list a:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.site-signin { display: none; }
+
+/* Hero */
+.site-hero { position: relative; overflow: hidden; border-bottom: var(--outline); padding: 28px 0 40px; background-image: url(/art/v3landing-1.svg); background-size: 1440px 780px; }
+.site-hero-copy { display: flex; flex-direction: column; gap: 14px; }
+.site-kicker { align-self: flex-start; padding: 6px 14px; border-radius: 999px; background: var(--white); border: var(--outline); box-shadow: var(--s1); font-weight: 900; font-size: 14px; }
+.site-hero h1 { font-family: var(--font-display); font-size: clamp(32px, 7vw, 54px); line-height: 1.15; max-width: 900px; }
+.site-lede { font-size: clamp(16.5px, 1.8vw, 20px); font-weight: 700; line-height: 1.55; max-width: 720px; }
+
+/* Body */
+.site-body { margin-top: 26px; display: flex; flex-direction: column; gap: 22px; }
+.site-body > p, .site-prose p { font-size: 16.5px; font-weight: 700; line-height: 1.6; max-width: 820px; margin: 0; }
+.site-prose { display: flex; flex-direction: column; gap: 14px; }
+.site-note { max-width: 820px; padding: 14px 18px; border-radius: 18px; background: var(--white); border: var(--outline); font-size: 15px; font-weight: 700; line-height: 1.55; }
+.site-note strong { font-weight: 900; }
+
+.site-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.site-card { display: flex; flex-direction: column; gap: 8px; padding: 18px; background: var(--white); border: var(--outline); border-radius: 24px; box-shadow: var(--s2); }
+.site-card h3 { font-family: var(--font-display); font-size: 19px; line-height: 1.3; }
+.site-card-body { font-size: 15px; font-weight: 700; line-height: 1.55; }
+.site-card-body p { margin: 0 0 6px; }
+.site-card-mark { width: 44px; height: 44px; border-radius: 14px; border: var(--outline); display: flex; align-items: center; justify-content: center; font-size: 20px; }
+.site-card a.site-more { font-weight: 900; text-underline-offset: 3px; }
+
+.site-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; max-width: 860px; }
+.site-steps li { display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px; background: var(--white); border: var(--outline); border-radius: 22px; }
+.site-steps h3 { font-family: var(--font-display); font-size: 18px; margin-bottom: 4px; }
+.site-steps li > div { font-size: 15px; font-weight: 700; line-height: 1.55; min-width: 0; }
+.site-step-n { flex-shrink: 0; width: 40px; height: 40px; border-radius: 50%; border: var(--outline); background: var(--yuzu-light); display: flex; align-items: center; justify-content: center; font-size: 18px; }
+
+/* A table of fees or limits. */
+.site-table { width: 100%; max-width: 900px; border-collapse: separate; border-spacing: 0; background: var(--white); border: var(--outline); border-radius: 20px; overflow: hidden; font-size: 15px; }
+.site-table th, .site-table td { text-align: left; padding: 12px 16px; border-bottom: 1.5px solid #E7DDD9; vertical-align: top; line-height: 1.5; }
+.site-table tr:last-child th, .site-table tr:last-child td { border-bottom: 0; }
+.site-table th { font-weight: 900; width: 42%; }
+.site-table td { font-weight: 700; }
+.site-table caption { text-align: left; font-weight: 900; padding: 0 0 8px; }
+
+/* Code for developers. */
+.site-code { max-width: 900px; margin: 0; padding: 16px 18px; background: var(--ink); color: var(--washi); border-radius: 18px; overflow-x: auto; font-size: 13.5px; line-height: 1.6; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.site-body code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92em; background: var(--white); border: 1.5px solid #E2D6D2; border-radius: 6px; padding: 1px 5px; overflow-wrap: anywhere; }
+.site-code code { background: none; border: 0; padding: 0; color: inherit; }
+
+/* Questions and answers. */
+.site-faq { display: flex; flex-direction: column; gap: 12px; max-width: 900px; }
+.site-faq details { background: var(--white); border: var(--outline); border-radius: 20px; padding: 0 18px; }
+.site-faq summary { min-height: 56px; display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 900; font-size: 16px; list-style: none; }
+.site-faq summary::-webkit-details-marker { display: none; }
+.site-faq summary::before { content: "+"; flex-shrink: 0; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--ink); display: flex; align-items: center; justify-content: center; font-size: 18px; line-height: 1; }
+.site-faq details[open] summary::before { content: "−"; background: var(--sakura-light); }
+.site-faq summary:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; border-radius: 12px; }
+.site-faq details > div { padding: 0 0 16px 38px; font-size: 15px; font-weight: 700; line-height: 1.6; }
+.site-faq details > div p { margin: 0 0 8px; }
+
+/* Closing call. */
+.site-final { background: var(--sakura-light); }
+.site-final-row { display: flex; flex-direction: column; gap: 18px; align-items: flex-start; }
+.site-final h2 { font-family: var(--font-display); font-size: clamp(26px, 4vw, 38px); }
+.site-final p { font-weight: 700; font-size: 16.5px; margin-top: 6px; }
+.site-final-cta { height: 52px; padding: 0 28px; border-radius: 22px; font-size: 17px; }
+
+@media (min-width: 700px) {
+  .site-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .site-final-row { flex-direction: row; align-items: center; justify-content: space-between; }
+}
+@media (min-width: 1100px) {
+  .site-menu { display: none; }
+  .site-signin { display: inline-flex; }
+  .site-hero { padding: 48px 0 64px; }
+  .site-tate { left: 46px; top: 48px; font-size: 22px; }
+  .site-cards.three, .site-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .site-card { transition: transform .15s ease; }
+  .site-card:hover { transform: translateY(-2px); }
+}

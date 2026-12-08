@@ -37,7 +37,7 @@ export const USES: ReadonlyArray<Use> = [
     slug: "group-orders", tate: "みんなで", bg: "var(--yuzu-light)", mark: "集", name: "Group orders and goals",
     who: "Organizers of group buys, events and drops",
     title: "Charge only if enough people join",
-    lede: "Everyone's money is held while the order fills. If it fills, everyone is charged together. If it doesn't, everyone's money goes back by itself.",
+    lede: "Everyone's money is held while the order fills. If it fills, everyone is charged together. If it doesn't, everyone's money stays in their own pocket, free again.",
     blocks: [
       { title: "Group orders", body: "Set how many people you need, a price each and a deadline. Nobody can join past the number you set, and two people racing for the last place can't both get it." },
       { title: "Goals", body: `Raise towards an amount. Supporters can give more than the minimum and the goal keeps taking support until you confirm it. Nothing waits more than ${MAX_HOLD_DAYS} days.` },
@@ -65,7 +65,7 @@ export const USES: ReadonlyArray<Use> = [
       { title: "Requests arrive with the money held", body: "You see exactly what's waiting for you and when each one is due." },
       { title: "Deliver and get paid", body: "If the connection drops halfway, finishing the payment still works later." },
     ],
-    good: ["Fans don't risk paying for silence", "You see every deadline on Home", "Declining is one tap and refunds itself"],
+    good: ["Fans don't risk paying for silence", "You see every deadline on Home", "Declining is one tap, and nobody has to ask for a refund"],
   },
   {
     slug: "tips-and-members", tate: "おうえん", bg: "var(--fuji-light)", mark: "応", name: "Tips, members and splits",

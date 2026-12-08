@@ -32,7 +32,7 @@ export default function Help() {
     { id: "waits", title: "Money that waits", items: [
       { q: "What does held mean?", a: <p>For group orders, goals, questions, commissions and bookings, the payer&apos;s money is locked in their own pocket for that deal. It becomes yours when the deal happens and goes back to them if it doesn&apos;t. <Link href="/how-it-works#waits">How money waits</Link>.</p> },
       { q: "How long can money wait?", a: <p>Never more than {MAX_HOLD_DAYS} days. Every deal shows its deadline before anyone pays.</p> },
-      { q: "Do I have to give refunds?", a: <p>Not for held money: if a deal doesn&apos;t happen, each payer&apos;s money goes back to them by itself. Ordinary payments, like tips and shop sales, are final once they land.</p> },
+      { q: "Do I have to give refunds?", a: <p>Not for held money: if a deal doesn&apos;t happen, each payer&apos;s money stays in their own pocket and is free again there, finished the next time their pocket opens. Nobody has to ask for it. Ordinary payments, like tips and shop sales, are final once they land.</p> },
     ]},
     { id: "safety", title: "Your money and your phone", items: [
       { q: "Can Tsunagu take or freeze my money?", a: <p>No. The keys that sign payments stay on your device. Tsunagu&apos;s server shows your page and keeps receipts; it cannot move anyone&apos;s money.</p> },

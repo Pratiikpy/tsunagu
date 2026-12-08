@@ -5,7 +5,7 @@ import { SiteCards, SitePage, SiteSection, SiteSteps } from "../_landing/SiteChr
 
 export const metadata: Metadata = {
   title: "How Tsunagu works: your pocket, payments and money that waits",
-  description: "Where the money goes when someone pays on Tsunagu, what a pocket is, how held money comes back by itself, and what happens if you lose your phone.",
+  description: "Where the money goes when someone pays on Tsunagu, what a pocket is, how held money comes back, and what happens if you lose your phone.",
 };
 
 /** How it works: every sentence here describes what the product does today (README, ADR-3, 4, 14, 50). */
@@ -41,7 +41,7 @@ export default function HowItWorks() {
         <SiteSteps steps={[
           { title: "The payer's money is held, not sent", body: "It stays locked in the payer's own pocket, tied to this one deal. Neither you nor Tsunagu can spend it while it waits." },
           { title: "The deal happens: you're paid", body: "An order fills, a goal is reached, an answer is delivered. Then the held money becomes yours." },
-          { title: "It doesn't: the money goes back by itself", body: `An order that doesn't fill, a goal that isn't reached, a question nobody answers in time: each payer's money goes back to their own pocket. Nobody has to ask for a refund. Nothing waits more than ${MAX_HOLD_DAYS} days.` },
+          { title: "It doesn't: the money stays with the payer", body: `An order that doesn't fill, a goal that isn't reached, a question nobody answers in time: the money never left the payer's own pocket, and it is free again there. Nobody has to ask for a refund. If the payer is away, their pocket finishes freeing it the next time they open it. Nothing waits more than ${MAX_HOLD_DAYS} days.` },
         ]} />
         <p className="site-note">Want to see one? Read about <Link href="/for/group-orders">group orders and goals</Link> or <Link href="/for/replies">questions, commissions and bookings</Link>.</p>
       </SiteSection>

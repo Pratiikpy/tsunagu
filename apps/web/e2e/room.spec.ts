@@ -95,9 +95,10 @@ test.describe("receiving room is reserved for promised payments (dev chain)", ()
     expect(both.map((r) => r.status()).sort()).toEqual([200, 409]);
     const loser = both.find((r) => r.status() === 409)!;
     expect(((await loser.json()) as { error: string }).error).toMatch(/the most this pocket can take at once is [\d,.]+ CKB/);
-    // The refused join left nothing behind: one open join for B or C, none for the other.
+    // The refused join left nothing behind: one open join for B or C, none for the other. A's join,
+    // unpaid for over a minute with nothing sent, was let go when the others joined (ADR-58).
     const rows = await sql<{ n: string }>("select count(*)::text as n from campaign_participants where campaign_id = $1 and status = 'joining'", [orderId]);
-    expect(rows[0]!.n).toBe("2");
+    expect(rows[0]!.n).toBe("1");
     await stop();
     expect(errors).toEqual([]);
   });

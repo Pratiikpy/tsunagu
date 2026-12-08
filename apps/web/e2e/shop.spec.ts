@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { hubChannel, person, startMining } from "./helpers";
+import pg from "pg";
+import { env, hubChannel, person, startMining } from "./helpers";
 
 async function serve(page: Page) {
   await page.goto("/pocket");
@@ -65,6 +66,19 @@ test("a shop item sells out, is paid exactly, and moves from paid to sent to rec
   const orderUrl = new URL(fan.page.url()).pathname;
   // 9 CKB less the 1% fee reached the creator, exactly.
   await expect.poll(async () => BigInt((await hubChannel(creatorChannel))!.remote_balance) - before, { timeout: 120_000 }).toBe(891_000_000n);
+
+  // The receipt names what was bought and how many, not just "Shop order" (QA area C, finding 6),
+  // and shows the time in the reader's own zone (ADR-49), not UTC.
+
+  const db = new pg.Client({ connectionString: env.DATABASE_URL });
+  await db.connect();
+  const slug = ((await db.query("select r.public_slug from receipts r join shop_orders o on o.payment_request_id = r.payment_request_id where o.id = $1", [orderUrl.split("/").pop()])).rows[0] as { public_slug: string }).public_slug;
+  await db.end();
+  await fan.page.goto(`/r/${slug}`);
+  await expect(fan.page.locator(".ticket-row", { hasText: "Item" })).toContainText("Winter sticker pack × 2");
+  await expect(fan.page.locator(".ticket-row", { hasText: "Time" })).not.toContainText("UTC");
+  await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-48b-shop-receipt.png`, fullPage: true });
+  await fan.page.goto(orderUrl);
 
   // Both units are gone: the next visitor sees it sold out, and the API refuses another order.
   const late = await person(await browser.newContext(info.project.use), "w", errors);

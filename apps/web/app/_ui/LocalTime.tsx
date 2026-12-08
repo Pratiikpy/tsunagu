@@ -2,12 +2,13 @@
 
 import { useSyncExternalStore } from "react";
 
-type Style = "dateTime" | "date" | "weekdayDateTime";
+type Style = "dateTime" | "date" | "weekdayDateTime" | "fullDateTime";
 
 const OPTIONS: Record<Style, Intl.DateTimeFormatOptions> = {
   dateTime: { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" },
   date: { day: "numeric", month: "short" },
   weekdayDateTime: { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" },
+  fullDateTime: { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" },
 };
 
 const subscribe = () => () => undefined;

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { PURPOSE_LABEL } from "@/lib/purposes";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, eq, ne } from "drizzle-orm";
@@ -12,12 +12,11 @@ import { ShareButton } from "../../[handle]/ShareButton";
 import { ICONS as RECEIPT } from "../../_boards/V3Receipt";
 import { fillPattern, Svg } from "../../_ui/Svg";
 import { ReceiptCheck } from "./ReceiptCheck";
+import { LocalTime } from "../../_ui/LocalTime";
+import { itemBought } from "@/lib/receipt-item";
 
 export const metadata: Metadata = { title: "Receipt" };
 
-const ITEM = PURPOSE_LABEL;
-
-const TIME = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "UTC", timeZoneName: "short" });
 
 /** A public receipt (design board V3Receipt). Anyone with the link can open it. */
 export default async function ReceiptPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -29,7 +28,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
   const s = r.summary as { amount: string; fee: string; paidAt: string; purpose?: string };
   const payouts = await payoutsFor(r.paymentRequestId);
   // What CKB was worth when this payment was asked for: shown in the reader's own money.
-  const [q] = await db.select({ quote: paymentRequests.quote, assetId: paymentRequests.assetId, paymentHash: paymentRequests.paymentHash }).from(paymentRequests).where(eq(paymentRequests.id, r.paymentRequestId));
+  const [q] = await db.select({ quote: paymentRequests.quote, assetId: paymentRequests.assetId, paymentHash: paymentRequests.paymentHash, blockId: paymentRequests.blockId }).from(paymentRequests).where(eq(paymentRequests.id, r.paymentRequestId));
   // A group order or goal share has a public fill proof; a question's hold is private (no proof).
   const [order] = await db.select({ campaignId: campaigns.id, attestation: campaigns.attestation }).from(campaignParticipants)
     .innerJoin(campaigns, eq(campaignParticipants.campaignId, campaigns.id))
@@ -40,13 +39,15 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
   const quote = (q?.quote ?? null) as Rates | null;
   const asset = assetOf(q?.assetId);
   const total = BigInt(s.amount) + BigInt(s.fee);
-  const rows: Array<[string, string]> = [
-    ["Item", ITEM[s.purpose ?? "tip"] ?? "Payment"],
+  const item = await itemBought({ id: r.paymentRequestId, purpose: s.purpose ?? "tip", blockId: q?.blockId ?? null });
+  const rows: Array<[string, ReactNode]> = [
+    ["Item", item],
     ["Paid", formatAmount(total, asset)],
     ["Tsunagu fee", formatAmount(BigInt(s.fee), asset)],
     ["From", r.payerLabel],
     ["To", payeeName],
-    ["Time", TIME.format(new Date(s.paidAt))],
+    // In the reader's own time zone (ADR-49).
+    ["Time", <LocalTime key="t" iso={new Date(s.paidAt).toISOString()} style="fullDateTime" />],
     ["Receipt no.", slug],
   ];
   return (

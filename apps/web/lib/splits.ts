@@ -48,6 +48,6 @@ export async function pendingPayouts(ownerId: string): Promise<string[]> {
 
 export async function ownerBlocks(userId: string) {
   return db.select({ id: blocks.id, title: blocks.title, type: blocks.type }).from(blocks)
-    .where(and(eq(blocks.userId, userId), inArray(blocks.status, ["live", "hidden", "draft"]), inArray(blocks.type, ["tip", "shop_item", "unlock", "group_order", "goal", "ask", "membership"])))
+    .where(and(eq(blocks.userId, userId), inArray(blocks.status, ["live", "hidden", "draft"]), inArray(blocks.type, ["tip", "shop_item", "unlock", "group_order", "goal", "ask", "membership", "api_access"])))
     .orderBy(asc(blocks.position), asc(blocks.createdAt));
 }

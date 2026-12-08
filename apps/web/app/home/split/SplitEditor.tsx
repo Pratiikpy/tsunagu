@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { EditHeader } from "../../_ui/Scene";
 import { useState } from "react";
 
-const KIND: Record<string, string> = { tip: "Tip jar", shop_item: "Shop item", unlock: "Unlock", group_order: "Group order", goal: "Goal", ask: "Reply or refund", membership: "Membership" };
+const KIND: Record<string, string> = { tip: "Tip jar", shop_item: "Shop item", unlock: "Unlock", group_order: "Group order", goal: "Goal", ask: "Reply or refund", membership: "Membership", api_access: "Access for apps" };
 
 type Props = { me: string; initial: { recipients: Array<{ handle: string; percent: number }>; blockIds: string[] }; blocks: Array<{ id: string; title: string; type: string }> };
 
@@ -27,7 +27,7 @@ export function SplitEditor({ me, initial, blocks }: Props) {
     const bad = names.find((n) => !/^[a-z0-9_]{3,30}$/.test(n));
     const check = bad ? { missing: [bad] } : (await (await fetch(`/api/handles/check?names=${encodeURIComponent(names.join(","))}`).catch(() => null))?.json().catch(() => null)) as { missing?: string[]; noPocket?: string[] } | null;
     if (check?.missing?.length) { setBusy(false); setError(`No one has the name tsunagu/${check.missing[0]}`); return; }
-    if (check?.noPocket?.length) { setBusy(false); setError(`tsunagu/${check.noPocket[0]} hasn't set up a pocket yet, so their share couldn't be sent. Ask them to open Tsunagu first.`); return; }
+    if (check?.noPocket?.length) { setBusy(false); setError(`tsunagu/${check.noPocket[0]} hasn't set up a pocket yet, so they can't be paid a share. Nothing was saved; ask them to open Tsunagu first.`); return; }
     const r = await fetch("/api/splits", {
       method: "PUT", headers: { "content-type": "application/json" },
       body: JSON.stringify({ recipients: people.filter((p) => p.handle.trim()).map((p) => ({ handle: p.handle, percent: Number(p.percent) })), blockIds: [...picked] }),

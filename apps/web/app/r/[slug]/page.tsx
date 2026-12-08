@@ -40,10 +40,14 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
   const asset = assetOf(q?.assetId);
   const total = BigInt(s.amount) + BigInt(s.fee);
   const item = await itemBought({ id: r.paymentRequestId, purpose: s.purpose ?? "tip", blockId: q?.blockId ?? null });
+  // An app pays from its own Fiber node, and Tsunagu's 1% is charged there as routing: what it took
+  // is up to the app's node's fee settings, capped at the fee budget the quote offered. Only the cap
+  // is known here, so it is named as one (QA area E, finding 7: "Paid 0.1" while the app paid 0.09999).
+  const byApp = s.purpose === "api_call";
   const rows: Array<[string, ReactNode]> = [
     ["Item", item],
-    ["Paid", formatAmount(total, asset)],
-    ["Tsunagu fee", formatAmount(BigInt(s.fee), asset)],
+    ["Paid", byApp ? `At most ${formatAmount(total, asset)}` : formatAmount(total, asset)],
+    ["Tsunagu fee", byApp ? `At most ${formatAmount(BigInt(s.fee), asset)}, as routing` : formatAmount(BigInt(s.fee), asset)],
     ["From", r.payerLabel],
     ["To", payeeName],
     // In the reader's own time zone (ADR-49).
@@ -68,6 +72,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
           {quote && (asset === "rusd"
             ? <p className="ticket-sub" data-testid="receipt-local"><LocalPrice shannons={BigInt(s.amount)} rates={quote} asset={asset} prefix="Worth " suffix="." /> One RUSD is pegged to one US dollar.</p>
             : <p className="ticket-sub" data-testid="receipt-local"><LocalPrice shannons={BigInt(s.amount)} rates={quote} asset={asset} prefix="Worth " /> when paid, at {quote.source}&apos;s rate</p>)}
+          {byApp && <p className="ticket-sub" data-testid="receipt-app-fee">An app paid {payeeName}&apos;s {formatAmount(BigInt(s.amount), asset)} plus a routing fee its own node chose, never more than {formatAmount(BigInt(s.fee), asset)}.</p>}
           <hr />
           {rows.map(([k, v]) => <div key={k} className="ticket-row"><span>{k}</span><strong>{v}</strong></div>)}
           {payouts.length > 0 && (

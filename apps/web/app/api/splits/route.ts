@@ -28,7 +28,7 @@ export async function PUT(request: Request) {
     const withPocket = new Set((await db.select({ userId: pockets.userId }).from(pockets)
       .where(and(inArray(pockets.userId, shares.map((s) => s.userId)), eq(pockets.status, "active"), eq(pockets.role, "main")))).map((p) => p.userId));
     const noPocket = wanted.find((w) => !withPocket.has(idOf.get(w.handle) as string));
-    if (noPocket) return jsonError(400, `tsunagu/${noPocket.handle} hasn't set up a pocket yet, so their share couldn't be sent. Ask them to open Tsunagu first.`);
+    if (noPocket) return jsonError(400, `tsunagu/${noPocket.handle} hasn't set up a pocket yet, so they can't be paid a share. Nothing was saved; ask them to open Tsunagu first.`);
   }
   if (blockIds.length > 0) {
     const check = validateSplit(shares, user.id);

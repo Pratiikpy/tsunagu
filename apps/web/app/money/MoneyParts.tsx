@@ -255,6 +255,8 @@ export function LatestList({ rows, icons }: { rows: readonly IncomingRow[]; icon
             <span className="grow">
               <span className="row-title">{r.receipt ? <Link href={`/r/${r.receipt}`}>{r.title}</Link> : r.title}{r.note ? `: “${r.note.length > 60 ? `${r.note.slice(0, 60)}…` : r.note}”` : ""}</span>
               <span className="sub">{STATUS_WORD[r.status]} · {when || <LocalTime iso={r.at} style="date" />}</span>
+              {/* A split payment: what went on to collaborators, so the row adds up with "Paid to you" (QA area E, finding 7). */}
+              {r.shared && <span className="sub" data-testid="latest-shared">{formatAmount(BigInt(r.shared), r.asset)} of it is your collaborators' split share; you keep {formatAmount(BigInt(r.amount) - BigInt(r.shared), r.asset)}</span>}
             </span>
             <span className="display m-amount">{formatAmount(BigInt(r.amount), r.asset)}</span>
           </li>

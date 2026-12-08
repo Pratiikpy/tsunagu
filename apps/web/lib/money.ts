@@ -22,6 +22,11 @@ export interface IncomingRow {
   status: IncomingStatus;
   at: string;
   receipt: string | null;
+  /**
+   * Split shares on this payment that go to collaborators (sent or still to send), in its asset; null
+   * when it wasn't split. `amount` is what reached her before them, so the row says what went on.
+   */
+  shared: string | null;
 }
 
 function sentence(purpose: string, who: string, block: string | null): string {
@@ -46,15 +51,17 @@ function sentence(purpose: string, who: string, block: string | null): string {
 /** The newest payments to a creator, with who sent them and for what. */
 export async function incomingPayments(userId: string, limit: number): Promise<IncomingRow[]> {
   const payer = alias(users, "payer");
+  const shares = sharesBySource();
   const rows = await db.select({
     id: paymentRequests.id, purpose: paymentRequests.purpose, status: paymentRequests.status, asset: paymentRequests.assetId,
     amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee, at: paymentRequests.updatedAt, payerHandle: payer.handle, payerName: payer.displayName,
-    block: blocks.title, note: messages.body, receipt: receipts.publicSlug,
+    block: blocks.title, note: messages.body, receipt: receipts.publicSlug, shared: shares.total,
   }).from(paymentRequests)
     .leftJoin(payer, eq(payer.id, paymentRequests.payerUserId))
     .leftJoin(blocks, eq(blocks.id, paymentRequests.blockId))
     .leftJoin(messages, eq(messages.paymentRequestId, paymentRequests.id))
     .leftJoin(receipts, eq(receipts.paymentRequestId, paymentRequests.id))
+    .leftJoin(shares, eq(shares.source, paymentRequests.id))
     .where(and(eq(paymentRequests.payeeUserId, userId), inArray(paymentRequests.status, [...INCOMING])))
     .orderBy(desc(paymentRequests.updatedAt)).limit(limit);
   return rows.map((r) => ({
@@ -68,6 +75,7 @@ export async function incomingPayments(userId: string, limit: number): Promise<I
     status: r.status as IncomingStatus,
     at: r.at.toISOString(),
     receipt: r.receipt,
+    shared: r.shared && BigInt(r.shared) > 0n ? BigInt(r.shared).toString() : null,
   }));
 }
 

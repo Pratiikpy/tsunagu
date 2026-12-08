@@ -24,7 +24,7 @@ export function ApiEditor({ asset: initialAsset, rusdAvailable, assetLocked = nu
   const exit = useEditorExit();
   const [title, setTitle] = useState(initialTitle);
   const [asset, setAsset] = useState<AssetId>(initialAsset);
-  const pu = usePriceUnit(local, { ckbExample: "0.1" }, asset);
+  const pu = usePriceUnit(local, { ckbExample: "0.1", payer: "Apps" }, asset);
   const [price, setPrice] = useState(() => pu.initialText(initialPrice, "pricePerRequest"));
   const [scopes, setScopes] = useState<Set<ApiScope>>(new Set(initialScopes));
   const [busy, setBusy] = useState(false);

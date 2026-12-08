@@ -18,12 +18,13 @@ const NAMES: Record<string, string> = {
  * currency each price is kept as entered, and every payment converts it at that moment's rate; the
  * CKB figure the editor shows is only today's equivalent.
  */
-export function usePriceUnit(initial: LocalPricing | null | undefined, wording: { noun?: string; ckbExample?: string } = {}, asset: AssetId = "ckb") {
+export function usePriceUnit(initial: LocalPricing | null | undefined, wording: { noun?: string; ckbExample?: string; /** Who pays, for the hint: "Fans" unless apps do. */ payer?: string } = {}, asset: AssetId = "ckb") {
   // The block's own asset is the "ckb" unit below (its base units); RUSD reaches local currencies
   // through its dollar peg, CKB through the rate source's price.
   const sym = ASSET_INFO[asset].symbol;
   // "The price is a number of CKB, like 5" for one price; "Amounts are numbers of …" for several.
   const noun = wording.noun ?? "The price";
+  const payer = wording.payer ?? "Fans";
   const verb = /^The /.test(noun) ? "is a number" : "are numbers";
   const [unit, setUnit] = useState<string>(initial?.currency ?? "ckb");
   const [rates, setRates] = useState<Rates | null>(null);
@@ -79,9 +80,9 @@ export function usePriceUnit(initial: LocalPricing | null | undefined, wording: 
     <label className="form-field">
       <span>Price in</span>
       <select value={unit} onChange={(e) => setUnit(e.target.value)} aria-describedby="price-unit-hint">
-        {["ckb", ...Object.keys(LOCAL_CURRENCIES)].map((c) => <option key={c} value={c}>{c === "ckb" ? `${sym} (${sym})` : `${NAMES[c] ?? c.toUpperCase()} (${c.toUpperCase()})`}</option>)}
+        {["ckb", ...Object.keys(LOCAL_CURRENCIES)].map((c) => <option key={c} value={c}>{c === "ckb" ? sym : `${NAMES[c] ?? c.toUpperCase()} (${c.toUpperCase()})`}</option>)}
       </select>
-      <span id="price-unit-hint" className="sub">{unit === "ckb" ? `Fans pay this many ${sym}.` : `Fans pay today's ${sym} for your ${code} price.`}</span>
+      <span id="price-unit-hint" className="sub">{unit === "ckb" ? `${payer} pay this many ${sym}.` : `${payer} pay today's ${sym} for your ${code} price.`}</span>
     </label>
   );
   return { unit, label, parse, local, initialText, problem, today, select };

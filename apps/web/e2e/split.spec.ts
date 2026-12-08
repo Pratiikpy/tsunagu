@@ -57,6 +57,14 @@ test("a split tip jar sends the collaborator their share, exactly, and the recei
   await expect.poll(async () => { await anon.reload(); return anon.getByTestId("receipt-share").getAttribute("data-status"); }, { timeout: 90_000 }).toBe("paid");
   await expect(anon.getByTestId("receipt-share")).toContainText("2.97 CKB");
   await anon.screenshot({ path: `e2e-shots/${info.project.name}-52-split-receipt.png`, fullPage: true });
+
+  // The owner's Money adds up: the tip's row says what went on to yui and what she keeps, the same
+  // 6.93 CKB as "Paid to you" (QA area E, finding 7: 9.9 in Latest beside 6.93 with no share shown).
+  const money = await owner.page.context().newPage();
+  await money.goto("/money");
+  await expect(money.getByTestId("latest-shared")).toHaveText("2.97 CKB of it is your collaborators' split share; you keep 6.93 CKB");
+  await money.screenshot({ path: `e2e-shots/${info.project.name}-52b-split-owner-money.png`, fullPage: true });
+  await money.close();
   await stop();
   expect(errors).toEqual([]);
 });

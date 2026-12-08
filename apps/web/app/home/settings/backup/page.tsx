@@ -1,3 +1,4 @@
+import { signInPath } from "@/lib/sign-in";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -12,7 +13,7 @@ export const dynamic = "force-dynamic";
 /** If you lose this phone (design board C_Backup), as it works now (ADR-14 recovery). */
 export default async function BackupPage() {
   const user = await currentUser();
-  if (!user) redirect("/signin");
+  if (!user) redirect(await signInPath());
   if (!user.handle) redirect("/start");
   return (
     <div className="phone">

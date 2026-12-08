@@ -1,3 +1,4 @@
+import { signInPath } from "@/lib/sign-in";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -54,7 +55,7 @@ async function builderEditor(user: { id: string; handle: string | null; displayN
 /** The creator's home: a welcome with three steps (C_EmptyHome), then their blocks (V3Builder); on a desktop, the page builder (S_DeskBuilder). */
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ block?: string }> }) {
   const user = await currentUser();
-  if (!user) redirect("/signin");
+  if (!user) redirect(await signInPath());
   if (!user.handle) redirect("/start");
   // Every block on her page, in its order: the phone's list and the desktop builder show the same.
   const [pocket, earnedRows, [profile], deskBlocks] = await Promise.all([

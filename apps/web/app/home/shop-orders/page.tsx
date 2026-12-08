@@ -1,3 +1,4 @@
+import { signInPath } from "@/lib/sign-in";
 import { formatAmount } from "@tsunagu/core";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -13,7 +14,7 @@ export const metadata: Metadata = { title: "Orders to send" };
 /** Paid shop orders (C_Orders): those to send first, then those already sent. */
 export default async function ShopOrdersPage() {
   const user = await currentUser();
-  if (!user) redirect("/signin");
+  if (!user) redirect(await signInPath());
   if (!user.handle) redirect("/start");
   const orders = await ordersToSend(user.id);
   // Each order sits in the one group its state says: to send, sent (waiting for the buyer), received.

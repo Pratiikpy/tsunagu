@@ -1,3 +1,4 @@
+import { signInPath } from "@/lib/sign-in";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
@@ -13,7 +14,7 @@ export const dynamic = "force-dynamic";
 /** The name and one-line bio fans see at the top of the page. */
 export default async function ProfilePage() {
   const user = await currentUser();
-  if (!user) redirect("/signin");
+  if (!user) redirect(await signInPath());
   if (!user.handle) redirect("/start");
   const [me] = await db.select({ name: users.displayName, bio: users.bio, avatar: users.avatar }).from(users).where(eq(users.id, user.id));
   return (

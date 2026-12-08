@@ -97,7 +97,8 @@ export function buildJobs(deps: { db: NodePgDatabase<typeof schema>; gateway: Ga
   const { db, gateway, payments } = deps;
   return [
     // Web Push: a payment waiting, a request to deliver or delivered, a renewal open (only when set up).
-    ...(deps.push ? [{ name: "notify.send", everyMs: MINUTE, run: async () => { await runNotifications(db, deps.push as Sender, new Date(), deps.onPushError); return undefined; } }] : []),
+    // Logs what it did (sent, retrying, failed, muted) whenever it did anything (QA area F, E4).
+    ...(deps.push ? [{ name: "notify.send", everyMs: MINUTE, run: async () => { const { sent, retrying, failed, muted } = await runNotifications(db, deps.push as Sender, new Date(), deps.onPushError); return { sent, retrying, failed, muted }; } }] : []),
     { name: "request.reconcile", everyMs: 30 * SECOND, run: () => payments.reconcileOpen({ all: false }) },
     { name: "request.reconcile-all", everyMs: 60 * MINUTE, run: () => payments.reconcileOpen({ all: true }) },
     { name: "tenant.sweep", everyMs: MINUTE, run: () => payments.sweepIdleTenants(deps.idleEvictMs) },

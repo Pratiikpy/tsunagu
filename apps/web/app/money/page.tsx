@@ -1,10 +1,12 @@
+import { signInPath } from "@/lib/sign-in";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { EARNING_KINDS, earningsByMonth, formatTotals, isZeroTotals, lastMonths, monthKey, monthRange, splitByKind } from "@tsunagu/core";
+import { EARNING_KINDS, earningsByMonth, formatTotals, HELD_LABEL, isZeroTotals, lastMonths, monthKey, monthRange, splitByKind, WAITING_LABEL } from "@tsunagu/core";
 import { earningsBetween, heldFor, incomingPayments, moneyOrders, returnedBetween, waitingFor } from "@/lib/money";
 import { waitingFor as hubWaiting } from "@/lib/waiting";
 import { currentUser } from "@/lib/server";
+import { savedZoneOf } from "@/lib/time-zone";
 import { ICONS as MONEY } from "../_boards/V3Money";
 import { ICONS as DM } from "../_boards/S_DeskMoney";
 import { avatarArt } from "../_ui/CreatorAvatar";
@@ -14,7 +16,9 @@ import { Svg } from "../_ui/Svg";
 import { TotalsText } from "../_ui/TotalsText";
 import { WaitingAlert } from "../_ui/WaitingAlert";
 import { Donut, KindLegend, LatestList, longMonth, MonthChart, OrderCards, OrdersTable, SplitBars } from "./MoneyParts";
+import { ExportLink } from "./ExportLink";
 import { MonthPicker } from "./MonthPicker";
+import { durationText } from "./waiting/time";
 import "./money.css";
 
 export const metadata: Metadata = { title: "Money" };
@@ -29,15 +33,14 @@ const ORDERS_ALL = 200;
 
 type Search = Promise<{ month?: string; latest?: string; orders?: string }>;
 
-/** "within 18 hours": how long until the first waiting payment goes back. */
+/**
+ * "within 2 days 18 h": how long until the first waiting payment goes back, rounded down and in the
+ * accept screen's own words, so Money never promises more time than is left (QA area F, E2).
+ */
 function within(iso: string): string {
   const ms = Date.parse(iso) - Date.now();
   if (ms <= 60_000) return "within a minute";
-  const min = Math.round(ms / 60_000);
-  if (min < 90) return `within ${min} minutes`;
-  const h = Math.round(ms / 3_600_000);
-  if (h < 48) return `within ${h} hours`;
-  return `within ${Math.round(ms / 86_400_000)} days`;
+  return `within ${durationText(ms)}`;
 }
 
 /** "ren, kei and nao" / "ren, kei and 3 others". */
@@ -54,18 +57,20 @@ function names(list: ReadonlyArray<{ name: string }>, people: number): string {
  */
 export default async function MoneyPage({ searchParams }: { searchParams: Search }) {
   const user = await currentUser();
-  if (!user) redirect("/signin");
+  if (!user) redirect(await signInPath());
   if (!user.handle) redirect("/start");
   const q = await searchParams;
   const now = new Date();
-  const current = monthKey(now);
-  const pickable = lastMonths(now, PICKABLE_MONTHS);
+  // Months are cut where she lives, not in UTC (QA area F, finding 4).
+  const zone = await savedZoneOf(user.id);
+  const current = monthKey(now, zone);
+  const pickable = lastMonths(now, PICKABLE_MONTHS, zone);
   const month = q.month && pickable.includes(q.month) ? q.month : current;
-  const range = monthRange(month);
+  const range = monthRange(month, zone);
   if (!range) redirect("/money");
-  const chartMonths = lastMonths(range.start, CHART_MONTHS);
+  const chartMonths = lastMonths(range.start, CHART_MONTHS, zone);
   const firstChartMonth = chartMonths[0] ?? month;
-  const chartFrom = monthRange(firstChartMonth)?.start ?? range.start;
+  const chartFrom = monthRange(firstChartMonth, zone)?.start ?? range.start;
   const allLatest = q.latest === "all";
   const allOrders = q.orders === "all";
 
@@ -85,7 +90,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: Search
   const inMonth = paid.filter((r) => r.at >= range.start && r.at < range.end);
   const splits = splitByKind(inMonth);
   const earned = Object.fromEntries(splits.map((s) => [s.asset, s.total]));
-  const charts = earningsByMonth(paid, chartMonths);
+  const charts = earningsByMonth(paid, chartMonths, zone);
   const kindsShown = EARNING_KINDS.filter((k) => charts.some((c) => c.months.some((m) => m.parts.some((p) => p.kind === k))));
   const shortLatest = allLatest ? latest : latest.slice(0, LATEST_SHORT);
   const moreLatest = !allLatest && latest.length > LATEST_SHORT;
@@ -116,6 +121,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: Search
 
       <main className="pocket-body money-body">
         {/* Money going back soon (C_Expiring), with the action that keeps each; the waiting card below is V3Money's. */}
+        <div className="m-top">
         <WaitingAlert userId={user.id} onlyGoingBackSoon />
         {waiting.count > 0 && (
           <section aria-labelledby="waiting-title" className="m-waiting" data-testid="money-waiting">
@@ -128,6 +134,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: Search
             <Link href="/money/waiting" className="btn m-accept press"><Svg svg={DM[10]} />Accept {formatTotals(waiting.totals)}</Link>
           </section>
         )}
+        </div>
 
         <section aria-labelledby="earned-title" className="m-earned m-phone">
           <div className="kv"><h2 id="earned-title">{isCurrent ? "Earned this month" : `Earned in ${monthName}`}</h2><span className="sub">{monthName}</span></div>
@@ -162,10 +169,12 @@ export default async function MoneyPage({ searchParams }: { searchParams: Search
               )}
             </div>
             <dl className="m-figures">
-              <div className="paid"><dt>Paid to you</dt><dd className="display"><TotalsText totals={earned} /></dd></div>
-              <div className="held"><dt>Held right now</dt><dd className="display"><TotalsText totals={held} /></dd></div>
-              <div className="wait"><dt>Waiting for you</dt><dd className="display"><TotalsText totals={waiting.totals} /></dd></div>
-              <div><dt>Came back to fans in {shortName}</dt><dd className="display"><TotalsText totals={back} /></dd></div>
+              <div className="paid"><dt>Paid to you</dt><dd className="display"><TotalsText totals={earned} stacked /></dd></div>
+              {/* The same words and the same figure as the pocket: what reaches her, with what fans put in beside it (QA area F, finding 3). */}
+              <div className="held" data-testid="money-held"><dt>{HELD_LABEL}{!isZeroTotals(held.putIn) && <span className="m-fig-sub">Fans put in {formatTotals(held.putIn)}</span>}</dt>
+                <dd className="display"><TotalsText totals={held.reaches} stacked /></dd></div>
+              <div className="wait"><dt>{WAITING_LABEL}</dt><dd className="display"><TotalsText totals={waiting.totals} stacked /></dd></div>
+              <div><dt>Came back to fans in {shortName}</dt><dd className="display"><TotalsText totals={back} stacked /></dd></div>
             </dl>
           </div>
         </section>
@@ -175,7 +184,8 @@ export default async function MoneyPage({ searchParams }: { searchParams: Search
             <h2 id="orders-title" className="display">Group orders</h2>
             <span className="m-head-actions">
               <Link href="/home/orders/new" className="btn second plain m-small press"><Svg svg={DM[12]} />New group order</Link>
-              <a href="/api/money/export" download className="btn second plain m-small press m-desk-inline"><Svg svg={DM[13]} />Export</a>
+              {/* It exports every payment, not only orders, and says so (QA area F, E7). */}
+              <ExportLink className="btn second plain m-small press m-desk-inline"><Svg svg={DM[13]} />Export all payments</ExportLink>
             </span>
           </div>
           {orders.orders.length === 0 ? (
@@ -202,9 +212,9 @@ export default async function MoneyPage({ searchParams }: { searchParams: Search
           <Link href="/home/stats" className="btn second plain" data-testid="money-stats">Stats</Link>
           <Link href="/pocket" className="btn second plain">Open my pocket</Link>
           {/* A file download, not a page: a plain link (prefetching a CSV would waste a query). */}
-          <a href="/api/money/export" className="see-all" download data-testid="money-export">Download all payments (CSV, for your records)</a>
+          <ExportLink className="see-all" testId="money-export">Download all payments (CSV, for your records)</ExportLink>
         </nav>
-        {isZeroTotals(held) && isZeroTotals(earned) && waiting.count === 0 && latest.length === 0 && (
+        {isZeroTotals(held.reaches) && isZeroTotals(earned) && waiting.count === 0 && latest.length === 0 && (
           <div className="note-row m-start" style={{ background: "var(--fuji-light)" }}>
             <Svg svg={MONEY[0]} />
             <p>Nothing has been paid to you yet. Share your page, and every treat, order and sale lands here, straight to your pocket.</p>

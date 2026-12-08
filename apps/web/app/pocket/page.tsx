@@ -1,3 +1,4 @@
+import { signInPath } from "@/lib/sign-in";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { sumByAsset, totalsToStrings } from "@tsunagu/core";
@@ -26,7 +27,7 @@ async function hasLiveChannel(userId: string): Promise<boolean | null> {
 
 export default async function PocketPage() {
   const user = await currentUser();
-  if (!user) redirect("/signin");
+  if (!user) redirect(await signInPath());
   const held = await heldForFan(user.id);
   const heldTotals = totalsToStrings(sumByAsset(held.map((h) => ({ assetId: h.assetId, amount: BigInt(h.paid) }))));
   return <PocketScreen settings={pocketSettings} rpId={rp.id} hasChannel={await hasLiveChannel(user.id)} activity={await recentActivity(user.id)} held={{ count: held.length, totals: heldTotals }} />;

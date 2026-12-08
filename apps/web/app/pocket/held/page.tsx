@@ -1,3 +1,4 @@
+import { signInPath } from "@/lib/sign-in";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -13,7 +14,7 @@ export const metadata: Metadata = { title: "Held for you" };
 /** Everything held for this person (design board F_HeldList): none of it sent yet. */
 export default async function HeldPage() {
   const user = await currentUser();
-  if (!user) redirect("/signin");
+  if (!user) redirect(await signInPath());
   await releaseDeadJoins({ payerUserId: user.id }).catch(() => undefined);
   const held = await heldForFan(user.id);
   const total = sumByAsset(held.map((h) => ({ assetId: h.assetId, amount: BigInt(h.paid) })));

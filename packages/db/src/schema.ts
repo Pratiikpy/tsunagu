@@ -387,6 +387,14 @@ export const notificationLog = pgTable("notification_log", {
   kind: text("kind").notNull(),
   subject: text("subject").notNull(),
   delivered: integer("delivered").notNull().default(0),
+  /**
+   * "sent" (a device took it), "retry" (every device failed for a reason that may pass; sent again
+   * at `retryAt`), "failed" (gave up, or every device refused it for good), "muted" (its group was
+   * off when it was due: dropped, never sent later), "no_device" (the person has no subscription).
+   */
+  outcome: text("outcome").notNull().default("sent"),
+  attempts: integer("attempts").notNull().default(1),
+  retryAt: timestamp("retry_at", { withTimezone: true }),
   ...stamps,
 }, (t) => [uniqueIndex("notification_log_once_key").on(t.userId, t.kind, t.subject)]);
 

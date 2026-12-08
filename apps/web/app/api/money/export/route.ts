@@ -1,9 +1,16 @@
 import { aliasedTable, and, desc, eq, inArray, or } from "drizzle-orm";
-import { assetOf, ASSET_INFO, formatUnits, toCsv, worthInCurrency } from "@tsunagu/core";
+import { assetOf, ASSET_INFO, exportDirection, exportTimestamp, exportWorth, formatUnits, toCsv, worthInCurrency } from "@tsunagu/core";
 import { paymentRequests, receipts, users } from "@tsunagu/db";
 import { purposeLabel } from "@/lib/purposes";
 import { RATE_CURRENCIES, type RateCurrency, type Rates } from "@/lib/rates";
 import { db, jsonError, requireUser } from "@/lib/server";
+import { savedZoneOf } from "@/lib/time-zone";
+
+/** What a row was for; a question is "answered" only once it was paid for (QA area F, finding 10). */
+function what(purpose: string, status: string): string {
+  if (purpose === "ask" && status !== "paid") return status === "held" ? "Question, not answered yet" : "Question, not answered";
+  return purposeLabel(purpose);
+}
 
 const EXPORT_LIMIT = 50_000;
 
@@ -37,17 +44,20 @@ export async function GET(request: Request) {
 
   const origin = new URL(request.url).origin;
   const code = currency.toUpperCase();
+  // Dates as her own clock read them, in the zone she saved, as Money and Stats cut months (finding 4).
+  const zone = await savedZoneOf(user.id);
   const csv = toCsv(
     // Amounts are in each row's own asset (the last column), so their headers name none.
-    ["Date (UTC)", "Direction", "What", "With", "Amount", "Tsunagu fee", "Net", `Worth when paid (${code})`, "Status", "Receipt", "Payment hash", "Asset"],
+    [`Date (${zone})`, "Direction", "What", "With", "Amount", "Tsunagu fee", "Net", `Worth when paid (${code})`, "Status", "Receipt", "Payment hash", "Asset"],
     rows.map((r) => {
       const received = r.payeeUserId === user.id;
       const gross = r.amount + r.fee;
       const asset = assetOf(r.asset);
       const worthNow = worthInCurrency(gross, asset, (r.quote as Rates | null)?.perCkb, currency);
-      const worth = worthNow === null ? "" : worthNow.toFixed(2);
+      const worth = worthNow === null ? "" : exportWorth(worthNow);
+      const status = r.status === "paid" ? "paid" : r.status === "held" ? "held" : "refunded";
       return [
-        r.at.toISOString().replace("T", " ").slice(0, 19), received ? "Received" : "Sent", purposeLabel(r.purpose),
+        exportTimestamp(r.at, zone), exportDirection(received, status), what(r.purpose, r.status),
         received ? (r.payerLabel ?? r.payerHandle ?? "Someone") : (r.payeeHandle ?? "Someone"),
         plain(gross), plain(r.fee), plain(received ? r.amount : gross), worth,
         r.status === "paid" ? "Paid" : r.status === "held" ? "Held" : "Refunded", r.slug ? `${origin}/r/${r.slug}` : "", r.hash, ASSET_INFO[asset].symbol,

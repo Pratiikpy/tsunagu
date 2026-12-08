@@ -123,7 +123,8 @@ export function createGateway(config: HubConfig) {
     }
   }
 
-  async function rpc(url: string, method: string, params: unknown[], token?: string): Promise<unknown> {
+  // `party` names who failed in the error, so an operator chases the right process (QA area F, finding 12).
+  async function rpc(url: string, method: string, params: unknown[], token?: string, party: "hub" | "CKB node" = "hub"): Promise<unknown> {
     const limit = SLOW_WRITES.has(method) ? Math.max(timeoutMs, SLOW_WRITE_TIMEOUT_MS) : timeoutMs;
     for (let attempt = 0; ; attempt++) {
       const controller = new AbortController();
@@ -137,14 +138,14 @@ export function createGateway(config: HubConfig) {
           signal: controller.signal,
         });
       } catch (e) {
-        throw new HubError("timeout", e instanceof Error && e.name === "AbortError" ? `${method} timed out` : `${method}: ${url === config.ckbRpcUrl ? "CKB node" : "hub"} unreachable`);
+        throw new HubError("timeout", e instanceof Error && e.name === "AbortError" ? `${method} timed out` : `${method}: ${party} unreachable`);
       } finally {
         clearTimeout(timer);
       }
       const body = (await res.json().catch(() => null)) as { result?: unknown; error?: { code?: number; message?: string } } | null;
       if (!body) throw new HubError(res.ok ? "bad_response" : "http", `${method}: HTTP ${res.status}`);
       if (body.error) {
-        const message = body.error.message ?? "hub error";
+        const message = body.error.message ?? `${party} error`;
         if (attempt < 4 && TRANSIENT.test(message)) {
           await sleep(250 * 2 ** attempt);
           continue;
@@ -169,7 +170,7 @@ export function createGateway(config: HubConfig) {
       if (!ckbMethods.has(method)) throw new HubError("not_allowed", `${method} is not available`);
       // Chain reads change nothing, so a network failure or a garbled answer from a public CKB RPC
       // (seen on testnet) is retried before it reaches the pocket.
-      return withReadRetries(() => rpc(config.ckbRpcUrl, method, params), CKB_READ_RETRIES);
+      return withReadRetries(() => rpc(config.ckbRpcUrl, method, params, undefined, "CKB node"), CKB_READ_RETRIES);
     },
     // ---- Operator functions: named, server-only, never a passthrough. ----
     registerTenant: (request: unknown) => rpc(config.hubRpcUrl, "lsp_register_tenant", [request], config.operatorToken),

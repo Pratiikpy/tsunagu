@@ -1,7 +1,7 @@
 import "server-only";
 import { alias } from "drizzle-orm/pg-core";
 import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
-import { asEarnings, assetOf, earningKind, returnedAmount, sumByAsset, type AssetId, type AssetTotals, type EarningKind } from "@tsunagu/core";
+import { asEarnings, assetOf, earnedFrom, earningKind, pendingMoney, returnedAmount, sumByAsset, type AssetId, type AssetTotals, type EarningKind, type PendingMoney } from "@tsunagu/core";
 import { avatarOf, type Avatar } from "@tsunagu/core";
 import { blocks, campaignParticipants, campaigns, messages, paymentRequests, receipts, splitPayouts, users } from "@tsunagu/db";
 import { db } from "./server";
@@ -22,15 +22,19 @@ export interface IncomingRow {
   status: IncomingStatus;
   at: string;
   receipt: string | null;
+  /** What reached her pocket from this payment (after Tsunagu's fee), before any split shares. */
+  received: string;
   /**
    * Split shares on this payment that go to collaborators (sent or still to send), in its asset; null
-   * when it wasn't split. `amount` is what reached her before them, so the row says what went on.
+   * when it wasn't split. For a paid row `amount` is what she kept after them.
    */
   shared: string | null;
 }
 
-function sentence(purpose: string, who: string, block: string | null): string {
+function sentence(purpose: string, who: string, block: string | null, status: IncomingStatus): string {
   const what = block ? block : null;
+  // A question not answered yet was not paid for: its money is held, or went back (QA area F, finding 6).
+  if (purpose === "ask" && status !== "paid") return what ? `${who} asked you through ${what}` : `${who} asked you a question`;
   switch (purpose) {
     case "tip": return `${who} sent a treat`;
     case "group_order": return what ? `${who} joined ${what}` : `${who} joined a group order`;
@@ -64,19 +68,26 @@ export async function incomingPayments(userId: string, limit: number): Promise<I
     .leftJoin(shares, eq(shares.source, paymentRequests.id))
     .where(and(eq(paymentRequests.payeeUserId, userId), inArray(paymentRequests.status, [...INCOMING])))
     .orderBy(desc(paymentRequests.updatedAt)).limit(limit);
-  return rows.map((r) => ({
-    id: r.id,
-    title: sentence(r.purpose, r.payerName || r.payerHandle || "Someone", r.block?.trim() || null),
-    note: r.note?.trim() || null,
-    kind: earningKind(r.purpose),
-    // What reached her (paid) or will (waiting); for money held or sent back, what the fan put in.
-    amount: (r.status === "held" || r.status === "refunded" ? r.amount + r.fee : r.amount).toString(),
-    asset: assetOf(r.asset),
-    status: r.status as IncomingStatus,
-    at: r.at.toISOString(),
-    receipt: r.receipt,
-    shared: r.shared && BigInt(r.shared) > 0n ? BigInt(r.shared).toString() : null,
-  }));
+  return rows.map((r) => {
+    const shared = r.shared && BigInt(r.shared) > 0n ? BigInt(r.shared) : 0n;
+    const status = r.status as IncomingStatus;
+    return {
+      id: r.id,
+      title: sentence(r.purpose, r.payerName || r.payerHandle || "Someone", r.block?.trim() || null, status),
+      note: r.note?.trim() || null,
+      kind: earningKind(r.purpose),
+      // Paid: what she kept, so the paid rows add up to "Paid to you" (earnedFrom: less collaborators'
+      // shares). Held or waiting: what reaches her once it lands, as "Held for you" and the pocket say.
+      // Went back: everything the fan put in.
+      amount: (status === "refunded" ? r.amount + r.fee : status === "paid" ? earnedFrom({ purpose: r.purpose, assetId: r.asset, amount: r.amount, sharedOut: shared }) : r.amount).toString(),
+      asset: assetOf(r.asset),
+      status,
+      at: r.at.toISOString(),
+      receipt: r.receipt,
+      received: r.amount.toString(),
+      shared: shared > 0n ? shared.toString() : null,
+    };
+  });
 }
 
 /** Split shares recorded on each payment, by the payment they came from. */
@@ -137,11 +148,14 @@ export async function waitingFor(userId: string): Promise<WaitingSummary> {
   };
 }
 
-/** What fans hold for the creator right now (what they put in) in her running orders and open questions. */
-export async function heldFor(userId: string): Promise<AssetTotals> {
-  const rows = await db.select({ assetId: paymentRequests.assetId, amount: sql<bigint>`${paymentRequests.assetAmount} + ${paymentRequests.platformFee}`.mapWith(BigInt) }).from(paymentRequests)
+/**
+ * Money held for the creator right now in her running orders and open questions: what reaches her
+ * once each is done (the figure her pocket shows) and what the fans put in (`pendingMoney`).
+ */
+export async function heldFor(userId: string): Promise<PendingMoney> {
+  const rows = await db.select({ assetId: paymentRequests.assetId, amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee }).from(paymentRequests)
     .where(and(eq(paymentRequests.payeeUserId, userId), eq(paymentRequests.status, "held")));
-  return sumByAsset(rows);
+  return pendingMoney(rows);
 }
 
 /**

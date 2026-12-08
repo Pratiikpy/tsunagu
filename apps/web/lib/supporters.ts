@@ -1,11 +1,12 @@
 import "server-only";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { paymentRequests, users } from "@tsunagu/db";
-import { assetOf, supporterLevel, supporterTotal, sumByAsset, usdPerCkbOf, type AssetTotals, type SupporterLevel, type SupporterPayment } from "@tsunagu/core";
+import { assetOf, monthStartIn, supporterLevel, supporterTotal, sumByAsset, usdPerCkbOf, type AssetTotals, type SupporterLevel, type SupporterPayment } from "@tsunagu/core";
 import { publicSupporters } from "@/app/[handle]/data";
 import { listMembershipBlocks, memberCount } from "./memberships";
 import { currentRates } from "./rates";
 import { db } from "./server";
+import { savedZoneOf } from "./time-zone";
 
 /**
  * What counts as support: what fans pay a creator for. Shares of a split (her own payments to
@@ -71,7 +72,9 @@ export async function creatorSupporters(creatorId: string, now = new Date()): Pr
     wallLevel: wallLevel.get(payerId) ?? null,
     payments: e.all.length, firstAt: e.firstAt,
   })).sort((a, b) => (b.rank > a.rank ? 1 : b.rank < a.rank ? -1 : a.name.localeCompare(b.name)));
-  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  // "This month" is her month, in the zone she saved (QA area F, finding 4).
+  const zone = await savedZoneOf(creatorId);
+  const monthStart = monthStartIn(now, zone);
   const newThisMonth = supporters.filter((s) => s.firstAt >= monthStart).sort((a, b) => b.firstAt.getTime() - a.firstAt.getTime());
   const clubs = await listMembershipBlocks(creatorId, { liveOnly: false });
   const members = (await Promise.all(clubs.map((c) => memberCount(c.id)))).reduce((s, n) => s + n, 0);

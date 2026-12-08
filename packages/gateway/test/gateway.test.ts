@@ -18,6 +18,15 @@ function fakeHub(responses: Array<object | "hang">) {
 
 const base = { hubRpcUrl: "http://hub", operatorToken: "OPERATOR", ckbRpcUrl: "http://ckb", devChain: false };
 
+describe("who failed", () => {
+  test("a CKB node that is down is named as the CKB node, not the hub (QA area F, finding 12)", async () => {
+    const down = (async () => { throw new TypeError("fetch failed"); }) as typeof fetch;
+    const g = createGateway({ ...base, fetchImpl: down });
+    await expect(g.ckb("get_tip_header", [])).rejects.toThrow("get_tip_header: CKB node unreachable");
+    await expect(g.hubStatus()).rejects.toThrow("lsp_get_status: hub unreachable");
+  });
+});
+
 describe("hub gateway", () => {
   test("tenant calls forward the caller's own token, never the operator's", async () => {
     const hub = fakeHub([{ result: { channels: [] } }]);

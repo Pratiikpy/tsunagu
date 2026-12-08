@@ -1,3 +1,4 @@
+import { signInPath } from "@/lib/sign-in";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { currentUser, pocketSettings, rp } from "@/lib/server";
@@ -13,7 +14,7 @@ export const metadata: Metadata = { title: "Waiting for you" };
  */
 export default async function WaitingPage() {
   const user = await currentUser();
-  if (!user) redirect("/signin");
+  if (!user) redirect(await signInPath());
   if (!user.handle) redirect("/start");
   const items = await waitingFor(user.id, { reconcile: true });
   return (

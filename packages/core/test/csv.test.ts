@@ -1,5 +1,26 @@
 import { describe, expect, test } from "vitest";
-import { csvCell, toCsv } from "../src/csv.js";
+import { csvCell, exportDirection, exportTimestamp, exportWorth, toCsv } from "../src/csv.js";
+
+describe("the payments export (QA area F)", () => {
+  test("held and returned money is never 'Received' or 'Sent'", () => {
+    expect(exportDirection(true, "paid")).toBe("Received");
+    expect(exportDirection(false, "paid")).toBe("Sent");
+    expect(exportDirection(true, "held")).toBe("Held for you");
+    expect(exportDirection(true, "refunded")).toBe("Went back to them");
+    expect(exportDirection(false, "refunded")).toBe("Came back to you");
+  });
+  test("times are written as the creator's own clock reads them", () => {
+    const at = new Date("2026-11-30T20:00:00Z");
+    expect(exportTimestamp(at, "Asia/Tokyo")).toBe("2026-12-01 05:00:00");
+    expect(exportTimestamp(at, "UTC")).toBe("2026-11-30 20:00:00");
+  });
+  test("a worth under a cent keeps three significant digits instead of reading 0.00", () => {
+    expect(exportWorth(3)).toBe("3.00");
+    expect(exportWorth(0.004912)).toBe("0.00491");
+    expect(exportWorth(0.0000123)).toBe("0.0000123");
+    expect(exportWorth(0)).toBe("0.00");
+  });
+});
 
 describe("csv", () => {
   test("quotes every cell and doubles quotes inside", () => {

@@ -1,7 +1,17 @@
 import "server-only";
 import { and, eq, sql } from "drizzle-orm";
-import { validTimeZone } from "@tsunagu/core";
+import { savedTimeZone, validTimeZone } from "@tsunagu/core";
 import { users } from "@tsunagu/db";
+
+/**
+ * The zone a person's days and months are cut in on Money, Stats, Supporters and the CSV: the zone
+ * they saved (from their browser at sign-up or sign-in, or in Settings), else UTC. A Tokyo
+ * creator's treat paid at 05:00 on 1 December is December's money (QA area F, finding 4).
+ */
+export async function savedZoneOf(userId: string): Promise<string> {
+  const [row] = await db.select({ prefs: users.notifyPrefs }).from(users).where(eq(users.id, userId));
+  return savedTimeZone(row?.prefs) ?? "UTC";
+}
 import { db } from "./server";
 
 /**

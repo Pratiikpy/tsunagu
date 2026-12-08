@@ -15,10 +15,13 @@ test("stats show what a treat earned, this week, and the page visits that came i
   await creator.page.getByRole("button", { name: "Open my pocket" }).click();
   await expect(creator.page.getByTestId("balance")).toBeVisible({ timeout: 180_000 });
 
-  // Two visits arrive from X (t.co); the creator's own views and link prefetches don't count.
+  // Three visits arrive from X (t.co) and the fan opens the treat page; the creator's own views and
+  // link prefetches don't count.
   const visitor = await (await browser.newContext(info.project.use)).newPage();
   await visitor.goto(`/${creator.handle}`, { referer: "https://t.co/abc" });
   await visitor.goto(`/${creator.handle}`, { referer: "https://t.co/def" });
+  // A shared link to one of her pages counts too, not only the bare page (QA area F, finding 5).
+  await visitor.goto(`/${creator.handle}/treat`, { referer: "https://t.co/ghi" });
   const fan = await person(await browser.newContext(info.project.use), "su", errors);
   await fan.page.goto(`/${creator.handle}/treat`);
   await fan.page.getByRole("button", { name: "5 CKB", exact: true }).click();
@@ -30,7 +33,7 @@ test("stats show what a treat earned, this week, and the page visits that came i
   await expect(stats.getByTestId("stats-by-block")).toContainText("Treat");
   await expect(stats.getByTestId("stats-by-block")).toContainText("4.95 CKB");
   await expect(stats.getByTestId("stats-by-week")).toContainText("This week so far: 4.95 CKB");
-  await expect(stats.getByTestId("stats-visits")).toContainText("2 page visits");
+  await expect(stats.getByTestId("stats-visits")).toContainText("4 page visits");
   await expect(stats.getByTestId("stats-visits")).toContainText("1 person paid you this month");
   await expect(stats.getByTestId("stats-visits")).toContainText("most came from X");
   await stats.screenshot({ path: `e2e-shots/${info.project.name}-95-stats.png`, fullPage: true });

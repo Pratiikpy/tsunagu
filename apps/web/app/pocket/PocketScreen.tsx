@@ -1,6 +1,6 @@
 "use client";
 
-import { formatAmount, formatBalance, formatCkb, formatTotals, totalsFromStrings, type AssetId } from "@tsunagu/core";
+import { formatAmount, formatBalance, formatCkb, formatTotals, HELD_LABEL, totalsFromStrings, type AssetId } from "@tsunagu/core";
 import type { DisplayedBalance, Pocket, PocketBalances } from "@tsunagu/pocket";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -206,7 +206,8 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
               <div className="held-row">
                 <span className="dot"><Svg svg={POCKET[1]} /></span>
                 <span className="grow">
-                  {balance.held > 0n && <strong>Waiting for you: {formatBalance(balance.held, "ckb")}</strong>}
+                  {balance.held > 0n && <strong data-testid="pocket-held">{HELD_LABEL}: {formatBalance(balance.held, "ckb")}</strong>}
+                  {balance.held > 0n && <span className="sub">Fans&apos; money for your orders and questions. It reaches you once each is done.</span>}
                   {balance.onTheWay > 0n && <span className="sub">On its way: {formatBalance(balance.onTheWay, "ckb")}</span>}
                 </span>
               </div>

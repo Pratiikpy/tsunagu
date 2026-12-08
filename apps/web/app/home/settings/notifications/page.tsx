@@ -1,3 +1,4 @@
+import { signInPath } from "@/lib/sign-in";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
@@ -14,7 +15,7 @@ export const dynamic = "force-dynamic";
 /** Notifications (design board C_Notifications): this browser's push, and which kinds to send. */
 export default async function NotificationsPage() {
   const user = await currentUser();
-  if (!user) redirect("/signin");
+  if (!user) redirect(await signInPath());
   if (!user.handle) redirect("/start");
   const [me] = await db.select({ prefs: users.notifyPrefs }).from(users).where(eq(users.id, user.id));
   const prefs = notifyPrefsFromJson(me?.prefs);

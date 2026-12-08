@@ -56,12 +56,21 @@ test("claim a link, make a passkey, sign out and sign back in", async ({ page },
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/signin$/);
   await page.goto("/home");
-  await expect(page).toHaveURL(/\/signin$/);
+  await expect(page).toHaveURL(/\/signin\?next=%2Fhome$/);
   await page.screenshot({ path: `e2e-shots/${info.project.name}-5-signin.png`, fullPage: true });
 
   await page.getByRole("button", { name: "Sign in with my key" }).click();
   await expect(page).toHaveURL(/\/home$/);
   await expect(page.getByTestId("my-link")).toHaveText(`tsunagu/${handle}`);
+
+  // A push tapped while signed out keeps its target through sign-in (QA area F, E1).
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/signin$/);
+  await page.goto("/money/waiting");
+  await expect(page).toHaveURL(/\/signin\?next=%2Fmoney%2Fwaiting$/);
+  await page.getByRole("button", { name: "Sign in with my key" }).click();
+  await expect(page).toHaveURL(/\/money\/waiting$/);
+  await expect(page.getByRole("heading", { name: "Waiting for you" })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

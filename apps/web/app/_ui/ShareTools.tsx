@@ -11,9 +11,16 @@ export function qrSvg(url: string): string {
   return qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
 }
 
+/**
+ * How tall each embed card is, at 300 to 360 px wide, with the longest title it can have (two lines;
+ * a longer one ends in an ellipsis). The frame is sized to the card so nothing is clipped: a goal or
+ * group order card has a line more than a shop card (QA area B: 200 px cut its button).
+ */
+export const EMBED_HEIGHT = { shop: 230, order: 290 } as const;
+
 /** The embed code for a creator's own website: a card that opens the real page to pay. */
-export function embedCode(embedUrl: string, title: string): string {
-  return `<iframe src="${embedUrl}" title="${title.replace(/"/g, "&quot;")}" width="360" height="200" style="border:0;border-radius:16px" loading="lazy"></iframe>`;
+export function embedCode(embedUrl: string, title: string, kind: keyof typeof EMBED_HEIGHT = "shop"): string {
+  return `<iframe src="${embedUrl}" title="${title.replace(/"/g, "&quot;")}" width="360" height="${EMBED_HEIGHT[kind]}" style="border:0;border-radius:16px;max-width:100%" loading="lazy"></iframe>`;
 }
 
 /** Copy text to the clipboard and remember which thing was copied, for the button's "Copied". */

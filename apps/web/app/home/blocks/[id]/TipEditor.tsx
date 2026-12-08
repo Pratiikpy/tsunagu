@@ -1,22 +1,24 @@
 "use client";
 
-import { formatAmount, tipConfigFromJson, validateBlockTitle, validateTipConfig, type LocalPricing, ASSET_INFO } from "@tsunagu/core";
+import { formatLocalMinor, formatLocalMoney, formatPrice, tipConfigFromJson, validateBlockTitle, validateTipConfig, type LocalPricing, ASSET_INFO } from "@tsunagu/core";
 import type { AssetId } from "@tsunagu/core";
 import { useState } from "react";
 import { ICONS as EDIT } from "../../../_boards/C_EditTip";
 import { AssetChoice } from "../../../_ui/AssetChoice";
 import { Svg } from "../../../_ui/Svg";
 import { EditorShell, useEditorExit } from "./EditorShell";
+import { RemoveBlock, useBlockSave } from "./blockSave";
 import { usePriceUnit } from "../../../_ui/PriceUnit";
 
 interface Draft { title: string; amounts: string[]; anyAmount: boolean; messages: boolean; thankYou: string }
-type Props = { id: string; status: "draft" | "live" | "hidden"; name: string; initial: Draft; local?: LocalPricing | null; asset: AssetId; rusdAvailable: boolean; /** Why the asset can no longer change (the block has taken money), or null. */ assetLocked?: string | null };
+type Props = { id: string; version: string; status: "draft" | "live" | "hidden"; initial: Draft; local?: LocalPricing | null; asset: AssetId; rusdAvailable: boolean; /** Why the asset can no longer change (the block has taken money), or null. */ assetLocked?: string | null };
 
 const SLOTS = 4;
 
 /** Edit a tip jar (design board C_EditTip), with a live preview of what fans see. */
-export function TipEditor({ id, status, name, initial, local, asset: initialAsset, rusdAvailable, assetLocked = null }: Props) {
+export function TipEditor({ id, version, status, initial, local, asset: initialAsset, rusdAvailable, assetLocked = null }: Props) {
   const exit = useEditorExit();
+  const blockSave = useBlockSave(id, version);
   const [asset, setAsset] = useState<AssetId>(initialAsset);
   const pu = usePriceUnit(local, { noun: "Amounts", ckbExample: "5 or 2.5" }, asset);
   const [title, setTitle] = useState(initial.title);
@@ -36,25 +38,19 @@ export function TipEditor({ id, status, name, initial, local, asset: initialAsse
   const titleCheck = validateBlockTitle(title);
   const configCheck = config ? validateTipConfig(config, ASSET_INFO[asset].symbol) : { ok: false as const, field: "amounts", reason: pu.problem };
   const problem = !titleCheck.ok ? titleCheck.reason : !configCheck.ok ? configCheck.reason : null;
+  const localSaved = valid ? pu.local({ amounts: valid.map((t) => t.text) }) : null;
+  const localMinor = localSaved?.fields.amounts;
+  const localPrices = localSaved && Array.isArray(localMinor)
+    ? localMinor.map((m) => formatLocalMoney(Number(formatLocalMinor(BigInt(m), localSaved.currency)), localSaved.currency, "en-US")).join(" · ") : null;
 
   async function handleSave(nextStatus: "live" | "hidden") {
     if (problem || !config) { setError(problem); return; }
     setBusy(true); setError(null);
-    const r = await fetch(`/api/blocks/${id}`, {
-      method: "PATCH", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ title, config: { amounts, anyAmount, messages, thankYou, local: valid ? pu.local({ amounts: valid.map((t) => t.text) }) : null }, status: nextStatus, asset }),
-    }).catch(() => null);
-    const j = (await r?.json().catch(() => ({}))) as { error?: string };
-    if (!r?.ok) { setBusy(false); setError(j.error ?? "That didn't save. Check your connection and try again."); return; }
+    const r = await blockSave.save({ title, config: { amounts, anyAmount, messages, thankYou, local: localSaved }, status: nextStatus, asset });
+    if (!r.ok) { setBusy(false); setError(r.error); return; }
     exit("saved");
   }
 
-  async function handleRemove() {
-    setBusy(true);
-    const r = await fetch(`/api/blocks/${id}`, { method: "DELETE" }).catch(() => null);
-    if (!r?.ok) { setBusy(false); setError("That didn't work. Try again."); return; }
-    exit("removed");
-  }
 
   return (
     <EditorShell art="/art/boardcedittip-1.svg" title="Tip jar" jp="おひねり" backIcon={EDIT[0]}>
@@ -87,10 +83,13 @@ export function TipEditor({ id, status, name, initial, local, asset: initialAsse
           <span className="sub" style={{ display: "flex", alignItems: "center", gap: 6 }}><Svg svg={EDIT[1]} />What fans see</span>
           <div className="card" style={{ gap: 8 }}>
             <strong className="display" style={{ fontSize: 15 }}>{title || "Untitled"}</strong>
-            <div className="ways">
-              {(amounts ?? []).map((a) => <span key={a} className="pill">{formatAmount(BigInt(a), asset)}</span>)}
+            {/* As the treat sheet shows them: today's amount in the block's asset, rounded as fans
+                read it, with her own prices beside them (QA area B: a peso jar showed stale pills). */}
+            <div className="ways" data-testid="tip-preview-amounts">
+              {(amounts ?? []).map((a, i) => <span key={i} className="pill">{formatPrice(BigInt(a), asset)}</span>)}
               {anyAmount && <span className="pill">Your own amount</span>}
             </div>
+            {localPrices && <span className="sub" data-testid="tip-preview-local">You price these at {localPrices}; fans pay that in {ASSET_INFO[asset].symbol} at the rate of the moment.</span>}
             {messages && <span className="sub">+ Say something nice</span>}
           </div>
         </div>
@@ -100,9 +99,9 @@ export function TipEditor({ id, status, name, initial, local, asset: initialAsse
         </button>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
           {status === "live" && <button type="button" className="btn second plain" disabled={busy} onClick={() => handleSave("hidden")}>Hide from page</button>}
-          <button type="button" className="btn second plain" disabled={busy} onClick={handleRemove} style={{ gridColumn: status === "live" ? undefined : "1 / -1" }}>Remove</button>
+          <RemoveBlock id={id} title={title} disabled={busy} style={{ gridColumn: status === "live" ? undefined : "1 / -1" }} onRemoved={() => exit("removed")} onError={setError} />
         </div>
-        <p className="hint">{name}&apos;s past tips and receipts stay, whatever you change here.</p>
+        <p className="hint">Your past tips and receipts stay, whatever you change here.</p>
     </EditorShell>
   );
 }

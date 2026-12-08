@@ -40,7 +40,10 @@
   .db-handle:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
   .db-saved { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border: var(--outline); border-radius: 999px; font-size: 12.5px; font-weight: 900; background: var(--matcha-light); }
   .db-saved svg { width: 14px; height: 14px; }
-  .db-saved.saving { background: var(--yuzu-light); } .db-saved.error { background: var(--sakura); }
+  .db-saved.saving { background: var(--yuzu-light); } .db-saved.error { background: var(--sakura); } .db-saved.unsaved { background: var(--sakura-light); }
+  .db-leave { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--sakura-light); }
+  .db-leave > span:first-child { flex: 1 1 280px; }
+  .db-leave-actions { display: flex; gap: 10px; flex-wrap: wrap; }
   .db-head-actions { margin-left: auto; display: flex; gap: 12px; flex-wrap: wrap; }
   .btn.db-btn { width: auto; height: 48px; padding: 0 18px; border-radius: 18px; font-size: 15px; gap: 8px; }
   .btn.db-btn svg { width: 19px; height: 19px; }

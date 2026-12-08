@@ -13,6 +13,7 @@ import { LocalPrice } from "../../_ui/LocalPrice";
 import { Scene } from "../../_ui/Scene";
 import { Svg } from "../../_ui/Svg";
 import { friendlyError, PersonError } from "@/lib/person-error";
+import { send } from "@/lib/send";
 
 const STAR = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.4" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>';
 const BELL = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 20a2 2 0 004 0"/></svg>';
@@ -80,18 +81,16 @@ export function ClubView({ asset, handle, name, blockId, title, price, perks, de
   async function handleResume() {
     setError(null);
     setStep("Keeping your membership…");
-    const r = await fetch(`/api/memberships/${blockId}/resume`, { method: "POST" }).catch(() => null);
-    const j = (await r?.json().catch(() => ({}))) as { error?: string };
+    const r = await send(`/api/memberships/${blockId}/resume`);
     setStep(null);
-    if (!r?.ok) { setError(j.error ?? "That didn't work. Try again."); return; }
+    if (!r.ok) { setError(r.error); return; }
     router.refresh();
   }
 
   async function handleStop() {
     setError(null);
-    const r = await fetch(`/api/memberships/${blockId}/stop`, { method: "POST" }).catch(() => null);
-    const j = (await r?.json().catch(() => ({}))) as { error?: string };
-    if (!r?.ok) { setError(j.error ?? "That didn't work. Try again."); return; }
+    const r = await send(`/api/memberships/${blockId}/stop`);
+    if (!r.ok) { setError(r.error); return; }
     router.refresh();
   }
 

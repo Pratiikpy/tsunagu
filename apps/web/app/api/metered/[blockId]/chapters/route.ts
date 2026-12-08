@@ -4,6 +4,7 @@ import { blocks, mediaAssets } from "@tsunagu/db";
 import { putCiphertext } from "@/lib/media-store";
 import { meteredBlock } from "@/lib/metered";
 import { db, jsonError, requireUser } from "@/lib/server";
+import { keptLocal, storedBlockVersion } from "@/lib/block-version";
 
 const CHAPTER_MAX_BYTES = 40 * 1024 * 1024;
 
@@ -39,6 +40,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
   }).returning({ id: mediaAssets.id });
   if (!asset) return jsonError(500, "The chapter couldn't be saved");
   const config = { ...block.config, kind, freeKey: isFree ? freeKey : block.config.freeKey, chapters: [...block.config.chapters, { assetId: asset.id, title, durationMs, bytes: plainBytes }] };
-  await db.update(blocks).set({ config: meteredConfigToJson(config) }).where(and(eq(blocks.id, block.id), eq(blocks.userId, user.id)));
-  return Response.json({ assetId: asset.id, index: config.chapters.length - 1 }, { status: 201 });
+  await db.update(blocks).set({ config: { ...meteredConfigToJson(config), ...(await keptLocal(block.id)) } }).where(and(eq(blocks.id, block.id), eq(blocks.userId, user.id)));
+  // The editor keeps working on this block: it carries on from the version stored now.
+  return Response.json({ assetId: asset.id, index: config.chapters.length - 1, version: await storedBlockVersion(user.id, block.id) }, { status: 201 });
 }

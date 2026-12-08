@@ -3,6 +3,7 @@
 import type { NotifyGroup } from "@tsunagu/core";
 import { useEffect, useState } from "react";
 import { browserTimeZone } from "@/lib/browser-time-zone";
+import { send } from "@/lib/send";
 
 const ROWS: Array<{ group: NotifyGroup; title: string; sub: string }> = [
   { group: "waiting", title: "Money waiting for you", sub: "The moment it arrives, and again before it goes back" },
@@ -36,13 +37,14 @@ export function NotifyPrefsForm({ off: initialOff, quietHours: initialQuiet, tim
   }, [savedZone]);
 
   async function save(nextOff: NotifyGroup[], nextQuiet: boolean, nextZone: string) {
+    // The switch moves at once; if the change doesn't save it moves back, so it always shows
+    // what is stored (QA area B: a switch flipped offline stayed flipped).
+    const before = { off, quiet };
     setOff(nextOff); setQuiet(nextQuiet); setStatus("Saving…");
-    const r = await fetch("/api/me", {
-      method: "PATCH", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ notifyPrefs: { off: nextOff, quietHours: nextQuiet, timeZone: nextZone } }),
-    }).catch(() => null);
-    if (r?.ok) setZone(nextZone);
-    setStatus(r?.ok ? "Saved" : "That didn't save. Check your connection and try again.");
+    const r = await send("/api/me", { method: "PATCH", json: { notifyPrefs: { off: nextOff, quietHours: nextQuiet, timeZone: nextZone } }, fallback: "That didn't save. Try again." });
+    if (r.ok) { setZone(nextZone); setStatus("Saved"); return; }
+    setOff(before.off); setQuiet(before.quiet);
+    setStatus(r.status === null ? "That didn't save: Tsunagu couldn't be reached. The switch is back as it was; check your connection and try again." : r.error);
   }
 
   const current = zone ?? here ?? "UTC";

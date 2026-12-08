@@ -7,6 +7,7 @@ import type { BuilderBlock } from "@/lib/page-blocks";
 import { ICONS as B } from "../_boards/V3Builder";
 import { BLOCK_ICON } from "../_ui/kindIcons";
 import { Svg } from "../_ui/Svg";
+import { send } from "@/lib/send";
 
 /** One row of the phone builder: a block as the page orders it, with a line about it. */
 export type BlockRow = Pick<BuilderBlock, "id" | "type" | "title" | "status" | "kindLabel" | "detail" | "campaign" | "appsOnly">;
@@ -22,7 +23,7 @@ const TEST_ID: Record<BlockRow["type"], string> = {
   metered: "home-story-block", api_access: "home-api-block", group_order: "home-order", goal: "home-order",
 };
 
-const PHASE = { open: "Open", full: "Full", settling: "Charging", returning: "Refund" } as const;
+const PHASE = { open: "Open", full: "Full", settling: "Charging", returning: "Returning" } as const;
 
 function stampOf(b: BlockRow): { text: string; done: boolean } {
   if (b.campaign) return { text: PHASE[b.campaign.phase], done: b.campaign.phase === "open" || b.campaign.phase === "full" };
@@ -38,6 +39,9 @@ function stampOf(b: BlockRow): { text: string; done: boolean } {
 export function BlockList({ blocks }: { blocks: BlockRow[] }) {
   const router = useRouter();
   const [rows, setRows] = useState(blocks);
+  // What the server last sent: a refresh after a refused move shows the page as it is now.
+  const [stored, setStored] = useState(blocks);
+  if (stored !== blocks) { setStored(blocks); setRows(blocks); }
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -48,9 +52,19 @@ export function BlockList({ blocks }: { blocks: BlockRow[] }) {
     next.splice(index + by, 0, moved);
     setRows(next);
     setSaving(true);
-    const r = await fetch("/api/blocks/reorder", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids: next.map((x) => x.id), scope: "page" }) }).catch(() => null);
+    const r = await send("/api/blocks/reorder", { json: { ids: next.map((x) => x.id), scope: "page" }, fallback: "The new order didn't save. Try again." });
     setSaving(false);
-    if (!r?.ok) { setRows(rows); setError("The new order didn't save. Try again."); return; }
+    if (!r.ok) {
+      setRows(rows);
+      if (r.status === 409) {
+        // The page changed elsewhere (another tab or device): show it as it is now, so the next try can work.
+        setError("Your blocks changed in another tab or on another device. This list now shows them as they are; move them again.");
+        router.refresh();
+      } else {
+        setError(r.status === null ? "The new order didn't save: Tsunagu couldn't be reached. Check your connection and try again." : r.error);
+      }
+      return;
+    }
     setError(null);
     router.refresh();
   }

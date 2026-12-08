@@ -13,10 +13,11 @@ import { sealUnlockKeys } from "@/lib/unlock-client";
 import { ICONS as EDIT } from "../../../_boards/C_EditTip";
 import { Svg } from "../../../_ui/Svg";
 import { EditorShell, useEditorExit } from "./EditorShell";
+import { useBlockSave } from "./blockSave";
 import { usePriceUnit } from "../../../_ui/PriceUnit";
 
 type Props = {
-  id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; title: string; config: Omit<MeteredConfig, "pricePerChapter"> & { pricePerChapter: string };
+  id: string; version: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; title: string; config: Omit<MeteredConfig, "pricePerChapter"> & { pricePerChapter: string };
   settings: PocketSettings; rpId: string; asset: AssetId; rusdAvailable: boolean; /** Why the asset can no longer change (the block has taken money), or null. */ assetLocked?: string | null;
   /** Chapter 1's key, sealed for the creator: her device opens it to make chapter 1 free later. */
   firstChapterWrap: string | null;
@@ -30,9 +31,10 @@ const b64url = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g,
  * A chapter filled in but not yet added is added by Save too, so nothing typed is lost; the free
  * first chapter can be switched either way at any time.
  */
-export function MeteredEditor({ asset: initialAsset, rusdAvailable, assetLocked = null, id, local, status, title: initialTitle, config, settings, rpId, firstChapterWrap }: Props) {
+export function MeteredEditor({ asset: initialAsset, rusdAvailable, assetLocked = null, id, version, local, status, title: initialTitle, config, settings, rpId, firstChapterWrap }: Props) {
   const router = useRouter();
   const exit = useEditorExit();
+  const blockSave = useBlockSave(id, version);
   const [title, setTitle] = useState(initialTitle);
   const [asset, setAsset] = useState<AssetId>(initialAsset);
   const fmt = (v: bigint) => formatAmount(v, asset);
@@ -78,12 +80,13 @@ export function MeteredEditor({ asset: initialAsset, rusdAvailable, assetLocked 
     if (!file || !pendingTitle) throw new PersonError("Choose a file and name the chapter");
     // Settings first, so the free first chapter is decided before it uploads.
     if (chapters.length === 0 && shannons !== null) {
-      await fetch(`/api/blocks/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ title, asset, config: { pricePerChapter: shannons.toString(), local: pu.local({ pricePerChapter: price }), firstFree, description } }) });
+      const r = await blockSave.save({ title, asset, config: { pricePerChapter: shannons.toString(), local: pu.local({ pricePerChapter: price }), firstFree, description } });
+      if (!r.ok) throw new PersonError(r.error);
     }
     setStep("Unlocking your key…");
     const k = await kitKey();
     setStep(`Encrypting ${file.name} on this device…`);
-    await uploadChapter(id, file, pendingTitle, k, firstFree && chapters.length === 0);
+    blockSave.carryOn((await uploadChapter(id, file, pendingTitle, k, firstFree && chapters.length === 0)).version);
     setStep("Getting it ready to sell…");
     await sealForSale(k);
     setFile(null); setChapterTitle(""); setFileInput((n) => n + 1);
@@ -115,9 +118,8 @@ export function MeteredEditor({ asset: initialAsset, rusdAvailable, assetLocked 
         freeKey = b64url(await unwrapForCreator(await kitKey(), firstChapterWrap));
       }
       setStep("Saving…");
-      const r = await fetch(`/api/blocks/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ title, asset, status: nextStatus, config: { pricePerChapter: shannons.toString(), local: pu.local({ pricePerChapter: price }), firstFree, description, ...(freeKey ? { freeKey } : {}) } }) }).catch(() => null);
-      const j = (await r?.json().catch(() => ({}))) as { error?: string };
-      if (!r?.ok) { setStep(null); setError(j.error ?? "That didn't save. Try again."); return; }
+      const r = await blockSave.save({ title, asset, status: nextStatus, config: { pricePerChapter: shannons.toString(), local: pu.local({ pricePerChapter: price }), firstFree, description, ...(freeKey ? { freeKey } : {}) } });
+      if (!r.ok) { setStep(null); setError(r.error); return; }
       // Chapter 1 now costs money: seal its key for buyers, as for every paid chapter.
       if (freeChanged && !firstFree) { setStep("Getting chapter 1 ready to sell…"); await sealForSale(await kitKey()); }
       exit("saved");

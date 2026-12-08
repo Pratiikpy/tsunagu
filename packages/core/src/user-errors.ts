@@ -12,7 +12,9 @@ const KNOWN: ReadonlyArray<{ readonly matches: (name: string, message: string) =
   { matches: (n, m) => n === "NotSupportedError" || /resident credential|allowCredentials|no available authenticator|no passkeys? (are )?available|not supported at this time/i.test(m), say: NO_PASSKEY },
   { matches: (n, m) => n === "NotAllowedError" || /ERROR_CEREMONY_ABORTED|timed out or was not allowed|not allowed by the user agent/i.test(m),
     say: "The passkey prompt was closed or timed out, so nothing changed. Try again, or use the phone or computer you signed up on if this one doesn't have your passkey." },
-  { matches: (n, m) => n === "InvalidStateError" || /already registered/i.test(m), say: "This device already has a Tsunagu passkey. Sign in with it instead." },
+  // InvalidStateError is also what the browser throws for a picture it can't decode, so the name
+  // alone says nothing: only the passkey's own words (SimpleWebAuthn's, or the browser's) count.
+  { matches: (_n, m) => /previously registered|already registered|credentials? already/i.test(m), say: "This device already has a Tsunagu passkey. Sign in with it instead." },
   { matches: (n, m) => n === "SecurityError" || /relying party|\brp ?id\b|effective domain/i.test(m),
     say: "Passkeys work only on Tsunagu's own address. Open Tsunagu directly in your browser, not inside another app, and try again." },
   // The hub couldn't add its side of a new pocket (short of coins, or a funding race, ADR-27):

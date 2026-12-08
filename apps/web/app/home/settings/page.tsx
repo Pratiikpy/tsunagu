@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
-import { avatarOf, notifyPrefsFromJson } from "@tsunagu/core";
+import { avatarOf, NOTIFY_GROUPS, notifyPrefsFromJson } from "@tsunagu/core";
 import { users } from "@tsunagu/db";
 import { activePocket } from "@/lib/payments";
 import { currentUser, db } from "@/lib/server";
@@ -24,11 +24,14 @@ export default async function SettingsPage() {
   const [me] = await db.select({ name: users.displayName, bio: users.bio, theme: users.theme, prefs: users.notifyPrefs, avatar: users.avatar }).from(users).where(eq(users.id, user.id));
   const helper = await activePocket(user.id, "helper");
   const prefs = notifyPrefsFromJson(me?.prefs);
+  // Counted from the kinds the Notifications page lists, never a number written here (it said "-1 of 6").
+  const kindsOn = NOTIFY_GROUPS.filter((g) => !prefs.off.includes(g)).length;
+  const kindsLine = kindsOn === NOTIFY_GROUPS.length ? "Waiting money, filled orders, deadlines" : kindsOn === 0 ? "All kinds off" : `${kindsOn} of ${NOTIFY_GROUPS.length} kinds on`;
   const name = me?.name || user.handle;
   const rows: Array<{ href: string; icon: number; tint: string; title: string; sub: string; testid?: string }> = [
     { href: `/${user.handle}`, icon: 2, tint: "var(--sakura-light)", title: "Your link", sub: `tsunagu/${user.handle}` },
     { href: "/look?from=settings", icon: 4, tint: "var(--yuzu-light)", title: "Page look", sub: LOOK_NAME[me?.theme ?? "sticker"] ?? "Sticker" },
-    { href: "/home/settings/notifications", icon: 6, tint: "var(--yuzu-light)", title: "Notifications", sub: prefs.off.length ? `${6 - prefs.off.length} of 6 kinds on` : "Waiting money, filled orders, deadlines", testid: "settings-notifications" },
+    { href: "/home/settings/notifications", icon: 6, tint: "var(--yuzu-light)", title: "Notifications", sub: kindsLine, testid: "settings-notifications" },
     { href: "/home/settings/backup", icon: 8, tint: "var(--sakura-light)", title: "If you lose this phone", sub: "Backed up to your passkey" },
     { href: "/home/settings/devices", icon: 10, tint: "var(--fuji-light)", title: "New phone and helper", sub: helper ? "Helper on" : "Helper not set up" },
     { href: "/home/settings/help#fees", icon: 12, tint: "var(--matcha-light)", title: "Fees", sub: "1% on payments you receive" },

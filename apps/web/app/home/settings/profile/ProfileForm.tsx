@@ -5,6 +5,7 @@ import { useState } from "react";
 import { AVATARS, type Avatar } from "@tsunagu/core";
 import { AVATAR_NAMES, avatarArt } from "../../../_ui/CreatorAvatar";
 import { Svg } from "../../../_ui/Svg";
+import { send } from "@/lib/send";
 
 const NAME_MAX = 40;
 const BIO_MAX = 160;
@@ -17,14 +18,14 @@ export function ProfileForm({ handle, name: initialName, bio: initialBio, avatar
   const [avatar, setAvatar] = useState<Avatar>(initialAvatar);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const tooLong = name.trim().length > NAME_MAX || bio.length > BIO_MAX;
+  const nameTooLong = name.trim().length > NAME_MAX;
+  const tooLong = nameTooLong || bio.length > BIO_MAX;
 
   async function handleSave() {
     setBusy(true); setError(null);
-    const r = await fetch("/api/me", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ displayName: name, bio, avatar }) }).catch(() => null);
-    const j = (await r?.json().catch(() => ({}))) as { error?: string };
+    const r = await send("/api/me", { method: "PATCH", json: { displayName: name, bio, avatar }, fallback: "That didn't save. Try again." });
     setBusy(false);
-    if (!r?.ok) { setError(j.error ?? "That didn't save. Check your connection and try again."); return; }
+    if (!r.ok) { setError(r.error); return; }
     router.push("/home/settings");
     router.refresh();
   }
@@ -44,11 +45,15 @@ export function ProfileForm({ handle, name: initialName, bio: initialBio, avatar
       <label className="form-field">
         <span>Name on your page</span>
         <input value={name} maxLength={NAME_MAX + 10} placeholder={handle} onChange={(e) => setName(e.target.value)} aria-describedby="name-hint" />
-        <span id="name-hint" className="hint" style={{ textAlign: "left" }}>Leave it empty to show tsunagu/{handle}.</span>
+        {/* Said beside the field, so a greyed-out Save always has its reason on screen (QA area B). */}
+        <span id="name-hint" className={nameTooLong ? "hint error" : "hint"} style={{ textAlign: "left" }} data-testid="name-hint">
+          {nameTooLong ? `Names can be up to ${NAME_MAX} characters; this one is ${name.trim().length}.` : `Leave it empty to show tsunagu/${handle}.`}
+        </span>
       </label>
       <label className="form-field">
         <span>One line about you</span>
-        <textarea rows={3} value={bio} onChange={(e) => setBio(e.target.value)} aria-describedby="bio-count" />
+        {/* One line on the page, so one line here: a new line becomes a space as it is typed or pasted. */}
+        <textarea rows={3} value={bio} onChange={(e) => setBio(e.target.value.replace(/[ \t]*\r?\n[ \t]*/g, " "))} aria-describedby="bio-count" />
         <span id="bio-count" className={bio.length > BIO_MAX ? "hint error" : "hint"} style={{ textAlign: "left" }}>{bio.length} / {BIO_MAX}</span>
       </label>
       {error && <div className="alert" role="alert">{error}</div>}

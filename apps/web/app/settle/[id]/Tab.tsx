@@ -8,6 +8,7 @@ import type { PocketSettings } from "@/lib/pocket-client";
 import { ShareTools } from "../../_ui/ShareTools";
 import { Scene } from "../../_ui/Scene";
 import { DebtCard } from "./DebtCard";
+import { send } from "@/lib/send";
 
 const POLL_MS = 4000;
 
@@ -61,20 +62,18 @@ export function Tab({ view, me, fits, inviteUrl, settings, rpId }: { view: Ledge
   async function saveExpense() {
     setError(null); setStep(editing ? "Saving…" : "Adding…");
     const url = editing ? `/api/ledgers/${view.id}/entries/${editing}` : `/api/ledgers/${view.id}/entries`;
-    const r = await fetch(url, { method: editing ? "PATCH" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ description, amount, paidBy, sharedBy: [...sharedBy] }) }).catch(() => null);
-    const j = (await r?.json().catch(() => ({}))) as { error?: string };
+    const r = await send(url, { method: editing ? "PATCH" : "POST", json: { description, amount, paidBy, sharedBy: [...sharedBy] }, fallback: "That didn't save. Try again." });
     setStep(null);
-    if (!r?.ok) { setError(j.error ?? "That didn't save. Try again."); return; }
+    if (!r.ok) { setError(r.error); return; }
     resetForm();
     router.refresh();
   }
 
   async function removeExpense(id: string) {
     setError(null); setStep("Removing…");
-    const r = await fetch(`/api/ledgers/${view.id}/entries/${id}`, { method: "DELETE" }).catch(() => null);
-    const j = (await r?.json().catch(() => ({}))) as { error?: string };
+    const r = await send(`/api/ledgers/${view.id}/entries/${id}`, { method: "DELETE", fallback: "That wasn't removed. Try again." });
     setStep(null); setRemoving(null);
-    if (!r?.ok) { setError(j.error ?? "That wasn't removed. Try again."); return; }
+    if (!r.ok) { setError(r.error); return; }
     if (editing === id) resetForm();
     router.refresh();
   }

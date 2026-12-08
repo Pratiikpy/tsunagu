@@ -4,6 +4,7 @@ import { SPLIT_MAX_COLLABORATORS } from "@tsunagu/core";
 import { useRouter } from "next/navigation";
 import { EditHeader } from "../../_ui/Scene";
 import { useState } from "react";
+import { send } from "@/lib/send";
 
 const KIND: Record<string, string> = { tip: "Tip jar", shop_item: "Shop item", unlock: "Unlock", group_order: "Group order", goal: "Goal", ask: "Reply or refund", membership: "Membership", api_access: "Access for apps" };
 
@@ -28,13 +29,9 @@ export function SplitEditor({ me, initial, blocks }: Props) {
     const check = bad ? { missing: [bad] } : (await (await fetch(`/api/handles/check?names=${encodeURIComponent(names.join(","))}`).catch(() => null))?.json().catch(() => null)) as { missing?: string[]; noPocket?: string[] } | null;
     if (check?.missing?.length) { setBusy(false); setError(`No one has the name tsunagu/${check.missing[0]}`); return; }
     if (check?.noPocket?.length) { setBusy(false); setError(`tsunagu/${check.noPocket[0]} hasn't set up a pocket yet, so they can't be paid a share. Nothing was saved; ask them to open Tsunagu first.`); return; }
-    const r = await fetch("/api/splits", {
-      method: "PUT", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ recipients: people.filter((p) => p.handle.trim()).map((p) => ({ handle: p.handle, percent: Number(p.percent) })), blockIds: [...picked] }),
-    }).catch(() => null);
-    const j = (await r?.json().catch(() => ({}))) as { error?: string };
+    const r = await send("/api/splits", { method: "PUT", json: { recipients: people.filter((p) => p.handle.trim()).map((p) => ({ handle: p.handle, percent: Number(p.percent) })), blockIds: [...picked] }, fallback: "That didn't save. Try again." });
     setBusy(false);
-    if (!r?.ok) { setError(j.error ?? "That didn't save. Try again."); return; }
+    if (!r.ok) { setError(r.error); return; }
     setSaved(true);
     router.refresh();
   }

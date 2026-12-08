@@ -9,6 +9,7 @@ import { AssetChoice } from "../../../_ui/AssetChoice";
 import { ICONS as EDIT } from "../../../_boards/C_EditTip";
 import { Svg } from "../../../_ui/Svg";
 import { EditorShell, useEditorExit } from "./EditorShell";
+import { useBlockSave } from "./blockSave";
 import { usePriceUnit } from "../../../_ui/PriceUnit";
 
 const SCOPE: Record<ApiScope, [string, string]> = {
@@ -17,12 +18,13 @@ const SCOPE: Record<ApiScope, [string, string]> = {
   group_orders: ["Group order progress", "How many joined, time left"],
 };
 
-type Props = { id: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; title: string; price: string; scopes: ApiScope[]; description: string; address: string; month: { calls: number; /** Earned this month, per asset, ready to show ("12 CKB · 3 RUSD"). */ earned: string }; asset: AssetId; rusdAvailable: boolean; /** Why the asset can no longer change (the block has taken money), or null. */ assetLocked?: string | null;
+type Props = { id: string; version: string; local?: LocalPricing | null; status: "draft" | "live" | "hidden"; title: string; price: string; scopes: ApiScope[]; description: string; address: string; month: { calls: number; /** Earned this month, per asset, ready to show ("12 CKB · 3 RUSD"). */ earned: string }; asset: AssetId; rusdAvailable: boolean; /** Why the asset can no longer change (the block has taken money), or null. */ assetLocked?: string | null;
   /** What apps could read now: shop items, unlocks and live group orders. */ readable: { items: number; unlocks: number; groupOrders: number } };
 
 /** Access for apps and AI agents (design board C_EditApi). */
-export function ApiEditor({ readable, asset: initialAsset, rusdAvailable, assetLocked = null, id, local, status, title: initialTitle, price: initialPrice, scopes: initialScopes, description, address, month }: Props) {
+export function ApiEditor({ readable, asset: initialAsset, rusdAvailable, assetLocked = null, id, version, local, status, title: initialTitle, price: initialPrice, scopes: initialScopes, description, address, month }: Props) {
   const exit = useEditorExit();
+  const blockSave = useBlockSave(id, version);
   const [title, setTitle] = useState(initialTitle);
   const [asset, setAsset] = useState<AssetId>(initialAsset);
   const pu = usePriceUnit(local, { ckbExample: "0.1", payer: "Apps" }, asset);
@@ -42,9 +44,8 @@ export function ApiEditor({ readable, asset: initialAsset, rusdAvailable, assetL
   async function handleSave(nextStatus: "live" | "hidden") {
     if (problem || shannons === null) { setError(problem); return; }
     setBusy(true); setError(null);
-    const r = await fetch(`/api/blocks/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ title, asset, status: nextStatus, config: { pricePerRequest: shannons.toString(), local: pu.local({ pricePerRequest: price }), scopes: [...scopes], description } }) }).catch(() => null);
-    const j = (await r?.json().catch(() => ({}))) as { error?: string };
-    if (!r?.ok) { setBusy(false); setError(j.error ?? "That didn't save. Try again."); return; }
+    const r = await blockSave.save({ title, asset, status: nextStatus, config: { pricePerRequest: shannons.toString(), local: pu.local({ pricePerRequest: price }), scopes: [...scopes], description } });
+    if (!r.ok) { setBusy(false); setError(r.error); return; }
     exit("saved");
   }
 

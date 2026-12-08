@@ -13,6 +13,7 @@ import { AmountBar } from "../../../_ui/AmountBar";
 import { LocalTime } from "../../../_ui/LocalTime";
 import { Thread } from "../../../_ui/Thread";
 import { friendlyError, PersonError } from "@/lib/person-error";
+import { send } from "@/lib/send";
 
 interface Joiner { name: string; status: string; at: string; blamed: boolean; amount: string | null }
 type Props = { view: CampaignView; joiners: Joiner[]; settings: PocketSettings; rpId: string };
@@ -95,10 +96,9 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
   /** Only the words for joiners change after publishing; the terms people joined on stay fixed. */
   async function handleSaveDescription() {
     setSaving(true); setEditError(null);
-    const r = await fetch(`/api/campaigns/${view.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ description }) }).catch(() => null);
-    const j = (await r?.json().catch(() => ({}))) as { error?: string } | undefined;
+    const r = await send(`/api/campaigns/${view.id}`, { method: "PATCH", json: { description }, fallback: "That didn't save. Try again." });
     setSaving(false);
-    if (!r?.ok) { setEditError(j?.error ?? "That didn't save. Check your connection and try again."); return; }
+    if (!r.ok) { setEditError(r.error); return; }
     setEditing(false);
     router.refresh();
   }

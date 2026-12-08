@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Svg } from "../../_ui/Svg";
+import { send } from "@/lib/send";
 
 /** Creates a draft shop item and opens its editor. */
 export function AddShop({ icon, plus }: { icon: string; plus: string }) {
@@ -11,10 +12,9 @@ export function AddShop({ icon, plus }: { icon: string; plus: string }) {
   const [error, setError] = useState<string | null>(null);
   async function handleAdd() {
     setBusy(true); setError(null);
-    const r = await fetch("/api/blocks", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "shop_item" }) }).catch(() => null);
-    const j = (await r?.json().catch(() => ({}))) as { id?: string; error?: string };
-    if (!r?.ok || !j.id) { setBusy(false); setError(j.error ?? "That didn't work. Check your connection and try again."); return; }
-    router.push(`/home/blocks/${j.id}`);
+    const r = await send<{ id?: string }>("/api/blocks", { json: { type: "shop_item" }, fallback: "That block wasn't added. Try again." });
+    if (!r.ok || !r.data.id) { setBusy(false); setError(r.ok ? "That block wasn't added. Try again." : r.error); return; }
+    router.push(`/home/blocks/${r.data.id}`);
   }
   return (
     <>

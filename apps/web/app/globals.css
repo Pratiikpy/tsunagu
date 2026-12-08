@@ -314,9 +314,11 @@ a.row-title { text-underline-offset: 3px; }
 .edit-scene { height: auto; }
 .edit-scene > img { position: relative; display: block; width: 100%; height: auto; }
 .add-title, .edit-title { position: absolute; left: 20px; top: 70px; display: flex; flex-direction: column; gap: 2px; }
+/* The scene's bunny stands at the right: the line under the title wraps before it. */
+.add-title { max-width: 200px; }
 .add-title h1, .edit-title h1 { margin: 0; font-size: 22px; line-height: 1.2; }
 .edit-title { top: auto; bottom: 24px; max-width: 58%; } .edit-title span { font-size: 12px; font-weight: 900; color: var(--sub); }
-.kind-row { width: 100%; min-height: 72px; border-radius: 22px; background: var(--white); border: var(--outline); box-shadow: var(--s2); display: flex; align-items: center; gap: 12px; padding: 10px 14px; text-align: left; font: inherit; color: var(--ink); cursor: pointer; }
+.kind-row { width: 100%; min-height: 72px; border-radius: 22px; background: var(--white); border: var(--outline); box-shadow: var(--s2); display: flex; align-items: center; gap: 12px; padding: 10px 14px; text-align: left; font: inherit; color: var(--ink); cursor: pointer; text-decoration: none; box-sizing: border-box; }
 .kind-row .grow { display: flex; flex-direction: column; }
 .kind-row strong { font-family: var(--font-display); font-weight: 400; font-size: 16px; }
 .form-field { display: flex; flex-direction: column; gap: 6px; border: 0; margin: 0; padding: 0; min-width: 0; }
@@ -365,8 +367,11 @@ a.row-title { text-underline-offset: 3px; }
 .timeline li { display: flex; gap: 10px; align-items: flex-start; }
 .timeline .dot { width: 14px; height: 14px; border-radius: 999px; border: var(--outline); margin-top: 4px; flex: none; background: var(--washi); }
 .timeline li[data-done="true"] .dot { background: var(--sakura); }
-.embed-card { display: flex; flex-direction: column; gap: 6px; padding: 16px; margin: 0; min-height: 100vh; box-sizing: border-box; background: var(--washi); }
-.embed-card .btn { margin-top: 8px; height: 48px; font-size: 16px; }
+.embed-card { display: flex; flex-direction: column; gap: 6px; padding: 16px 16px 20px; margin: 0; min-height: 100vh; box-sizing: border-box; background: var(--washi); }
+/* The frame we give out is sized to the card (EMBED_HEIGHT): long words are cut short, never the button. */
+.embed-card > .display, .embed-card > .sub { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; flex-shrink: 0; }
+.embed-card > .display { line-height: 1.3; }
+.embed-card .btn { margin-top: auto; height: 48px; font-size: 16px; flex-shrink: 0; }
 .share-link { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
 .share-link > span { overflow-wrap: anywhere; word-break: break-all; max-width: 100%; }
 .form-field select { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--ink) 50%), linear-gradient(135deg, var(--ink) 50%, transparent 50%); background-position: calc(100% - 20px) 21px, calc(100% - 14px) 21px; background-size: 6px 6px; background-repeat: no-repeat; padding-right: 36px; }
@@ -658,6 +663,9 @@ html:has(.overlay-root), body:has(.overlay-root) { background: transparent !impo
 .hanko.long .display { font-size: 10px; letter-spacing: -.02em; }
 .btn.second.danger { color: var(--seal); font-family: var(--font-display); font-size: 16px; }
 .btn.second.danger svg path { stroke: var(--seal); }
+/* A destructive choice beside its plain twin ("Keep it" / "Yes, remove it"): same type, seal-red words. */
+.btn.second.plain.danger { font-family: var(--font-body); font-weight: 900; font-size: 15px; }
+.btn.second.plain.small.danger { font-size: 13px; }
 .scene-title h1, .edit-title h1 { text-wrap: balance; }
 input[type="file"] { font: inherit; font-size: 13.5px; font-weight: 700; color: var(--sub); max-width: 100%; }
 input[type="file"]::file-selector-button { height: 40px; margin-right: 10px; padding: 0 14px; border-radius: 14px; border: var(--outline); background: var(--white); box-shadow: var(--s1); font-family: var(--font-body); font-weight: 900; font-size: 13.5px; color: var(--ink); cursor: pointer; }

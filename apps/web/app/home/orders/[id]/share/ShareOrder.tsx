@@ -62,7 +62,7 @@ export function ShareOrder({ id, kind, title, status, joined, target, targetAmou
   const [showEmbed, setShowEmbed] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const svg = useMemo(() => qrSvg(url), [url]);
-  const embed = embedCode(embedUrl, title);
+  const embed = embedCode(embedUrl, title, "order");
   const shown = url.replace(/^https?:\/\//, "");
   const isGoal = kind === "goal" && targetAmount !== null;
   const live = status === "open" || status === "filled";

@@ -5,6 +5,7 @@ import { currentUser, pocketSettings, rp } from "@/lib/server";
 import { ICONS as ADD } from "../../_boards/V3AddBlock";
 import { CreatorNav } from "../../_ui/CreatorNav";
 import { Svg } from "../../_ui/Svg";
+import { BLOCK_ICON } from "../../_ui/kindIcons";
 import { AddAsk } from "./AddAsk";
 import { AddTipJar } from "./AddTipJar";
 import { AddUnlock } from "./AddUnlock";
@@ -34,22 +35,23 @@ export default async function AddBlockPage() {
       </header>
       <main className="pocket-body" style={{ borderTop: 0 }}>
         <Link href="/home/orders/new" className="kind-row press" style={{ background: "var(--sakura-light)" }}>
-          <span className="tile" style={{ background: "var(--white)" }}><Svg svg={ADD[1]} /></span>
+          <span className="tile" style={{ background: "var(--white)" }}><Svg svg={BLOCK_ICON.group_order} /></span>
           <span className="grow"><strong>Group order <span className="pill" style={{ background: "var(--yuzu-light)", fontFamily: "var(--font-body)", fontWeight: 900 }}>Popular</span></strong><span className="sub">Only happens if enough people join. Refunds itself.</span></span>
           <Svg svg={ADD[2]} />
         </Link>
         <Link href="/home/goals/new" className="kind-row press">
-          <span className="tile" style={{ background: "var(--fuji-light)" }}><Svg svg={ADD[9]} /></span>
+          <span className="tile" style={{ background: "var(--fuji-light)" }}><Svg svg={BLOCK_ICON.goal} /></span>
           <span className="grow"><strong>Funding goal</strong><span className="sub">Everyone is charged only if the goal is reached.</span></span>
           <Svg svg={ADD[10]} />
         </Link>
-        <AddTipJar heart={ADD[3]} plus={ADD[4]} />
-        <AddApi icon={ADD[9] ?? ADD[3]} plus={ADD[4]} />
-        <AddMetered icon={ADD[8] ?? ADD[3]} plus={ADD[4]} />
-        <AddClub icon={ADD[7] ?? ADD[3]} plus={ADD[4]} />
-        <AddShop icon={ADD[6] ?? ADD[3]} plus={ADD[4]} />
-        <AddUnlock icon={ADD[5] ?? ADD[3]} plus={ADD[4]} />
-        <AddAsk icon={ADD[11] ?? ADD[3]} plus={ADD[4]} settings={pocketSettings} rpId={rp.id} />
+        {/* Each kind with its own icon, the one the builder shows for it once added. */}
+        <AddTipJar heart={BLOCK_ICON.tip} plus={ADD[4]} />
+        <AddApi icon={BLOCK_ICON.api_access} plus={ADD[4]} />
+        <AddMetered icon={BLOCK_ICON.metered} plus={ADD[4]} />
+        <AddClub icon={BLOCK_ICON.membership} plus={ADD[4]} />
+        <AddShop icon={BLOCK_ICON.shop_item} plus={ADD[4]} />
+        <AddUnlock icon={BLOCK_ICON.unlock} plus={ADD[4]} />
+        <AddAsk icon={BLOCK_ICON.ask} plus={ADD[4]} settings={pocketSettings} rpId={rp.id} />
       </main>
       <CreatorNav current="add" handle={user.handle} />
     </div>

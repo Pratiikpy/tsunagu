@@ -3,6 +3,7 @@ import { UNLOCK_MAX_BYTES, unlockConfigToJson, unlockKindOf } from "@tsunagu/cor
 import { blocks, mediaAssets } from "@tsunagu/db";
 import { putCiphertext } from "@/lib/media-store";
 import { db, jsonError, requireUser } from "@/lib/server";
+import { keptLocal, storedBlockVersion } from "@/lib/block-version";
 import { unlockBlock } from "@/lib/unlocks";
 
 /** Ciphertext overhead: a 16-byte header and a 16-byte tag per 1 MiB chunk. */
@@ -34,7 +35,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
     userId: user.id, blockId: block.id, kind, storageKey, contentKeyId: "v1", bytes: plainBytes, creatorWrap: wrap, mime, fileName: name,
   }).returning({ id: mediaAssets.id });
   if (!asset) return jsonError(500, "The file couldn't be saved");
-  await db.update(blocks).set({ config: unlockConfigToJson({ ...block.config, assetId: asset.id, kind, fileName: name, bytes: plainBytes }) })
+  await db.update(blocks).set({ config: { ...unlockConfigToJson({ ...block.config, assetId: asset.id, kind, fileName: name, bytes: plainBytes }), ...(await keptLocal(block.id)) } })
     .where(and(eq(blocks.id, block.id), eq(blocks.userId, user.id)));
-  return Response.json({ assetId: asset.id }, { status: 201 });
+  return Response.json({ assetId: asset.id, version: await storedBlockVersion(user.id, block.id) }, { status: 201 });
 }

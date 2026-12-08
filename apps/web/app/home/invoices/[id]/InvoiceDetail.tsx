@@ -6,6 +6,7 @@ import { useState } from "react";
 import type { InvoiceView } from "@/lib/invoices";
 import { Bill } from "../../../_ui/Bill";
 import { ShareTools } from "../../../_ui/ShareTools";
+import { send } from "@/lib/send";
 
 /** One invoice for its creator: the bill, its pay link and QR code, and cancelling it. */
 export function InvoiceDetail({ view, payUrl }: { view: InvoiceView; payUrl: string }) {
@@ -14,10 +15,9 @@ export function InvoiceDetail({ view, payUrl }: { view: InvoiceView; payUrl: str
   const [error, setError] = useState<string | null>(null);
   async function handleVoid() {
     setBusy(true); setError(null);
-    const r = await fetch(`/api/invoices/${view.id}/void`, { method: "POST" }).catch(() => null);
-    const j = (await r?.json().catch(() => ({}))) as { error?: string };
+    const r = await send(`/api/invoices/${view.id}/void`);
     setBusy(false);
-    if (!r?.ok) { setError(j.error ?? "That didn't work. Try again."); return; }
+    if (!r.ok) { setError(r.error); return; }
     router.refresh();
   }
   const payable = view.state === "open" || view.state === "overdue";

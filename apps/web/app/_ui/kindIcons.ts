@@ -3,7 +3,8 @@ import { ICONS as DB } from "../_boards/S_DeskBuilder";
 import { ICONS as LD } from "../_boards/V3Landing";
 
 /**
- * One line icon per kind of block (boards S_DeskBuilder and V3Landing), drawn 24 units square in
+ * One line icon per kind of block, each kind its own (a goal's star, a story's film, a club's badge,
+ * an app's robot), used by the builders and the add-a-block list alike (boards S_DeskBuilder and V3Landing), drawn 24 units square in
  * ink, so a row, a tile or a legend can show what a block or a payment was.
  */
 export const BLOCK_ICON = {
@@ -11,11 +12,11 @@ export const BLOCK_ICON = {
   goal: DB[23] as string,
   tip: DB[14] as string,
   unlock: DB[17] as string,
-  metered: LD[20] as string,
+  metered: LD[17] as string,
   shop_item: LD[15] as string,
-  membership: DB[23] as string,
+  membership: LD[29] as string,
   ask: DB[20] as string,
-  api_access: LD[20] as string,
+  api_access: LD[40] as string,
 } as const;
 
 export type BlockKind = keyof typeof BLOCK_ICON;

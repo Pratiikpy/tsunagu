@@ -18,7 +18,7 @@ async function json<T>(r: Response): Promise<T> {
 }
 
 /** Encrypt a file here and upload only the ciphertext, with the key sealed for the creator. */
-export async function uploadUnlockFile(blockId: string, file: File, kitKey: CryptoKey): Promise<string> {
+export async function uploadUnlockFile(blockId: string, file: File, kitKey: CryptoKey): Promise<{ assetId: string; version: string | null }> {
   if (file.size > UNLOCK_MAX_BYTES) throw new PersonError("Files can be up to 100 MB");
   const contentKey = newContentKey();
   const sealed = await encryptFile(new Uint8Array(await file.arrayBuffer()), contentKey);
@@ -31,7 +31,8 @@ export async function uploadUnlockFile(blockId: string, file: File, kitKey: Cryp
     },
     body: new Blob([new Uint8Array(sealed)]),
   });
-  return (await json<{ assetId: string }>(r)).assetId;
+  const j = await json<{ assetId: string; version?: string | null }>(r);
+  return { assetId: j.assetId, version: j.version ?? null };
 }
 
 /**

@@ -67,8 +67,19 @@ export function defaultBlockTitle(type: NamedBlockType, name: string): string {
  */
 export function renamedBlockTitle(title: string, type: string, earlierNames: readonly string[], newName: string): string | null {
   if (type !== "tip" && type !== "ask" && type !== "membership") return null;
-  const wasDefault = earlierNames.some((n) => n && n !== newName && defaultBlockTitle(type, n) === title);
-  return wasDefault ? defaultBlockTitle(type, newName) : null;
+  // A request block's title follows its kind (a question, a commission, a booking): any of them
+  // made from an earlier name follows the new one (QA area B: "Commission <handle>" stayed).
+  const forms = type === "ask" ? REQUEST_KINDS.map((k) => (n: string) => requestTitle(k, n)) : [(n: string) => defaultBlockTitle(type, n)];
+  for (const form of forms) {
+    if (earlierNames.some((n) => n && n !== newName && form(n) === title)) return form(newName);
+  }
+  return null;
+}
+
+/** The title a request block starts with for its kind, naming the creator (at most 60 characters). */
+export function requestTitle(kind: RequestKind, name: string): string {
+  const title = kind === "booking" ? `Book a session with ${name}` : kind === "commission" ? `Commission ${name}` : `Ask ${name} anything`;
+  return title.slice(0, BLOCK_TITLE_MAX);
 }
 
 export function validateTipConfig(c: TipConfig, symbol = "CKB"): Check {
@@ -218,6 +229,18 @@ export function bookableSlots(c: AskConfig, nowMs: number): string[] {
   });
 }
 
+/**
+ * Why a booking time can't be offered, or null when it can. The editor asks this as each time is
+ * added, so a time is refused there and then rather than at Save (QA area B).
+ */
+export function bookingSlotProblem(c: AskConfig, nowMs: number, slot: string): string | null {
+  const t = Date.parse(slot);
+  if (Number.isNaN(t)) return "One of the times isn't a date";
+  if (t <= nowMs) return "Every time must be in the future";
+  if (requestDeadline(c, nowMs, t) - nowMs > MAX_HOLD_DEADLINE_MS) return "Offer times within the next 11 days, so the money can wait safely";
+  return null;
+}
+
 export function validateAskConfig(c: AskConfig, nowMs = Date.now(), symbol = "CKB"): Check {
   if (!REQUEST_KINDS.includes(c.kind)) return fail("kind", "Choose a question, a commission or a booking");
   if (c.price < TIP_MIN || c.price > TIP_MAX) return fail("price", `A request costs between 1 and 100,000 ${symbol}`);
@@ -227,10 +250,8 @@ export function validateAskConfig(c: AskConfig, nowMs = Date.now(), symbol = "CK
     if (c.slots.length > BOOKING_SLOTS_MAX) return fail("slots", `Offer at most ${BOOKING_SLOTS_MAX} times`);
     if (new Set(c.slots).size !== c.slots.length) return fail("slots", "Each time can be offered once");
     for (const s of c.slots) {
-      const t = Date.parse(s);
-      if (Number.isNaN(t)) return fail("slots", "One of the times isn't a date");
-      if (t <= nowMs) return fail("slots", "Every time must be in the future");
-      if (requestDeadline(c, nowMs, t) - nowMs > MAX_HOLD_DEADLINE_MS) return fail("slots", "Offer times within the next 11 days, so the money can wait safely");
+      const problem = bookingSlotProblem(c, nowMs, s);
+      if (problem) return fail("slots", problem);
     }
   }
   if (!Number.isInteger(c.daysToAnswer) || c.daysToAnswer < 1 || c.daysToAnswer > MAX_HOLD_DAYS) return fail("daysToAnswer", `Answer within 1 to ${MAX_HOLD_DAYS} days`);

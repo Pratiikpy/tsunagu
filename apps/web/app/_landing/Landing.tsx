@@ -115,7 +115,7 @@ export function Landing({ rusd }: { rusd: boolean }) {
             <div className="ld-head">
               <span className="ld-badge">The Tsunagu signature</span>
               <h2 id="waits-title" className="display">Money that waits</h2>
-              <p>Some payments shouldn&apos;t land until something happens. Tsunagu holds them, not sent to anyone, and gives them back by themselves if it doesn&apos;t happen. <Link href="/how-it-works#waits">How money waits</Link>.</p>
+              <p>Some payments shouldn&apos;t land until something happens. The money stays locked in the payer&apos;s own pocket, sent to no one, and is free again there if it doesn&apos;t happen. <Link href="/how-it-works#waits">How money waits</Link>.</p>
             </div>
             <ol className="ld-steps">
               {STEPS.map((s) => (

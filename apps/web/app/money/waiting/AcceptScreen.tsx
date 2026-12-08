@@ -22,7 +22,7 @@ type Props = { items: WaitingPayment[]; serverNow: number; settings: PocketSetti
 function whatItIs(p: WaitingPayment): string {
   const thing = purposeLabel(p.purpose).toLowerCase();
   const article = /^[aeiou]/.test(thing) ? "an" : "a";
-  return `Sent ${article} ${thing}${p.note ? `: “${p.note}”` : ""}`;
+  return `${p.hold ? "For your" : `Sent ${article}`} ${thing}${p.note ? `: “${p.note}”` : ""}`;
 }
 
 /**
@@ -51,7 +51,7 @@ export function AcceptScreen({ items: current, serverNow, settings, rpId }: Prop
 
   return (
     <>
-      <p className="accept-lead">This money is on its way to you. It lands when you accept it with your key. Anything you don&apos;t accept in time goes back to the sender.</p>
+      <p className="accept-lead">This money is on its way to you. It lands when you accept it with your key. Anything you don&apos;t accept in time goes back to the sender.{items.some((i) => i.hold) ? " Money for a group order, a goal or a question is only held when you accept it: it is yours once the order fills or you deliver." : ""}</p>
       <ul className="waiting-list" aria-label="Payments waiting for you">
         {items.map((p) => {
           const outcome = outcomes[p.id];
@@ -60,7 +60,7 @@ export function AcceptScreen({ items: current, serverNow, settings, rpId }: Prop
             <li key={p.id} className="waiting-item" data-testid="waiting-item" data-outcome={outcome ?? "waiting"}>
               <div className="waiting-top">
                 <RoundFace name={p.from} />
-                <span className="grow"><strong>{p.from}</strong><span className="sub">{whatItIs(p)}</span></span>
+                <span className="grow"><strong>{p.from}</strong><span className="sub">{whatItIs(p)}</span>{p.hold && <span className="sub" data-testid="waiting-hold">Held for it once accepted, not yet yours</span>}</span>
                 <span className="display waiting-amount">{formatAmount(BigInt(p.amount), p.assetId)}</span>
                 <span className={`waiting-seal display${outcome === "landed" ? " landed" : ""}`}>{outcome === "landed" ? "Landed" : outcome === "back" ? "Went back" : "Waiting"}</span>
               </div>
@@ -73,7 +73,7 @@ export function AcceptScreen({ items: current, serverNow, settings, rpId }: Prop
                         <span style={{ width: `${percentLeft(p.since, p.returnsAt, serverNow)}%` }} /></span></span>
                       <span className="time-left">{left < 60_000 ? "goes back any moment" : `goes back in ${durationText(left)}`}</span>
                     </>
-                  ) : <span className="time-left">{p.arriving ? "arriving in your pocket now" : "goes back if it isn't accepted in time"}</span>}
+                  ) : <span className="time-left">{p.arriving ? (p.hold ? "being held for you now" : "arriving in your pocket now") : "goes back if it isn't accepted in time"}</span>}
                 </div>
               )}
             </li>
@@ -89,7 +89,7 @@ export function AcceptScreen({ items: current, serverNow, settings, rpId }: Prop
         {phase === "opening" && <p className="hint" role="status" aria-live="polite">Opening your pocket…</p>}
         {phase === "done" && (
           <div className="info-row matcha" role="status" data-testid="accept-done">
-            <p><strong>{landed.length === items.length ? `All ${items.length === 1 ? "of it" : items.length} landed in your pocket.` : `${landed.length} of ${items.length} landed.`}</strong> {landed.length < items.length ? "The rest had already gone back to their senders." : "Each sender's payment now reads Paid, with a receipt."}</p>
+            <p><strong>{landed.length === items.length ? `All ${items.length === 1 ? "of it" : items.length} landed in your pocket.` : `${landed.length} of ${items.length} landed.`}</strong> {landed.length < items.length ? "The rest had already gone back to their senders." : landed.some((i) => i.hold) ? "Money for an order, a goal or a question is now held for it; everything else reads Paid, with a receipt." : "Each sender's payment now reads Paid, with a receipt."}</p>
           </div>
         )}
         {phase === "slow" && <div className="alert" role="status">Some are still on their way. Keep this screen open, or open your pocket: it keeps accepting while it&apos;s open.</div>}

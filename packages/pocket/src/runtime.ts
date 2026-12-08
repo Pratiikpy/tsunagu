@@ -177,6 +177,8 @@ const POOL_UPLOAD_MAX = 50;
 const POOL_CHECK_MS = 3000;
 /** How long `pay` waits for the payee before reporting the payment as still on its way. */
 export const PAY_WAIT_MS = 45_000;
+/** How often `follow` asks whether the server reads a payment as waiting for an away payee. */
+const WAITING_ASK_MS = 2_000;
 
 /** Shannons per 1000 bytes for this side's share of the closing transaction's fee. */
 export const TAKE_OUT_FEE_RATE = 1000;
@@ -983,9 +985,10 @@ export class Pocket {
    * From the CKB channel, or with `asset` the token channel; the invoice must be in that asset.
    * "Pending" means the money left this pocket but the payee has not accepted it yet (for
    * example, the creator is offline and the hub holds it). It then either completes or comes back
-   * by itself; `follow()` keeps signing until it does.
+   * by itself; `follow()` keeps signing until it does. `waiting`, when given, says the server has
+   * read the payment as held for an away payee: it is Pending then, without waiting out `waitMs`.
    */
-  async pay(invoice: string, paymentHash: string, listedPrice: bigint, hold?: { deadlineMs: number; hashAlgorithm: "sha256" | "ckb_hash"; finalExpiryDeltaMs?: number }, waitMs = PAY_WAIT_MS, asset: AssetChoice = "ckb"): Promise<PayOutcome> {
+  async pay(invoice: string, paymentHash: string, listedPrice: bigint, hold?: { deadlineMs: number; hashAlgorithm: "sha256" | "ckb_hash"; finalExpiryDeltaMs?: number }, waitMs = PAY_WAIT_MS, asset: AssetChoice = "ckb", waiting?: () => Promise<boolean>): Promise<PayOutcome> {
     const channelId = this.channelFor(asset);
     const { fee, payeeAmount, maxFeeRatePerThousand } = platformFee(listedPrice, this.config.platformFeeBasisPoints);
     const amount = exactAmount(payeeAmount + fee);
@@ -1002,16 +1005,24 @@ export class Pocket {
       invoice, max_fee_amount: hex(fee), max_fee_rate: hex(maxFeeRatePerThousand > 5n ? maxFeeRatePerThousand : 5n),
       trampoline_hops: [this.config.lspNodeId], tlc_expiry_limit: hex(BigInt(lt.payerTlcExpiryLimitMs)),
     }], this.token());
-    return this.follow(paymentHash, waitMs);
+    return this.follow(paymentHash, waitMs, waiting);
   }
 
-  /** Keep signing for an outgoing payment until it is final or `waitMs` passes. */
-  async follow(paymentHash: string, waitMs: number): Promise<PayOutcome> {
+  /**
+   * Keep signing for an outgoing payment until it is final or `waitMs` passes, or, with `waiting`,
+   * until the server reads it as held for a payee who is away (asked every few seconds): a treat to
+   * an away creator sat on "Sending…" for the whole wait, 20 s to over 3 minutes (QA area D, M-5).
+   */
+  async follow(paymentHash: string, waitMs: number, waiting?: () => Promise<boolean>): Promise<PayOutcome> {
     let status: PayOutcome = "Pending";
+    let nextAsk = Date.now() + WAITING_ASK_MS;
     await this.settle(async () => {
       const p = (await this.api.tenant("get_payment", [{ payment_hash: paymentHash }], this.token())) as { status: string };
       if (p.status === "Success" || p.status === "Failed") status = p.status;
-      return status !== "Pending";
+      if (status !== "Pending") return true;
+      if (!waiting || Date.now() < nextAsk) return false;
+      nextAsk = Date.now() + WAITING_ASK_MS;
+      return waiting().catch(() => false);
     }, waitMs);
     if (status === "Pending") return status;
     // Keep signing until the channel no longer carries this payment: the hub needs our last

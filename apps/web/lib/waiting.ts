@@ -26,6 +26,11 @@ export interface WaitingPayment {
   returnsAt: string | null;
   /** The hub is handing it to her pocket right now. */
   arriving: boolean;
+  /**
+   * A group order, goal or question: accepting it only holds it until the order fills or she
+   * delivers; it is charged then, or goes back (QA area D, M-1).
+   */
+  hold: boolean;
 }
 
 /** The going-back-soon windows live in @tsunagu/core, so the screens and the push warn at the same moment. */
@@ -57,7 +62,7 @@ async function hubDelivery(paymentHash: string, payerExpiry: Date | null): Promi
  */
 export async function waitingFor(creatorId: string, opts: { reconcile: boolean }): Promise<WaitingPayment[]> {
   const rows = await db.select({
-    id: paymentRequests.id, hash: paymentRequests.paymentHash, purpose: paymentRequests.purpose, amount: paymentRequests.assetAmount,
+    id: paymentRequests.id, hash: paymentRequests.paymentHash, purpose: paymentRequests.purpose, kind: paymentRequests.kind, amount: paymentRequests.assetAmount,
     assetId: paymentRequests.assetId, since: paymentRequests.createdAt, payerExpiry: paymentRequests.lockExpiresAt, handle: users.handle, name: users.displayName, note: messages.body,
   }).from(paymentRequests)
     .leftJoin(users, eq(paymentRequests.payerUserId, users.id))
@@ -66,13 +71,20 @@ export async function waitingFor(creatorId: string, opts: { reconcile: boolean }
     .orderBy(asc(paymentRequests.createdAt));
   const out: WaitingPayment[] = [];
   for (const r of rows) {
-    const delivery = await hubDelivery(r.hash, r.payerExpiry);
+    let delivery = await hubDelivery(r.hash, r.payerExpiry);
+    // Handed over, but the sender's expiry not read yet: the reconciler reads it from the sender's
+    // pocket, so read it now rather than show no time at all (QA area D, M-1).
+    if (delivery.arriving && !r.payerExpiry) {
+      await payments.reconcile(r.id).catch(() => null);
+      const [again] = await db.select({ e: paymentRequests.lockExpiresAt }).from(paymentRequests).where(eq(paymentRequests.id, r.id));
+      if (again?.e) delivery = { ...delivery, returnsAt: again.e.toISOString() };
+    }
     // The hub no longer holds it for her (delivered, or given up): read it again, so the record catches up.
     if ((opts.reconcile || !delivery.stillWaiting) && (await payments.reconcile(r.id).catch(() => "waiting")) !== "waiting") continue;
     if (!delivery.stillWaiting) continue;
     out.push({
       id: r.id, from: r.name || r.handle || "Someone", purpose: r.purpose, note: r.note, amount: r.amount.toString(), assetId: assetOf(r.assetId),
-      since: r.since.toISOString(), returnsAt: delivery.returnsAt, arriving: delivery.arriving,
+      since: r.since.toISOString(), returnsAt: delivery.returnsAt, arriving: delivery.arriving, hold: r.kind === "hold",
     });
   }
   return out.sort((a, b) => (a.returnsAt && b.returnsAt ? Date.parse(a.returnsAt) - Date.parse(b.returnsAt) : a.returnsAt ? -1 : b.returnsAt ? 1 : 0));

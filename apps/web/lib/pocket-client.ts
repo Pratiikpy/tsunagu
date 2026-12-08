@@ -348,7 +348,7 @@ export async function tip(pocket: Pocket, handle: string, blockId: string, price
   const j = (await r.json().catch(() => ({}))) as { id?: string; invoice?: string; paymentHash?: string; price?: string; payAsset?: string; error?: string };
   if (!r.ok || !j.id || !j.invoice || !j.paymentHash || !j.price) throw new PersonError(j.error ?? "Could not start the payment");
   // Paid in what the server charged in, from that asset's channel, whatever this page assumed.
-  const status = await payRequest(pocket, { invoice: j.invoice, paymentHash: j.paymentHash, price: j.price, payAsset: j.payAsset });
+  const status = await payRequest(pocket, { invoice: j.invoice, paymentHash: j.paymentHash, price: j.price, payAsset: j.payAsset, id: j.id });
   return { id: j.id, paymentHash: j.paymentHash, status };
 }
 
@@ -387,7 +387,11 @@ export async function pocketNow(pocket: Pocket, asset: AssetChoice | AssetId): P
  * Pay a payment request the server just made (an instant sale), from the channel in its asset. A
  * RUSD price is checked against the pocket's RUSD first, so "not enough" never reaches the hub.
  */
-export async function payRequest(pocket: Pocket, j: { invoice: string; paymentHash: string; price: string; payAsset?: string | null }): Promise<PayOutcome> {
+/**
+ * Pay a request from this pocket in its asset. With the request `id`, the payment reads as on its way
+ * (Pending) as soon as the server sees it held for a payee who is away, instead of after the whole wait.
+ */
+export async function payRequest(pocket: Pocket, j: { invoice: string; paymentHash: string; price: string; payAsset?: string | null; id?: string }): Promise<PayOutcome> {
   const asset: AssetId = j.payAsset === "rusd" ? "rusd" : "ckb";
   if (asset !== "ckb") {
     const have = await spendable(pocket, asset);
@@ -395,7 +399,9 @@ export async function payRequest(pocket: Pocket, j: { invoice: string; paymentHa
   }
   const channel = payingChannel(pocket, asset);
   try {
-    return await pocket.pay(j.invoice, j.paymentHash, BigInt(j.price), undefined, undefined, channel);
+    const id = j.id;
+    const waiting = id ? async () => (await requestStatus(id)).status === "waiting" : undefined;
+    return await pocket.pay(j.invoice, j.paymentHash, BigInt(j.price), undefined, undefined, channel, waiting);
   } catch (e) {
     // The hub refused to start it (no way through to the payee, for example her pocket is closed),
     // or this pocket stopped it before it left. Read the hub's own record: none, or Failed, is a

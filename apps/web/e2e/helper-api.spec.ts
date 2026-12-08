@@ -47,8 +47,13 @@ test("an app pays per request over HTTP 402 and the creator's helper receives it
   await expect(page).toHaveURL(/\/home\/blocks\/[0-9a-f-]{36}$/);
   const editor = page.url();
   const address = new URL((await page.getByTestId("api-address").textContent())!).pathname;
-  await page.getByRole("button", { name: "Save and turn it on" }).click();
-  await expect(page.locator(".alert")).toContainText("nothing for apps to read");
+  await expect(page.getByTestId("api-nothing")).toContainText("nothing for apps to read");
+  await expect(page.getByRole("button", { name: "Save and turn it on" })).toBeDisabled();
+  // The server refuses it too, for a client that skips the screen.
+  const blockId = editor.split("/").pop()!;
+  const refused = await page.request.patch(`/api/blocks/${blockId}`, { data: { status: "live" } });
+  expect(refused.status()).toBe(400);
+  expect(((await refused.json()) as { error: string }).error).toContain("nothing for apps to read");
   await page.screenshot({ path: `e2e-shots/${info.project.name}-55a-api-nothing-to-read.png`, fullPage: true });
   expect((await page.request.get(address)).status(), "access that is off sells nothing").toBe(404);
 

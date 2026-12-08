@@ -1,6 +1,6 @@
 import "server-only";
 import type { ReactNode } from "react";
-import { formatTotals } from "@tsunagu/core";
+import { API_SCOPES, formatTotals } from "@tsunagu/core";
 import { assetLockReason, listAskBlocks, listBlocks } from "@/lib/blocks";
 import { and, eq } from "drizzle-orm";
 import { mediaAssets } from "@tsunagu/db";
@@ -9,7 +9,7 @@ import { listUnlockBlocks } from "@/lib/unlocks";
 import { listShopBlocks, unitsLeft, unitsTaken } from "@/lib/shop";
 import { listMembershipBlocks, memberCount } from "@/lib/memberships";
 import { listMeteredBlocks } from "@/lib/metered";
-import { apiMonth, listApiBlocks } from "@/lib/api-access";
+import { apiCounts, apiMonth, apiPayload, listApiBlocks } from "@/lib/api-access";
 import { AskEditor } from "./AskEditor";
 import { UnlockEditor } from "./UnlockEditor";
 import { ShopEditor } from "./ShopEditor";
@@ -28,8 +28,10 @@ export async function editorFor(user: Owner, id: string): Promise<ReactNode | nu
   const api = (await listApiBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
   if (api) {
     const month = await apiMonth(api.id);
+    // What apps could read now in each scope, so the editor can say before saving that there is nothing yet.
+    const readable = apiCounts(await apiPayload(user.id, user.handle ?? "", { ...api.config, scopes: [...API_SCOPES] }));
     return <ApiEditor assetLocked={await assetLockReason(api.id, api.asset)} local={api.local ?? null} asset={api.asset} rusdAvailable={Boolean(pocketSettings.rusd)} id={api.id} status={api.status} title={api.title} price={api.config.pricePerRequest.toString()} scopes={[...api.config.scopes]} description={api.config.description}
-      address={`${rp.origin}/api/x/${user.handle}`} month={{ calls: month.calls, earned: formatTotals(month.totals) }} />;
+      address={`${rp.origin}/api/x/${user.handle}`} month={{ calls: month.calls, earned: formatTotals(month.totals) }} readable={readable} />;
   }
   const story = (await listMeteredBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
   if (story) {

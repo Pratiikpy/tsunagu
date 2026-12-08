@@ -20,7 +20,7 @@ export function BackupStatus({ refreshKey }: { refreshKey: string }) {
   return (
     <p className="sub" data-testid="backup-status" style={{ margin: 0 }}>
       {savedAt
-        ? <>Backed up to your passkey · <time dateTime={savedAt.toISOString()}>{savedAt.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</time>. Lose this phone and your money can still come back to your wallet.</>
+        ? <>Backed up to your passkey · <time dateTime={savedAt.toISOString()}>{savedAt.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</time>. Lose this phone and your money can still come back to your wallet.</>
         : "Your backup will be saved with your first payment."}
     </p>
   );

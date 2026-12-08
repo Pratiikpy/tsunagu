@@ -176,7 +176,7 @@ export function RecoverPocket({ settings, rpId, resume, onNewPocket }: { setting
     const safeAt = view.closedAt + (settings.network === "dev" ? 5 * 60_000 : 4 * 3_600_000);
     const held = view.held > 0n || (view.rusd?.held ?? 0n) > 0n;
     const readyAt = new Date(held ? Math.max(safeAt, view.heldUntil) : safeAt);
-    const when = <time dateTime={readyAt.toISOString()}>{readyAt.toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</time>;
+    const when = <time dateTime={readyAt.toISOString()}>{readyAt.toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</time>;
     return (
       <>
         <div className="card" data-testid="recover-waiting" style={{ gap: 10 }}>

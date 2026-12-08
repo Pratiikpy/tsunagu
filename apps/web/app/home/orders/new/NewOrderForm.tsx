@@ -1,6 +1,6 @@
 "use client";
 
-import { ASSET_INFO, formatAmount, MAX_HOLD_DAYS, formatCkb, parseCkb, platformFee, validateGroupOrderDraft, type AssetId } from "@tsunagu/core";
+import { amountInputProblem, ASSET_INFO, formatAmount, MAX_HOLD_DAYS, formatCkb, parseCkb, platformFee, validateGroupOrderDraft, wholeNumberProblem, type AssetId } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -34,9 +34,11 @@ export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpI
   const [error, setError] = useState<string | null>(null);
 
   const unitPrice = ckb(price) ?? 0n;
-  const people = Number.parseInt(target, 10);
+  const people = /^\d+$/.test(target.trim()) ? Number.parseInt(target.trim(), 10) : Number.NaN;
   const deadlineMs = Date.now() + days * DAY_MS;
-  const check = validateGroupOrderDraft({ title, description, unitPrice, target: Number.isFinite(people) ? people : 0, deadlineMs }, Date.now(), sym);
+  // What was typed is checked as typed first, so a refusal names what is wrong with it (QA area D, L-1, L-2).
+  const typed = amountInputProblem(price) ?? wholeNumberProblem(target);
+  const check = typed ? { ok: false as const, reason: typed } : validateGroupOrderDraft({ title, description, unitPrice, target: Number.isFinite(people) ? people : 0, deadlineMs }, Date.now(), sym);
   const total = Number.isFinite(people) && unitPrice > 0n ? unitPrice * BigInt(people) : 0n;
   const youGet = total > 0n ? platformFee(total, settings.platformFeeBasisPoints).payeeAmount : 0n;
   const closes = <LocalTime iso={new Date(Math.floor(deadlineMs / 60_000) * 60_000).toISOString()} style="weekdayDateTime" />;
@@ -75,7 +77,7 @@ export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpI
           <label className="form-field"><span>Price per person ({sym})</span>
             <input inputMode="decimal" value={price} placeholder="35" onChange={(e) => setPrice(e.target.value)} /></label>
           <label className="form-field"><span>People needed</span>
-            <input inputMode="numeric" value={target} onChange={(e) => setTarget(e.target.value.replace(/\D/g, ""))} /></label>
+            <input inputMode="numeric" value={target} onChange={(e) => setTarget(e.target.value)} /></label>
         </div>
         <fieldset className="form-field">
           <legend>Closes in</legend>

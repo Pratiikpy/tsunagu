@@ -1,6 +1,6 @@
 "use client";
 
-import { ASSET_INFO, formatAmount, MAX_HOLD_DAYS, parseCkb, validateGoalDraft, type AssetId } from "@tsunagu/core";
+import { amountInputProblem, ASSET_INFO, formatAmount, MAX_HOLD_DAYS, parseCkb, validateGoalDraft, type AssetId } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -31,7 +31,9 @@ export function NewGoalForm({ settings, rpId }: { settings: PocketSettings; rpId
   const targetAmount = ckb(target) ?? 0n;
   const min = ckb(minShare) ?? 0n;
   const deadlineMs = Date.now() + days * DAY_MS;
-  const check = validateGoalDraft({ title, description, target: targetAmount, minShare: min, deadlineMs }, Date.now(), sym);
+  // What was typed is checked as typed first, so a refusal names what is wrong with it (QA area D, L-1).
+  const typed = amountInputProblem(target) ?? amountInputProblem(minShare);
+  const check = typed ? { ok: false as const, reason: typed } : validateGoalDraft({ title, description, target: targetAmount, minShare: min, deadlineMs }, Date.now(), sym);
 
   async function handlePublish() {
     if (!check.ok) { setError(check.reason); return; }

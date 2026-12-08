@@ -41,6 +41,30 @@ export function parseCkb(input: string): bigint {
   return wholeShannons + fractionShannons;
 }
 
+/**
+ * Why a typed amount can't be read, in words for the person, or null when it reads (or is still
+ * empty, which the form's own limits answer). A refusal names what is wrong with what was typed,
+ * not a limit it may already meet ("abc" used to read "Each person pays at least 1 CKB").
+ */
+export function amountInputProblem(input: string): string | null {
+  const text = input.trim();
+  if (text === "") return null;
+  const match = DECIMAL.exec(text);
+  if (!match || (match[1] === "" && (match[2] ?? "") === "")) return "Write the amount as a number, like 35 or 2.5";
+  if ((match[2] ?? "").length > CKB_DECIMALS) return `Use at most ${CKB_DECIMALS} digits after the point`;
+  return null;
+}
+
+/**
+ * Why a typed number of people can't be read, or null when it is a whole number (or still empty).
+ * Anything else is refused rather than read differently: "3.5" used to become 35.
+ */
+export function wholeNumberProblem(input: string): string | null {
+  const text = input.trim();
+  if (text === "" || /^\d+$/.test(text)) return null;
+  return "Write a whole number of people, like 10";
+}
+
 /** Format shannons as the shortest exact CKB decimal, with thousands grouping. */
 export function formatCkb(shannons: bigint): string {
   if (shannons < 0n) {

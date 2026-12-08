@@ -19,8 +19,8 @@ async function startOrder(page: Page): Promise<string> {
   return page.url().split("/").slice(-2)[0] as string;
 }
 
-/** The deadline as the page's own browser writes it in its own zone (what LocalTime shows). */
-const local = (page: Page, iso: string, weekday = false) => page.evaluate(([d, w]) => new Date(d as string).toLocaleString(undefined,
+/** The deadline as the page's own browser writes it in its own zone (what LocalTime shows, in its one en-GB style). */
+const local = (page: Page, iso: string, weekday = false) => page.evaluate(([d, w]) => new Date(d as string).toLocaleString("en-GB",
   { ...(w ? { weekday: "short" as const } : {}), day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }), [iso, weekday] as const);
 
 test("dates are in each viewer's own zone and pages hydrate cleanly away from the server's zone", async ({ browser }, info) => {

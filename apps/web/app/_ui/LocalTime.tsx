@@ -11,10 +11,17 @@ const OPTIONS: Record<Style, Intl.DateTimeFormatOptions> = {
   fullDateTime: { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" },
 };
 
+/**
+ * One way of writing dates everywhere (QA area D, L-3: one flow showed "Fri, Dec 11, 5:02 AM",
+ * "Fri 11 Dec, 5:02 am" and "12/8/2026"): Tsunagu writes British English, and the server writes the
+ * same words in UTC before the browser moves them into the viewer's own zone. Only the zone changes.
+ */
+export const HOUSE_LOCALE = "en-GB";
+
 const subscribe = () => () => undefined;
 
 /**
- * A moment in the viewer's own time zone and language. The server cannot know either, so it
+ * A moment in the viewer's own time zone, in Tsunagu's one date style. The server cannot know the zone, so it
  * renders the time in UTC (marked as such) and the browser replaces it with the local form; the
  * two never mismatch during hydration.
  */
@@ -22,7 +29,7 @@ export function LocalTime({ iso, style = "dateTime" }: { iso: string; style?: St
   const onClient = useSyncExternalStore(subscribe, () => true, () => false);
   const date = new Date(iso);
   const text = onClient
-    ? date.toLocaleString(undefined, OPTIONS[style])
-    : `${date.toLocaleString("en-GB", { ...OPTIONS[style], timeZone: "UTC" })}${style === "date" ? "" : " UTC"}`;
+    ? date.toLocaleString(HOUSE_LOCALE, OPTIONS[style])
+    : `${date.toLocaleString(HOUSE_LOCALE, { ...OPTIONS[style], timeZone: "UTC" })}${style === "date" ? "" : " UTC"}`;
   return <time dateTime={iso}>{text}</time>;
 }

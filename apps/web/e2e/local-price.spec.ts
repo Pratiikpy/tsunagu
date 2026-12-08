@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { formatCkb, localToShannons, platformFee } from "@tsunagu/core";
+import { formatCkb, formatPrice, localToShannons, platformFee } from "@tsunagu/core";
 import { addTipJar, hubChannel, person, startMining } from "./helpers";
 
 /**
@@ -40,16 +40,21 @@ test("a tip jar priced in dollars charges today's CKB for it", async ({ browser 
   const rateBefore = await rate();
   await fan.page.goto(`/${creator.handle}/treat`);
   const button = fan.page.locator("button.amount").first();
-  const label = ((await button.textContent()) ?? "").trim();
+  await button.click();
+  // The button reads at everyday precision ("≈ 2.43 CKB"); what is paid is exact, in the breakdown.
+  const label = ((await button.textContent()) ?? "").replace(/\s+/g, " ").trim();
+  const payText = ((await fan.page.locator(".breakdown > div", { hasText: "You pay" }).locator(".display").textContent()) ?? "").trim();
   const rateAfter = await rate();
-  const shown = BigInt(Math.round(Number(label.replace(/[^0-9.]/g, "")) * 1e8));
-  expect(label).toBe(`${formatCkb(shown)} CKB`);
+  const shown = BigInt(Math.round(Number(payText.replace(/ CKB.*$/, "").replace(/,/g, "")) * 1e8));
+  expect(payText.startsWith(`${formatCkb(shown)} CKB`)).toBe(true);
   const candidates = [localToShannons(20n, "usd", rateBefore), localToShannons(20n, "usd", rateAfter)];
   expect(candidates).toContain(shown);
+  expect(label).toBe(formatPrice(shown, "ckb"));
+  // The creator's own price is shown to the fan beside it (QA area C, finding 10).
+  await expect(fan.page.getByTestId("treat-local-prices")).toContainText("$0.20");
   const expected = shown;
-  await button.click();
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-local-price-treat.png`, fullPage: true });
-  await fan.page.getByRole("button", { name: `Send ${label} treat` }).click();
+  await fan.page.getByRole("button", { name: `Send ${formatPrice(shown, "ckb")} treat` }).click();
   await expect(fan.page.getByTestId("tip-paid")).toBeVisible({ timeout: 300_000 });
 
   // Source of truth: the hub credits the creator the price less the 1% fee (rounded down).

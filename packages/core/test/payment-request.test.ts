@@ -88,3 +88,20 @@ describe("a cancelled hold (group order closed, T-4/T-5 path)", () => {
     expect(nextPaymentRequestState("open", obs({ invoice: "Cancelled", payer: "Failed" }))).toBe("failed");
   });
 });
+
+describe("handed to a pocket that is no longer open (QA area C, finding 1)", () => {
+  test("open -> waiting when the hub sent it to an away payee's runtime and it sits in flight there", () => {
+    // The hub dispatched it while she still counted as present; her signer then went. The hub's
+    // buffer deadline no longer applies to an in-flight delivery, so only her next open lands it.
+    expect(nextPaymentRequestState("open", obs({ invoice: null, payer: "Inflight", delivery: "InFlight", payeeAway: true }))).toBe("waiting");
+    expect(nextPaymentRequestState("waiting", obs({ invoice: null, payer: "Inflight", delivery: "InFlight", payeeAway: true }))).toBe("waiting");
+  });
+  test("an in-flight delivery to a payee who is open is simply arriving", () => {
+    expect(nextPaymentRequestState("open", obs({ invoice: "Open", payer: "Inflight", delivery: "InFlight", payeeAway: false }))).toBe("open");
+    expect(nextPaymentRequestState("open", obs({ invoice: "Open", payer: "Inflight", delivery: "InFlight" }))).toBe("open");
+  });
+  test("it still lands or goes back on the hub's word", () => {
+    expect(nextPaymentRequestState("waiting", obs({ invoice: null, payer: "Success", delivery: "InFlight", payeeAway: true }))).toBe("paid");
+    expect(nextPaymentRequestState("waiting", obs({ invoice: null, payer: "Failed", delivery: "InFlight", payeeAway: true }))).toBe("refunded");
+  });
+});

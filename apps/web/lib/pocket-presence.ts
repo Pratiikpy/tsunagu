@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, type RefObject } from "react";
-import type { PocketRole } from "./pocket-client";
+import { serveLock, type PocketRole } from "./pocket-client";
 
 /**
  * A serving pocket says so the moment it stops being able to sign: its page is hidden (the phone
@@ -31,6 +31,7 @@ export function reportAway(role: PocketRole): void {
 export function useReportAwayWhenGone(role: PocketRole, serving: boolean, loop: RefObject<Promise<void> | null>): void {
   useEffect(() => {
     if (!serving) return;
+    const releaseLock = serveLock(role);
     const onHide = () => reportAway(role);
     const onVisibility = () => { if (document.visibilityState === "hidden") reportAway(role); };
     window.addEventListener("pagehide", onHide);
@@ -39,8 +40,8 @@ export function useReportAwayWhenGone(role: PocketRole, serving: boolean, loop: 
       window.removeEventListener("pagehide", onHide);
       document.removeEventListener("visibilitychange", onVisibility);
       const running = loop.current;
-      if (running) void running.finally(() => reportAway(role));
-      else reportAway(role);
+      if (running) void running.finally(() => { reportAway(role); releaseLock(); });
+      else { reportAway(role); releaseLock(); }
     };
   }, [role, serving, loop]);
 }

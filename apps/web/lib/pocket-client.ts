@@ -83,10 +83,19 @@ function makeApi(role: PocketRole): PocketApi {
  * Unlock the backup key with the passkey's PRF extension. This ceremony is local only: its
  * output never leaves the browser, unlike a sign-in response, which goes to the server.
  */
+/** How long the passkey prompt may stay unanswered before the page says so. */
+const PASSKEY_WAIT_MS = 90_000;
+const PASSKEY_NO_ANSWER = "The passkey prompt didn't answer, so nothing changed. If Tsunagu is open in another tab or window, finish or close it there, then try again here.";
+
 export async function unlockKitKey(rpId: string): Promise<CryptoKey> {
   // Name the person's own passkeys: browsers that can't pick one on their own still find it.
   const allowCredentials = await myPasskeys();
+  // A prompt that never answers (another window holds the browser's passkey sheet, or none could
+  // open) ends with a sentence and a way forward instead of "Unlocking your pocket…" for ever.
+  const timeout = new AbortController();
+  const timer = setTimeout(() => timeout.abort(), PASSKEY_WAIT_MS);
   const cred = (await navigator.credentials.get({
+    signal: timeout.signal,
     publicKey: {
       challenge: crypto.getRandomValues(new Uint8Array(32)),
       rpId,
@@ -94,7 +103,10 @@ export async function unlockKitKey(rpId: string): Promise<CryptoKey> {
       ...(allowCredentials.length ? { allowCredentials } : {}),
       extensions: { prf: { eval: { first: KIT_PRF_SALT } } } as AuthenticationExtensionsClientInputs,
     },
-  })) as PublicKeyCredential | null;
+  }).catch((e: unknown) => {
+    if (timeout.signal.aborted) throw new PersonError(PASSKEY_NO_ANSWER);
+    throw e;
+  }).finally(() => clearTimeout(timer))) as PublicKeyCredential | null;
   const prf = (cred?.getClientExtensionResults() as { prf?: { results?: { first?: ArrayBuffer } } } | undefined)?.prf?.results?.first;
   if (!prf) throw new PersonError("This passkey can't protect a backup on this device. Try a different browser or device.");
   return kitKeyFromPrf(new Uint8Array(prf));
@@ -151,7 +163,36 @@ export async function loadWasm(): Promise<WasmModule> {
  * Open this device's pocket. The helper (an always-on computer) keeps its own keys and state apart
  * from the main pocket, so one device could even hold both without them touching.
  */
+/** Said when another tab or window of this browser has the pocket open (QA area C, finding 9). */
+export const POCKET_IN_OTHER_TAB = "Your pocket screen is open in another Tsunagu tab or window, and only one can use your pocket at a time. Pay from that tab, or leave its pocket screen, then try again here.";
+
+/** The pocket roles this page is serving now (its pocket screen keeps signing): see serveLock. */
+const servingHere = new Set<PocketRole>();
+
+/**
+ * While a page serves its pocket (the pocket screen or the helper keep signing for incoming
+ * payments), it holds the browser's lock for that pocket (Web Locks, shared by every tab of this
+ * site). The signer keeps its live state in the serving page, so a payment signed from another tab
+ * at the same time would trip over it. Returns the release.
+ */
+export function serveLock(role: PocketRole): () => void {
+  if (typeof navigator === "undefined" || !navigator.locks) return () => undefined;
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  servingHere.add(role);
+  void navigator.locks.request(`tsunagu-pocket:${role}`, () => held).catch(() => undefined);
+  return () => { servingHere.delete(role); release(); };
+}
+
+/** Refuse, with a way forward, when another tab is serving this pocket (QA area C, finding 9). */
+async function notServedElsewhere(role: PocketRole): Promise<void> {
+  if (servingHere.has(role) || typeof navigator === "undefined" || !navigator.locks) return;
+  const free = await navigator.locks.request(`tsunagu-pocket:${role}`, { ifAvailable: true }, (lock) => lock !== null);
+  if (!free) throw new PersonError(POCKET_IN_OTHER_TAB);
+}
+
 export async function getPocket(settings: PocketSettings, kitKey: CryptoKey, create: boolean, role: PocketRole = "main"): Promise<Pocket | null> {
+  await notServedElsewhere(role);
   const prefix = role === "helper" ? "tsunagu-helper" : "tsunagu-pocket";
   const [signer, meta] = await Promise.all([openSignerStore(prefix), openSignerStore(`${prefix}-meta`)]);
   const api = makeApi(role);
@@ -352,7 +393,18 @@ export async function payRequest(pocket: Pocket, j: { invoice: string; paymentHa
     const have = await spendable(pocket, asset);
     if (have < BigInt(j.price)) throw new PersonError(`Your pocket has ${formatAmount(have, asset)} ready; this needs ${formatAmount(BigInt(j.price), asset)}. Add RUSD to your pocket first.`);
   }
-  return pocket.pay(j.invoice, j.paymentHash, BigInt(j.price), undefined, undefined, payingChannel(pocket, asset));
+  const channel = payingChannel(pocket, asset);
+  try {
+    return await pocket.pay(j.invoice, j.paymentHash, BigInt(j.price), undefined, undefined, channel);
+  } catch (e) {
+    // The hub refused to start it (no way through to the payee, for example her pocket is closed),
+    // or this pocket stopped it before it left. Read the hub's own record: none, or Failed, is a
+    // payment that took nothing, and gets the same failed screen as one that failed on its way
+    // (QA area C, finding 4: a second try said only "That didn't work"). Anything else is passed on.
+    const record = await pocket.paymentRecord(j.paymentHash);
+    if (record === "none" || record === "Failed") return "Failed";
+    throw e;
+  }
 }
 
 /** Dev chain only: Fiber's fixture wallet sends plain CKB to `lock` (the pocket's fee reserve). */
@@ -404,6 +456,14 @@ async function openTokenOnce(pocket: Pocket, asset: PocketAsset, tokenAmount: bi
 }
 
 export interface RequestStatus { status: string; receipt: string | null; returnsAt: string | null }
+
+/**
+ * Give up a request this pocket could not pay, so what it holds (a shop unit) is free at once. The
+ * server refuses anything on its way; if this call is lost, the server's own sweep frees it later.
+ */
+export function abandonRequest(id: string): void {
+  void fetch(`/api/payment-requests/${id}/abandon`, { method: "POST" }).catch(() => undefined);
+}
 
 export async function requestStatus(id: string): Promise<RequestStatus> {
   const r = await fetch(`/api/payment-requests/${id}`);

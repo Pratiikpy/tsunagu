@@ -158,6 +158,40 @@ describe("a waiting payment the hub gave up delivering", () => {
   });
 });
 
+describe("a payment handed to a creator's runtime after her pocket went (QA area C, finding 1)", () => {
+  test("reads waiting, with the time the payer's own payment expires as when it goes back", async () => {
+    const tokens = tokenCipher(KEY);
+    const [payee] = await db.insert(users).values({ handle: "payee_inflight", displayName: "payee" }).returning({ id: users.id });
+    const [payer] = await db.insert(users).values({ handle: "payer_inflight", displayName: "payer" }).returning({ id: users.id });
+    // She left without a word a minute ago: her runtime was still awake and took the payment in flight.
+    await db.insert(pockets).values({ userId: payee!.id, rootSignerPubkey: "root-payee-inflight", tenantId: "tenant-payee-inflight", lastSeenAt: new Date(Date.now() - 60_000), tokenCiphertext: tokens.encrypt("payee-token") });
+    await db.insert(pockets).values({ userId: payer!.id, rootSignerPubkey: "root-payer-inflight", tenantId: "tenant-payer-inflight", lastSeenAt: new Date(), tokenCiphertext: tokens.encrypt("payer-token") });
+    const hash = `0x${"cd".repeat(32)}`;
+    const [req] = await db.insert(paymentRequests).values({
+      payeeUserId: payee!.id, payerUserId: payer!.id, purpose: "tip", paymentHash: hash, invoiceAddress: "fibd1test", assetId: "ckb",
+      assetAmount: 495_000_000n, kind: "instant", status: "open", expiresAt: new Date(Date.now() + 3_600_000), platformFee: 5_000_000n, idempotencyKey: "idem-inflight",
+    }).returning({ id: paymentRequests.id });
+    const expiry = Date.UTC(2026, 11, 10, 0, 20, 59);
+    const reads: string[] = [];
+    const gw = {
+      tenant: async (method: string, _p: unknown, token: string) => {
+        reads.push(`${method}:${token}`);
+        if (method === "get_payment") return { status: "Inflight" };
+        if (method === "list_channels") return { channels: [{ pending_tlcs: [{ payment_hash: hash.toUpperCase().replace("0X", "0x"), expiry: `0x${expiry.toString(16)}` }] }] };
+        return null;
+      },
+      // The hub's buffer deadline has passed; an in-flight delivery ignores it.
+      paymentDelivery: async () => ({ status: "in_flight", buffer_deadline: "0x1" }),
+    } as unknown as Gateway;
+    const payments = createPayments({ db, gateway: gw, tokens });
+    expect(await payments.reconcile(req!.id)).toBe("waiting");
+    const [row] = await db.select().from(paymentRequests).where(eq(paymentRequests.id, req!.id));
+    expect(row!.lockExpiresAt?.getTime()).toBe(expiry);
+    // Her sleeping runtime was never read (that would wake it), only the payer's.
+    expect(reads.some((r) => r.endsWith(":payee-token"))).toBe(false);
+  });
+});
+
 describe("connected window", () => {
   test("a pocket seen in the last 25 seconds counts as connected", () => {
     const now = Date.now();

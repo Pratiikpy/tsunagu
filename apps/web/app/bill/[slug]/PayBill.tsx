@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { InvoiceView } from "@/lib/invoices";
-import { getPocket, payRequest, spendable, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { getPocket, payRequest, pocketNow, spendable, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { PaymentFailed } from "../../_ui/PaymentFailed";
+import { WaitingNotice } from "../../_ui/WaitingNotice";
 import { Bill } from "../../_ui/Bill";
 import { Svg } from "../../_ui/Svg";
 import { ICONS as RECEIPT } from "../../_boards/V3Receipt";
@@ -21,6 +23,10 @@ export function PayBill({ view, signedIn, isIssuer, settings, rpId }: { view: In
   // Set once this device has paid: the page keeps checking until the bill itself reads Paid, since
   // the payment can land on the seller's side a moment after the payer's pocket finishes.
   const [paidHere, setPaidHere] = useState(false);
+  /** The request paid from this page, followed while it is on its way. */
+  const [paidRequest, setPaidRequest] = useState<string | null>(null);
+  /** The hub read the payment as failed: the F_Failed screen, with what the pocket holds now. */
+  const [failed, setFailed] = useState<{ pocketNow: bigint | null } | null>(null);
   const total = formatAmount(BigInt(view.total), view.assetId);
   const watching = view.state === "paying" || (paidHere && view.state !== "paid");
   useEffect(() => {
@@ -39,10 +45,11 @@ export function PayBill({ view, signedIn, isIssuer, settings, rpId }: { view: In
       if (have < BigInt(view.total)) throw new PersonError(`Your pocket has ${formatAmount(have, view.assetId)} ready; this needs ${total}. ${view.assetId === "ckb" ? "Add money" : "Add RUSD"} first.`);
       setStep(`Paying ${total}…`);
       const r = await fetch(`/api/bills/${view.slug}/pay`, { method: "POST" });
-      const j = (await r.json().catch(() => ({}))) as { invoice?: string; paymentHash?: string; price?: string; payAsset?: string; error?: string };
+      const j = (await r.json().catch(() => ({}))) as { id?: string; invoice?: string; paymentHash?: string; price?: string; payAsset?: string; error?: string };
       if (!r.ok || !j.invoice || !j.paymentHash || !j.price) throw new PersonError(j.error ?? "The payment couldn't be started. Nothing was charged.");
+      if (j.id) setPaidRequest(j.id);
       const status = await payRequest(pocket, { invoice: j.invoice, paymentHash: j.paymentHash, price: j.price, payAsset: j.payAsset });
-      if (status === "Failed") throw new PersonError("The payment didn't go through. Nothing was taken.");
+      if (status === "Failed") { setStep(null); setFailed({ pocketNow: await pocketNow(pocket, view.assetId) }); return; }
       setStep(null);
       setPaidHere(true);
       router.refresh();
@@ -50,6 +57,11 @@ export function PayBill({ view, signedIn, isIssuer, settings, rpId }: { view: In
       setStep(null);
       setError(friendlyError(e, "That didn't work. Try again."));
     }
+  }
+
+  if (failed) {
+    return <PaymentFailed name={view.issuerName} handle={view.issuerHandle} amount={total} pocketNow={failed.pocketNow === null ? null : formatAmount(failed.pocketNow, view.assetId)}
+      retryLabel={`Try again: pay ${total}`} onRetry={() => { setFailed(null); void handlePay(); }} testId="bill-failed" />;
   }
 
   const payable = view.state === "open" || view.state === "overdue";
@@ -69,7 +81,9 @@ export function PayBill({ view, signedIn, isIssuer, settings, rpId }: { view: In
       <img src="/art/boardv3receipt-1.svg" alt="" className="receipt-art" />
       <div className="receipt-actions">
         {view.state === "void" && <p className="hint">{view.issuerName} cancelled this bill. Nothing is owed.</p>}
-        {watching && <p className="hint" role="status">The payment is on its way. This page updates when it lands.</p>}
+        {watching && (paidRequest
+          ? <WaitingNotice requestId={paidRequest} name={view.issuerName} amount={total} />
+          : <p className="hint" role="status">The payment is on its way. This page updates when it lands.</p>)}
         {payable && !paidHere && (
           <div className="info-row dashed" style={{ position: "relative" }}>
             <span className="hanko inline" aria-hidden="true" style={{ width: 46, height: 46 }}><span className="display" style={{ fontSize: 11 }}>Paid</span></span>

@@ -367,6 +367,33 @@ describe("a join whose payment never left the fan's pocket can be given up (fina
     expect(h.cancelled).toEqual([]);
   });
 
+  test("a checkout nobody paid is given up by the server's sweep, invoice cancelled first; an unread invoice keeps it (QA area C, finding 3)", async () => {
+    const h = hub();
+    const payments = createPayments({ db, gateway: h.gateway, tokens });
+    const creator = await person("maker_shop");
+    const buyer = await person("buyer_shop");
+    const checkout = async () => {
+      const ph = hash();
+      const [r] = await db.insert(paymentRequests).values({
+        payeeUserId: creator, payerUserId: buyer, purpose: "shop_item", paymentHash: ph, invoiceAddress: "fibd1test", assetId: "ckb", assetAmount: 495_000_000n,
+        kind: "instant", expiresAt: new Date(Date.now() + 3_600_000), platformFee: 5_000_000n, idempotencyKey: `shop-${ph}`,
+      }).returning({ id: paymentRequests.id });
+      return { id: r!.id, hash: ph };
+    };
+    const walkedAway = await checkout();
+    h.set(walkedAway.hash, { invoice: "Open" });
+    expect(await payments.abandonUnpaid(walkedAway.id)).toBe("failed");
+    expect(h.cancelled).toEqual([walkedAway.hash]);
+    const unread = await checkout();
+    h.set(unread.hash, {});
+    expect(await payments.abandonUnpaid(unread.id)).toBe("open");
+    const paying = await checkout();
+    h.set(paying.hash, { payment: "Inflight", invoice: "Open" });
+    expect(await payments.abandonUnpaid(paying.id)).toBe("open");
+    expect(await payments.abandonUnpaid(walkedAway.id, creator)).toBe("not_yours");
+    expect(h.cancelled).toEqual([walkedAway.hash]);
+  });
+
   test("only the fan who joined can give the place up", async () => {
     const h = hub();
     const payments = createPayments({ db, gateway: h.gateway, tokens });

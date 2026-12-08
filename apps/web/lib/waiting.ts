@@ -38,11 +38,14 @@ const NOT_WAITING = new Set(["failed", "succeeded", "settling_upstream"]);
  * The hub's delivery record: whether it still holds the payment for her, until when, and whether
  * it is being handed to her pocket right now (in flight: its deadline no longer applies).
  */
-async function hubDelivery(paymentHash: string): Promise<{ stillWaiting: boolean; arriving: boolean; returnsAt: string | null }> {
+async function hubDelivery(paymentHash: string, payerExpiry: Date | null): Promise<{ stillWaiting: boolean; arriving: boolean; returnsAt: string | null }> {
   const d = (await gateway.paymentDelivery(paymentHash).catch(() => null)) as { status?: string; buffer_deadline?: string | number } | null;
   const stillWaiting = !(d?.status && NOT_WAITING.has(d.status));
   const arriving = d?.status === "in_flight";
-  if (arriving || d?.buffer_deadline === undefined) return { stillWaiting, arriving, returnsAt: null };
+  // Handed to her runtime while her pocket was away: the hub's deadline no longer applies, and it
+  // goes back only when the sender's own payment expires (read by the reconciler, QA area C finding 1).
+  if (arriving) return { stillWaiting, arriving, returnsAt: payerExpiry ? payerExpiry.toISOString() : null };
+  if (d?.buffer_deadline === undefined) return { stillWaiting, arriving, returnsAt: null };
   const ms = Number(BigInt(d.buffer_deadline));
   return { stillWaiting, arriving, returnsAt: Number.isFinite(ms) && ms > 0 ? new Date(ms).toISOString() : null };
 }
@@ -55,7 +58,7 @@ async function hubDelivery(paymentHash: string): Promise<{ stillWaiting: boolean
 export async function waitingFor(creatorId: string, opts: { reconcile: boolean }): Promise<WaitingPayment[]> {
   const rows = await db.select({
     id: paymentRequests.id, hash: paymentRequests.paymentHash, purpose: paymentRequests.purpose, amount: paymentRequests.assetAmount,
-    assetId: paymentRequests.assetId, since: paymentRequests.createdAt, handle: users.handle, name: users.displayName, note: messages.body,
+    assetId: paymentRequests.assetId, since: paymentRequests.createdAt, payerExpiry: paymentRequests.lockExpiresAt, handle: users.handle, name: users.displayName, note: messages.body,
   }).from(paymentRequests)
     .leftJoin(users, eq(paymentRequests.payerUserId, users.id))
     .leftJoin(messages, eq(messages.paymentRequestId, paymentRequests.id))
@@ -63,7 +66,7 @@ export async function waitingFor(creatorId: string, opts: { reconcile: boolean }
     .orderBy(asc(paymentRequests.createdAt));
   const out: WaitingPayment[] = [];
   for (const r of rows) {
-    const delivery = await hubDelivery(r.hash);
+    const delivery = await hubDelivery(r.hash, r.payerExpiry);
     // The hub no longer holds it for her (delivered, or given up): read it again, so the record catches up.
     if ((opts.reconcile || !delivery.stillWaiting) && (await payments.reconcile(r.id).catch(() => "waiting")) !== "waiting") continue;
     if (!delivery.stillWaiting) continue;

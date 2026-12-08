@@ -91,19 +91,36 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     const delivery = (await gateway.paymentDelivery(req.paymentHash).catch(() => null)) as { status?: string; buffer_deadline?: string | number } | null;
     const deliveryStatus = delivery?.status === "deferred" ? "Deferred" : delivery?.status === "dispatching" ? "Dispatching" : delivery?.status === "in_flight" ? "InFlight"
       : delivery?.status === "failed" ? "Failed" : null;
+    const payeeAway = !isConnected(payee);
     // While the hub keeps the payment for an away payee, record when it gives it back (its own
-    // buffer deadline, never a guess): the "going back soon" push reads it (packages/notify).
-    const returnsAt = deliveryStatus === "Deferred" || deliveryStatus === "Dispatching" ? hubDeadline(delivery?.buffer_deadline) : null;
+    // buffer deadline, never a guess): the "going back soon" push reads it (packages/notify). Once
+    // it was handed to her runtime (in flight) and her pocket is not open, that deadline no longer
+    // applies: the payer's money comes back only when the payer's own payment expires, so the
+    // payer's pending payment is read for its expiry (QA area C, finding 1).
+    const returnsAt = deliveryStatus === "Deferred" || deliveryStatus === "Dispatching" ? hubDeadline(delivery?.buffer_deadline)
+      : deliveryStatus === "InFlight" && payeeAway && payer?.tokenCiphertext ? await payerTlcExpiry(tokens.decrypt(payer.tokenCiphertext), req.paymentHash) : null;
     if (returnsAt && req.lockExpiresAt?.getTime() !== returnsAt.getTime()) {
       await db.update(paymentRequests).set({ lockExpiresAt: returnsAt }).where(and(eq(paymentRequests.id, req.id), inArray(paymentRequests.status, ["open", "waiting"])));
     }
     // The hub's own record that it gave up delivering is evidence enough, even with both pockets away.
     if (!invoice?.status && !payment?.status && deliveryStatus !== "Failed") return req.status;
-    const obs: HubObservation = { invoice: invoice?.status ?? null, payer: payment?.status ?? null, delivery: deliveryStatus };
+    const obs: HubObservation = { invoice: invoice?.status ?? null, payer: payment?.status ?? null, delivery: deliveryStatus, payeeAway };
     const next = nextPaymentRequestState(req.status, obs);
     if (next === req.status) return next;
     await db.transaction((tx) => moveRequest(tx, req, next, { actor: "reconciler", evidence: { invoice, payment, delivery } }));
     return next;
+  }
+
+  /**
+   * When the payer's own pending payment of this hash expires, read from the payer's channels (the
+   * TLC's `expiry`, ms since the epoch): the latest moment the network gives the money back if the
+   * payee never takes it in. Null when the payer's pocket doesn't show it.
+   */
+  async function payerTlcExpiry(payerToken: string, paymentHash: string): Promise<Date | null> {
+    const res = (await gateway.tenant("list_channels", [{}], payerToken).catch(() => null)) as
+      { channels?: Array<{ pending_tlcs?: Array<{ payment_hash: string; expiry: string | number }> }> } | null;
+    const tlc = res?.channels?.flatMap((c) => c.pending_tlcs ?? []).find((t) => t.payment_hash.toLowerCase() === paymentHash.toLowerCase());
+    return tlc ? hubDeadline(tlc.expiry) : null;
   }
 
   /**
@@ -304,8 +321,22 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
    * up, else what it is (a join that is on its way or held is never touched).
    */
   async function abandonJoin(requestId: string, payerUserId: string): Promise<PaymentRequestState | "not_yours"> {
+    const [req] = await db.select({ kind: paymentRequests.kind }).from(paymentRequests).where(eq(paymentRequests.id, requestId));
+    if (!req || req.kind !== "hold") return "not_yours";
+    return abandonUnpaid(requestId, payerUserId);
+  }
+
+  /**
+   * Give up any payment request whose money never left the payer's pocket, the same way as a join
+   * (abandonJoin): a shop checkout that failed or was walked away from holds a unit of stock until
+   * it is given up (QA area C, finding 3). `payerUserId`, when given, must be the request's payer;
+   * the server's own sweep of stale checkouts passes none. The creator's invoice is cancelled at the
+   * hub first, so a late payment can never land on a unit that went to someone else.
+   */
+  async function abandonUnpaid(requestId: string, payerUserId?: string): Promise<PaymentRequestState | "not_yours"> {
     const [req] = await db.select().from(paymentRequests).where(eq(paymentRequests.id, requestId));
-    if (!req || req.payerUserId !== payerUserId || req.kind !== "hold") return "not_yours";
+    if (!req || !req.payerUserId || (payerUserId !== undefined && req.payerUserId !== payerUserId)) return "not_yours";
+    const payerUserIdOf = req.payerUserId;
     const now = (await reconcile(req.id).catch(() => null)) ?? req.status;
     if (now === "failed" || now === "expired" || now === "refunded") {
       // The hub already says it never landed: the place goes with it.
@@ -314,7 +345,7 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
       return now;
     }
     if (now !== "open") return now;
-    const payer = await activePocket(payerUserId);
+    const payer = await activePocket(payerUserIdOf);
     const payment = payer?.tokenCiphertext
       ? ((await gateway.tenant("get_payment", [{ payment_hash: req.paymentHash }], tokens.decrypt(payer.tokenCiphertext)).catch(() => null)) as { status?: string } | null)
       : null;
@@ -327,7 +358,9 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
       await reconcile(req.id).catch(() => null);
       return (await db.select({ s: paymentRequests.status }).from(paymentRequests).where(eq(paymentRequests.id, req.id)))[0]?.s ?? now;
     }
-    if (invoice?.status === "Open") {
+    // Unread, the invoice might still be paid later: keep the request rather than release what it holds.
+    if (!invoice?.status) return now;
+    if (invoice.status === "Open") {
       try {
         await gateway.tenant("cancel_invoice", [{ payment_hash: req.paymentHash }], token);
       } catch (e) {
@@ -338,14 +371,14 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     // Reading the invoice woke an away creator's hub runtime; put it back to sleep (T-16).
     if (!isConnected(payee)) await gateway.evictTenant(payee.tenantId).then(() => markEvicted(payee.id)).catch(() => undefined);
     await db.transaction(async (tx) => {
-      await moveRequest(tx, req, "failed", { actor: "payer", evidence: { abandoned: true, payment, invoice } });
+      await moveRequest(tx, req, "failed", { actor: payerUserId ? "payer" : "reconciler", evidence: { abandoned: true, payment, invoice } });
       await tx.update(campaignParticipants).set({ status: "failed" })
         .where(and(eq(campaignParticipants.paymentRequestId, req.id), eq(campaignParticipants.status, "joining")));
     });
     return (await db.select({ s: paymentRequests.status }).from(paymentRequests).where(eq(paymentRequests.id, req.id)))[0]?.s ?? now;
   }
 
-  return { activePocket, pocketById, touchPocket, reconcile, servePaidCall, reconcileOpen, sweepIdleTenants, markEvicted, reconcileCampaign, reconcileCampaigns, abandonJoin };
+  return { activePocket, pocketById, touchPocket, reconcile, servePaidCall, reconcileOpen, sweepIdleTenants, markEvicted, reconcileCampaign, reconcileCampaigns, abandonJoin, abandonUnpaid };
 }
 
 export type Payments = ReturnType<typeof createPayments>;

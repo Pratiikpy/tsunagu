@@ -19,6 +19,12 @@ export interface HubObservation {
    * side with a failure (fiber-json-types `LspPaymentDeliveryStatus`).
    */
   readonly delivery: "Deferred" | "Dispatching" | "InFlight" | "Failed" | null;
+  /**
+   * The payee's pocket was not open when this was read (no signer to take a payment in). With an
+   * `InFlight` delivery it means the hub handed the payment to her runtime just before her signer
+   * went: the hub's buffer deadline no longer applies, and it lands only when she opens again.
+   */
+  readonly payeeAway?: boolean;
 }
 
 const FINAL: ReadonlySet<PaymentRequestState> = new Set(["paid", "refunded", "expired", "failed"]);
@@ -63,6 +69,11 @@ export function nextPaymentRequestState(current: PaymentRequestState, hub: HubOb
     return "expired";
   }
   if (hub.payer === "Inflight" && (hub.delivery === "Deferred" || hub.delivery === "Dispatching")) {
+    return "waiting";
+  }
+  // Handed to her runtime, but her pocket is not open to sign it in: it waits for her like any
+  // other, and her accepting it (opening her pocket) is what lands it (QA area C, finding 1).
+  if (hub.payer === "Inflight" && hub.delivery === "InFlight" && hub.payeeAway === true) {
     return "waiting";
   }
   return "open";

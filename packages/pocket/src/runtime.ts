@@ -320,6 +320,21 @@ export class Pocket {
     return this.preimages.get(paymentHash) ?? null;
   }
 
+  /**
+   * What the hub records for a payment this pocket made: its status, "none" when the hub holds no
+   * payment of that hash (it was never started), or null when the hub couldn't be asked.
+   */
+  async paymentRecord(paymentHash: string): Promise<PayOutcome | "Created" | "none" | null> {
+    try {
+      const p = (await this.api.tenant("get_payment", [{ payment_hash: paymentHash }], this.token())) as { status?: string };
+      if (p?.status === "Success" || p?.status === "Failed") return p.status;
+      return p?.status === "Created" ? "Created" : "Pending";
+    } catch (e) {
+      // Fiber answers "Payment session not found" for a hash it never sent (fiber-lib network.rs).
+      return /session not found/i.test(String(e)) ? "none" : null;
+    }
+  }
+
   /** A payment this pocket made, once it succeeded: its secret, which opens what was bought. */
   async paymentSecret(paymentHash: string): Promise<string | null> {
     const p = (await this.api.tenant("get_payment", [{ payment_hash: paymentHash }], this.token()).catch(() => null)) as { status?: string; payment_preimage?: string } | null;

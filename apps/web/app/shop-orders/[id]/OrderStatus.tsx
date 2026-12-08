@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import type { ShopOrderView } from "@/lib/shop";
 import { Scene } from "../../_ui/Scene";
 import { LocalTime } from "../../_ui/LocalTime";
+import { WaitingNotice } from "../../_ui/WaitingNotice";
 
 const POLL_MS = 4000;
 
@@ -47,6 +48,7 @@ export function OrderStatus({ view, role }: { view: ShopOrderView; role: "buyer"
         </h1>
         {view.paid === "paid" && <span className="sub">{total} {role === "seller" ? "paid to you" : `paid to ${view.creatorName}`}{view.paidAt && <> · <LocalTime iso={view.paidAt} /></>}</span>}
       </div>
+      {role === "buyer" && view.paid === "waiting" && <WaitingNotice requestId={view.requestId} name={view.creatorName} amount={formatAmount(BigInt(view.total), view.assetId)} />}
       <ol className="timeline" aria-label="Order progress">
         <li data-done={view.paid === "paid"}><span className="dot" /><span><strong>Paid</strong><span className="sub" style={{ display: "block" }}>{view.paid === "paid" ? "The money reached the seller" : "Waiting for the payment to land"}</span></span></li>
         <li data-done={view.status !== "new"}><span className="dot" /><span><strong>Sent</strong><span className="sub" style={{ display: "block" }}>{view.sentAt ? <><LocalTime iso={view.sentAt} />{view.sentNote ? ` · "${view.sentNote}"` : ""}</> : "The seller marks it sent, with a note"}</span></span></li>

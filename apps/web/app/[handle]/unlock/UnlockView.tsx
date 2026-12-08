@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { getPocket, pocketNow, spendable, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { PaymentFailed } from "../../_ui/PaymentFailed";
+import { WaitingNotice } from "../../_ui/WaitingNotice";
 import { buyUnlock, openUnlock } from "@/lib/unlock-client";
 import { LocalPrice } from "../../_ui/LocalPrice";
 import { Svg } from "../../_ui/Svg";
@@ -39,6 +40,8 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
   const [error, setError] = useState<string | null>(null);
   /** The hub read the payment as failed: the F_Failed screen, with what the pocket holds now. */
   const [failed, setFailed] = useState<{ pocketNow: bigint | null } | null>(null);
+  /** Paid, but not landed yet (her pocket is away): followed here until it lands or comes back. */
+  const [pending, setPending] = useState<{ id: string; paymentHash: string } | null>(null);
   const cost = formatAmount(BigInt(price), asset);
   useEffect(() => () => { if (opened) URL.revokeObjectURL(opened.url); }, [opened]);
 
@@ -61,7 +64,7 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
       }
       if (r.status !== "Success") {
         setStep(null);
-        setError(`Your payment is on its way to ${name}. This opens as soon as it lands; come back in a little while.`);
+        setPending({ id: r.id, paymentHash: r.paymentHash });
         return;
       }
       setPaid(true);
@@ -71,6 +74,27 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
     } catch (e) {
       setStep(null);
       setError(friendlyError(e, "That didn't work. Try again."));
+    }
+  }
+
+  /** The followed payment landed: open it, or it came back: the failed screen. */
+  async function onPendingFinal(outcome: "paid" | "returned") {
+    const was = pending;
+    setPending(null);
+    if (outcome === "returned") {
+      const pocket = await pocketLoader().catch(() => null);
+      setFailed({ pocketNow: pocket ? await pocketNow(pocket, asset) : null });
+      return;
+    }
+    setPaid(true);
+    setError(null);
+    try {
+      setStep("Opening…");
+      setOpened(await openUnlock(blockId, pocketLoader, was ?? undefined));
+      setStep(null);
+    } catch (e) {
+      setStep(null);
+      setError(friendlyError(e, "That didn't open. Try again."));
     }
   }
 
@@ -133,6 +157,7 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
             {!paid && <li><span className="dot-icon yuzu"><Svg svg={FILE_SMALL} /></span>{fileName}</li>}
           </ul>
         )}
+        {pending && <WaitingNotice requestId={pending.id} name={name} amount={cost} onFinal={(o) => { void onPendingFinal(o); }} />}
         {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
         {error && <div className="alert" role="alert">{error}</div>}
         <div className="status-actions">

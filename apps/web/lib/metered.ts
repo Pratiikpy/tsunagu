@@ -4,7 +4,7 @@ import { assetOf, type AssetId, type LocalPricing } from "@tsunagu/core";
 import { localOf, todayPrices } from "./local-pricing";
 import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import { meteredConfigFromJson, type MeteredConfig } from "@tsunagu/core";
-import { blocks, chapterPurchases, paymentRequests } from "@tsunagu/db";
+import { blocks, chapterPurchases, freeChapterListeners, paymentRequests } from "@tsunagu/db";
 import { db, payments } from "./server";
 
 export interface MeteredBlockView { id: string; title: string; status: "draft" | "live" | "hidden"; config: MeteredConfig; local?: LocalPricing | null; userId: string;
@@ -58,4 +58,11 @@ export async function provenChapter(userId: string, assetId: string, secret: str
     .from(chapterPurchases).innerJoin(paymentRequests, eq(chapterPurchases.paymentRequestId, paymentRequests.id))
     .where(and(eq(chapterPurchases.buyerUserId, userId), eq(chapterPurchases.mediaAssetId, assetId), eq(paymentRequests.paymentHash, hash)));
   return r && !["failed", "refunded", "expired"].includes(r.status) ? r : null;
+}
+
+/** Chapters of one story this person opened while they were free: theirs to keep (ADR-42). */
+export async function keptFreeChapters(userId: string, blockId: string): Promise<Set<string>> {
+  const rows = await db.select({ assetId: freeChapterListeners.mediaAssetId }).from(freeChapterListeners)
+    .where(and(eq(freeChapterListeners.userId, userId), eq(freeChapterListeners.blockId, blockId)));
+  return new Set(rows.map((r) => r.assetId));
 }

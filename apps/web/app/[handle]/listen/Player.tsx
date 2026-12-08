@@ -10,7 +10,9 @@ import { Scene } from "../../_ui/Scene";
 import { LocalPrice } from "../../_ui/LocalPrice";
 import { friendlyError, PersonError } from "@/lib/person-error";
 
-type Chapter = { title: string; durationMs: number; owned: boolean };
+type Chapter = { title: string; durationMs: number; owned: boolean;
+  /** Opened while it was free: kept, though the creator has since made it paid (ADR-42). */
+  kept?: boolean };
 type Props = {
   handle: string; name: string; blockId: string; title: string; kind: "audio" | "video"; price: string; firstFree: boolean; chapters: Chapter[];
   signedIn: boolean; isCreator: boolean; settings: PocketSettings; rpId: string;
@@ -193,7 +195,7 @@ export function Player({ asset, handle, name, blockId, title, kind, price, first
         {chapters.map((c, i) => (
           <li key={i} className="kv" data-testid="chapter" data-owned={owned[i] ? "yes" : "no"}>
             <span>{i + 1}. {c.title} <span className="sub">{clock(c.durationMs / 1000)}</span></span>
-            <span className="sub">{i === current && playing ? `Playing ${clock(position)}` : i === 0 && firstFree ? "Free" : owned[i] ? "Paid" : `${fmt(unit)}`}</span>
+            <span className="sub">{i === current && playing ? `Playing ${clock(position)}` : i === 0 && firstFree ? "Free" : chapters[i]?.kept ? "Yours, free" : owned[i] ? "Paid" : `${fmt(unit)}`}</span>
           </li>
         ))}
       </ol>

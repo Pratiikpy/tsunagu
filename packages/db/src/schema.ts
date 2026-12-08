@@ -511,6 +511,20 @@ export const ledgerSettlements = pgTable("ledger_settlements", {
   ...stamps,
 }, (t) => [uniqueIndex("ledger_settlements_request_key").on(t.paymentRequestId), index("ledger_settlements_ledger_idx").on(t.ledgerId)]);
 
+/**
+ * Who opened a story's free first chapter while it was free. Turning "first chapter free" off
+ * withdraws its key from new listeners only; these people keep it (ADR-42; QA area C, finding 7).
+ */
+export const freeChapterListeners = pgTable("free_chapter_listeners", {
+  id: id(),
+  blockId: uuid("block_id").notNull().references(() => blocks.id, { onDelete: "cascade" }),
+  mediaAssetId: uuid("media_asset_id").notNull().references(() => mediaAssets.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  /** The chapter's content key as it was published free: what they opened, kept for them. */
+  contentKey: text("content_key").notNull(),
+  ...stamps,
+}, (t) => [uniqueIndex("free_chapter_listeners_key").on(t.mediaAssetId, t.userId)]);
+
 /** Which chapter (media asset) a pay-per-chapter payment bought. */
 export const chapterPurchases = pgTable("chapter_purchases", {
   id: id(),

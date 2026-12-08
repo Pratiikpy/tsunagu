@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { chapterPurchases, paymentRequests, users } from "@tsunagu/db";
 import { HubError } from "@tsunagu/gateway";
 import { ChargeLimitError, createInstantCharge, liveOrPaid, lockPurchase, PayeeBusyError, ReceiveLimitError, receivingPocket, sleepIfAway } from "@/lib/charge";
-import { meteredBlock, paidChapters } from "@/lib/metered";
+import { keptFreeChapters, meteredBlock, paidChapters } from "@/lib/metered";
 import { db, jsonError, log, requireUser } from "@/lib/server";
 import { priced, RatesUnavailableError } from "@/lib/local-pricing";
 
@@ -25,6 +25,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
     throw e;
   }
   if (i === 0 && block.config.firstFree) return jsonError(409, "The first chapter is free");
+  // Opened while it was free: it is theirs already (ADR-42), so it is never sold to them.
+  if ((await keptFreeChapters(user.id, block.id)).has(chapter.assetId)) return jsonError(409, "You already have this chapter: you heard it while it was free");
   const mine = await paidChapters(user.id, [chapter.assetId]);
   if (mine.paid.has(chapter.assetId)) return jsonError(409, "You already have this chapter");
   if (mine.pending.has(chapter.assetId)) return jsonError(409, "This chapter's payment is on its way");

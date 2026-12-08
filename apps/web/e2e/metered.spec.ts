@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { hubChannel, person, startMining } from "./helpers";
+import { hubChannel, person, signUp, startMining } from "./helpers";
 
 /** A short mono WAV of a tone, so each chapter is a real playable audio file. */
 function wav(seconds: number, hz: number): Buffer {
@@ -99,8 +99,21 @@ test("a story plays chapter by chapter, buying ahead within the listener's cap",
     await expect(creator.page).toHaveURL(/\/home(\?.*)?$/, { timeout: 120_000 });
   };
   await setFree(false);
-  expect((await other.page.request.get(`/api/metered/${blockId}/chapters/0/key`)).status()).toBe(403);
-  expect((await other.page.request.post(`/api/metered/${blockId}/chapters/0/buy`, { data: {} })).status()).toBe(200);
+  // ADR-42 (QA area C, finding 7): the people who opened it while it was free keep it, with the
+  // same key, and are never sold it; someone new pays for it.
+  for (const p of [fan.page, other.page]) {
+    const kept = await p.request.get(`/api/metered/${blockId}/chapters/0/key`);
+    expect(kept.status()).toBe(200);
+    expect(await kept.json()).toMatchObject({ free: true, key: freeKey });
+    expect((await p.request.post(`/api/metered/${blockId}/chapters/0/buy`, { data: {} })).status()).toBe(409);
+  }
+  await fan.page.goto(`/${creator.handle}`);
+  await fan.page.getByTestId("story-block").click();
+  await expect(fan.page.getByTestId("chapter").first()).toContainText("Yours, free");
+  await expect(fan.page.getByTestId("chapter").first()).toHaveAttribute("data-owned", "yes");
+  const newcomer = await signUp(await browser.newContext(info.project.use), "n", errors);
+  expect((await newcomer.page.request.get(`/api/metered/${blockId}/chapters/0/key`)).status()).toBe(403);
+  expect((await newcomer.page.request.post(`/api/metered/${blockId}/chapters/0/buy`, { data: {} })).status()).toBe(200);
   await setFree(true);
   const back = (await (await other.page.request.get(`/api/metered/${blockId}/chapters/0/key`)).json()) as { free: boolean; key: string };
   expect(back).toMatchObject({ free: true, key: freeKey });

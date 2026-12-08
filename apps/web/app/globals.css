@@ -559,7 +559,10 @@ html:has(.overlay-root), body:has(.overlay-root) { background: transparent !impo
 .avatar-pick label { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border: var(--outline); border-radius: 16px; background: var(--white); font-size: 12px; font-weight: 700; cursor: pointer; }
 .avatar-pick label:has(input:checked) { background: var(--sakura-light); box-shadow: var(--s1); }
 .avatar-pick label:has(input:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; }
-.avatar-pick input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+/* The radio covers its whole tile, invisibly and above the picture, so a tap anywhere on the tile
+   chooses it (it sat outside its tile once the grid could shrink). */
+.avatar-pick label { position: relative; }
+.avatar-pick input { position: absolute; inset: 0; z-index: 1; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
 .avatar-pick svg { width: 44px; height: 44px; }
 .image-picker-preview { width: 100%; height: auto; max-height: 260px; object-fit: cover; border: var(--outline); border-radius: 16px; background: var(--white); }
 .image-picker label.btn[aria-disabled="true"] { opacity: .6; pointer-events: none; }

@@ -70,8 +70,8 @@ function orderLine(o: MoneyOrder): string {
   const price = formatAmount(BigInt(o.unitPrice), o.asset);
   const people = o.held + o.paid;
   switch (o.phase) {
-    case "open": return `${formatAmount(BigInt(o.heldAmount), o.asset)} held · ${daysLeft(o.deadline)}`;
-    case "full": return `${formatAmount(BigInt(o.heldAmount), o.asset)} held · full, confirm to charge everyone`;
+    case "open": return `${formatAmount(BigInt(o.heldAmount), o.asset)} held by fans · ${daysLeft(o.deadline)}`;
+    case "full": return `${formatAmount(BigInt(o.heldAmount), o.asset)} held by fans · full, confirm to charge everyone`;
     case "settling": return `Charging ${people} ${people === 1 ? "person" : "people"} · ${formatAmount(BigInt(o.paidAmount), o.asset)} in so far`;
     case "paid": return o.kind === "goal"
       ? `${o.paid} supporter${o.paid === 1 ? "" : "s"} · ${formatAmount(BigInt(o.paidAmount), o.asset)} to you`
@@ -127,7 +127,7 @@ export function OrdersTable({ orders }: { orders: readonly MoneyOrder[] }) {
           const money = o.phase === "paid" ? `${formatAmount(BigInt(o.paidAmount), o.asset)} to you`
             : o.phase === "refunded" ? `${formatAmount(BigInt(o.refundedAmount), o.asset)} back`
             : o.phase === "settling" ? `${formatAmount(BigInt(o.paidAmount), o.asset)} in so far`
-            : `${formatAmount(BigInt(o.heldAmount), o.asset)} held`;
+            : `${formatAmount(BigInt(o.heldAmount), o.asset)} held by fans`;
           const count = o.phase === "refunded" ? o.refunded : o.phase === "paid" ? o.paid : n;
           const detail = o.kind === "goal" ? `${count} supporter${count === 1 ? "" : "s"}` : `${count} × ${price}${o.phase === "paid" ? " · less 1%" : ""}`;
           const joined = o.kind === "goal" && o.targetAmount ? `of ${formatAmount(BigInt(o.targetAmount), o.asset)}` : `${o.phase === "refunded" ? o.refunded : n} of ${o.target}`;

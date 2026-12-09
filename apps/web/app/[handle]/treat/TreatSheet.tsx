@@ -96,7 +96,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
       setState({ kind: "working", step: "Confirming…" });
       await followUntilFinal(pocket, id, paymentHash, asset);
     } catch (e) {
-      const message = friendlyError(e, "Something went wrong.");
+      const message = friendlyError(e);
       setState({ kind: "error", message, needsPocket: /sign in/i.test(message) });
     }
   }

@@ -65,6 +65,7 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
   const [balance, setBalance] = useState<DisplayedBalance | null>(null);
   const [balances, setBalances] = useState<PocketBalances | null>(null);
   const [channelId, setChannelId] = useState<string | null>(null);
+  const [unreachable, setUnreachable] = useState(false);
   const pocketRef = useRef<Pocket | null>(null);
   const kitKeyRef = useRef<CryptoKey | null>(null);
   const stopped = useRef(false);
@@ -86,7 +87,11 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
     if (phase !== "ready" || !pocketRef.current) return;
     const pocket = pocketRef.current;
     serveLoop.current = pocket.serve(() => stopped.current);
-    const t = setInterval(() => { void refresh(pocket); }, REFRESH_MS);
+    // A failed read (the hub or Tsunagu briefly unreachable) is shown, not thrown every 3 s, and the
+    // balance is marked as last known until a read succeeds again (dependency-failure QA, 9 Dec).
+    const t = setInterval(() => {
+      refresh(pocket).then(() => setUnreachable(false), () => setUnreachable(true));
+    }, REFRESH_MS);
     // Duties only this pocket can do: give back held payments of orders that closed.
     const runDuties = async () => {
       const r = await fetch("/api/pocket/duties").catch(() => null);
@@ -203,8 +208,9 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
           <>
             <div className="pocket-total" data-testid="balance" data-channel-id={channelId ?? undefined}>
               <h1><span className="kicker">Your Tsunagu pocket</span><span className="display" title={`Exactly ${formatCkb(balance.spendable)} CKB`} data-shannons={balance.spendable.toString()}>{formatBalance(balance.spendable, "ckb")}</span><LocalPrice shannons={balance.spendable} /></h1>
-              <span className="sub">ready to spend</span>
+              <span className="sub">{unreachable ? "last known" : "ready to spend"}</span>
             </div>
+            {unreachable && <p className="hint" role="status" data-testid="pocket-unreachable">Tsunagu can&apos;t reach your pocket right now, so this is the last amount it saw. Your money is safe; payments wait until it&apos;s back.</p>}
             {(balance.held > 0n || balance.onTheWay > 0n) && (
               <div className="held-row">
                 <span className="dot"><Svg svg={POCKET[1]} /></span>

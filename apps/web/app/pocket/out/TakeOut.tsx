@@ -41,7 +41,11 @@ export function TakeOut({ settings, rpId, role = "main" }: { settings: PocketSet
       const ckbOpen = Boolean(all.ckb && !all.ckb.closed);
       const rusdOpen = Boolean(all.token && !all.token.closed);
       if (!ckbOpen && !rusdOpen) {
-        setView({ kind: "error", message: "There is no open pocket to take money out of." });
+        // A close that finished while the person waited (blocks were slow): say so plainly, rather
+        // than "no open pocket" as if nothing had happened (dependency-failure QA, 9 Dec).
+        setView({ kind: "error", message: all.ckb?.closed
+          ? "Your pocket is closed, and its money has gone back to the wallet it came from."
+          : "There is no open pocket to take money out of." });
         return;
       }
       const destination = shortScript(await p.exitScript());
@@ -52,7 +56,7 @@ export function TakeOut({ settings, rpId, role = "main" }: { settings: PocketSet
       const moving = (ckbOpen && await p.paymentsMoving()) || (rusdOpen && p.tokenAsset ? await p.paymentsMoving(p.tokenAsset) : false);
       setView({ kind: moving ? "blocked" : "ready", amount, rusd, destination });
     } catch (e) {
-      setView({ kind: "error", message: friendlyError(e, "Something went wrong") });
+      setView({ kind: "error", message: friendlyError(e, "Your pocket couldn't be read just now. Nothing changed; please try again in a minute.") });
     }
   }
 
@@ -76,7 +80,7 @@ export function TakeOut({ settings, rpId, role = "main" }: { settings: PocketSet
       setView({ kind: "done", amount, fee, rusd, reserveBack });
     } catch (e) {
       if (e instanceof TakeOutBlocked) { await handleCheck(); return; }
-      setView({ kind: "error", message: friendlyError(e, "Something went wrong") });
+      setView({ kind: "error", message: friendlyError(e, "Your pocket couldn't be closed just now. Your money is safe in it; check again in a few minutes.") });
     }
   }
 

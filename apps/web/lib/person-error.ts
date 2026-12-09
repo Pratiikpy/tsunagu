@@ -25,6 +25,9 @@ const POCKET_SENTENCES: ReadonlySet<string> = new Set([
   "The CKB network is slow right now. Still working on it; nothing has been taken.",
   // The pocket's own refusal of an opening below the hub's minimum (Pocket.openChannel).
   pocketFundingRefusal(MIN_POCKET_FUNDING_SHANNONS - 1n) as string,
+  // Pocket.takeOut: the close was asked for but the chain hasn't confirmed it yet (blocks stalled).
+  "The hub has not finished closing yet. Your money is safe; check again in a few minutes.",
+  "This pocket is not open, so there is nothing to take out",
 ]);
 
 /** The message to show a person for an error, never raw text from outside Tsunagu. */

@@ -1,8 +1,7 @@
-import { execFileSync, spawn } from "node:child_process";
-import { resolve } from "node:path";
 import { expect, test, type Browser, type BrowserContext, type Page, type TestInfo } from "@playwright/test";
 import pg from "pg";
 import { addTipJar, env, hubChannel, onTestnet, person, rpc, startMining } from "./helpers";
+import { fanInvoice, fanInvoiceState, fanSats, holdInvoice, payInWallet } from "./lightning-wallet";
 
 /**
  * Pay with Bitcoin Lightning (PLAN 10.1), end to end on the dev chain: a fan with only a Lightning
@@ -16,19 +15,6 @@ import { addTipJar, env, hubChannel, onTestnet, person, rpc, startMining } from 
  * Truth is read on both sides every time: the fan's LND, the CCH's hold invoice, the hub's record
  * of the creator's wBTC channel, and the payment request in the database.
  */
-
-const PAYER = `/mnt/${resolve("e2e/lightning-payer.sh").replace(/\\/g, "/").replace(/^([A-Za-z]):/, (_m, d: string) => d.toLowerCase())}`;
-const wallet = (...args: string[]) => JSON.parse(execFileSync("wsl", ["-d", "Ubuntu-22.04", "--", "bash", PAYER, ...args], { encoding: "utf8", env: { ...process.env, MSYS_NO_PATHCONV: "1" } }).trim().split("\n").pop() ?? "null") as Record<string, unknown> & { status?: string };
-/** Start paying in the fan's wallet; resolves with the wallet's own outcome once it finishes. */
-function payInWallet(bolt11: string): Promise<{ status?: string }> {
-  return new Promise((res) => {
-    const p = spawn("wsl", ["-d", "Ubuntu-22.04", "--", "bash", PAYER, "pay", bolt11], { env: { ...process.env, MSYS_NO_PATHCONV: "1" } });
-    let out = "";
-    p.stdout.on("data", (d: Buffer) => { out += d.toString(); });
-    p.on("close", () => { try { res(JSON.parse(out.trim().split("\n").pop() ?? "{}")); } catch { res({ status: "unreadable" }); } });
-  });
-}
-const fanSats = () => BigInt(wallet("balance").local as number);
 
 const TTL_S = Number(env.LIGHTNING_TTL_S ?? "300");
 
@@ -115,7 +101,7 @@ test("a fan pays with Lightning, with no account: awake, asleep, and refunded at
 
   // ---- 1. Awake: her pocket is open. ----
   await serve(creator.page);
-  const before1 = { pocket: await pocketSats(), fan: fanSats() };
+  const before1 = { pocket: await pocketSats(), fan: await fanSats() };
   const one = await lightningTreat(fan.page, creator.handle);
   await expect(fan.page.getByTestId("ln-qr").locator("svg")).toBeVisible();
   await expect(fan.page.getByTestId("ln-fee")).toContainText("sats");
@@ -141,9 +127,9 @@ test("a fan pays with Lightning, with no account: awake, asleep, and refunded at
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-ln-06-paid-390.png`, fullPage: true });
   const creatorSats = BigInt(r1!.amount);
   await expect.poll(pocketSats, { timeout: 60_000 }).toBe(before1.pocket + creatorSats);
-  expect(before1.fan - fanSats()).toBe(one.total);
+  expect(before1.fan - (await fanSats())).toBe(one.total);
   expect((await request(hash1))!.status).toBe("paid");
-  expect(wallet("hold", hash1).state).toBe("SETTLED");
+  expect((await holdInvoice(hash1)).state).toBe("SETTLED");
   // The receipt names the sats, the bridge fee and the payment hash.
   await fan.page.getByTestId("ln-receipt").click();
   await expect(fan.page.getByTestId("receipt-amount")).toHaveText(`${creatorSats.toLocaleString("en-US")} sats`);
@@ -151,12 +137,12 @@ test("a fan pays with Lightning, with no account: awake, asleep, and refunded at
   await expect(fan.page.locator(".ticket-row", { hasText: "Lightning bridge fee" })).toContainText("sats");
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-ln-07-receipt.png`, fullPage: true });
 
-  // Careless: the same invoice paid again, and a fixed invoice paid with another amount, take nothing.
-  const fanBeforeAgain = fanSats();
+  // Careless: the same invoice paid again takes nothing. (Paying a fixed invoice with another amount
+  // isn't a case a wallet can reach: lncli refuses it before sending, and LND's own API pays the
+  // invoice's amount and ignores the one given, so it would only test the wallet, not Tsunagu.)
+  const fanBeforeAgain = await fanSats();
   expect((await payInWallet(one.bolt11)).status).not.toBe("SUCCEEDED");
-  const two = await lightningTreat(fan.page, creator.handle);
-  expect(wallet("payamt", two.bolt11, String(two.total + 7n)).status).not.toBe("SUCCEEDED");
-  expect(fanSats()).toBe(fanBeforeAgain);
+  expect(await fanSats()).toBe(fanBeforeAgain);
   expect((await pocketSats())).toBe(before1.pocket + creatorSats);
 
   // ---- 2. Asleep: she leaves; the fan pays; it completes when she is back. ----
@@ -173,7 +159,7 @@ test("a fan pays with Lightning, with no account: awake, asleep, and refunded at
   await expect(fan.page.getByTestId("ln-waiting")).toContainText(`Waiting for ${creator.handle} to come back`);
   await expect(fan.page.getByTestId("ln-waiting").locator("time")).toBeVisible();
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-ln-09-waiting.png`, fullPage: true });
-  expect(wallet("hold", hash3).state).toBe("ACCEPTED");
+  expect((await holdInvoice(hash3)).state).toBe("ACCEPTED");
   expect(await pocketSats()).toBe(before2);
   await serve(creator.page);
   expect((await paying3).status).toBe("SUCCEEDED");
@@ -185,7 +171,7 @@ test("a fan pays with Lightning, with no account: awake, asleep, and refunded at
   //      second checkout nobody pays expires, and paying it afterwards is refused. ----
   await creator.page.goto("/home");
   await creator.page.waitForTimeout(27_000);
-  const before3 = { pocket: await pocketSats(), fan: fanSats() };
+  const before3 = { pocket: await pocketSats(), fan: await fanSats() };
   const four = await lightningTreat(fan.page, creator.handle);
   const hash4 = await hashOf(four.bolt11);
   const paying4 = payInWallet(four.bolt11);
@@ -211,21 +197,21 @@ test("a fan pays with Lightning, with no account: awake, asleep, and refunded at
   await expect(fan.page.getByTestId("ln-refunded")).toBeVisible({ timeout: (TTL_S + 180) * 1000 });
   await expect(fan.page.getByTestId("ln-refunded")).toContainText("Nothing was taken");
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-ln-10-refunded.png`, fullPage: true });
-  expect(fanSats()).toBe(before3.fan);
-  expect(wallet("hold", hash4).state).toBe("CANCELED");
+  expect(await fanSats()).toBe(before3.fan);
+  expect((await holdInvoice(hash4)).state).toBe("CANCELED");
   expect(await pocketSats()).toBe(before3.pocket);
   expect(["refunded", "failed"]).toContain((await request(hash4))!.status);
   // The desktop checkout nobody paid has expired; paying it afterwards is refused, with nothing taken.
   await expect(desk.page.getByTestId("ln-expired")).toBeVisible({ timeout: (TTL_S + 120) * 1000 });
   await desk.page.screenshot({ path: `e2e-shots/${info.project.name}-ln-11-expired-1440.png`, fullPage: true });
-  const lateBefore = fanSats();
+  const lateBefore = await fanSats();
   expect((await payInWallet(unpaid)).status).not.toBe("SUCCEEDED");
-  expect(fanSats()).toBe(lateBefore);
+  expect(await fanSats()).toBe(lateBefore);
   await desk.context.close();
 
   // ---- 4. The creator takes wBTC out to a Lightning wallet (send_btc). ----
   await serve(creator.page);
-  const out = wallet("invoice", "50") as { payment_request: string; r_hash: string };
+  const out = await fanInvoice(50n);
   const pocketBeforeOut = await pocketSats();
   await creator.page.getByTestId("ln-out").click();
   await creator.page.getByTestId("ln-out-invoice").fill(out.payment_request);
@@ -234,7 +220,7 @@ test("a fan pays with Lightning, with no account: awake, asleep, and refunded at
   await creator.page.screenshot({ path: `e2e-shots/${info.project.name}-ln-12-takeout-quote.png`, fullPage: true });
   await creator.page.getByTestId("ln-out-send").click();
   await expect(creator.page.getByTestId("ln-out-done")).toContainText("reached your Lightning wallet", { timeout: 120_000 });
-  expect(wallet("lookup", out.r_hash).state).toBe("SETTLED");
+  expect((await fanInvoiceState(out.r_hash)).state).toBe("SETTLED");
   expect(await pocketSats()).toBeLessThan(pocketBeforeOut - 49n);
   await creator.page.screenshot({ path: `e2e-shots/${info.project.name}-ln-13-takeout-done.png`, fullPage: true });
 

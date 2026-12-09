@@ -1,8 +1,7 @@
-import { execFileSync, spawn } from "node:child_process";
-import { resolve } from "node:path";
 import { expect, test, type Browser, type Page, type TestInfo } from "@playwright/test";
 import pg from "pg";
 import { creatorBlocks, env, onTestnet, person, startMining } from "./helpers";
+import { fanSats, payInWallet } from "./lightning-wallet";
 
 /**
  * Paying with Bitcoin Lightning on the other three instant checkouts (PLAN 10.1): an unlock, a shop
@@ -18,17 +17,6 @@ import { creatorBlocks, env, onTestnet, person, startMining } from "./helpers";
  * Needs the spike's nodes running (research/cch-spike, gate-a) and the app started with Lightning
  * set up (WBTC_TYPE_SCRIPT, HUB_POCKET_WBTC_CONTRIBUTION, CCH_RPC_URL, CCH_MIN_INVOICE_EXPIRY_S).
  */
-
-const PAYER = `/mnt/${resolve("e2e/lightning-payer.sh").replace(/\\/g, "/").replace(/^([A-Za-z]):/, (_m, d: string) => d.toLowerCase())}`;
-function payInWallet(bolt11: string): Promise<{ status?: string }> {
-  return new Promise((res) => {
-    const p = spawn("wsl", ["-d", "Ubuntu-22.04", "--", "bash", PAYER, "pay", bolt11], { env: { ...process.env, MSYS_NO_PATHCONV: "1" } });
-    let out = "";
-    p.stdout.on("data", (d: Buffer) => { out += d.toString(); });
-    p.on("close", () => { try { res(JSON.parse(out.trim().split("\n").pop() ?? "{}")); } catch { res({ status: "unreadable" }); } });
-  });
-}
-const walletBalance = () => BigInt((JSON.parse(execFileSync("wsl", ["-d", "Ubuntu-22.04", "--", "bash", PAYER, "balance"], { encoding: "utf8", env: { ...process.env, MSYS_NO_PATHCONV: "1" } }).trim().split("\n").pop() ?? "{}") as { local?: number }).local ?? 0);
 
 const TTL_S = Number(env.LIGHTNING_TTL_S ?? "300");
 
@@ -169,12 +157,12 @@ test("an unlock, a shop item and a bill paid with Lightning by fans with no acco
   await client.page.goto(billPath);
   await client.page.getByTestId("pay-lightning").click();
   const billInvoice = await invoiceShown(client.page);
-  const before = walletBalance();
+  const before = await fanSats();
   expect((await payInWallet(billInvoice)).status).toBe("SUCCEEDED");
   await expect(client.page.getByTestId("bill")).toHaveAttribute("data-state", "paid", { timeout: 120_000 });
   await expect(client.page.getByText("Waiting")).toHaveCount(0);
   await shot(client.page, "5-bill-paid");
-  expect(walletBalance()).toBeLessThan(before);
+  expect(await fanSats()).toBeLessThan(before);
   expect((await db.query("select status from invoices where slug = $1", [billPath.split("/").pop()])).rows[0]?.status).toBe("paid");
 
   await db.end();

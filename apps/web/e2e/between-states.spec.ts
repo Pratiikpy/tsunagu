@@ -137,7 +137,9 @@ test("a request whose hold never reached the creator shows the failed screen, an
   await expect(fan.page.getByTestId("ask-thread")).toHaveAttribute("data-state", "held", { timeout: 300_000 });
 
   // C_Expiring: two hours before the answer is due, Home warns and links to answer it.
-  await sql("update asks set answer_deadline_at = now() + interval '2 hours' where id = $1", [askId]);
+  // Set from this machine's clock, not the database's: a container's clock can run a minute ahead
+  // just after it starts, which turned "1 h 59 min" into "2 h" (8 Dec).
+  await sql("update asks set answer_deadline_at = $2 where id = $1", [askId, new Date(Date.now() + 2 * 3_600_000 - 90_000)]);
   await creator.page.goto("/home");
   const expiring = creator.page.getByTestId("expiring");
   await expect(expiring).toContainText("held payment goes back in 1 h");

@@ -35,7 +35,12 @@ type Props = { handle: string; name: string; jar: TipJar; settings: PocketSettin
   /** A visitor who isn't signed in is shown how to get a pocket, as the shop and audio pages do (QA area C, finding 2). */
   signedIn: boolean;
   /** The creator can receive Lightning payments now: anyone may pay from a Lightning wallet, no sign-up. */
-  lightning?: boolean };
+  lightning?: boolean;
+  /**
+   * Opened as `?pay=lightning` (the guided start sends people with no CKB here, PLAN 10.2): Lightning
+   * is the way to pay, first and alone; paying from a pocket is one tap away.
+   */
+  lightningFirst?: boolean };
 
 /** Typed amount → shannons, or null when it is not a valid amount for a tip. */
 function typedAmount(text: string): bigint | null {
@@ -48,7 +53,7 @@ function typedAmount(text: string): bigint | null {
 }
 
 /** Choose an amount, add a note, pay from the visitor's own pocket, then confirm with the server. */
-export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heartIcon, signedIn, lightning = false }: Props) {
+export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heartIcon, signedIn, lightning = false, lightningFirst = false }: Props) {
   const fmt = (v: bigint): string => formatAmount(v, jar.asset);
   const sym = ASSET_INFO[jar.asset].symbol;
   const offered = jar.amounts.map((a) => BigInt(a));
@@ -61,6 +66,8 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
   const amount = picked === "own" ? (ownAmount ?? 0n) : picked;
   const [note, setNote] = useState("");
   const [state, setState] = useState<State>({ kind: "idle" });
+  /** Lightning chosen up front (`?pay=lightning`) and the creator can take it: the pocket option steps back. */
+  const [onlyLightning, setOnlyLightning] = useState(lightningFirst && lightning);
   const { fee, payeeAmount } = amount > 0n ? platformFee(amount, settings.platformFeeBasisPoints) : { fee: 0n, payeeAmount: 0n };
   const busy = state.kind === "working";
   // Stop following the payment when the visitor leaves; the pocket resumes on its next open.
@@ -233,18 +240,24 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
           {state.message} {state.needsPocket && <Link href="/pocket">Set up my pocket</Link>}
         </div>
       )}
-      {signedIn ? (
+      {lightningFirst && !lightning && (
+        <div className="alert" role="alert" data-testid="ln-unavailable">{name} can&apos;t take Lightning payments right now. Nothing was taken. You can send a treat from a Tsunagu pocket instead.</div>
+      )}
+      {onlyLightning ? null : signedIn ? (
         <button type="button" className="btn" onClick={handleSend} disabled={busy || amount === 0n}>
           <Svg svg={heartIcon} />{amount > 0n ? `Send ${formatPrice(amount, jar.asset)} treat` : "Choose an amount"}
         </button>
       ) : !lightning ? <Link href="/start" className="btn"><Svg svg={heartIcon} />Get a pocket to send a treat</Link> : null}
       {lightning && (
         <>
-          {signedIn && <span className="ln-or" aria-hidden="true">or</span>}
+          {signedIn && !onlyLightning && <span className="ln-or" aria-hidden="true">or</span>}
           <button type="button" className="btn lightning" data-testid="pay-lightning" onClick={() => setState({ kind: "lightning" })} disabled={busy || amount === 0n}>
             <span className="bolt" aria-hidden="true">⚡</span>{amount > 0n ? `Pay ${formatPrice(amount, jar.asset)} with Lightning` : "Pay with Lightning"}
           </button>
-          <p className="hint" style={{ marginTop: -2 }}>From any Bitcoin Lightning wallet: no sign-up, no pocket.{!signedIn && <> Or <Link href="/start">get a pocket</Link> to pay in {sym}.</>}</p>
+          <p className="hint" style={{ marginTop: -2 }}>From any Bitcoin Lightning wallet: no sign-up, no pocket.
+            {onlyLightning
+              ? <> <button type="button" className="link-button" data-testid="pay-from-pocket" onClick={() => setOnlyLightning(false)}>Pay from a Tsunagu pocket instead</button></>
+              : !signedIn && <> Or <Link href="/start">get a pocket</Link> to pay in {sym}.</>}</p>
         </>
       )}
       {jar.messages && <p className="hint" style={{ marginTop: -2 }}>Your note goes on {name}&apos;s thank-you wall.</p>}

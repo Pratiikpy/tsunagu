@@ -2,7 +2,7 @@ import "server-only";
 import { alias } from "drizzle-orm/pg-core";
 import { and, countDistinct, eq, gte, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { assetOf, SUPPORT_PURPOSES, sumByAsset, weekStartIn, addWeeksIn, weeklyRetention, type AssetTotals, type PaymentFact, type WeekActivity } from "@tsunagu/core";
-import { blocks, paymentRequests, pockets, users } from "@tsunagu/db";
+import { blocks, onboardingEvents, paymentRequests, pockets, users } from "@tsunagu/db";
 import { db } from "./server";
 
 /**
@@ -39,7 +39,17 @@ export interface OperatorView {
   readonly volume: AssetTotals;
   readonly payments: number;
   readonly funnel: { readonly signedUp: number; readonly addedBlock: number; readonly openedPocket: number; readonly received: number; readonly sent: number };
+  /** The guided start (PLAN 10.2), real accounts only: how many reached each step, and how many hit a problem at it. */
+  readonly guide: GuideCounts;
   readonly excluded: { readonly accounts: Record<"suite" | "handle" | "operator", number>; readonly payments: number };
+}
+
+export interface GuideCounts {
+  readonly started: number;
+  readonly wallet: number;
+  readonly money: number;
+  readonly pocket: number;
+  readonly problems: { readonly wallet: number; readonly money: number; readonly pocket: number };
 }
 
 const WEEKS = 8;
@@ -55,7 +65,7 @@ export async function operatorView(now: Date): Promise<OperatorView> {
   const real = and(isNull(payer.testAccount), isNull(payee.testAccount));
   const from = addWeeksIn(weekStartIn(now, "UTC"), -WEEKS, "UTC");
 
-  const [recent, totals, perAsset, excludedPayments, testAccounts, funnel] = await Promise.all([
+  const [recent, totals, perAsset, excludedPayments, testAccounts, funnel, guide] = await Promise.all([
     db.select({ payerId: paymentRequests.payerUserId, payeeId: paymentRequests.payeeUserId, asset: paymentRequests.assetId, amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee, at: paidAt })
       .from(paymentRequests).innerJoin(payer, eq(payer.id, paymentRequests.payerUserId)).innerJoin(payee, eq(payee.id, paymentRequests.payeeUserId))
       .where(and(support, real, gte(sql`coalesce(${paymentRequests.heldAt}, ${paymentRequests.updatedAt})`, from))),
@@ -70,6 +80,7 @@ export async function operatorView(now: Date): Promise<OperatorView> {
       .where(and(support, or(sql`${payer.testAccount} IS NOT NULL`, sql`${payee.testAccount} IS NOT NULL`))),
     db.select({ reason: users.testAccount, n: sql<number>`count(*)::int` }).from(users).where(sql`${users.testAccount} IS NOT NULL`).groupBy(users.testAccount),
     funnelCounts(),
+    guideCounts(),
   ]);
 
   const fans = weeklyRetention(recent.map((r) => ({ personId: r.payerId as string, at: r.at })), { zone: "UTC", now, weeks: WEEKS });
@@ -89,6 +100,7 @@ export async function operatorView(now: Date): Promise<OperatorView> {
     payments: totals[0]?.n ?? 0,
     volume: sumByAsset(perAsset.map((r) => ({ assetId: assetOf(r.asset), amount: BigInt(r.total) }))),
     funnel,
+    guide,
     excluded: { accounts, payments: excludedPayments[0]?.n ?? 0 },
   };
 }
@@ -96,8 +108,7 @@ export async function operatorView(now: Date): Promise<OperatorView> {
 /**
  * How far real accounts got: signed up, added a block to their page, opened a pocket, and were paid
  * or paid someone (any paid payment with another real account; an app's call has no payer and counts
- * for the creator it paid). The 10.2 steps before a pocket (making a wallet, getting CKB) are not
- * recorded, so they cannot be shown.
+ * for the creator it paid). The guided start's own steps are `guideCounts`.
  */
 async function funnelCounts(): Promise<OperatorView["funnel"]> {
   const [row] = await db.execute<{ signed_up: number; added_block: number; opened_pocket: number; received: number; sent: number }>(sql`
@@ -117,4 +128,32 @@ async function funnelCounts(): Promise<OperatorView["funnel"]> {
       (SELECT count(DISTINCT payer_user_id)::int FROM paid WHERE payer_user_id IS NOT NULL) AS sent
   `).then((r) => r.rows);
   return { signedUp: row?.signed_up ?? 0, addedBlock: row?.added_block ?? 0, openedPocket: row?.opened_pocket ?? 0, received: row?.received ?? 0, sent: row?.sent ?? 0 };
+}
+
+/**
+ * The guided start's drop-off (PLAN 10.2), from `onboarding_events`, real accounts only. Each step
+ * counts the people who finished it: made a wallet, had enough CKB, and opened their pocket with
+ * the guide open (an open pocket the guide saw, so a pocket opened elsewhere and never shown to the
+ * guide is not counted here; "Opened a pocket" in the main funnel counts every pocket). Problems are
+ * the people who hit at least one failure at that step: a wallet that didn't connect or wasn't for
+ * this network; the faucet or the balance read failing; a pocket that didn't open.
+ */
+async function guideCounts(): Promise<GuideCounts> {
+  const [row] = await db.execute<{ started: number; wallet: number; money: number; pocket: number; p_wallet: number; p_money: number; p_pocket: number }>(sql`
+    WITH ev AS (
+      SELECT e.user_id, e.step, e.outcome FROM ${onboardingEvents} e JOIN ${users} u ON u.id = e.user_id WHERE u.test_account IS NULL
+    )
+    SELECT
+      (SELECT count(DISTINCT user_id)::int FROM ev WHERE step = 'started') AS started,
+      (SELECT count(DISTINCT user_id)::int FROM ev WHERE step = 'wallet' AND outcome = 'done') AS wallet,
+      (SELECT count(DISTINCT user_id)::int FROM ev WHERE step = 'money' AND outcome = 'done') AS money,
+      (SELECT count(DISTINCT user_id)::int FROM ev WHERE step = 'pocket' AND outcome = 'done') AS pocket,
+      (SELECT count(DISTINCT user_id)::int FROM ev WHERE step = 'wallet' AND outcome = 'failed') AS p_wallet,
+      (SELECT count(DISTINCT user_id)::int FROM ev WHERE step IN ('faucet', 'balance', 'money') AND outcome = 'failed') AS p_money,
+      (SELECT count(DISTINCT user_id)::int FROM ev WHERE step = 'pocket' AND outcome = 'failed') AS p_pocket
+  `).then((r) => r.rows);
+  return {
+    started: row?.started ?? 0, wallet: row?.wallet ?? 0, money: row?.money ?? 0, pocket: row?.pocket ?? 0,
+    problems: { wallet: row?.p_wallet ?? 0, money: row?.p_money ?? 0, pocket: row?.p_pocket ?? 0 },
+  };
 }

@@ -21,3 +21,6 @@ export * from "./calendar.js";
 export * from "./held-money.js";
 export * from "./retention.js";
 export * from "./lightning.js";
+export * from "./onboarding.js";
+export * from "./buy-ckb.js";
+export * from "./faucet.js";

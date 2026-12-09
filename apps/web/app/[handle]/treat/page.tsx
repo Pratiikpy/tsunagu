@@ -9,7 +9,7 @@ import { listBlocks } from "@/lib/blocks";
 import { TreatSheet, type TipJar } from "./TreatSheet";
 import { acceptsLightning } from "@/lib/lightning";
 
-type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ b?: string }> };
+type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ b?: string; pay?: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const c = await findCreator((await params).handle);
@@ -21,7 +21,7 @@ export default async function TreatPage({ params, searchParams }: Props) {
   const c = await findCreator((await params).handle);
   if (!c) notFound();
   // The tip jar named in the link, or the page's first one.
-  const wanted = (await searchParams).b;
+  const { b: wanted, pay } = await searchParams;
   const live = await listBlocks(c.id, { liveOnly: true });
   const block = (wanted ? live.find((b) => b.id === wanted) : undefined) ?? live[0];
   if (!block) notFound();
@@ -40,7 +40,7 @@ export default async function TreatPage({ params, searchParams }: Props) {
       <div className="sheet-backdrop"><Svg svg={fillPattern(TREAT[0])} /><img src="/art/boardv3treat-1.svg" alt="" /></div>
       <section className="sheet">
         <div className="sheet-avatar"><CreatorAvatar avatar={c.avatar} label={`${c.name}'s picture`} /></div>
-        <TreatSheet signedIn={Boolean(user)} lightning={await acceptsLightning(c.id)} handle={c.handle} name={c.name} jar={jar} settings={pocketSettings} rpId={rp.id} closeIcon={TREAT[2]} heartIcon={TREAT[3]} />
+        <TreatSheet signedIn={Boolean(user)} lightning={await acceptsLightning(c.id)} lightningFirst={pay === "lightning"} handle={c.handle} name={c.name} jar={jar} settings={pocketSettings} rpId={rp.id} closeIcon={TREAT[2]} heartIcon={TREAT[3]} />
       </section>
     </div>
   );

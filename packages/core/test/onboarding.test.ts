@@ -129,9 +129,13 @@ describe("where to buy CKB: the live check", () => {
     expect(s.Upbit).toBe("trading");
     expect(s.KuCoin).toBe("not-trading");
   });
-  test("only stale or anomalous markets: not trading", () => {
-    const s = exchangeStatus([{ market: { name: "Gate" }, is_stale: true }, { market: { name: "HTX" }, is_anomaly: true }]);
-    expect([s.Gate, s.HTX]).toEqual(["not-trading", "not-trading"]);
+  test("only stale markets: not trading", () => {
+    const s = exchangeStatus([{ market: { name: "Gate" }, is_stale: true }]);
+    expect(s.Gate).toBe("not-trading");
+  });
+  test("a price anomaly is still trading (Upbit's KRW and Indodax's IDR pairs are flagged often)", () => {
+    const s = exchangeStatus([{ market: { name: "Upbit" }, is_anomaly: true, is_stale: false }, { market: { name: "Indodax" }, is_anomaly: true }]);
+    expect([s.Upbit, s.Indodax]).toEqual(["trading", "trading"]);
   });
   test("a failed check says unknown for every exchange, never not-trading", () => {
     const s = exchangeStatus(null);

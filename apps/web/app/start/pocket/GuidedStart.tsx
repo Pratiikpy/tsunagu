@@ -93,6 +93,15 @@ export function GuidedStart({ initial, settings, rpId, next, lightningHref }: Pr
     }
   }, [view.network]);
 
+  // Back and Forward can bring back an older copy of this page (the browser's or the router's cache):
+  // read where the person really is whenever the page is shown again.
+  useEffect(() => {
+    void refresh();
+    const onShow = (e: PageTransitionEvent) => { if (e.persisted) void refresh(); };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, [refresh]);
+
   // While waiting for money, read the wallet's balance every few seconds; the step moves on by itself when it lands.
   useEffect(() => {
     if (position !== "money") return;
@@ -228,7 +237,11 @@ export function GuidedStart({ initial, settings, rpId, next, lightningHref }: Pr
 }
 
 function doneNote(step: GuideStep, view: GuideViewJson, balance: bigint | null): string {
-  if (step === "wallet") return view.wallet?.kind === "dev-funder" ? "Test wallet ready" : view.wallet?.kind === "joyid" ? "JoyID wallet ready" : "Test wallet ready";
+  if (step === "wallet") {
+    const kind = view.wallet?.kind;
+    // No wallet saved: the pocket was opened another way (ADR-100), so there is no wallet to name.
+    return kind === "joyid" ? "JoyID wallet ready" : kind === "dev-funder" || kind === "test-key" ? "Test wallet ready" : "Done";
+  }
   if (step === "money") {
     if (view.wallet?.kind === "dev-funder") return "Test money ready";
     return balance !== null && view.position === "pocket" ? `${formatBalance(balance, "ckb")} in your wallet` : "Done";
@@ -237,6 +250,12 @@ function doneNote(step: GuideStep, view: GuideViewJson, balance: bigint | null):
 }
 
 type Funding = ReturnType<typeof useWalletFunding>;
+
+/** Rounds a shortfall up to the 0.01 CKB the balance is shown in, so "264.99 CKB" never sits beside "0.00000001 more". */
+function roundUpToCent(shannons: bigint): bigint {
+  const cent = SHANNONS_PER_CKB / 100n;
+  return ((shannons + cent - 1n) / cent) * cent;
+}
 
 function WalletStep({ view, busy, onDevFunder, funding, settings }: { view: GuideViewJson; busy: boolean; onDevFunder: () => void; funding: Funding; settings: PocketSettings }) {
   if (view.network === "dev") {
@@ -272,6 +291,8 @@ function MoneyStep({ view, balance, busy, checkFailed, lightningHref, onFaucet, 
   const waiting = view.faucet?.retryAt !== null && view.faucet?.retryAt !== undefined;
   const slow = claimedAt !== null && waiting && now - claimedAt > SLOW_FAUCET_MS;
   const address = view.wallet?.address ?? null;
+  // The server tried the chain and couldn't read it (or this page's own check failed): say so, never "Checking…" for ever.
+  const unreadable = checkFailed || (view.wallet !== null && !view.balanceChecked);
 
   async function copyAddress() {
     if (!address) return;
@@ -281,22 +302,20 @@ function MoneyStep({ view, balance, busy, checkFailed, lightningHref, onFaucet, 
   return (
     <>
       {/* No CKB yet: paying someone doesn't need any. Lightning is offered first (PLAN 10.2). */}
-      {empty && (
+      {empty && lightningHref && (
         <section className="card guide-lightning" data-testid="guide-lightning">
           <span className="label">Only here to pay someone?</span>
           <p className="lead">You don&apos;t need CKB or a pocket to pay. Pay with Lightning from a Bitcoin wallet you already have.</p>
-          {lightningHref
-            ? <Link href={lightningHref} className="btn second" data-testid="guide-lightning-link">Pay with Lightning instead</Link>
-            : <p className="sub" style={{ margin: 0 }}>Open the creator&apos;s Tsunagu page and choose Pay with Lightning.</p>}
+          <Link href={lightningHref} className="btn second" data-testid="guide-lightning-link">Pay with Lightning instead</Link>
         </section>
       )}
 
       <section className="card" data-testid="guide-balance" aria-live="polite">
         <span className="label">In your wallet</span>
-        <div className="kv"><span>Now</span><strong data-testid="guide-balance-amount">{balance === null ? "Checking…" : formatBalance(balance, "ckb")}</strong></div>
+        <div className="kv"><span>Now</span><strong data-testid="guide-balance-amount">{balance !== null ? formatBalance(balance, "ckb") : unreadable ? "Couldn't check yet" : "Checking…"}</strong></div>
         <div className="kv"><span>Needed for a pocket</span><strong>{formatCkb(ready)} CKB</strong></div>
-        {balance !== null && balance < ready && <p className="sub" style={{ margin: 0 }}>About {formatCkb(guideShortfall(balance))} CKB more. This page moves on by itself when it arrives.</p>}
-        {checkFailed && <p className="sub" role="alert" data-testid="guide-check-failed" style={{ margin: 0 }}>Tsunagu couldn&apos;t check your wallet just now. It keeps trying; your money is safe either way.</p>}
+        {balance !== null && balance < ready && <p className="sub" style={{ margin: 0 }}>About {formatBalance(roundUpToCent(guideShortfall(balance)), "ckb")} more. This page moves on by itself when it arrives.</p>}
+        {unreadable && <p className="sub" role="alert" data-testid="guide-check-failed" style={{ margin: 0 }}>Tsunagu couldn&apos;t check your wallet just now. It keeps trying; your money is safe either way.</p>}
       </section>
 
       {view.network === "testnet" && (

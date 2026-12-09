@@ -37,14 +37,16 @@ export interface MarketTicker {
 
 /**
  * Which listed exchanges still trade CKB, from CoinGecko's tickers for nervos-network: trading
- * when any of its CKB markets is neither stale nor anomalous. `tickers` null means the check
- * itself failed, so every exchange is unknown rather than wrongly "not trading".
+ * when any of its CKB markets is not stale. CoinGecko's `is_anomaly` only says a market's price
+ * strays from the others (common on KRW and IDR pairs), not that it stopped trading, so it is not
+ * read here. `tickers` null means the check itself failed, so every exchange is unknown rather
+ * than wrongly "not trading".
  */
 export function exchangeStatus(tickers: readonly MarketTicker[] | null, list: readonly CkbExchange[] = CKB_EXCHANGES): Record<string, ExchangeLive> {
   const out: Record<string, ExchangeLive> = {};
   for (const e of list) {
     if (tickers === null) { out[e.name] = "unknown"; continue; }
-    const live = tickers.some((t) => t.market?.name === e.market && t.is_stale !== true && t.is_anomaly !== true);
+    const live = tickers.some((t) => t.market?.name === e.market && t.is_stale !== true);
     out[e.name] = live ? "trading" : "not-trading";
   }
   return out;

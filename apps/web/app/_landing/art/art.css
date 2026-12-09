@@ -54,6 +54,9 @@
   .hw-step { transition: background-color .3s ease; }
 }
 .hw[data-paused="true"] * { animation-play-state: paused !important; }
+/* The one switch (MotionFigure.tsx) pauses every animation on the page, not only the landing's loop. */
+html[data-motion="paused"] .ld *, html[data-motion="paused"] .ld *::before, html[data-motion="paused"] .ld *::after { animation-play-state: paused !important; }
+.site-hero-motion { margin-top: 14px; align-self: flex-start; justify-self: start; width: auto; min-height: 40px; padding: 0 14px; font-size: 13.5px; }
 @keyframes hw-coin {
   0%, 15% { transform: translate(225px, 175px); opacity: 0; }
   16.0% { transform: translate(225.0px, 175.0px); opacity: 1; }

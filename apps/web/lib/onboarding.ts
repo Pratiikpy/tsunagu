@@ -1,6 +1,6 @@
 import "server-only";
 import { addressPayloadFromString } from "@ckb-ccc/core/advanced";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import {
   claimFaucet, exchangeStatus, faucetRetryAt, GUIDE_READY_SHANNONS, guidePosition, mayClaimFaucet,
   type ExchangeLive, type FaucetResult, type GuideNetwork, type GuidePosition, type MarketTicker,
@@ -83,26 +83,55 @@ async function devFunderLock(): Promise<Script | null> {
   return info.default_funding_lock_script ?? null;
 }
 
-/** The wallet's balance read from the chain now, or null when it could not be read. */
+/** How long the guide waits on the chain or the hub before showing what it has (the page polls again). */
+const READ_TIMEOUT_MS = 4000;
+
+function withinTime<T>(work: Promise<T>, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`${what} took longer than ${READ_TIMEOUT_MS} ms`)), READ_TIMEOUT_MS); });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
+/** The wallet's balance read from the chain now, or null when it could not be read in time. */
 export async function walletBalance(kind: string | null, address: string | null): Promise<bigint | null> {
   try {
-    const lock = kind === "dev-funder" ? await devFunderLock() : address ? addressScript(address, guideNetwork()) : null;
-    return lock ? await capacityOf(lock) : null;
+    const lock = kind === "dev-funder" ? await withinTime(devFunderLock(), "dev funder lookup") : address ? addressScript(address, guideNetwork()) : null;
+    return lock ? await withinTime(capacityOf(lock), "balance read") : null;
   } catch (e) {
     log.error("onboarding_balance_failed", { error: String(e) });
     return null;
   }
 }
 
+/** A failed balance read is recorded at most once in this long per person, not on every poll. */
+const BALANCE_FAILURE_EVERY_MS = 10 * 60_000;
+
+async function recordBalanceFailure(userId: string): Promise<void> {
+  const [last] = await db.select({ at: onboardingEvents.createdAt }).from(onboardingEvents)
+    .where(and(eq(onboardingEvents.userId, userId), eq(onboardingEvents.step, "balance"), eq(onboardingEvents.outcome, "failed")))
+    .orderBy(desc(onboardingEvents.createdAt)).limit(1);
+  if (last && Date.now() - last.at.getTime() < BALANCE_FAILURE_EVERY_MS) return;
+  await recordStep(userId, "balance", "failed", "balance read failed");
+}
+
 /** Does this person have an open pocket right now? Asked of the hub with their own token; a pocket with no channel is not open. */
 export async function pocketIsOpen(userId: string): Promise<boolean> {
+  return (await pocketOpenState(userId)) === "open";
+}
+
+/**
+ * Whether this person's pocket is open: "open" with a ready channel, "not-open" with no pocket or
+ * no ready channel (an opening that failed leaves a pocket row behind), "unknown" when the hub
+ * couldn't say in time.
+ */
+export async function pocketOpenState(userId: string): Promise<"open" | "not-open" | "unknown"> {
   const pocket = await activePocket(userId);
-  if (!pocket?.tokenCiphertext) return false;
+  if (!pocket?.tokenCiphertext) return "not-open";
   try {
-    const r = (await gateway.tenant("list_channels", [{}], decryptToken(pocket.tokenCiphertext))) as { channels?: Array<{ state?: { state_name?: string } }> };
-    return (r.channels ?? []).some((c) => c.state?.state_name === "ChannelReady");
+    const r = (await withinTime(gateway.tenant("list_channels", [{}], decryptToken(pocket.tokenCiphertext)), "pocket check")) as { channels?: Array<{ state?: { state_name?: string } }> };
+    return (r.channels ?? []).some((c) => c.state?.state_name === "ChannelReady") ? "open" : "not-open";
   } catch {
-    return false;
+    return "unknown";
   }
 }
 
@@ -124,7 +153,7 @@ export async function guideView(userId: string): Promise<GuideView> {
   const wallet = row?.walletKind ? { kind: row.walletKind as WalletKind, address: row.walletKind === "dev-funder" ? null : row.walletAddress } : null;
   const balance = wallet && !open ? await walletBalance(wallet.kind, wallet.address) : null;
   const position = guidePosition({ wallet: wallet ? { address: wallet.address ?? DEV_FUNDER } : null, balance, moneyDoneBefore, pocketOpen: open });
-  if (wallet && balance === null && !open) await recordStep(userId, "balance", "failed", "balance read failed");
+  if (wallet && balance === null && !open) await recordBalanceFailure(userId);
   if (balance !== null && balance >= GUIDE_READY_SHANNONS) await recordStep(userId, "money", "done");
   if (position === "money") await recordStep(userId, "money", "reached");
   if (position === "pocket") await recordStep(userId, "pocket", "reached");

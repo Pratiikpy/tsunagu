@@ -13,7 +13,7 @@ import { ordersToSend } from "@/lib/shop";
 import { campaignView, liveCampaignIds } from "@/lib/campaigns";
 import { builderBlocks } from "@/lib/page-blocks";
 import { activePocket } from "@/lib/payments";
-import { guideResumeNote } from "@/lib/onboarding";
+import { guideResumeNote, pocketOpenState } from "@/lib/onboarding";
 import { currentSplit } from "@/lib/splits";
 import { currentUser, db } from "@/lib/server";
 import { ICONS as HOME } from "../_boards/C_EmptyHome";
@@ -59,8 +59,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   if (!user) redirect(await signInPath());
   if (!user.handle) redirect("/start");
   // Every block on her page, in its order: the phone's list and the desktop builder show the same.
-  const [pocket, earnedRows, [profile], deskBlocks, resumeNote] = await Promise.all([
+  const [pocket, pocketState, earnedRows, [profile], deskBlocks, resumeNote] = await Promise.all([
     activePocket(user.id),
+    pocketOpenState(user.id),
     earningsBetween(user.id),
     db.select({ theme: users.theme, avatar: users.avatar, notifyPrefs: users.notifyPrefs }).from(users).where(eq(users.id, user.id)),
     builderBlocks(user.id),
@@ -81,7 +82,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     : isZeroTotals(shared) ? "Paid to you, after Tsunagu's fee" : `After Tsunagu's fee and ${formatTotals(shared)} in split shares`;
   const steps = [
     { done: hasBlocks || orders.length > 0, title: "Add your first block", detail: "A tip jar takes a minute", href: "/home/add", icon: HOME[2] },
-    { done: Boolean(pocket), title: "Set up your pocket", detail: resumeNote ?? "Where your money arrives, straight to you", href: "/start/pocket", icon: HOME[6] },
+    // Done only when the pocket really has a ready channel: a failed opening leaves a pocket row behind.
+    // If the hub can't say just now, the row stands in rather than asking someone with a pocket to set one up.
+    { done: pocketState === "open" || (pocketState === "unknown" && Boolean(pocket)), title: "Set up your pocket", detail: resumeNote ?? "Where your money arrives, straight to you", href: "/start/pocket", icon: HOME[6] },
   ];
   return (
     <div className={`phone wide${desk ? " has-builder" : ""}`}>

@@ -6,7 +6,7 @@ import { SiteCards, SitePage, SiteSection, SiteSteps } from "../_landing/SiteChr
 
 export const metadata: Metadata = {
   title: "Pay with Bitcoin Lightning on Tsunagu",
-  description: "Fans can tip, buy, unlock and pay bills from any Bitcoin Lightning wallet, with no CKB and no sign-up. What it does, what it costs, and where it runs today.",
+  description: "Coming to the public test network: fans will tip, buy, unlock and pay bills from any Bitcoin Lightning wallet, with no CKB and no sign-up. What it does, what it costs, and where it runs today.",
 };
 
 /**
@@ -19,8 +19,8 @@ export default function Lightning() {
   const hours = DEFAULT_LIGHTNING_TTL_S / 3600;
   return (
     <SitePage current="/lightning" kicker="Pay with Bitcoin" tate="いなずま" bg="var(--yuzu-light)" art={<LightningArt />}
-      title="Fans can pay you from any Bitcoin Lightning wallet"
-      lede="No CKB, no Tsunagu pocket and no sign-up for the person paying. They scan a QR code with the Lightning wallet they already have, and the payment reaches your pocket in seconds.">
+      title="Soon, fans can pay you from any Bitcoin Lightning wallet"
+      lede="Coming to the public test network. No CKB, no Tsunagu pocket and no sign-up for the person paying: they scan a QR code with the Lightning wallet they already have, and the payment reaches your pocket in seconds. It works end to end on our local test network today.">
 
       <SiteSection id="status" title="Where it runs today" tate="いま">
         <p className="site-note" data-testid="lightning-status"><strong>Coming to the public test network.</strong> Lightning payments are built and work end to end on our local test network, including refunds. They come to Fiber&apos;s public test network once its Bitcoin bridge is set up there; until then the option doesn&apos;t appear on pages.</p>

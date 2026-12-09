@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { MotionButton } from "./art/MotionFigure";
 import "./landing.css";
 import "./site.css";
 
@@ -78,6 +79,7 @@ export function SitePage({ current, kicker, title, lede, tate, bg = "var(--washi
               <span className="site-kicker">{kicker}</span>
               <h1 id="site-title" className="display">{title}</h1>
               <p className="site-lede">{lede}</p>
+              {art && <MotionButton className="site-hero-motion" />}
             </div>
             {art && <div className="site-hero-art" data-testid="hero-art">{art}</div>}
           </div>

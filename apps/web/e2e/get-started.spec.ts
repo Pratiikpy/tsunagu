@@ -162,8 +162,9 @@ test.describe("get started (PLAN 10.2)", () => {
     expect(await withDb(async (db) => (await db.query("select 1 from onboarding o join users u on u.id = o.user_id where u.handle = $1", [handle])).rowCount)).toBe(0);
     await page.unroute("**/api/start");
 
-    // Step 2 with an empty wallet, and the balance check failing: Lightning is offered first, the
-    // failure is said, and the page moves on by itself once the check works again.
+    // Step 2 with an empty wallet, and the balance check failing: the failure is said, and the page
+    // moves on by itself once the check works again. Lightning is offered only when it would work:
+    // this page's creator has no tip jar and no Bitcoin side, so no Lightning link is shown.
     await page.route("**/api/start", async (r) => {
       if (r.request().method() === "POST") {
         const real = await r.fetch();
@@ -175,7 +176,7 @@ test.describe("get started (PLAN 10.2)", () => {
     await page.getByRole("button", { name: "Use the test wallet" }).click();
     await expect(page.getByTestId("guide-step")).toHaveText("Step 2 of 3");
     await expect(page.getByTestId("guide-balance-amount")).toHaveText("0 CKB");
-    await expect(page.getByTestId("guide-lightning-link")).toHaveAttribute("href", `/${handle}/treat?pay=lightning`);
+    await expect(page.getByTestId("guide-lightning")).toHaveCount(0);
     await expect(page.getByTestId("guide-check-failed")).toBeVisible({ timeout: 15_000 });
     asked.push("503");
     await shot(page, info, "e2-money-check-failed");

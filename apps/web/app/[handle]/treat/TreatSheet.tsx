@@ -233,7 +233,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
         // the bridge's fee is added on top, shown exactly on the next screen before anything is paid.
         <div className="breakdown" data-testid="treat-ln-note">
           <div><span>{name} gets</span><strong>{fmt(amount)}<LocalPrice shannons={amount} asset={jar.asset} /></strong></div>
-          <p className="sub" style={{ margin: 0 }}>Paid in sats at today&apos;s Bitcoin rate, plus the Lightning bridge&apos;s small fee. The next screen shows the exact sats before you pay.</p>
+          <p className="sub" style={{ margin: 0 }}>Paid in sats at today&apos;s Bitcoin rate, plus the Lightning bridge&apos;s fee. The next screen shows the exact sats, fee included, before you pay.</p>
         </div>
       ) : (
       <div className="breakdown">

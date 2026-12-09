@@ -38,7 +38,7 @@ export default function Help() {
     { id: "bitcoin", title: "Bitcoin and keepsakes", items: [
       { q: "Can fans pay with Bitcoin?", a: <p>Yes, from any Lightning wallet, with no CKB and no sign-up: tips, shop items, unlocks and bills. It works today on our local test network and is coming to the public test network. <Link href="/lightning">Pay with Lightning</Link>.</p> },
       { q: "Why can't Lightning pay for a group order or a goal?", a: <p>Those hold money until something happens, for up to {MAX_HOLD_DAYS} days. A Lightning payment can only be held for about a day, so money that waits is paid from a pocket.</p> },
-      { q: "What does a Lightning payment cost?", a: <p>The {pct}% Tsunagu fee doesn&apos;t apply. The fan pays a small bridge fee for the swap, shown at checkout before anyone pays, and you receive the full price. <Link href="/fees#lightning">See fees</Link>.</p> },
+      { q: "What does a Lightning payment cost?", a: <p>The {pct}% Tsunagu fee doesn&apos;t apply. The fan pays the bridge&apos;s fee for the swap, shown at checkout before anyone pays (on a very small payment it can be more than the price itself), and you receive the full price. <Link href="/fees#lightning">See fees</Link>.</p> },
       { q: "What is a keepsake?", a: <p>A receipt kept on the CKB blockchain, in your own wallet, for an unlock, a club month or a limited edition. Whoever holds it can open what it bought, and it can be given away. It is coming to the public test network. <Link href="/how-it-works#keepsakes">More about keepsakes</Link>.</p> },
       { q: "Does a keepsake cost anything?", a: <p>It sets aside about 300 CKB from your wallet while you keep it, and all of it comes back if you melt it. The exact amount shows before you sign.</p> },
     ]},

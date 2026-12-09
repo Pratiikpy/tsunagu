@@ -40,7 +40,7 @@ export default async function TreatPage({ params, searchParams }: Props) {
       <div className="sheet-backdrop"><Svg svg={fillPattern(TREAT[0])} /><img src="/art/boardv3treat-1.svg" alt="" /></div>
       <section className="sheet">
         <div className="sheet-avatar"><CreatorAvatar avatar={c.avatar} label={`${c.name}'s picture`} /></div>
-        <TreatSheet signedIn={Boolean(user)} lightning={await acceptsLightning(c.id)} lightningFirst={pay === "lightning"} handle={c.handle} name={c.name} jar={jar} settings={pocketSettings} rpId={rp.id} closeIcon={TREAT[2]} heartIcon={TREAT[3]} />
+        <TreatSheet signedIn={Boolean(user)} lightning={user?.id !== c.id && await acceptsLightning(c.id)} lightningFirst={pay === "lightning"} handle={c.handle} name={c.name} jar={jar} settings={pocketSettings} rpId={rp.id} closeIcon={TREAT[2]} heartIcon={TREAT[3]} />
       </section>
     </div>
   );

@@ -17,9 +17,8 @@ export async function POST(request: Request) {
   if (already) return Response.json({ id: already.id, invoice: already.invoiceAddress, paymentHash: already.paymentHash, price: (already.assetAmount + already.platformFee).toString(), payAsset: already.assetId });
 
   const body = (await request.json().catch(() => null)) as { handle?: unknown; blockId?: unknown; price?: unknown; message?: unknown; asset?: unknown } | null;
-  if (typeof body?.handle !== "string" || typeof body.blockId !== "string" || typeof body.price !== "string" || !/^\d{1,30}$/.test(body.price)) {
-    return jsonError(400, "Missing creator, tip jar or amount");
-  }
+  if (typeof body?.handle !== "string" || typeof body.blockId !== "string") return jsonError(400, "Missing creator or tip jar");
+  if (typeof body.price !== "string" || !/^\d{1,30}$/.test(body.price)) return jsonError(400, "The amount must be a whole number of the smallest unit, above zero. Nothing was taken.");
   const price = BigInt(body.price);
   const message = typeof body.message === "string" ? body.message.trim() : "";
   if (message && !validateMessage(message).ok) return jsonError(400, "Notes are at most 280 characters");

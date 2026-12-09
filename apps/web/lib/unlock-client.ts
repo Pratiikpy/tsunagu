@@ -81,6 +81,34 @@ export async function openLightningUnlock(paymentHash: string, u: { secret: stri
 }
 
 const STORE = "tsunagu-unlock:";
+const LN_STORE = "tsunagu-ln-unlock:";
+
+/** What this browser keeps of an unlock bought with Lightning, so it reopens after a reload. */
+export interface LightningPurchase {
+  paymentHash: string;
+  unlock: { secret: string; wrap: string; assetId: string; mime: string; fileName: string };
+  receipt: string | null;
+}
+
+/**
+ * Keep a Lightning purchase in this browser (PLAN 10.1, QA area I F1). The fan has no account and
+ * no pocket, so the browser is where the purchase lives: the payment's secret here is the same one
+ * their Lightning wallet already holds, and it only opens this one file.
+ */
+export function rememberLightningPurchase(blockId: string, p: LightningPurchase): boolean {
+  try { localStorage.setItem(LN_STORE + blockId, JSON.stringify(p)); return true; } catch { return false; }
+}
+
+export function rememberedLightningPurchase(blockId: string): LightningPurchase | null {
+  try {
+    const v = localStorage.getItem(LN_STORE + blockId);
+    if (!v) return null;
+    const p = JSON.parse(v) as Partial<LightningPurchase>;
+    const u = p.unlock;
+    if (typeof p.paymentHash !== "string" || !u || typeof u.secret !== "string" || typeof u.wrap !== "string" || typeof u.assetId !== "string") return null;
+    return { paymentHash: p.paymentHash, unlock: u as LightningPurchase["unlock"], receipt: typeof p.receipt === "string" ? p.receipt : null };
+  } catch { return null; }
+}
 
 function rememberKey(assetId: string, key: Uint8Array): void {
   try { localStorage.setItem(STORE + assetId, btoa(String.fromCharCode(...key))); } catch { /* private mode: reopening asks the pocket again */ }

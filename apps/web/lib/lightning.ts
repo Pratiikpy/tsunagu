@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, count, eq, gt, isNull, sql, type SQL } from "drizzle-orm";
+import { and, count, eq, gt, isNull, sql, type SQL, min } from "drizzle-orm";
 import {
   cchFanPaid, cchFee, cchOrderProblem, formatAmount, lightningAmountProblem, lightningFanState, satsFor,
   type AssetId, type CchOrderView, type LightningFanState,
@@ -161,10 +161,17 @@ export async function startLightning(s: LightningStart): Promise<LightningCreate
     const id = await db.transaction(async (tx) => {
       const [mine] = await tx.select({ n: count() }).from(lightningOrders).innerJoin(paymentRequests, eq(lightningOrders.paymentRequestId, paymentRequests.id))
         .where(and(eq(lightningOrders.clientKey, clientKey), openLightning, isNull(lightningOrders.fanPaidAt)));
-      if ((mine?.n ?? 0) >= MAX_OPEN_LIGHTNING_PER_CLIENT) throw new LightningUnavailableError(`You have ${MAX_OPEN_LIGHTNING_PER_CLIENT} Lightning payments waiting to be paid already. Pay one, or wait until they expire.`, 429);
+      if ((mine?.n ?? 0) >= MAX_OPEN_LIGHTNING_PER_CLIENT) throw new LightningUnavailableError(`${MAX_OPEN_LIGHTNING_PER_CLIENT} Lightning invoices from this connection are still waiting to be paid. Pay one you have open, or try again once they expire (within the hour). Nothing was taken.`, 429);
       const [theirs] = await tx.select({ n: count() }).from(lightningOrders).innerJoin(paymentRequests, eq(lightningOrders.paymentRequestId, paymentRequests.id))
         .where(and(eq(paymentRequests.payeeUserId, s.payeeUserId), openLightning, isNull(lightningOrders.fanPaidAt)));
-      if ((theirs?.n ?? 0) >= MAX_OPEN_LIGHTNING_PER_CREATOR) throw new PayeeBusyError();
+      if ((theirs?.n ?? 0) >= MAX_OPEN_LIGHTNING_PER_CREATOR) {
+        // Each unpaid checkout holds one of her Lightning hashes until it expires, so the honest wait is
+        // until the oldest one expires, not "a few seconds" (QA area I F7).
+        const [oldest] = await tx.select({ at: min(paymentRequests.expiresAt) }).from(lightningOrders).innerJoin(paymentRequests, eq(lightningOrders.paymentRequestId, paymentRequests.id))
+          .where(and(eq(paymentRequests.payeeUserId, s.payeeUserId), openLightning, isNull(lightningOrders.fanPaidAt)));
+        const minutes = oldest?.at ? Math.max(1, Math.ceil((oldest.at.getTime() - Date.now()) / 60_000)) : null;
+        throw new LightningUnavailableError(`${MAX_OPEN_LIGHTNING_PER_CREATOR} Lightning checkouts to this creator are already waiting to be paid. ${minutes ? `One frees up within ${minutes} minute${minutes === 1 ? "" : "s"}` : "One frees up when the oldest expires"}; you can also pay from a Tsunagu pocket. Nothing was taken.`, 429);
+      }
       const filters: SQL[] = [eq(hashPool.userId, s.payeeUserId), isNull(hashPool.usedByRequestId), eq(hashPool.hashAlgorithm, "sha256"),
         s.payeePocket.role === "helper" ? eq(hashPool.pocketId, s.payeePocket.id) : isNull(hashPool.pocketId)];
       if (s.requireWrapFor) filters.push(sql`${hashPool.wrappedKeys} ? ${s.requireWrapFor}`);

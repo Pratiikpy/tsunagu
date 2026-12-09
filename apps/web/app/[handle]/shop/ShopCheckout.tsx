@@ -30,6 +30,8 @@ export function ShopCheckout({ asset, handle, name, blockId, title, description,
   const [quantity, setQuantity] = useState(Math.min(1, most));
   const [choice, setChoice] = useState(delivery[0]?.id ?? "");
   const [note, setNote] = useState("");
+  /** How the seller reaches a Lightning buyer, who has no account (QA area I F2). */
+  const [contact, setContact] = useState("");
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** The hub read the payment as failed: the F_Failed screen, with what the pocket holds now. */
@@ -46,7 +48,8 @@ export function ShopCheckout({ asset, handle, name, blockId, title, description,
   function startLightning() {
     if (needsAddress && note.trim().length === 0) { setError("Where should it be sent? Add the address."); return; }
     setError(null);
-    setWithLightning({ kind: "shop", blockId, quantity, deliveryId: choice, ...(note.trim() ? { note: note.trim() } : {}) });
+    if (contact.trim().length < 3) { setError(`Add how ${name} can reach you: an email, a Telegram name or a phone number.`); return; }
+    setWithLightning({ kind: "shop", blockId, quantity, deliveryId: choice, contact: contact.trim(), ...(note.trim() ? { note: note.trim() } : {}) });
   }
 
   async function handlePay() {
@@ -106,20 +109,25 @@ export function ShopCheckout({ asset, handle, name, blockId, title, description,
         <>
           <div className="kv"><strong>How many</strong>
             <span className="stepper">
-              <button type="button" aria-label="One fewer" disabled={quantity <= 1} onClick={() => setQuantity(quantity - 1)}>−</button>
+              <button type="button" aria-label="One fewer" disabled={quantity <= 1 || Boolean(withLightning)} onClick={() => setQuantity(quantity - 1)}>−</button>
               <span className="display" data-testid="quantity" style={{ fontSize: 20, minWidth: 20, textAlign: "center" }}>{quantity}</span>
-              <button type="button" aria-label="One more" disabled={quantity >= most} onClick={() => setQuantity(quantity + 1)}>+</button>
+              <button type="button" aria-label="One more" disabled={quantity >= most || Boolean(withLightning)} onClick={() => setQuantity(quantity + 1)}>+</button>
             </span></div>
           <div role="radiogroup" aria-label="How to get it" style={{ display: "grid", gap: 8 }}>
             {delivery.map((d) => (
-              <button key={d.id} type="button" role="radio" aria-checked={choice === d.id} className="choice press" onClick={() => setChoice(d.id)}>
+              <button key={d.id} type="button" role="radio" aria-checked={choice === d.id} className="choice press" disabled={Boolean(withLightning)} onClick={() => setChoice(d.id)}>
                 <span className="grow" style={{ textAlign: "left" }}><strong>{d.label}</strong>
                   <span className="sub" style={{ display: "block" }}>{d.kind === "meetup" ? "Free · you agree a time together" : `Delivery ${fmt(BigInt(d.fee))}`}</span></span>
               </button>
             ))}
           </div>
           <label className="form-field"><span>{needsAddress ? `Ship to (only ${name} sees this)` : `A note for ${name} (optional)`}</span>
-            <textarea rows={2} maxLength={DELIVERY_NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+            <textarea rows={2} maxLength={DELIVERY_NOTE_MAX} value={note} readOnly={Boolean(withLightning)} onChange={(e) => setNote(e.target.value)} /></label>
+          {lightning && (
+            <label className="form-field"><span>Paying with Lightning? How {name} can reach you (only {name} sees this)</span>
+              <input type="text" maxLength={120} autoComplete="email" placeholder="Email, Telegram name or phone" value={contact} readOnly={Boolean(withLightning)}
+                onChange={(e) => setContact(e.target.value)} data-testid="ln-contact" /></label>
+          )}
           <div className="card" style={{ gap: 6 }}>
             <div className="kv"><span>{quantity} × {fmt(unit)}</span><span>{fmt(unit * BigInt(quantity))}</span></div>
             {option && option.kind === "courier" && <div className="kv"><span>Delivery</span><span>{fmt(BigInt(option.fee))}</span></div>}
@@ -128,8 +136,8 @@ export function ShopCheckout({ asset, handle, name, blockId, title, description,
           {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
           {error && <div className="alert" role="alert">{error}</div>}
           {withLightning ? (
-            <LightningCheckout name={name} what={`${title} × ${quantity}`} request={withLightning} onBack={() => setWithLightning(null)}
-              paidExtra={<p className="lead" style={{ margin: 0 }} data-testid="ln-shop-next">{name} has your order{option?.kind === "courier" ? " and the address you gave" : ""}, and gets in touch about {option?.kind === "courier" ? "sending it" : "meeting up"}.</p>} />
+            <LightningCheckout name={name} what={`${title} × ${quantity}`} request={withLightning} onBack={() => setWithLightning(null)} onPaid={() => router.refresh()}
+              paidExtra={<p className="lead" style={{ margin: 0 }} data-testid="ln-shop-next">{name} has your order{option?.kind === "courier" ? ", the address" : ""} and how to reach you, and gets in touch about {option?.kind === "courier" ? "sending it" : "meeting up"}. Keep the receipt: it proves you paid.</p>} />
           ) : isCreator ? <p className="hint">This is your own item.</p>
             : !signedIn && !lightning ? <Link href="/start" className="btn">Get a Tsunagu pocket to buy</Link>
             : (

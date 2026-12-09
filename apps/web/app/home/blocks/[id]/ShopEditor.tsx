@@ -45,12 +45,15 @@ export function ShopEditor({ asset: initialAsset, rusdAvailable, assetLocked = n
 
   const delivery = options.map((o) => ({ ...o, label: o.label.trim(), fee: o.kind === "meetup" ? 0n : ckb(o.fee) }));
   const priceValue = ckb(price);
-  const draft: ShopConfig | null = priceValue === null || delivery.some((d) => d.fee === null) ? null : {
-    price: priceValue, stock: limited ? Number(stock) : null, description: description.trim(), maxPerOrder: Number(maxPerOrder), photo,
+  // An empty or non-number "In stock" is a question, never 0: Number("") is 0 and would publish it sold out (QA area I F12).
+  const stockMissing = limited && typedStock === null;
+  const draft: ShopConfig | null = priceValue === null || delivery.some((d) => d.fee === null) || stockMissing ? null : {
+    price: priceValue, stock: limited ? typedStock : null, description: description.trim(), maxPerOrder: Number(maxPerOrder), photo,
     delivery: delivery.map((d) => ({ id: d.id, kind: d.kind, label: d.label, fee: d.fee as bigint })),
   };
   const titleCheck = validateBlockTitle(title);
-  const check = draft ? validateShopConfig(draft, ASSET_INFO[asset].symbol) : { ok: false as const, reason: pu.problem };
+  const check = draft ? validateShopConfig(draft, ASSET_INFO[asset].symbol)
+    : { ok: false as const, reason: stockMissing ? "How many are in stock? Type a whole number, or switch off Limited stock." : pu.problem };
   const problem = !titleCheck.ok ? titleCheck.reason : !check.ok ? check.reason : null;
 
   const setOption = (i: number, change: Partial<DraftOption>) => setOptions(options.map((o, j) => (j === i ? { ...o, ...change } : o)));

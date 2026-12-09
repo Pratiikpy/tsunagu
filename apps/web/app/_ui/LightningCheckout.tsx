@@ -32,6 +32,22 @@ type Phase =
   | { kind: "error"; message: string };
 
 const POLL_MS = 2500;
+
+/** The open checkout for one order, kept for this tab so coming back to it doesn't make a new invoice. */
+const KEPT = "tsunagu-ln-checkout:";
+function keptCheckout(body: string): { id: string; key: string } | null {
+  try {
+    const v = sessionStorage.getItem(KEPT + body);
+    const p = v ? (JSON.parse(v) as { id?: unknown; key?: unknown }) : null;
+    return p && typeof p.id === "string" && typeof p.key === "string" ? { id: p.id, key: p.key } : null;
+  } catch { return null; }
+}
+function keepCheckout(body: string, a: { id: string; key: string }): void {
+  try { sessionStorage.setItem(KEPT + body, JSON.stringify(a)); } catch { /* private mode: a reload makes a new invoice */ }
+}
+function forgetCheckout(body: string): void {
+  try { sessionStorage.removeItem(KEPT + body); } catch { /* nothing kept */ }
+}
 const sats = (s: string | bigint) => formatAmount(BigInt(s), "wbtc");
 
 /** "12:04" or "1:02:09" until `iso`; "0:00" once passed. */
@@ -87,11 +103,25 @@ export function LightningCheckout({ request, name, what, onBack, onPaid, paidExt
       if (view) {
         setPhase({ kind: "live", view });
         if (view.state === "paid" && !reported.current) { reported.current = true; onPaid?.(view); }
-        if (view.state === "paid" || view.state === "refunded" || view.state === "expired") return;
+        if (view.state === "paid" || view.state === "refunded" || view.state === "expired") { forgetCheckout(body); return; }
       }
       timer = setTimeout(() => { void poll(); }, POLL_MS);
     };
     void (async () => {
+      // A reload, Back, or "Other ways to pay" then Lightning again picks up the invoice already made
+      // for this same order in this tab, instead of making another one (QA area I F3).
+      const kept = attempt === 0 ? keptCheckout(body) : null;
+      if (kept) {
+        const r = await fetch(`/api/lightning/${kept.id}`, { headers: { "x-lightning-key": kept.key } }).catch(() => null);
+        const view = r?.ok ? ((await r.json().catch(() => null)) as LightningView | null) : null;
+        if (!live) return;
+        if (view && view.state !== "refunded" && view.state !== "expired") {
+          auth.current = kept;
+          await poll();
+          return;
+        }
+        forgetCheckout(body);
+      }
       const r = await fetch("/api/lightning", { method: "POST", headers: { "content-type": "application/json" }, body }).catch(() => null);
       const j = (await r?.json().catch(() => null)) as { id?: string; key?: string; error?: string } | null;
       if (!live) return;
@@ -100,6 +130,7 @@ export function LightningCheckout({ request, name, what, onBack, onPaid, paidExt
         return;
       }
       auth.current = { id: j.id, key: j.key };
+      keepCheckout(body, auth.current);
       await poll();
     })();
     return () => { live = false; if (timer) clearTimeout(timer); };

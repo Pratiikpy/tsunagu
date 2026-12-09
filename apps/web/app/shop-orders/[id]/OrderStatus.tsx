@@ -52,7 +52,7 @@ export function OrderStatus({ view, role }: { view: ShopOrderView; role: "buyer"
       <ol className="timeline" aria-label="Order progress">
         <li data-done={view.paid === "paid"}><span className="dot" /><span><strong>Paid</strong><span className="sub" style={{ display: "block" }}>{view.paid === "paid" ? "The money reached the seller" : "Waiting for the payment to land"}</span></span></li>
         <li data-done={view.status !== "new"}><span className="dot" /><span><strong>Sent</strong><span className="sub" style={{ display: "block" }}>{view.sentAt ? <><LocalTime iso={view.sentAt} />{view.sentNote ? ` · "${view.sentNote}"` : ""}</> : "The seller marks it sent, with a note"}</span></span></li>
-        <li data-done={view.status === "received"}><span className="dot" /><span><strong>Received</strong><span className="sub" style={{ display: "block" }}>{view.receivedAt ? <LocalTime iso={view.receivedAt} /> : "The buyer confirms it arrived"}</span></span></li>
+        <li data-done={view.status === "received"}><span className="dot" /><span><strong>Received</strong><span className="sub" style={{ display: "block" }}>{view.receivedAt ? <LocalTime iso={view.receivedAt} /> : view.buyerId ? "The buyer confirms it arrived" : "You mark it received once they have it"}</span></span></li>
       </ol>
       <div className="card" style={{ gap: 6 }}>
         <div className="kv"><strong>{view.title}</strong><span>× {view.quantity}</span></div>
@@ -67,6 +67,10 @@ export function OrderStatus({ view, role }: { view: ShopOrderView; role: "buyer"
             <textarea rows={2} maxLength={DELIVERY_NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} /></label>
           <button type="button" className="btn" disabled={busy} onClick={() => act("send")}>Mark as sent</button>
         </>
+      )}
+      {/* A Lightning buyer has no account: the seller marks it received once they have it. */}
+      {role === "seller" && !view.buyerId && view.paid === "paid" && view.status === "sent" && (
+        <button type="button" className="btn second" disabled={busy} onClick={() => act("receive")} data-testid="seller-mark-received">They have it: mark received</button>
       )}
       {/* "I got it" only once it has left the seller: nothing can arrive before it's sent. */}
       {role === "buyer" && view.paid === "paid" && view.status === "sent" && (

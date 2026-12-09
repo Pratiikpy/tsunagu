@@ -488,9 +488,25 @@ export class Pocket {
   private async pumpAll(): Promise<boolean> {
     const ids = this.channelIds();
     if (!ids.length) throw new Error("This pocket has no channel yet");
+    // A channel just asked for (a token channel being opened) isn't known to the hub for its first
+    // moments, and asking its signing status then fails on every round (QA area I F10: 37 console
+    // errors while Lightning turned on). Ask about such a channel only once the hub lists it.
+    const unknown = ids.filter((id) => !this.knownChannels.has(id));
+    if (unknown.length) {
+      const listed = await this.hubChannelIds().catch(() => null);
+      for (const id of unknown) if (listed === null || listed.has(id)) this.knownChannels.add(id);
+    }
     let sent = false;
-    for (const id of ids) sent = (await this.pumpOnce(id)) || sent;
+    for (const id of ids) if (this.knownChannels.has(id)) sent = (await this.pumpOnce(id)) || sent;
     return sent;
+  }
+
+  /** Channels the hub has seen for this pocket; signing status is asked only for these. */
+  private knownChannels = new Set<string>();
+
+  private async hubChannelIds(): Promise<Set<string>> {
+    const r = (await this.api.tenant("list_channels", [{}], this.token())) as { channels?: Array<{ channel_id?: string }> };
+    return new Set((r.channels ?? []).map((c) => c.channel_id).filter((c): c is string => typeof c === "string"));
   }
 
   /** Debug-level record of what the signer decided, written only when it changes (hidden in normal consoles). */

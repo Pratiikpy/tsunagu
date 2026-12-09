@@ -8,7 +8,7 @@ import {
   connectKeepsakeWallet, giveKeepsake, meltKeepsake, mintKeepsake, openHeldUnlock, prepareKeepsake, proveHolder,
   type HolderAccess, type KeepsakeWallet, type KeepsakeWalletKind, type MintPlan,
 } from "@/lib/keepsake-client";
-import { friendlyError } from "@/lib/person-error";
+import { friendlyError, PersonError } from "@/lib/person-error";
 import { LocalTime } from "../../_ui/LocalTime";
 
 type Props = { slug: string; initial: KeepsakeView; walletKinds: KeepsakeWalletKind[]; itemName: string };
@@ -91,10 +91,20 @@ export function Keepsake({ slug, initial, walletKinds, itemName }: Props) {
 
   const sign = () => run("Approve in your wallet…", async () => {
     if (!wallet || !plan) return;
-    if (wallet.balance < BigInt(plan.capacity) + 100_000n) {
-      throw new Error(`Your wallet has ${ckb(wallet.balance)}; keeping this needs ${ckb(plan.capacity)} plus a tiny fee.`);
+    // Read the wallet again: the balance shown may be from before another transaction (QA area I F11).
+    const balance = await wallet.signer.getBalance().catch(() => wallet.balance);
+    if (live.current) setWallet({ ...wallet, balance });
+    if (balance < BigInt(plan.capacity) + 100_000n) {
+      throw new PersonError(`Your wallet has ${ckb(balance)}; keeping this needs ${ckb(plan.capacity)} plus a tiny fee. Add CKB to your wallet, then try again. Nothing was taken.`);
     }
-    await mintKeepsake(slug, wallet, plan);
+    try {
+      await mintKeepsake(slug, wallet, plan);
+    } catch (e) {
+      // The wallet's own "not enough" (spendable CKB can be less than the balance: some may be locked in other cells).
+      const short = /Insufficient CKB, need ([\d.]+) extra CKB/i.exec(e instanceof Error ? e.message : String(e));
+      if (short) throw new PersonError(`Your wallet needs about ${Math.ceil(Number(short[1]))} more CKB it can spend to keep this. Add some, then try again. Nothing was taken.`);
+      throw e;
+    }
     setPlan(null);
     await Promise.all([reload(), refreshBalance(wallet)]);
   });
@@ -258,7 +268,7 @@ function HolderPanel({ access, opened, onOpen, busy }: { access: HolderAccess; o
             <a href={opened.url} download={opened.fileName} className="btn second plain" data-testid="keepsake-download">Save {opened.fileName}</a>
           </div>
         ) : (
-          <button type="button" className="btn" data-testid="keepsake-open" disabled={busy} onClick={onOpen}>Open {access.fileName}</button>
+          <button type="button" className="btn" data-testid="keepsake-open" disabled={busy} onClick={onOpen} title={access.fileName}><span className="btn-filename">Open {access.fileName}</span></button>
         )}
       </div>
     );

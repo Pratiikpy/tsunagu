@@ -49,7 +49,7 @@ export default function Lightning() {
         <SiteCards items={[
           { title: "Turn it on once", mark: "始", bg: "var(--yuzu-light)", body: "In your pocket, turn on Lightning payments. Your pocket opens a Bitcoin side with 1,000 sats of wBTC from your wallet, and Tsunagu's hub adds room for you to receive. It comes back when you take it out." },
           { title: "Take it out to Lightning", mark: "出", bg: "var(--matcha-light)", body: "Send your sats to an invoice from your own Lightning wallet. The bridge and network fees are shown before you send, and if the bridge can't pay, your wBTC comes back." },
-          { title: "No 1% fee", mark: "零", bg: "var(--sakura-light)", body: <p>Tsunagu&apos;s usual fee doesn&apos;t apply to Lightning payments, and you receive the full price. The fan pays a small bridge fee for the swap, shown at checkout. <Link href="/fees#lightning">See fees</Link>.</p> },
+          { title: "No 1% fee", mark: "零", bg: "var(--sakura-light)", body: <p>Tsunagu&apos;s usual fee doesn&apos;t apply to Lightning payments, and you receive the full price. The fan pays the bridge&apos;s fee for the swap, shown at checkout. <Link href="/fees#lightning">See fees</Link>.</p> },
         ]} />
       </SiteSection>
     </SitePage>

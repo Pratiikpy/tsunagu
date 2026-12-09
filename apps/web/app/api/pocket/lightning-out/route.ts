@@ -1,13 +1,36 @@
-import { and, count, eq, inArray } from "drizzle-orm";
+import { and, count, eq, gt, inArray } from "drizzle-orm";
 import { cchFee, cchNumber, formatAmount, grossForNet } from "@tsunagu/core";
 import { lightningPayouts } from "@tsunagu/db";
-import { CchError, cchSettings, sendBtc } from "@/lib/cch";
+import { CchError, cchSettings, getCchOrder, sendBtc } from "@/lib/cch";
 import { db, jsonError, log, pocketSettings, requireUser } from "@/lib/server";
 
 /** A Lightning invoice (BOLT11) for the network this hub's CCH serves: mainnet, testnet, signet or regtest. */
 const BOLT11 = /^ln(bc|tb|tbs|bcrt)[0-9]*[munp]?1[02-9ac-hj-np-z]{50,}$/;
-/** Take-outs to Lightning one person may have under way at once. */
+/** Take-outs to Lightning one person may have under way at once: ones her pocket has actually paid into. */
 const MAX_PENDING_PAYOUTS = 3;
+/** Quotes (checked, maybe never sent) one person may ask for in a window. */
+const MAX_QUOTES_PER_WINDOW = 10;
+const QUOTE_WINDOW_MS = 10 * 60_000;
+/** The bridge's states for an order whose wBTC has reached it: her pocket paid, and the payout is still moving. */
+const UNDER_WAY = ["IncomingAccepted", "OutgoingInFlight"];
+
+/**
+ * Take-outs really under way: the bridge holds her wBTC and hasn't finished. A quote she only
+ * checked stays "Pending" at the bridge and is not counted (QA area I F4). Rows that looked under way
+ * are read fresh from the bridge first, since nothing else updates a take-out nobody is watching.
+ */
+async function payoutsUnderWay(userId: string): Promise<number> {
+  const rows = await db.select({ id: lightningPayouts.id, hash: lightningPayouts.paymentHash, status: lightningPayouts.cchStatus }).from(lightningPayouts)
+    .where(and(eq(lightningPayouts.userId, userId), inArray(lightningPayouts.cchStatus, ["Pending", ...UNDER_WAY])));
+  let n = 0;
+  for (const row of rows) {
+    const order = await getCchOrder(row.hash).catch(() => null);
+    const status = order?.status ?? row.status;
+    if (status !== row.status) await db.update(lightningPayouts).set({ cchStatus: status, updatedAt: new Date() }).where(eq(lightningPayouts.id, row.id));
+    if (UNDER_WAY.includes(status)) n += 1;
+  }
+  return n;
+}
 
 /**
  * Take wBTC out to a Lightning wallet (PLAN 10.1, step 4): the creator pastes an invoice from her own
@@ -24,9 +47,11 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as { invoice?: unknown } | null;
   const invoice = typeof body?.invoice === "string" ? body.invoice.trim().toLowerCase().replace(/^lightning:/, "") : "";
   if (!BOLT11.test(invoice) || invoice.length > 2000) return jsonError(400, "Paste a Lightning invoice from your wallet: it starts with \"ln\". Nothing was taken.");
-  const [pending] = await db.select({ n: count() }).from(lightningPayouts)
-    .where(and(eq(lightningPayouts.userId, user.id), inArray(lightningPayouts.cchStatus, ["Pending", "IncomingAccepted", "OutgoingInFlight"])));
-  if ((pending?.n ?? 0) >= MAX_PENDING_PAYOUTS) return jsonError(429, `You have ${MAX_PENDING_PAYOUTS} take-outs to Lightning under way already. Let them finish first.`);
+  if ((await payoutsUnderWay(user.id)) >= MAX_PENDING_PAYOUTS) return jsonError(429, `You have ${MAX_PENDING_PAYOUTS} take-outs to Lightning under way already. Let them finish first. Nothing was taken.`);
+  // Quotes she checked but never sent cost nothing, but each is an order at the bridge: a few a minute is plenty.
+  const [recent] = await db.select({ n: count() }).from(lightningPayouts)
+    .where(and(eq(lightningPayouts.userId, user.id), gt(lightningPayouts.createdAt, new Date(Date.now() - QUOTE_WINDOW_MS))));
+  if ((recent?.n ?? 0) >= MAX_QUOTES_PER_WINDOW) return jsonError(429, "That's a lot of take-out checks in a few minutes. Wait a moment, then try again. Nothing was taken.");
   let order;
   try {
     order = await sendBtc(invoice, pocketSettings.invoiceCurrency);

@@ -55,7 +55,7 @@ export default function Fees() {
           <caption className="sr-only">Fees on Lightning payments</caption>
           <tbody>
             <tr><th scope="row">Tsunagu fee</th><td>None. The {pct}% fee doesn&apos;t apply to Lightning payments.</td></tr>
-            <tr><th scope="row">Bridge fee</th><td>The Lightning bridge (Fiber&apos;s Cross-Chain Hub, run on Tsunagu&apos;s hub) charges a small fee for the swap, kept under a set cap. The fan sees it at checkout on its own line, before paying, and you receive the full price.</td></tr>
+            <tr><th scope="row">Bridge fee</th><td>The Lightning bridge (Fiber&apos;s Cross-Chain Hub, run by Tsunagu next to its hub) charges a fee for the swap: a flat part plus a small share of the amount, so on a small payment the flat part can be most of what the fan pays. It is kept under a set cap. The fan sees it at checkout on its own line, before paying, and you receive the full price.</td></tr>
             <tr><th scope="row">Taking it out to Lightning</th><td>The bridge fee and the network fee, both shown before you send.</td></tr>
           </tbody>
         </table>

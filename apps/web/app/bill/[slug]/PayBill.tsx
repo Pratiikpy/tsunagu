@@ -102,7 +102,7 @@ export function PayBill({ view, signedIn, isIssuer, isPayer, settings, rpId, lig
         {error && <div className="alert" role="alert">{error}</div>}
         {withLightning && (
           <LightningCheckout name={view.issuerName} what={`bill ${view.number}`} request={{ kind: "invoice", slug: view.slug }}
-            onBack={() => setWithLightning(false)} onPaid={() => router.refresh()} />
+            onBack={() => setWithLightning(false)} onPaid={() => { setPaidHere(true); router.refresh(); }} />
         )}
         {payable && !paidHere && !withLightning && (isIssuer ? <p className="hint">This is your own invoice.</p>
           : !signedIn && !lightning ? <Link href="/start" className="btn">Get a Tsunagu pocket to pay</Link>

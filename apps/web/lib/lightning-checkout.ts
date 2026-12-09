@@ -11,6 +11,9 @@ import { db } from "./server";
 import { shopBlock, unitsInCheckout, unitsLeft, unitsTaken } from "./shop";
 import { unlockBlock } from "./unlocks";
 
+
+/** How long "how to reach you" may be on a Lightning shop order. */
+export const LIGHTNING_CONTACT_MAX = 120;
 /**
  * What a Lightning checkout can buy: the instant blocks only (PLAN 10.1). Held flows (group orders,
  * goals, questions, commissions) stay in CKB or RUSD: the CCH holds a Lightning payment for about
@@ -48,7 +51,8 @@ async function tip(body: Body): Promise<Omit<LightningStart, "clientAddress">> {
   const handle = str(body.handle).toLowerCase();
   const blockId = str(body.blockId);
   const raw = str(body.price);
-  if (!handle || !blockId || !/^\d{1,30}$/.test(raw)) refuse(400, "Missing creator, tip jar or amount");
+  if (!handle || !blockId) refuse(400, "Missing creator or tip jar");
+  if (!/^\d{1,30}$/.test(raw)) refuse(400, "The amount must be a whole number of the smallest unit, above zero. Nothing was taken.");
   const price = BigInt(raw);
   const message = str(body.message).trim();
   if (message && !validateMessage(message).ok) refuse(400, "Notes are at most 280 characters");
@@ -76,13 +80,19 @@ async function shop(body: Body): Promise<Omit<LightningStart, "clientAddress">> 
   if (!block || block.status !== "live") return refuse(404, "This isn't for sale right now");
   const quantity = typeof body.quantity === "number" ? body.quantity : NaN;
   const deliveryId = str(body.deliveryId);
-  const note = str(body.note).trim();
+  const contact = str(body.contact).trim();
+  // A Lightning buyer has no account, so the only way the seller can reach them is what they give here (QA area I F2).
+  if (contact.length < 3) refuse(400, "Add how the seller can reach you: an email, a Telegram name or a phone number.");
+  if (contact.length > LIGHTNING_CONTACT_MAX) refuse(400, `Keep how to reach you under ${LIGHTNING_CONTACT_MAX + 1} characters`);
+  const given = str(body.note).trim();
+  const note = given ? `${given}
+Reach me: ${contact}` : `Reach me: ${contact}`;
   const config = await pricedOr503(block);
   const total = shopTotal(config, quantity, deliveryId);
   const delivery = block.config.delivery.find((d) => d.id === deliveryId);
   if (total === null || !delivery) return refuse(400, `Choose how many (1 to ${block.config.maxPerOrder}) and how to get it`);
-  if (note.length > DELIVERY_NOTE_MAX) refuse(400, `Keep the note under ${DELIVERY_NOTE_MAX + 1} characters`);
-  if (delivery.kind === "courier" && note.length === 0) refuse(400, "Where should it be sent? Add the address in the note.");
+  if (given.length > DELIVERY_NOTE_MAX) refuse(400, `Keep the note under ${DELIVERY_NOTE_MAX + 1} characters`);
+  if (delivery.kind === "courier" && given.length === 0) refuse(400, "Where should it be sent? Add the address in the note.");
   // Checked first without a lock, so a sold-out item never takes one of the creator's Lightning hashes.
   const leftNow = unitsLeft(block.config, await unitsTaken(block.id));
   if (leftNow !== null && leftNow < quantity) refuse(409, leftNow === 0 ? "Sold out for now." : `Only ${leftNow} left.`);

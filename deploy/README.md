@@ -38,7 +38,7 @@ It then starts the hub, records its node id and prints the hub's testnet address
 
    Use one proxy in front of the app, and have it pass the visitor's address in `X-Forwarded-For` (Caddy and nginx both do). The app rate-limits per visitor using the last address in that header, which is the one your proxy adds; with a second proxy or a CDN in front, rate limits would see that proxy instead.
 
-   `docker-compose.yml` sets `TRUST_PROXY_HEADERS: "true"` for this. Keep it: without it every visitor and every app is one client, so one busy app uses up the apps API's unpaid-quote limit (3 open quotes per client per creator) for all the others, and everyone shares each rate limit. The web app logs `trust_proxy_headers_unset` at start when `RP_ORIGIN` is https and the setting is off.
+   `docker-compose.yml` sets `TRUST_PROXY_HEADERS: "true"` for this. Keep it: without it every visitor and every app is one client, so one busy app uses up the apps API's unpaid-quote limit (3 open quotes per client per creator) for all the others, every Lightning payer shares one limit of 3 open invoices, and everyone shares each rate limit. The web app logs `trust_proxy_headers_unset` at start when `RP_ORIGIN` is https and the setting is off.
 
 ## Keep `deploy/.env` and the media volume safe
 

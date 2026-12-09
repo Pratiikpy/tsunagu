@@ -188,7 +188,7 @@ export function LightningCheckout({ request, name, what, onBack, onPaid, paidExt
         <h2 className="display" id="ln-title" style={{ margin: 0, fontSize: 22 }}>{waiting ? `Waiting for ${name} to come back` : `Passing it to ${name}…`}</h2>
         <p className="lead" style={{ margin: 0 }} role="status" aria-live="polite">
           {waiting
-            ? `Your ${sats(v.totalSats)} is held safely. It completes the moment ${name} opens Tsunagu. If she doesn't by `
+            ? `Your ${sats(v.totalSats)} is held safely. It completes the moment ${name} opens Tsunagu. If ${name} isn't back by `
             : "Your wallet paid. The bridge is handing it to their pocket; this takes a few seconds."}
           {waiting && <strong><LocalTime iso={v.returnsAt ?? v.expiresAt} /></strong>}
           {waiting && ", your wallet gets it all back automatically. Nothing is lost."}

@@ -228,12 +228,21 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
           <textarea id="treat-note" className="note" rows={2} maxLength={280} value={note} disabled={busy} onChange={(e) => setNote(e.target.value)} />
         </div>
       )}
+      {onlyLightning ? (
+        // Over Lightning the treat is paid in sats at today's rate and the creator gets all of it;
+        // the bridge's fee is added on top, shown exactly on the next screen before anything is paid.
+        <div className="breakdown" data-testid="treat-ln-note">
+          <div><span>{name} gets</span><strong>{fmt(amount)}<LocalPrice shannons={amount} asset={jar.asset} /></strong></div>
+          <p className="sub" style={{ margin: 0 }}>Paid in sats at today&apos;s Bitcoin rate, plus the Lightning bridge&apos;s small fee. The next screen shows the exact sats before you pay.</p>
+        </div>
+      ) : (
       <div className="breakdown">
         <div><span>{name} gets</span><strong>{fmt(payeeAmount)}</strong></div>
         <div><span>Tsunagu fee ({settings.platformFeeBasisPoints / 100}%)</span><strong>{fmt(fee)}</strong></div>
         <hr />
         <div><strong>You pay</strong><span className="display" style={{ fontSize: 15 }}>{fmt(amount)}<LocalPrice shannons={amount} asset={jar.asset} /></span></div>
       </div>
+      )}
       {state.kind === "working" && <p className="hint" role="status" aria-live="polite">{state.step}</p>}
       {state.kind === "error" && (
         <div className="alert" role="alert">

@@ -141,6 +141,16 @@ export async function startLightning(s: LightningStart): Promise<LightningCreate
   const settings = cchSettings();
   if (!settings || !pocketSettings.wbtc) throw new LightningUnavailableError("Lightning payments aren't available here yet. Nothing was taken.");
   if (!s.payeePocket.tokenCiphertext) throw new LightningUnavailableError("This creator hasn't set up their pocket yet.");
+  // Making an invoice wakes an away creator's runtime, and the hub then hands any payment it was
+  // holding for her to that runtime, where it is stuck until its own lock expires (hours) instead of
+  // coming back at its invoice's expiry (ADR-50; seen on the dev chain, 9 Dec). While a payment waits
+  // for an away creator, no new invoice is made for her: the waiting fan's money stays safe.
+  if (!isConnected(s.payeePocket)) {
+    const [waiting] = await db.select({ n: count() }).from(paymentRequests)
+      .where(and(eq(paymentRequests.payeeUserId, s.payeeUserId), gt(paymentRequests.expiresAt, new Date()), sql`(${paymentRequests.status} = 'waiting'
+        or (${paymentRequests.status} = 'open' and exists (select 1 from ${lightningOrders} where ${lightningOrders.paymentRequestId} = ${paymentRequests.id} and ${lightningOrders.fanPaidAt} is not null)))`));
+    if ((waiting?.n ?? 0) > 0) throw new LightningUnavailableError("This creator is away, and a payment is already waiting for them to come back. New Lightning payments open again once they're back. Nothing was taken.", 409);
+  }
   const sats = await priceInSats(s.priceAmount, s.priceAsset);
   const clientKey = lightningClientKey(s.clientAddress);
   const key = randomBytes(24).toString("base64url");

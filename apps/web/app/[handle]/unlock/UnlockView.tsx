@@ -31,13 +31,15 @@ type Props = {
   asset: AssetId;
   /** The creator can receive Lightning payments now: anyone may unlock from a Lightning wallet, no sign-up. */
   lightning?: boolean;
+  /** The buyer's receipt for this purchase, where it can be kept on chain (PLAN 10.4). */
+  receipt?: string | null;
 };
 
 const KIND_LABEL: Record<UnlockKind, string> = { video: "Video", audio: "Audio", image: "Photo", file: "File" };
 const sizeLabel = (n: number) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 /** Pay, then the file opens in this browser: the key comes from the payment's own secret. */
-export function UnlockView({ asset, handle, name, blockId, title, description, cover, price, kind, fileName, bytes, signedIn, isCreator, paid: wasPaid, settings, rpId, lightning = false }: Props) {
+export function UnlockView({ asset, handle, name, blockId, title, description, cover, price, kind, fileName, bytes, signedIn, isCreator, paid: wasPaid, settings, rpId, lightning = false, receipt = null }: Props) {
   const [paid, setPaid] = useState(wasPaid);
   const [opened, setOpened] = useState<{ url: string; mime: string; fileName: string } | null>(null);
   const [step, setStep] = useState<string | null>(null);
@@ -181,6 +183,7 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
             {!paid && <li><span className="dot-icon yuzu"><Svg svg={FILE_SMALL} /></span>{fileName}</li>}
           </ul>
         )}
+        {paid && receipt && <Link href={`/r/${receipt}`} className="hint" data-testid="unlock-receipt">Your receipt: keep it on chain as a keepsake</Link>}
         {withLightning && !opened && (
           <LightningCheckout name={name} what={`${title} (unlock)`} request={{ kind: "unlock", blockId }} onBack={() => setWithLightning(false)} onPaid={(v) => { void onLightningPaid(v); }} />
         )}

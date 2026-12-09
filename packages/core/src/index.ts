@@ -24,3 +24,4 @@ export * from "./lightning.js";
 export * from "./onboarding.js";
 export * from "./buy-ckb.js";
 export * from "./faucet.js";
+export * from "./keepsake.js";

@@ -5,7 +5,9 @@ import { notFound } from "next/navigation";
 import { and, eq, ne } from "drizzle-orm";
 import { assetOf, formatAmount } from "@tsunagu/core";
 import { campaignParticipants, campaigns, lightningOrders, messages, paymentRequests, receipts, users } from "@tsunagu/db";
-import { db } from "@/lib/server";
+import { currentUser, db, log, pocketSettings } from "@/lib/server";
+import { keepsakeItemTitle, keepsakeView } from "@/lib/keepsakes";
+import { Keepsake } from "./Keepsake";
 import { payoutsFor } from "@/lib/splits";
 import { LocalPrice, type Rates } from "../../_ui/LocalPrice";
 import { ShareButton } from "../../[handle]/ShareButton";
@@ -39,6 +41,10 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
   const quote = (q?.quote ?? null) as Rates | null;
   const asset = assetOf(q?.assetId);
   const total = BigInt(s.amount) + BigInt(s.fee);
+  // Keeping it on chain (PLAN 10.4): read from the chain, so a slow node never blocks the receipt.
+  const viewer = await currentUser();
+  const keepsake = await keepsakeView(slug, viewer?.id ?? null).catch((e: unknown) => { log.error("keepsake_view_failed", { error: String(e) }); return null; });
+  const walletKinds = pocketSettings.network === "dev" ? ["dev" as const] : pocketSettings.network === "mainnet" ? ["joyid" as const] : ["joyid" as const, ...(pocketSettings.testWallet ? ["test-key" as const] : [])];
   const item = await itemBought({ id: r.paymentRequestId, purpose: s.purpose ?? "tip", blockId: q?.blockId ?? null });
   // An app pays from its own Fiber node, and Tsunagu's 1% is charged there as routing: what it took
   // is up to the app's node's fee settings, capped at the fee budget the quote offered. Only the cap
@@ -114,6 +120,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
         )}
         <Svg svg={RECEIPT[5]} />
       </article>
+      {keepsake?.enabled && keepsake.kind && <Keepsake slug={slug} initial={keepsake} walletKinds={walletKinds} itemName={keepsakeItemTitle(keepsake.kind)} />}
       <img src="/art/boardv3receipt-1.svg" alt="" className="receipt-art" />
       <div className="receipt-actions">
         <ShareButton name={`Receipt for ${payeeName}`} icon={RECEIPT[6]} label="Share receipt" wide />

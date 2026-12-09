@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { currentUser, pocketSettings, rp } from "@/lib/server";
+import { eq } from "drizzle-orm";
+import { receipts } from "@tsunagu/db";
+import { currentUser, db, pocketSettings, rp } from "@/lib/server";
 import { paidUnlock, unlockBlock, listUnlockBlocks } from "@/lib/unlocks";
 import { findCreator } from "../data";
 import { UnlockView } from "./UnlockView";
@@ -28,12 +30,14 @@ export default async function UnlockPage({ params, searchParams }: Props) {
   const block = b ? await unlockBlock(b) : null;
   if (!block || block.userId !== c.id || block.status !== "live" || !block.config.assetId) notFound();
   const user = await currentUser();
-  const paid = user ? Boolean(await paidUnlock(user.id, block.id)) : false;
+  const purchase = user ? await paidUnlock(user.id, block.id) : null;
+  const paid = Boolean(purchase);
+  const [receipt] = purchase ? await db.select({ slug: receipts.publicSlug }).from(receipts).where(eq(receipts.paymentRequestId, purchase.id)) : [];
   return (
     <div className={`phone theme-${c.theme}`}>
       <UnlockView asset={block.asset} handle={c.handle} name={c.name} blockId={block.id} title={block.title} description={block.config.description} cover={block.config.cover}
         price={block.config.price.toString()} kind={block.config.kind} fileName={block.config.fileName} bytes={block.config.bytes}
-        signedIn={Boolean(user)} isCreator={user?.id === c.id} paid={paid} settings={pocketSettings} rpId={rp.id}
+        signedIn={Boolean(user)} isCreator={user?.id === c.id} paid={paid} receipt={receipt?.slug ?? null} settings={pocketSettings} rpId={rp.id}
         lightning={user?.id !== c.id && !paid && (await acceptsLightning(c.id))} />
     </div>
   );

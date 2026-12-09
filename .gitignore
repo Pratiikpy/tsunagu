@@ -20,3 +20,4 @@ apps/web/.dev-contracts/
 apps/web/.dev-oracle/
 apps/web/.media/
 apps/web/test-results-*/
+apps/web/.keepsake-issuer.key

@@ -253,6 +253,13 @@
       "when": 1796811948238,
       "tag": "0035_lightning",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796821823762,
+      "tag": "0036_keepsakes",
+      "breakpoints": true
     }
   ]
 }

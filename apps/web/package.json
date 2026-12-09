@@ -8,10 +8,12 @@
     "build": "next build",
     "start": "next start -p 3000",
     "typecheck": "tsc --noEmit",
-    "test": "playwright test"
+    "test": "playwright test",
+    "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
     "@ckb-ccc/joy-id": "1.2.8",
+    "@ckb-ccc/spore": "1.6.17",
     "@simplewebauthn/browser": "14.0.0",
     "@tsunagu/auth": "workspace:*",
     "@tsunagu/core": "workspace:*",

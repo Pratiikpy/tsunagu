@@ -754,3 +754,35 @@ input[type="file"]::file-selector-button { height: 40px; margin-right: 10px; pad
 .btc-panel .display { font-variant-numeric: tabular-nums; }
 .link-button { background: none; border: 0; padding: 0; font: inherit; font-weight: 900; color: var(--ink); text-decoration: underline; cursor: pointer; }
 .link-button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
+
+/* Keepsake on chain (PLAN 10.4): a stamped stub under the receipt, with a hanko-like seal. */
+.keepsake { margin: 22px 30px 0; position: relative; background: var(--white); border: var(--outline); border-radius: 22px; box-shadow: var(--s2); padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 10px; background-image: radial-gradient(circle at 100% 0, var(--fuji-light) 0 46px, transparent 47px); }
+.keepsake[data-state="melted"] { background-image: none; background-color: var(--washi); }
+.keepsake-head { display: flex; align-items: center; gap: 12px; }
+.keepsake-head > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.keepsake-head h2 { margin: 0; font-size: 19px; line-height: 1.2; }
+.keepsake-sub { font-size: 12.5px; font-weight: 700; color: var(--sub); }
+.keepsake-seal { width: 46px; height: 46px; border-radius: 14px; border: 2px solid var(--seal); color: var(--seal); background: var(--white); display: flex; align-items: center; justify-content: center; font-family: var(--font-display); font-size: 24px; flex-shrink: 0; transform: rotate(-6deg); box-shadow: inset 0 0 0 3px var(--white), inset 0 0 0 4px var(--seal); }
+.keepsake p { margin: 0; font-size: 13.5px; font-weight: 700; line-height: 1.45; }
+.keepsake .keepsake-fine { font-size: 12.5px; color: var(--sub); }
+.keepsake-cost strong { font-family: var(--font-display); font-weight: 400; }
+.keepsake-actions { display: flex; flex-direction: column; gap: 10px; }
+.keepsake-wallet { display: grid; gap: 2px; padding: 10px 12px; border: 2px dashed var(--ink); border-radius: 16px; font-size: 12px; font-weight: 700; color: var(--sub); }
+.keepsake-wallet code { font-size: 11px; color: var(--ink); overflow-wrap: anywhere; user-select: all; }
+.keepsake-lock { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; padding: 12px 14px; border-radius: 16px; background: var(--fuji-light); border: var(--outline); font-size: 13.5px; font-weight: 700; }
+.keepsake-lock span { color: var(--sub); }
+.keepsake-lock strong { text-align: right; font-weight: 900; }
+.keepsake-lock strong:first-of-type { font-family: var(--font-display); font-weight: 400; font-size: 17px; }
+.keepsake-rows { display: flex; flex-direction: column; gap: 7px; }
+.keepsake-rows code { font-size: 12px; }
+.keepsake-rows a { font-weight: 900; }
+.keepsake-pass { display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 18px; border: var(--outline); box-shadow: var(--s1); background: linear-gradient(135deg, var(--sakura-light), var(--yuzu-light)); font-size: 13.5px; font-weight: 700; }
+.keepsake-pass ul { margin: 0; padding-left: 18px; }
+.keepsake-pass-kicker { font-size: 12px; font-weight: 900; letter-spacing: .04em; color: var(--seal); }
+.keepsake-holder-actions { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; border-top: 2px dashed rgba(46, 36, 48, .2); }
+.keepsake-label { font-size: 13px; font-weight: 900; }
+.keepsake .field input { font-family: var(--font-body); font-size: 13px; font-weight: 700; }
+@media (prefers-reduced-motion: no-preference) {
+  .keepsake[data-state="live"] .keepsake-seal { animation: keepsake-stamp .5s cubic-bezier(.2, 1.4, .4, 1) both; }
+  @keyframes keepsake-stamp { from { transform: rotate(-6deg) scale(1.6); opacity: 0; } to { transform: rotate(-6deg) scale(1); opacity: 1; } }
+}

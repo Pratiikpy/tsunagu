@@ -33,6 +33,8 @@ x-app-env: &app-env
   TENANT_IDLE_MS: ${TENANT_IDLE_MS:-600000}
   QA_WALLET_KEYS: ${QA_WALLET_KEYS:-}
   QA_TEST_WALLETS_PUBLIC: ${QA_TEST_WALLETS_PUBLIC:-}
+  # User ids allowed to open /home/operator (Tsunagu-wide numbers); everyone else gets a 404.
+  OPERATOR_USER_IDS: ${OPERATOR_USER_IDS:-}
 
 services:
   db:

@@ -3,16 +3,18 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Fragment } from "react";
 import { redirect } from "next/navigation";
-import { and, countDistinct, eq, gte, inArray, sql, sum } from "drizzle-orm";
-import { addWeeksIn, ASSET_INFO, dayKeyIn, EARNING_KIND_LABEL, formatAmount, formatTotals, monthStartIn, splitByKind, sumByAsset, totalIn, totalsEntries, weekStartIn, type AssetId } from "@tsunagu/core";
-import { blocks, campaigns, pageVisits, paymentRequests } from "@tsunagu/db";
+import { and, eq, gte, inArray, sql, sum } from "drizzle-orm";
+import { addWeeksIn, ASSET_INFO, countsAsSupport, dayKeyIn, EARNING_KIND_LABEL, formatAmount, formatTotals, monthStartIn, splitByKind, sumByAsset, supporterRetention, totalIn, totalsEntries, weekStartIn, type AssetId } from "@tsunagu/core";
+import { blocks, campaigns, pageVisits } from "@tsunagu/db";
 import { earningsBetween, returnedBetween } from "@/lib/money";
+import { supportPaymentsTo } from "@/lib/retention";
 import { currentUser, db } from "@/lib/server";
 import { savedZoneOf } from "@/lib/time-zone";
 import { sourceName } from "@/lib/visits";
 import { CreatorNav } from "../../_ui/CreatorNav";
 import { EditHeader } from "../../_ui/Scene";
 import { LocalPrice } from "../../_ui/LocalPrice";
+import { ComingBack } from "./ComingBack";
 
 export const metadata: Metadata = { title: "Stats" };
 
@@ -31,9 +33,8 @@ export default async function StatsPage() {
   const thisWeek = weekStartIn(new Date(now), zone);
   const monthStart = monthStartIn(new Date(now), zone);
   const monthDay = dayKeyIn(monthStart, zone);
-  const received = and(eq(paymentRequests.payeeUserId, user.id), eq(paymentRequests.status, "paid"));
 
-  const [earnings, orders, refunded, visits, payers] = await Promise.all([
+  const [earnings, orders, refunded, visits, support] = await Promise.all([
     // The same earnings as Home and Money: what reached her less collaborators' split shares.
     earningsBetween(user.id),
     db.select({ status: campaigns.status, n: sql<number>`count(*)::int` }).from(campaigns).innerJoin(blocks, eq(campaigns.blockId, blocks.id))
@@ -41,8 +42,11 @@ export default async function StatsPage() {
     returnedBetween(user.id),
     db.select({ source: pageVisits.source, n: sum(pageVisits.visits) }).from(pageVisits)
       .where(and(eq(pageVisits.userId, user.id), gte(pageVisits.day, monthDay))).groupBy(pageVisits.source),
-    db.select({ n: countDistinct(paymentRequests.payerUserId) }).from(paymentRequests).where(and(received, gte(paymentRequests.updatedAt, monthStart))),
+    supportPaymentsTo(user.id),
   ]);
+  const retention = supporterRetention(support, { zone, now: new Date(now) });
+  // The people who paid this month, counted the way "Who comes back" counts people (PLAN 10.3).
+  const payersThisMonth = new Set(support.filter((p) => countsAsSupport(p) && p.at >= monthStart).map((p) => p.payerId)).size;
 
   // Every figure is per asset: RUSD is never added to CKB, so a kind that earned in both gets a row
   // for each. Kinds are Money's (unlocks and chapters are one kind), biggest first within an asset.
@@ -115,6 +119,8 @@ export default async function StatsPage() {
           ))}
         </section>
 
+        <ComingBack retention={retention} zone={zone} />
+
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
           <section className="card" style={{ gap: 4 }} data-testid="stats-orders">
             <span className="label">Group orders and goals filled</span>
@@ -130,7 +136,7 @@ export default async function StatsPage() {
 
         <section className="card" aria-labelledby="visits" style={{ gap: 6 }} data-testid="stats-visits">
           <h2 id="visits" className="label" style={{ margin: 0 }}>{visitTotal.toLocaleString("en-GB")} page {visitTotal === 1 ? "visit" : "visits"} in {monthName}</h2>
-          <span className="sub">{Number(payers[0]?.n ?? 0)} {Number(payers[0]?.n ?? 0) === 1 ? "person" : "people"} paid you this month{sources.length > 0 ? ` · most came from ${sources.slice(0, 2).map((s) => sourceName(s.source)).join(" and ")}` : ""}</span>
+          <span className="sub">{payersThisMonth} {payersThisMonth === 1 ? "person" : "people"} paid you this month{sources.length > 0 ? ` · most came from ${sources.slice(0, 2).map((s) => sourceName(s.source)).join(" and ")}` : ""}</span>
           <Link href="/home/supporters" className="see-all" data-testid="stats-supporters">See who supports you</Link>
           {sources.length > 0 && (
             <ul className="stat-bars">

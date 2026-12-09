@@ -434,6 +434,45 @@ html:has(.overlay-root), body:has(.overlay-root) { background: transparent !impo
 .week-bar { width: 100%; max-width: 28px; background: var(--matcha); border: 2px solid var(--ink); border-radius: 8px 8px 2px 2px; }
 .week-col:last-child .week-bar { background: var(--sakura); }
 .week-label { font-size: 10px; font-weight: 700; color: var(--sub); white-space: nowrap; }
+/* Who comes back (PLAN 10.3): two figures and a cohort table whose cells fill with matcha by share. */
+.coming-back { gap: 10px; }
+.coming-back-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.coming-back-jp { font-size: 12px; font-weight: 900; letter-spacing: .12em; color: var(--seal); }
+.coming-back-figures { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.coming-back-figures > div { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: var(--outline); border-radius: 18px; background: var(--matcha-light); }
+.coming-back-figures > div + div { background: var(--sakura-light); }
+.coming-back-figures strong { font-size: 26px; line-height: 1.1; }
+.coming-back-figures .sub { font-size: 12.5px; line-height: 1.35; }
+.cohort-wrap { overflow-x: auto; margin: 0 -4px; padding: 0 4px; }
+.cohort-table { width: 100%; border-collapse: separate; border-spacing: 3px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.cohort-table caption { text-align: left; font-size: 12.5px; padding: 0 0 6px 2px; }
+.cohort-table th { font-size: 11.5px; font-weight: 900; color: var(--sub); text-align: center; padding: 2px 0 4px; white-space: nowrap; }
+.cohort-table th abbr { text-decoration: none; }
+.cohort-table tbody th { text-align: left; color: var(--ink); font-size: 13px; padding: 0 6px 0 2px; }
+.cohort-table td { text-align: center; font-weight: 900; height: 34px; min-width: 32px; border-radius: 9px; }
+.cohort-cell { border: 2px solid var(--ink); background: color-mix(in srgb, var(--matcha) calc(var(--share, 0) * 100%), var(--white)); }
+.cohort-future { color: var(--sub); border: 2px dashed var(--fuji); }
+.cohort-none { color: var(--sub); font-weight: 700; background: var(--washi); }
+.cohort-table tr:has(.cohort-none) th, .cohort-table tr:has(.cohort-none) td { color: var(--sub); }
+.cohort-any { font-size: 12px; white-space: nowrap; padding: 0 2px; }
+.coming-back-empty { display: flex; flex-direction: column; gap: 10px; }
+.cohort-ghost { display: flex; flex-direction: column; gap: 4px; }
+.cohort-ghost-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.cohort-ghost-row span { height: 18px; border-radius: 7px; border: 2px dashed var(--fuji); background: var(--fuji-light); }
+/* Operator page (PLAN 10.3). */
+.op-figures { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.op-figures .card { gap: 2px; }
+.op-figures strong { font-size: 24px; line-height: 1.15; overflow-wrap: anywhere; }
+.op-figures .op-volume { font-size: 17px; }
+.op-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.op-table th { text-align: left; font-size: 11.5px; font-weight: 900; color: var(--sub); padding: 0 10px 8px 0; border-bottom: var(--outline); white-space: nowrap; }
+.op-table tbody th { color: var(--ink); font-size: 13px; padding: 10px 10px 10px 0; border-bottom: 2px dashed var(--fuji); }
+.op-table td { padding: 10px 10px 10px 0; border-bottom: 2px dashed var(--fuji); font-weight: 700; white-space: nowrap; }
+.op-table tbody tr:last-child > * { border-bottom: 0; }
+.op-vol span { display: block; }
+.op-mark { display: flex; flex-direction: column; gap: 10px; }
+.op-mark-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (min-width: 900px) { .op-figures { grid-template-columns: repeat(4, 1fr); } }
 
 /*
  * Creator dashboard on desktop (≥1100px): the wide screens (Home, Money, Stats, Invoices, Orders)

@@ -1,5 +1,6 @@
 import { AuthError, finishRegistration } from "@tsunagu/auth";
 import { db, jsonError, rp, setSession } from "@/lib/server";
+import { markIfSuiteAccount } from "@/lib/test-accounts";
 import { rememberTimeZone } from "@/lib/time-zone";
 
 export async function POST(request: Request) {
@@ -12,6 +13,8 @@ export async function POST(request: Request) {
     await setSession(s.token, s.expiresAt);
     // Quiet hours hold pushes until morning where this person is, from the first day.
     await rememberTimeZone(s.userId, body.timeZone, "set");
+    // Accounts the suites make are left out of the operator's numbers (PLAN 10.3).
+    await markIfSuiteAccount(s.userId, handle, request);
     return Response.json({ ok: true, handle });
   } catch (e) {
     if (e instanceof AuthError) return jsonError(e.code === "handle" ? 409 : 400, e.message);

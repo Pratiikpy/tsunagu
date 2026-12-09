@@ -1,0 +1,90 @@
+import { percent, type SupporterRetention } from "@tsunagu/core";
+
+type Props = { retention: SupporterRetention; zone: string };
+
+/** "Oct" for "2026-10", with the year when it is not this one's ("Dec 25"). */
+function monthLabel(key: string, thisYear: number): string {
+  const [y, m] = key.split("-").map(Number) as [number, number];
+  const name = new Intl.DateTimeFormat("en-GB", { month: "short", timeZone: "UTC" }).format(Date.UTC(y, m - 1, 1));
+  return y === thisYear ? name : `${name} ${String(y).slice(2)}`;
+}
+
+/**
+ * Who comes back (PLAN 10.3): returning supporters, the repeat rate and a monthly cohort table, all
+ * from paid support in her saved zone (`supporterRetention` in @tsunagu/core). People, not money:
+ * a fan who paid in CKB and RUSD is one person.
+ */
+export function ComingBack({ retention, zone }: Props) {
+  const { people, returning, repeatRate, cohorts, columns } = retention;
+  const thisYear = Number(cohorts.at(-1)?.month.slice(0, 4));
+  const offsets = Array.from({ length: columns }, (_, k) => k + 1);
+  const zoneNote = zone === "UTC" ? "Days and months are counted in UTC; set your time zone in Settings." : `Days and months are counted in your time zone, ${zone.replace(/_/g, " ")}.`;
+
+  return (
+    <section className="card coming-back" aria-labelledby="coming-back" data-testid="stats-coming-back">
+      <div className="coming-back-head">
+        <h2 id="coming-back" className="label" style={{ margin: 0 }}>Who comes back</h2>
+        <span lang="ja" className="coming-back-jp" aria-hidden="true">また来てね</span>
+      </div>
+
+      {people === 0 ? (
+        <div className="coming-back-empty" data-testid="stats-coming-back-empty">
+          <p className="sub" style={{ margin: 0 }}>
+            Nobody has paid you yet. Once they do, this shows who comes back: anyone who pays you on a second day counts as returning,
+            and each month gets a row with how many of that month&rsquo;s new supporters paid again in the months after.
+          </p>
+          <div className="cohort-ghost" aria-hidden="true">
+            {Array.from({ length: 3 }, (_, r) => (
+              <span key={r} className="cohort-ghost-row">{Array.from({ length: 5 }, (_, c) => <span key={c} style={{ opacity: c <= 3 - r ? 1 : 0.35 }} />)}</span>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="coming-back-figures">
+            <div data-testid="stats-returning">
+              <strong className="display">{returning}</strong>
+              <span className="sub">returning {returning === 1 ? "supporter" : "supporters"} of {people} {people === 1 ? "person" : "people"}</span>
+            </div>
+            <div data-testid="stats-repeat-rate">
+              <strong className="display">{percent(repeatRate)}</strong>
+              <span className="sub">repeat rate: paid you on two or more days</span>
+            </div>
+          </div>
+
+          <div className="cohort-wrap">
+            <table className="cohort-table" data-testid="stats-cohorts">
+              <caption className="sub">First paid in…, and how many paid again 1 to {columns} months later</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Month</th>
+                  <th scope="col">People</th>
+                  {offsets.map((k) => <th key={k} scope="col"><abbr title={`${k} ${k === 1 ? "month" : "months"} later`}>+{k}</abbr></th>)}
+                  <th scope="col">Again</th>
+                </tr>
+              </thead>
+              <tbody>
+                {cohorts.map((c) => (
+                  <tr key={c.month} data-month={c.month}>
+                    <th scope="row">{monthLabel(c.month, thisYear)}</th>
+                    <td>{c.people}</td>
+                    {c.again.map((n, k) => (
+                      n === null
+                        ? <td key={k} className="cohort-future"><span aria-label="not yet">·</span></td>
+                        : c.people === 0
+                          ? <td key={k} className="cohort-none">–</td>
+                          : <td key={k} className="cohort-cell" style={{ ["--share" as string]: n / c.people }}>{n}</td>
+                    ))}
+                    <td className="cohort-any">{c.people > 0 ? `${c.anyLater} · ${percent(c.anyLater / c.people)}` : "–"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {returning === 0 && <p className="sub" style={{ margin: 0 }}>No one has paid you on a second day yet.</p>}
+        </>
+      )}
+      <span className="sub">Counted from paid support only: money that went back is left out, and so are split shares, settle-ups and your own payments. {zoneNote}</span>
+    </section>
+  );
+}

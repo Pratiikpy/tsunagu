@@ -81,16 +81,38 @@ async function call(method: string, params: unknown[]): Promise<unknown> {
  * Ask the CCH for a Lightning invoice that pays this Fiber invoice (the creator's pocket's sha256
  * invoice in wBTC). The same invoice twice returns the same order (spike, case E).
  */
-export function receiveBtc(fiberInvoice: string): Promise<CchOrderView> {
-  return call("receive_btc", [{ fiber_pay_req: fiberInvoice }]) as Promise<CchOrderView>;
+export async function receiveBtc(fiberInvoice: string): Promise<CchOrderView> {
+  // The CCH's RPC gives its actor one second (fiber-lib rpc/cch.rs, TIMEOUT = 1000 ms) and answers
+  // "timeout" when the route check takes longer, as it does for a creator whose runtime is asleep;
+  // the actor carries on. The same invoice again returns that order (or finishes making it), so a
+  // timeout is asked again, a few times.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return (await call("receive_btc", [{ fiber_pay_req: fiberInvoice }])) as CchOrderView;
+    } catch (e) {
+      if (!(e instanceof CchError) || e.kind !== "refused" || !/timeout/i.test(e.message) || attempt >= RECEIVE_TRIES) throw e;
+      await new Promise((r) => setTimeout(r, RECEIVE_RETRY_MS * attempt));
+    }
+  }
 }
+const RECEIVE_TRIES = 6;
+const RECEIVE_RETRY_MS = 1000;
 
 /**
  * A take-out to Lightning: the CCH answers with a Fiber invoice in wBTC that the creator's pocket
  * pays, and pays her Lightning invoice once it is paid (spike, case J).
  */
-export function sendBtc(lightningInvoice: string, currency: string): Promise<CchOrderView> {
-  return call("send_btc", [{ btc_pay_req: lightningInvoice, currency }]) as Promise<CchOrderView>;
+export async function sendBtc(lightningInvoice: string, currency: string): Promise<CchOrderView> {
+  // As receive_btc: a one-second "timeout" while the CCH checks the Lightning route is asked again
+  // (the same invoice returns the same order, spike case E).
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return (await call("send_btc", [{ btc_pay_req: lightningInvoice, currency }])) as CchOrderView;
+    } catch (e) {
+      if (!(e instanceof CchError) || e.kind !== "refused" || !/timeout/i.test(e.message) || attempt >= RECEIVE_TRIES) throw e;
+      await new Promise((r) => setTimeout(r, RECEIVE_RETRY_MS * attempt));
+    }
+  }
 }
 
 /** The CCH's order for a payment hash. */

@@ -131,7 +131,8 @@ test("a fan pays with Lightning, with no account: awake, asleep, and refunded at
   await desk.page.getByTestId("pay-lightning").click();
   await expect(desk.page.getByTestId("ln-awaiting")).toBeVisible({ timeout: 60_000 });
   await desk.page.screenshot({ path: `e2e-shots/${info.project.name}-ln-05-awaiting-1440.png`, fullPage: true });
-  await desk.context.close();
+  // Nobody pays this one: it is the careless "expired invoice" case further down.
+  const unpaid = (await desk.page.getByTestId("ln-invoice").textContent())!.trim();
 
   const paid1 = await payInWallet(one.bolt11);
   expect(paid1.status).toBe("SUCCEEDED");
@@ -185,16 +186,13 @@ test("a fan pays with Lightning, with no account: awake, asleep, and refunded at
   await creator.page.goto("/home");
   await creator.page.waitForTimeout(27_000);
   const before3 = { pocket: await pocketSats(), fan: fanSats() };
-  // A second fan starts a checkout and never pays it: it expires with the refund below.
-  const late = await stranger(browser, info, errors, "late");
-  const five = await lightningTreat(late.page, creator.handle);
   const four = await lightningTreat(fan.page, creator.handle);
   const hash4 = await hashOf(four.bolt11);
   const paying4 = payInWallet(four.bolt11);
   await expect(fan.page.getByTestId("ln-waiting")).toBeVisible({ timeout: 120_000 });
   // While a payment waits for an away creator, no new invoice is made for her: making one would wake
   // her runtime and the hub would hand the waiting payment to it, stranding it for hours (ADR-50).
-  // (The same address also holds 3 unpaid checkouts by now; either refusal makes nothing.)
+  // (Either refusal, this one or the 3-unpaid-per-address limit, makes nothing.)
   const moreErrors: string[] = [];
   const more = await stranger(browser, info, moreErrors, "more");
   await more.page.goto(`/${creator.handle}/treat?pay=lightning`);
@@ -217,13 +215,13 @@ test("a fan pays with Lightning, with no account: awake, asleep, and refunded at
   expect(wallet("hold", hash4).state).toBe("CANCELED");
   expect(await pocketSats()).toBe(before3.pocket);
   expect(["refunded", "failed"]).toContain((await request(hash4))!.status);
-  // The unpaid one expired; paying it afterwards is refused, with nothing taken.
-  await expect(late.page.getByTestId("ln-expired")).toBeVisible({ timeout: (TTL_S + 120) * 1000 });
-  await late.page.screenshot({ path: `e2e-shots/${info.project.name}-ln-11-expired.png`, fullPage: true });
+  // The desktop checkout nobody paid has expired; paying it afterwards is refused, with nothing taken.
+  await expect(desk.page.getByTestId("ln-expired")).toBeVisible({ timeout: (TTL_S + 120) * 1000 });
+  await desk.page.screenshot({ path: `e2e-shots/${info.project.name}-ln-11-expired-1440.png`, fullPage: true });
   const lateBefore = fanSats();
-  expect((await payInWallet(five.bolt11)).status).not.toBe("SUCCEEDED");
+  expect((await payInWallet(unpaid)).status).not.toBe("SUCCEEDED");
   expect(fanSats()).toBe(lateBefore);
-  await late.context.close();
+  await desk.context.close();
 
   // ---- 4. The creator takes wBTC out to a Lightning wallet (send_btc). ----
   await serve(creator.page);

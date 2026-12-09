@@ -547,3 +547,46 @@ export const chapterPurchases = pgTable("chapter_purchases", {
   buyerUserId: uuid("buyer_user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
   ...stamps,
 }, (t) => [uniqueIndex("chapter_purchases_request_key").on(t.paymentRequestId), index("chapter_purchases_buyer_idx").on(t.buyerUserId, t.mediaAssetId)]);
+
+// ---- Getting started (PLAN 10.2) ----
+
+/**
+ * Where one person is in the guided start (make a wallet, get CKB, open the pocket), kept so they
+ * resume where they left. The wallet is the one that will fill their pocket: its address is public
+ * and is read only for its balance. The faucet claim is remembered so one account asks for test
+ * money once per retry window, not on every tap.
+ */
+export const onboarding = pgTable("onboarding", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  network: text("network").notNull(),
+  walletKind: text("wallet_kind"),
+  walletAddress: text("wallet_address"),
+  faucetClaimedAt: timestamp("faucet_claimed_at", { withTimezone: true }),
+  /** The faucet's own id for the claim. */
+  faucetClaimId: text("faucet_claim_id"),
+  ...stamps,
+}, (t) => [
+  check("onboarding_network", sql`${t.network} IN ('dev', 'testnet', 'mainnet')`),
+  check("onboarding_wallet_kind", sql`${t.walletKind} IS NULL OR ${t.walletKind} IN ('joyid', 'test-key', 'dev-funder')`),
+]);
+
+/**
+ * Every step of the guided start a person reached, finished or failed at, for the operator's
+ * drop-off by step (PLAN 10.3). "reached" and "done" are kept once per person and step; every
+ * failure is kept, with a short reason in our own words (never a raw error).
+ */
+export const onboardingEvents = pgTable("onboarding_events", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  step: text("step").notNull(),
+  outcome: text("outcome").notNull(),
+  network: text("network").notNull(),
+  detail: text("detail"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  check("onboarding_events_step", sql`${t.step} IN ('started', 'wallet', 'money', 'pocket', 'faucet', 'balance')`),
+  check("onboarding_events_outcome", sql`${t.outcome} IN ('reached', 'done', 'failed')`),
+  check("onboarding_events_network", sql`${t.network} IN ('dev', 'testnet', 'mainnet')`),
+  uniqueIndex("onboarding_events_once").on(t.userId, t.step, t.outcome).where(sql`${t.outcome} <> 'failed'`),
+  index("onboarding_events_step_idx").on(t.step, t.outcome),
+]);

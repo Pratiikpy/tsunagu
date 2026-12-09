@@ -71,4 +71,16 @@ describe("schema (applied to a real PostgreSQL)", () => {
     const n = await db.execute(sql`select count(*)::int as n from payment_requests where payment_hash in ('0x05','0x06')`);
     expect(n.rows[0]).toEqual({ n: 1 });
   });
+
+  test("the guided start keeps reached and done once per person and step, but every failure", async () => {
+    const [u] = await db.insert(s.users).values({ handle: "guide_person" }).returning();
+    const ev = (step: string, outcome: string) => db.insert(s.onboardingEvents).values({ userId: u!.id, step, outcome, network: "testnet" }).onConflictDoNothing();
+    await ev("wallet", "done"); await ev("wallet", "done");
+    await ev("faucet", "failed"); await ev("faucet", "failed");
+    const rows = await db.execute(sql`select step, outcome, count(*)::int as n from onboarding_events group by 1, 2 order by 1, 2`);
+    expect(rows.rows).toEqual([{ step: "faucet", outcome: "failed", n: 2 }, { step: "wallet", outcome: "done", n: 1 }]);
+    await expect(db.insert(s.onboardingEvents).values({ userId: u!.id, step: "dance", outcome: "done", network: "testnet" })).rejects.toThrow();
+    await expect(db.insert(s.onboarding).values({ userId: u!.id, network: "moon" })).rejects.toThrow();
+    await expect(db.insert(s.onboarding).values({ userId: u!.id, network: "testnet", walletKind: "metamask" })).rejects.toThrow();
+  });
 });

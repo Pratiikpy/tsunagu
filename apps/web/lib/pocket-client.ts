@@ -76,6 +76,10 @@ function makeApi(role: PocketRole): PocketApi {
       return { fundingLock: await get("funding-lock"), commitmentLock: await get("commitment-lock") };
     },
     sendTransaction: async (tx) => (await call("/api/hub/send-transaction", { tx }, undefined, role)) as string,
+    async hubChannelState(channelId) {
+      const r = await fetch(`/api/pocket/channel/${channelId}`, { headers });
+      return r.ok ? ((await r.json()) as { state: string | null }).state : null;
+    },
   };
 }
 

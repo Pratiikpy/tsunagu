@@ -83,6 +83,12 @@ export interface PocketApi {
    */
   sendTransaction?(tx: unknown): Promise<string>;
   /**
+   * The hub's own state for one of this pocket's channels. A pocket whose hub runtime slept while
+   * the hub closed the channel still sees it open in its own view for a long time; the hub's
+   * record says the truth (QA, 9 Dec). Optional: without it only the pocket's own view is used.
+   */
+  hubChannelState?(channelId: string): Promise<string | null>;
+  /**
    * The server's record of a request made for this pocket: on one of its pool hashes (an instant
    * sale), or on a fan's hash for a group-order hold, with the time the hold may last until.
    */
@@ -696,8 +702,16 @@ export class Pocket {
 
   /** Is this channel closed (money taken out), so a new one must be set up to pay again? */
   async isClosed(asset: AssetChoice = "ckb"): Promise<boolean> {
-    const name = (await this.channel(asset))?.state?.state_name;
-    return name === "Closed" || name === "ShuttingDown";
+    const c = await this.channel(asset);
+    const closing = (name: string | null | undefined) => name === "Closed" || name === "ShuttingDown";
+    if (closing(c?.state?.state_name)) return true;
+    // The pocket's own view can lag the hub by a long time after a close it didn't sign (a force
+    // close while its runtime slept): ask the hub's record too.
+    if (c?.channel_id && this.api.hubChannelState) {
+      const hub = await this.api.hubChannelState(c.channel_id).catch(() => null);
+      if (closing(hub)) return true;
+    }
+    return false;
   }
 
   /**

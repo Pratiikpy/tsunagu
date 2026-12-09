@@ -736,3 +736,19 @@ input[type="file"]::file-selector-button { height: 40px; margin-right: 10px; pad
 .timeline li[data-done="true"]:not(:last-child)::before { border-left: 2.4px solid var(--akane); opacity: 1; }
 .settings-head .settings-overlay { bottom: 16px; }
 .settings-head .settings-overlay h1 { font-size: 24px; line-height: 1.15; }
+/* Pay with Lightning (PLAN 10.1): the invoice as a QR on a washi tile, its text, and the sats. */
+.ln-card { gap: 12px; }
+.ln-qr { display: block; width: min(232px, 64vw); aspect-ratio: 1; margin: 2px auto 0; padding: 10px; box-sizing: border-box; background: var(--white); border: var(--outline); border-radius: 22px; box-shadow: var(--s1); line-height: 0; }
+.ln-qr svg { width: 100%; height: 100%; }
+.ln-qr:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.ln-invoice-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ln-invoice { flex: 1; min-width: 0; font-size: 11.5px; line-height: 1.35; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--yuzu-light); border: var(--outline); border-radius: 12px; padding: 8px 10px; }
+.ln-invoice-row .btn { width: auto; flex-shrink: 0; padding: 0 14px; }
+.ln-countdown { font-variant-numeric: tabular-nums; }
+.ln-away { display: block; padding: 10px 12px; border-radius: 16px; font-size: 13.5px; font-weight: 700; line-height: 1.4; }
+.ln-hash { width: auto; font-variant-numeric: tabular-nums; padding: 0 12px; }
+.ln-or { display: flex; align-items: center; gap: 10px; font-size: 12.5px; font-weight: 900; color: var(--sub); }
+.ln-or::before, .ln-or::after { content: ""; flex: 1; border-top: 2px dashed var(--sub); opacity: .45; }
+.btn.lightning { background: var(--yuzu); }
+.btn.lightning .bolt { font-family: var(--font-display); }
+.btc-panel .display { font-variant-numeric: tabular-nums; }

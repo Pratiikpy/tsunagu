@@ -7,7 +7,8 @@ import type { Pocket } from "@tsunagu/pocket";
 import { getPocket, pocketNow, spendable, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { PaymentFailed } from "../../_ui/PaymentFailed";
 import { WaitingNotice } from "../../_ui/WaitingNotice";
-import { buyUnlock, openUnlock } from "@/lib/unlock-client";
+import { buyUnlock, openLightningUnlock, openUnlock } from "@/lib/unlock-client";
+import { LightningCheckout, type LightningView } from "../../_ui/LightningCheckout";
 import { LocalPrice } from "../../_ui/LocalPrice";
 import { Svg } from "../../_ui/Svg";
 import { friendlyError, PersonError } from "@/lib/person-error";
@@ -28,13 +29,15 @@ type Props = {
   signedIn: boolean; isCreator: boolean; paid: boolean; settings: PocketSettings; rpId: string;
   /** What the price is in. */
   asset: AssetId;
+  /** The creator can receive Lightning payments now: anyone may unlock from a Lightning wallet, no sign-up. */
+  lightning?: boolean;
 };
 
 const KIND_LABEL: Record<UnlockKind, string> = { video: "Video", audio: "Audio", image: "Photo", file: "File" };
 const sizeLabel = (n: number) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 /** Pay, then the file opens in this browser: the key comes from the payment's own secret. */
-export function UnlockView({ asset, handle, name, blockId, title, description, cover, price, kind, fileName, bytes, signedIn, isCreator, paid: wasPaid, settings, rpId }: Props) {
+export function UnlockView({ asset, handle, name, blockId, title, description, cover, price, kind, fileName, bytes, signedIn, isCreator, paid: wasPaid, settings, rpId, lightning = false }: Props) {
   const [paid, setPaid] = useState(wasPaid);
   const [opened, setOpened] = useState<{ url: string; mime: string; fileName: string } | null>(null);
   const [step, setStep] = useState<string | null>(null);
@@ -47,6 +50,23 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
   const payingPocket = useRef<Pocket | null>(null);
   const cost = formatAmount(BigInt(price), asset);
   useEffect(() => () => { if (opened) URL.revokeObjectURL(opened.url); }, [opened]);
+
+  /** Unlocking with Bitcoin Lightning (PLAN 10.1), with no pocket. */
+  const [withLightning, setWithLightning] = useState(false);
+
+  /** Paid with Lightning: the file opens here from the payment's secret. */
+  async function onLightningPaid(view: LightningView) {
+    setPaid(true);
+    if (!view.unlock) { setError("Paid. The file's key isn't ready yet: reload this page in a moment to open it."); return; }
+    try {
+      setStep("Opening…");
+      setOpened(await openLightningUnlock(view.paymentHash, view.unlock));
+      setStep(null);
+    } catch (e) {
+      setStep(null);
+      setError(friendlyError(e, "That didn't open. Try again."));
+    }
+  }
 
   const pocketLoader = () => unlockKitKey(rpId).then((k) => getPocket(settings, k, false));
 
@@ -161,6 +181,9 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
             {!paid && <li><span className="dot-icon yuzu"><Svg svg={FILE_SMALL} /></span>{fileName}</li>}
           </ul>
         )}
+        {withLightning && !opened && (
+          <LightningCheckout name={name} what={`${title} (unlock)`} request={{ kind: "unlock", blockId }} onBack={() => setWithLightning(false)} onPaid={(v) => { void onLightningPaid(v); }} />
+        )}
         {pending && <WaitingNotice requestId={pending.id} name={name} amount={cost} onFinal={(o) => { void onPendingFinal(o); }} />}
         {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
         {error && <div className="alert" role="alert">{error}</div>}
@@ -168,10 +191,20 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
           {/* The price is shown to everyone; only who pays for it differs (QA area H). */}
           {!paid && !opened && !isCreator && <div className="kv"><span>{signedIn ? `1 × ${cost} from your pocket` : `Unlocks for ${cost}`}</span><LocalPrice shannons={price} asset={asset} /></div>}
           {isCreator ? <p className="hint">This is your own unlock.</p>
+            : opened || withLightning ? null
+            : !signedIn && lightning ? null
             : !signedIn ? <Link href={`/start?next=${encodeURIComponent(`/${handle}/unlock?b=${blockId}`)}`} className="btn">Get a Tsunagu pocket to unlock</Link>
-            : opened ? null
             : paid ? <button type="button" className="btn" disabled={Boolean(step)} onClick={handleOpen}><Svg svg={PLAY_SMALL} />Open it</button>
             : <button type="button" className="btn" disabled={Boolean(step)} onClick={handleBuy}><Svg svg={LOCK} />Unlock for {cost}</button>}
+          {lightning && !isCreator && !paid && !opened && !withLightning && (
+            <>
+              {signedIn && <span className="ln-or" aria-hidden="true">or</span>}
+              <button type="button" className="btn lightning" data-testid="pay-lightning" disabled={Boolean(step)} onClick={() => setWithLightning(true)}>
+                <span className="bolt" aria-hidden="true">⚡</span>Unlock for {cost} with Lightning
+              </button>
+              <p className="hint" style={{ margin: 0 }}>From any Bitcoin Lightning wallet: no sign-up, no pocket. It opens right here.{!signedIn && <> Or <Link href={`/start?next=${encodeURIComponent(`/${handle}/unlock?b=${blockId}`)}`}>get a pocket</Link>.</>}</p>
+            </>
+          )}
         </div>
       </main>
     </>

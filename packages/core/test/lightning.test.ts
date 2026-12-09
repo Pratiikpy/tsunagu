@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  cchFanPaid, cchFee, cchNumber, cchOrderProblem, lightningAmountProblem, lightningFanState, lightningFinal, lightningInvoiceTerms,
+  cchFanPaid, cchFee, cchNumber, cchOrderProblem, cchPayerStatus, lightningAmountProblem, lightningFanState, lightningFinal, lightningInvoiceTerms,
   LIGHTNING_FINAL_EXPIRY_DELTA_MS, LIGHTNING_MAX_FINAL_EXPIRY_DELTA_MS, satsFor,
 } from "../src/lightning.js";
 import { ASSET_INFO, assetOf, formatAmount, formatUnits, priceAssetOf } from "../src/assets.js";
@@ -130,6 +130,15 @@ describe("what the fan sees", () => {
   it("keeps a paid fan on its way while the creator's side is still settling, until the expiry", () => {
     expect(lightningFanState({ ...base, cch: "OutgoingInFlight", fanPaid: true, request: "failed" })).toBe("on-its-way");
     expect(lightningFanState({ ...base, cch: "OutgoingInFlight", fanPaid: true, request: "failed", expired: true })).toBe("refunded");
+  });
+  it("reads the CCH's order as the payer's side of the request, failing only on the order's own Failed", () => {
+    expect(cchPayerStatus("Pending")).toBeNull();
+    expect(cchPayerStatus("IncomingAccepted")).toBe("Inflight");
+    expect(cchPayerStatus("OutgoingInFlight")).toBe("Inflight");
+    expect(cchPayerStatus("OutgoingSuccess")).toBe("Success");
+    expect(cchPayerStatus("Success")).toBe("Success");
+    expect(cchPayerStatus("Failed")).toBe("Failed");
+    expect(cchPayerStatus(undefined)).toBeNull();
   });
   it("knows which states are final and when the fan's money is held", () => {
     expect(["paid", "refunded", "expired"].every((s) => lightningFinal(s as never))).toBe(true);

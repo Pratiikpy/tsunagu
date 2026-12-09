@@ -9,6 +9,7 @@ import { PaymentFailed } from "../../_ui/PaymentFailed";
 import { Svg } from "../../_ui/Svg";
 import { LocalTime } from "../../_ui/LocalTime";
 import { LocalPrice } from "../../_ui/LocalPrice";
+import { LightningCheckout } from "../../_ui/LightningCheckout";
 import { friendlyError } from "@/lib/person-error";
 
 type State =
@@ -18,7 +19,9 @@ type State =
   | { kind: "paid"; receipt: string | null }
   | { kind: "returned"; pocketNow: bigint | null }
   | { kind: "not-enough"; have: bigint }
-  | { kind: "error"; message: string; needsPocket: boolean };
+  | { kind: "error"; message: string; needsPocket: boolean }
+  /** Paying with Bitcoin Lightning instead of a pocket (PLAN 10.1). */
+  | { kind: "lightning" };
 
 const POLL_MS = 3000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -30,7 +33,9 @@ export interface TipJar { id: string; title: string; amounts: string[]; anyAmoun
 
 type Props = { handle: string; name: string; jar: TipJar; settings: PocketSettings; rpId: string; closeIcon: string; heartIcon: string;
   /** A visitor who isn't signed in is shown how to get a pocket, as the shop and audio pages do (QA area C, finding 2). */
-  signedIn: boolean };
+  signedIn: boolean;
+  /** The creator can receive Lightning payments now: anyone may pay from a Lightning wallet, no sign-up. */
+  lightning?: boolean };
 
 /** Typed amount → shannons, or null when it is not a valid amount for a tip. */
 function typedAmount(text: string): bigint | null {
@@ -43,7 +48,7 @@ function typedAmount(text: string): bigint | null {
 }
 
 /** Choose an amount, add a note, pay from the visitor's own pocket, then confirm with the server. */
-export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heartIcon, signedIn }: Props) {
+export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heartIcon, signedIn, lightning = false }: Props) {
   const fmt = (v: bigint): string => formatAmount(v, jar.asset);
   const sym = ASSET_INFO[jar.asset].symbol;
   const offered = jar.amounts.map((a) => BigInt(a));
@@ -104,6 +109,21 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
   const close = (
     <Link href={`/${handle}`} aria-label={`Close and go back to ${name}'s page`} className="round-btn press sheet-close"><Svg svg={closeIcon} /></Link>
   );
+
+  if (state.kind === "lightning") {
+    return (
+      <>
+        {close}
+        <div className="sheet-title">
+          <h1 className="display">{jar.title}</h1>
+          <p>A {formatPrice(amount, jar.asset)} treat for {name}, paid from your Lightning wallet.</p>
+        </div>
+        <LightningCheckout name={name} what={`a ${formatPrice(amount, jar.asset)} treat`} onBack={() => setState({ kind: "idle" })}
+          request={{ kind: "tip", handle, blockId: jar.id, price: amount.toString(), asset: jar.asset, ...(jar.messages && note.trim() ? { message: note.trim() } : {}) }}
+          paidExtra={jar.thankYou ? <p className="thank-you" data-testid="thank-you">&ldquo;{jar.thankYou}&rdquo; <span>— {name}</span></p> : undefined} />
+      </>
+    );
+  }
 
   if (state.kind === "waiting") {
     return (
@@ -217,7 +237,16 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
         <button type="button" className="btn" onClick={handleSend} disabled={busy || amount === 0n}>
           <Svg svg={heartIcon} />{amount > 0n ? `Send ${formatPrice(amount, jar.asset)} treat` : "Choose an amount"}
         </button>
-      ) : <Link href="/start" className="btn"><Svg svg={heartIcon} />Get a pocket to send a treat</Link>}
+      ) : !lightning ? <Link href="/start" className="btn"><Svg svg={heartIcon} />Get a pocket to send a treat</Link> : null}
+      {lightning && (
+        <>
+          {signedIn && <span className="ln-or" aria-hidden="true">or</span>}
+          <button type="button" className="btn lightning" data-testid="pay-lightning" onClick={() => setState({ kind: "lightning" })} disabled={busy || amount === 0n}>
+            <span className="bolt" aria-hidden="true">⚡</span>{amount > 0n ? `Pay ${formatPrice(amount, jar.asset)} with Lightning` : "Pay with Lightning"}
+          </button>
+          <p className="hint" style={{ marginTop: -2 }}>From any Bitcoin Lightning wallet: no sign-up, no pocket.{!signedIn && <> Or <Link href="/start">get a pocket</Link> to pay in {sym}.</>}</p>
+        </>
+      )}
       {jar.messages && <p className="hint" style={{ marginTop: -2 }}>Your note goes on {name}&apos;s thank-you wall.</p>}
     </>
   );

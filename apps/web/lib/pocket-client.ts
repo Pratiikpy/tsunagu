@@ -12,6 +12,21 @@ export interface PocketSettings {
   testWallet: boolean;
   /** RUSD's type script on this network, or null where RUSD isn't available. */
   rusd: Script | null;
+  /** wBTC's type script (Lightning payments, PLAN 10.1), or null where Lightning isn't set up. */
+  wbtc?: Script | null;
+}
+
+/** What each pocket token is called on its channel record (the name the pocket opened it under). */
+const TOKEN_NAMES = { rusd: "RUSD", wbtc: "wBTC" } as const;
+
+/**
+ * The token the pocket holds wBTC in, for Lightning payments (PLAN 10.1): on the dev chain the XUDT
+ * instance the server names. On testnet no wBTC is pinned in the pocket package yet (gate b, NOT
+ * VERIFIED), so it is off there rather than trusted from the server alone.
+ */
+export function wbtcAsset(settings: PocketSettings): PocketAsset | null {
+  if (!settings.wbtc || settings.network !== "dev") return null;
+  try { return devTokenAsset(settings.wbtc, TOKEN_NAMES.wbtc); } catch { return null; }
 }
 
 /**
@@ -30,8 +45,8 @@ export function rusdAsset(settings: PocketSettings): PocketAsset | null {
 /** The pocket channel a payment in this asset goes through. */
 export function assetChoice(settings: PocketSettings, asset: AssetId): AssetChoice {
   if (asset === "ckb") return "ckb";
-  const token = rusdAsset(settings);
-  if (!token) throw new PersonError("Payments in RUSD aren't available here.");
+  const token = asset === "wbtc" ? wbtcAsset(settings) : rusdAsset(settings);
+  if (!token) throw new PersonError(asset === "wbtc" ? "Lightning payments aren't available here." : "Payments in RUSD aren't available here.");
   return token;
 }
 
@@ -59,11 +74,11 @@ function makeApi(role: PocketRole): PocketApi {
       const r = await fetch("/api/pocket/kit", { method: "PUT", headers, body: JSON.stringify(sealed) });
       if (!r.ok) throw new PersonError("Your backup could not be saved, so nothing was signed. Please try again.");
     },
-    async uploadHashes(hashes) {
-      await call("/api/pocket/hash-pool", { hashes }, undefined, role);
+    async uploadHashes(hashes, algorithm) {
+      await call("/api/pocket/hash-pool", { hashes, ...(algorithm ? { algorithm } : {}) }, undefined, role);
     },
-    async unusedHashes() {
-      const r = await fetch("/api/pocket/hash-pool", { headers });
+    async unusedHashes(algorithm) {
+      const r = await fetch(`/api/pocket/hash-pool${algorithm ? `?algorithm=${algorithm}` : ""}`, { headers });
       if (!r.ok) throw new Error("Could not read the payment pool");
       return ((await r.json()) as { unused: number }).unused;
     },
@@ -202,7 +217,8 @@ export async function getPocket(settings: PocketSettings, kitKey: CryptoKey, cre
   const api = makeApi(role);
   installHost(api, signer);
   const wasm = await loadWasm();
-  const config = { lspNodeId: settings.lspNodeId, platformFeeBasisPoints: settings.platformFeeBasisPoints, kitKey, chain: settings.network === "dev" ? "dev" as const : "testnet" as const };
+  const config = { lspNodeId: settings.lspNodeId, platformFeeBasisPoints: settings.platformFeeBasisPoints, kitKey, chain: settings.network === "dev" ? "dev" as const : "testnet" as const,
+    lightningAsset: wbtcAsset(settings)?.typeScript ?? null };
   const existing = await Pocket.open(wasm, api, meta, config);
   if (existing || !create) return existing;
   return Pocket.create(wasm, api, meta, config);
@@ -335,7 +351,7 @@ async function waitForChannel(pocket: Pocket, asset: AssetChoice): Promise<"read
   await pocket.settle(async () => {
     const ch = await pocket.channel(asset);
     if (ch?.state?.state_name === "ChannelReady") { outcome = "ready"; return true; }
-    const id = asset === "ckb" ? pocket.channelId : pocket.tokenChannelId;
+    const id = asset === "ckb" ? pocket.channelId : pocket.tokenChannelIdOf(asset);
     if (ch?.state?.state_name === "Closed" || (id && (await openingFailed(id)))) { outcome = "aborted"; return true; }
     return Date.now() - start > READY_LIMIT_MS;
   }, READY_LIMIT_MS + 5_000);
@@ -362,13 +378,19 @@ export async function tip(pocket: Pocket, handle: string, blockId: string, price
  */
 export function payingChannel(pocket: Pocket, asset: AssetId): AssetChoice {
   if (asset === "ckb") return "ckb";
-  if (!pocket.tokenAsset) throw new PersonError("This is paid in RUSD. Add RUSD to your pocket first, then come back.");
-  return pocket.tokenAsset;
+  const held = heldToken(pocket, asset);
+  if (!held) throw new PersonError(asset === "wbtc" ? "Your pocket holds no wBTC yet." : "This is paid in RUSD. Add RUSD to your pocket first, then come back.");
+  return held;
+}
+
+/** The pocket's channel token for a token asset, by the name it was opened under; null when it holds none. */
+export function heldToken(pocket: Pocket, asset: "rusd" | "wbtc"): PocketAsset | null {
+  return pocket.tokenAssets.find((a) => a.name === TOKEN_NAMES[asset]) ?? null;
 }
 
 /** What this pocket can spend now in `asset` (0 when it has no ready channel in it). */
 export async function spendable(pocket: Pocket, asset: AssetId): Promise<bigint> {
-  if (asset !== "ckb" && !pocket.tokenAsset) return 0n;
+  if (asset !== "ckb" && !heldToken(pocket, asset)) return 0n;
   const channel = payingChannel(pocket, asset);
   const ch = await pocket.channel(channel);
   return ch?.state?.state_name === "ChannelReady" ? ((await pocket.balance(channel))?.spendable ?? 0n) : 0n;
@@ -380,7 +402,7 @@ export async function spendable(pocket: Pocket, asset: AssetId): Promise<bigint>
  */
 export async function pocketNow(pocket: Pocket, asset: AssetChoice | AssetId): Promise<bigint | null> {
   try {
-    const channel = asset === "ckb" || asset === "rusd" ? payingChannel(pocket, asset) : asset;
+    const channel = asset === "ckb" || asset === "rusd" || asset === "wbtc" ? payingChannel(pocket, asset) : asset;
     return (await pocket.balance(channel))?.spendable ?? null;
   } catch {
     return null;
@@ -396,7 +418,7 @@ export async function pocketNow(pocket: Pocket, asset: AssetChoice | AssetId): P
  * (Pending) as soon as the server sees it held for a payee who is away, instead of after the whole wait.
  */
 export async function payRequest(pocket: Pocket, j: { invoice: string; paymentHash: string; price: string; payAsset?: string | null; id?: string }): Promise<PayOutcome> {
-  const asset: AssetId = j.payAsset === "rusd" ? "rusd" : "ckb";
+  const asset: AssetId = j.payAsset === "rusd" ? "rusd" : j.payAsset === "wbtc" ? "wbtc" : "ckb";
   if (asset !== "ckb") {
     const have = await spendable(pocket, asset);
     if (have < BigInt(j.price)) throw new PersonError(`Your pocket has ${formatAmount(have, asset)} ready; this needs ${formatAmount(BigInt(j.price), asset)}. Add RUSD to your pocket first.`);
@@ -427,10 +449,11 @@ export async function devFundReserve(lock: Script, shannons: bigint): Promise<st
  * wallet pays the tokens, the channel's CKB reserve and, first, the pocket's CKB fee reserve. On the
  * dev chain Fiber's fixture node is the wallet; elsewhere the person's own wallet.
  */
-export async function openTokenFunded(pocket: Pocket, settings: PocketSettings, tokenAmount: bigint, onStep: (step: string) => void, wallet?: FundingSource): Promise<void> {
-  const asset = rusdAsset(settings);
-  if (!asset) throw new PersonError("RUSD isn't available on this network.");
-  if (!wallet && !settings.devChain) throw new PersonError("Connect your CKB wallet first. Your RUSD comes from it.");
+export async function openTokenFunded(pocket: Pocket, settings: PocketSettings, tokenAmount: bigint, onStep: (step: string) => void, wallet?: FundingSource, token: "rusd" | "wbtc" = "rusd"): Promise<void> {
+  const asset = token === "wbtc" ? wbtcAsset(settings) : rusdAsset(settings);
+  const name = TOKEN_NAMES[token];
+  if (!asset) throw new PersonError(`${name} isn't available on this network.`);
+  if (!wallet && !settings.devChain) throw new PersonError(`Connect your CKB wallet first. Your ${name} comes from it.`);
   // The hub can refuse to sign its side after the wallet signed (ADR-27). Nothing of the person's
   // moves then, and the pocket's own half of that opening never reads Closed, so the hub's record
   // of the failure is what says to try again, replacing the failed opening.
@@ -440,11 +463,16 @@ export async function openTokenFunded(pocket: Pocket, settings: PocketSettings, 
     await openTokenOnce(pocket, asset, tokenAmount, onStep, wallet, failedOpening);
     onStep("Waiting for the network to confirm…");
     const outcome = await waitForChannel(pocket, asset);
-    if (outcome === "ready") return;
-    if (outcome === "slow") throw new PersonError("The network has not confirmed your RUSD pocket yet. Your money is safe; check again in a few minutes.");
-    failedOpening = pocket.tokenChannelId ?? undefined;
+    if (outcome === "ready") {
+      // A wBTC channel is what Lightning payments arrive in: publish its sha256 hashes at once, so
+      // fans can pay with Lightning while the creator is away.
+      if (token === "wbtc") await pocket.fillLightningPool().catch(() => undefined);
+      return;
+    }
+    if (outcome === "slow") throw new PersonError(`The network has not confirmed your ${name} pocket yet. Your money is safe; check again in a few minutes.`);
+    failedOpening = pocket.tokenChannelIdOf(asset) ?? undefined;
   }
-  throw new PersonError("The network didn't accept your RUSD pocket. Nothing was taken; try again in a few minutes.");
+  throw new PersonError(`The network didn't accept your ${name} pocket. Nothing was taken; try again in a few minutes.`);
 }
 
 async function openTokenOnce(pocket: Pocket, asset: PocketAsset, tokenAmount: bigint, onStep: (step: string) => void, wallet: FundingSource | undefined, replacingFailedOpening: string | undefined): Promise<void> {

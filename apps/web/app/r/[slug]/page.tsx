@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, eq, ne } from "drizzle-orm";
 import { assetOf, formatAmount } from "@tsunagu/core";
-import { campaignParticipants, campaigns, messages, paymentRequests, receipts, users } from "@tsunagu/db";
+import { campaignParticipants, campaigns, lightningOrders, messages, paymentRequests, receipts, users } from "@tsunagu/db";
 import { db } from "@/lib/server";
 import { payoutsFor } from "@/lib/splits";
 import { LocalPrice, type Rates } from "../../_ui/LocalPrice";
@@ -44,7 +44,17 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
   // is up to the app's node's fee settings, capped at the fee budget the quote offered. Only the cap
   // is known here, so it is named as one (QA area E, finding 7: "Paid 0.1" while the app paid 0.09999).
   const byApp = s.purpose === "api_call";
-  const rows: Array<[string, ReactNode]> = [
+  // Paid with Bitcoin Lightning (PLAN 10.1): the fan's wallet paid the sats plus the bridge's fee,
+  // and the payment's hash is what the fan's wallet proves it with (its preimage hashes to it).
+  const [ln] = await db.select({ total: lightningOrders.amountSats, fee: lightningOrders.feeSats, priceAsset: lightningOrders.priceAsset, priceAmount: lightningOrders.priceAmount })
+    .from(lightningOrders).where(eq(lightningOrders.paymentRequestId, r.paymentRequestId));
+  const rows: Array<[string, ReactNode]> = ln ? [
+    ["Item", item],
+    ["Priced at", formatAmount(ln.priceAmount, assetOf(ln.priceAsset))],
+    ["Paid with Lightning", formatAmount(ln.total, "wbtc")],
+    ["Lightning bridge fee", formatAmount(ln.fee, "wbtc")],
+    ["Payment hash", <code key="h" style={{ fontSize: 11, wordBreak: "break-all" }} data-testid="receipt-hash">{q?.paymentHash}</code>],
+  ] : [
     ["Item", item],
     ["Paid", byApp ? `At most ${formatAmount(total, asset)}` : formatAmount(total, asset)],
     ["Tsunagu fee", byApp ? `At most ${formatAmount(BigInt(s.fee), asset)}, as routing` : formatAmount(BigInt(s.fee), asset)],
@@ -54,6 +64,8 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
     ["Time", <LocalTime key="t" iso={new Date(s.paidAt).toISOString()} style="fullDateTime" />],
     ["Receipt no.", slug],
   ];
+  if (ln) rows.push(["From", r.payerLabel === "Someone" ? "A Lightning wallet" : r.payerLabel], ["To", payeeName],
+    ["Time", <LocalTime key="t" iso={new Date(s.paidAt).toISOString()} style="fullDateTime" />], ["Receipt no.", slug]);
   return (
     <div className="phone receipt-page">
       <Svg svg={fillPattern(RECEIPT[0])} />
@@ -69,7 +81,9 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
           <p className="ticket-sub">{payeeName} received</p>
           <h1 className="display ticket-amount" data-testid="receipt-amount">{formatAmount(BigInt(s.amount), asset)}</h1>
           {/* CKB's worth moves, so its rate at the time is named; RUSD is pegged to the dollar. */}
-          {quote && (asset === "rusd"
+          {quote && asset === "wbtc"
+            ? <p className="ticket-sub" data-testid="receipt-local"><LocalPrice shannons={BigInt(s.amount)} rates={quote} asset={asset} prefix="Worth " /> when paid, at {quote.source}&apos;s rate. Paid in Bitcoin over Lightning; received as wBTC.</p>
+            : quote && (asset === "rusd"
             ? <p className="ticket-sub" data-testid="receipt-local"><LocalPrice shannons={BigInt(s.amount)} rates={quote} asset={asset} prefix="Worth " suffix="." /> One RUSD is pegged to one US dollar.</p>
             : <p className="ticket-sub" data-testid="receipt-local"><LocalPrice shannons={BigInt(s.amount)} rates={quote} asset={asset} prefix="Worth " /> when paid, at {quote.source}&apos;s rate</p>)}
           {byApp && <p className="ticket-sub" data-testid="receipt-app-fee">An app paid {payeeName}&apos;s {formatAmount(BigInt(s.amount), asset)} plus a routing fee its own node chose, never more than {formatAmount(BigInt(s.fee), asset)}.</p>}

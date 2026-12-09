@@ -1,5 +1,5 @@
 import { aliasedTable, and, desc, eq, inArray, or } from "drizzle-orm";
-import { assetOf, ASSET_INFO, exportDirection, exportTimestamp, exportWorth, formatUnits, toCsv, worthInCurrency } from "@tsunagu/core";
+import { assetOf, ASSET_INFO, exportDirection, exportTimestamp, exportWorth, formatUnits, toCsv, worthInCurrency, type AssetId } from "@tsunagu/core";
 import { paymentRequests, receipts, users } from "@tsunagu/db";
 import { purposeLabel } from "@/lib/purposes";
 import { RATE_CURRENCIES, type RateCurrency, type Rates } from "@/lib/rates";
@@ -15,7 +15,7 @@ function what(purpose: string, status: string): string {
 const EXPORT_LIMIT = 50_000;
 
 /** An amount as a plain decimal a spreadsheet reads as a number (no thousands separators). */
-const plain = (units: bigint): string => formatUnits(units).replace(/,/g, "");
+const plain = (units: bigint, asset: AssetId = "ckb"): string => formatUnits(units, asset).replace(/,/g, "");
 
 /**
  * Every payment the signed-in person received or sent, as a CSV for their records or taxes: when,
@@ -53,13 +53,13 @@ export async function GET(request: Request) {
       const received = r.payeeUserId === user.id;
       const gross = r.amount + r.fee;
       const asset = assetOf(r.asset);
-      const worthNow = worthInCurrency(gross, asset, (r.quote as Rates | null)?.perCkb, currency);
+      const worthNow = worthInCurrency(gross, asset, (r.quote as Rates | null)?.perCkb, currency, (r.quote as Rates | null)?.perBtc);
       const worth = worthNow === null ? "" : exportWorth(worthNow);
       const status = r.status === "paid" ? "paid" : r.status === "held" ? "held" : "refunded";
       return [
         exportTimestamp(r.at, zone), exportDirection(received, status), what(r.purpose, r.status),
         received ? (r.payerLabel ?? r.payerHandle ?? "Someone") : (r.payeeHandle ?? "Someone"),
-        plain(gross), plain(r.fee), plain(received ? r.amount : gross), worth,
+        plain(gross, asset), plain(r.fee, asset), plain(received ? r.amount : gross, asset), worth,
         r.status === "paid" ? "Paid" : r.status === "held" ? "Held" : "Refunded", r.slug ? `${origin}/r/${r.slug}` : "", r.hash, ASSET_INFO[asset].symbol,
       ];
     }),

@@ -1,7 +1,7 @@
 "use client";
 
 import { formatAmount, formatCkb, HELD_LABEL } from "@tsunagu/core";
-import { TakeOutBlocked, TOKEN_FEE_RESERVE_SHANNONS, tokenChannelCkbReserve, type Pocket, type PocketBalances, type Script } from "@tsunagu/pocket";
+import { TakeOutBlocked, TOKEN_FEE_RESERVE_SHANNONS, tokenBalanceOf, tokenChannelCkbReserve, type Pocket, type PocketBalances, type Script } from "@tsunagu/pocket";
 import { useState, type ReactNode } from "react";
 import { friendlyError, openTokenFunded, rusdAsset, type PocketSettings } from "@/lib/pocket-client";
 import type { FundingSource } from "@/lib/wallet";
@@ -39,9 +39,11 @@ export function RusdPanel({ pocket, settings, balances, wallet, approval, onChan
   const [view, setView] = useState<View>({ kind: "idle" });
   const [amount, setAmount] = useState(RUSD_CHOICES[0] as bigint);
   if (!asset) return null;
-  const token = balances?.token?.ready ? balances.token : null;
+  // The RUSD channel among the pocket's token channels (it may hold wBTC beside it, PLAN 10.1).
+  const held = tokenBalanceOf(balances, asset);
+  const token = held?.ready ? held : null;
   // Opened but not confirmed yet (this page keeps signing until it is): not spendable so far.
-  const opening = Boolean(balances?.token && !balances.token.closed && !balances.token.ready);
+  const opening = Boolean(held && !held.closed && !held.ready);
   const keeps = tokenChannelCkbReserve(TYPICAL_LOCK, asset);
 
   async function handleAdd() {
@@ -81,7 +83,7 @@ export function RusdPanel({ pocket, settings, balances, wallet, approval, onChan
           {token.balance.held > 0n && <div className="kv"><span>{HELD_LABEL}</span><strong>{formatAmount(token.balance.held, "rusd")}</strong></div>}
           {token.balance.onTheWay > 0n && <div className="kv"><span>On its way</span><strong>{formatAmount(token.balance.onTheWay, "rusd")}</strong></div>}
           <p className="sub" style={{ margin: 0 }}>
-            {formatCkb(balances?.tokenChannelCkbLocked ?? 0n)} CKB and a {formatCkb(balances?.feeReserve ?? 0n)} CKB fee reserve stay set aside while you hold RUSD; both come back when you take it out.
+            {formatCkb(token.ckbLocked)} CKB and a {formatCkb(balances?.feeReserve ?? 0n)} CKB fee reserve stay set aside while you hold RUSD; both come back when you take it out.
           </p>
           {view.kind === "confirm-out" ? (
             <>

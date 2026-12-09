@@ -1,17 +1,22 @@
 import "server-only";
 
 /**
- * CKB's price in local currencies, for showing amounts in people's own money (ADR-9, as amended).
+ * CKB's price in local currencies, for showing amounts in people's own money (ADR-9, as amended),
+ * and Bitcoin's, for pricing a Lightning payment in sats (PLAN 10.1).
  * Fetched server side from CoinGecko's public price endpoint, with no user data, cached for ten
  * minutes; if the source is down, the last good rates stay in use for up to a day, then none.
  */
 export const RATE_CURRENCIES = ["usd", "eur", "gbp", "jpy", "krw", "php", "idr", "thb", "vnd", "myr", "sgd", "inr"] as const;
 export type RateCurrency = (typeof RATE_CURRENCIES)[number];
-export interface Rates { source: string; at: string; perCkb: Partial<Record<RateCurrency, number>> }
+export interface Rates {
+  source: string; at: string; perCkb: Partial<Record<RateCurrency, number>>;
+  /** Bitcoin's price in the same currencies; absent when the source didn't give it. */
+  perBtc?: Partial<Record<RateCurrency, number>>;
+}
 
 const FRESH_MS = 10 * 60_000;
 const STALE_LIMIT_MS = 24 * 60 * 60_000;
-const SOURCE = `https://api.coingecko.com/api/v3/simple/price?ids=nervos-network&vs_currencies=${RATE_CURRENCIES.join(",")}`;
+const SOURCE = `https://api.coingecko.com/api/v3/simple/price?ids=nervos-network,bitcoin&vs_currencies=${RATE_CURRENCIES.join(",")}`;
 
 /**
  * One cache per server process. Next.js bundles pages and API routes as separate module instances,
@@ -25,14 +30,19 @@ async function fetchRates(): Promise<Rates | null> {
   try {
     const r = await fetch(SOURCE, { signal: AbortSignal.timeout(8000), headers: { accept: "application/json" } });
     if (!r.ok) return null;
-    const j = (await r.json()) as { "nervos-network"?: Record<string, unknown> };
-    const raw = j["nervos-network"] ?? {};
-    const perCkb: Partial<Record<RateCurrency, number>> = {};
-    for (const c of RATE_CURRENCIES) {
-      const v = raw[c];
-      if (typeof v === "number" && Number.isFinite(v) && v > 0) perCkb[c] = v;
-    }
-    return Object.keys(perCkb).length ? { source: "CoinGecko", at: new Date().toISOString(), perCkb } : null;
+    const j = (await r.json()) as { "nervos-network"?: Record<string, unknown>; bitcoin?: Record<string, unknown> };
+    const prices = (raw: Record<string, unknown>) => {
+      const out: Partial<Record<RateCurrency, number>> = {};
+      for (const c of RATE_CURRENCIES) {
+        const v = raw[c];
+        if (typeof v === "number" && Number.isFinite(v) && v > 0) out[c] = v;
+      }
+      return out;
+    };
+    const perCkb = prices(j["nervos-network"] ?? {});
+    const perBtc = prices(j.bitcoin ?? {});
+    if (!Object.keys(perCkb).length) return null;
+    return { source: "CoinGecko", at: new Date().toISOString(), perCkb, ...(Object.keys(perBtc).length ? { perBtc } : {}) };
   } catch {
     return null;
   }

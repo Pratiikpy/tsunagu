@@ -16,16 +16,42 @@ import { db, gateway, log, pocketSettings, type ChainScript } from "./server";
  * runs beside the pocket's own opening call.
  */
 
-/** Token base units the hub adds to each pocket token channel (0 turns the contribution off). */
-export function hubTokenContribution(): bigint {
-  const raw = process.env.HUB_POCKET_TOKEN_CONTRIBUTION?.trim();
+/** The tokens a pocket may hold a channel in: RUSD (Phase 9) and wBTC for Lightning payments (PLAN 10.1). */
+export type PocketTokenId = "rusd" | "wbtc";
+
+/** Which of the pocket tokens a type script is on this network, or null for anything else. */
+export function pocketTokenOf(script: ChainScript | null | undefined): PocketTokenId | null {
+  if (!script) return null;
+  if (pocketSettings.rusd && sameScript(script, pocketSettings.rusd)) return "rusd";
+  if (pocketSettings.wbtc && sameScript(script, pocketSettings.wbtc)) return "wbtc";
+  return null;
+}
+
+/** The setting naming the hub's contribution to each pocket channel in a token. */
+const CONTRIBUTION_SETTING: Record<PocketTokenId, string> = { rusd: "HUB_POCKET_TOKEN_CONTRIBUTION", wbtc: "HUB_POCKET_WBTC_CONTRIBUTION" };
+
+/**
+ * Token base units the hub adds to each pocket token channel (0 turns the contribution off). For
+ * wBTC this is a creator's room to receive Lightning payments, in sats.
+ */
+export function hubTokenContribution(token: PocketTokenId = "rusd"): bigint {
+  const name = CONTRIBUTION_SETTING[token];
+  const raw = process.env[name]?.trim();
   if (!raw) return 0n;
-  if (!/^\d+$/.test(raw)) throw new Error("HUB_POCKET_TOKEN_CONTRIBUTION must be a whole number of token base units");
+  if (!/^\d+$/.test(raw)) throw new Error(`${name} must be a whole number of token base units`);
   return BigInt(raw);
 }
 
 /** The least RUSD a pocket may open a channel with (1 RUSD); the hub adds its own tokens only above it. */
 export const MIN_POCKET_TOKEN_FUNDING = 100_000_000n;
+/**
+ * The least wBTC a pocket opens its Lightning channel with: 1,000 sats. A pocket needs some of the
+ * token of its own to open the channel (the hub's contribution is what lets it receive).
+ */
+export const MIN_POCKET_WBTC_FUNDING = 1_000n;
+const MIN_FUNDING: Record<PocketTokenId, bigint> = { rusd: MIN_POCKET_TOKEN_FUNDING, wbtc: MIN_POCKET_WBTC_FUNDING };
+const TOO_LITTLE: Record<PocketTokenId, string> = { rusd: "Add at least 1 RUSD.", wbtc: "Add at least 1,000 sats of wBTC." };
+const TOKEN_NAME: Record<PocketTokenId, string> = { rusd: "RUSD", wbtc: "wBTC" };
 
 /** States in which a channel no longer holds the hub's tokens on its way to or in use. */
 const GONE = new Set(["Closed", "ShuttingDown"]);
@@ -71,13 +97,14 @@ export async function refuseTokenOpening(userId: string, role: "main" | "helper"
   // A CKB opening below the hub's minimum would wait at the hub forever (QA area A finding 6: 502
   // after 63 s with the hub's raw text): refused here, before the hub sees it or anything is signed.
   if (!script) return amount !== null ? pocketFundingRefusal(amount) : "That CKB amount isn't valid. Nothing was taken.";
-  if (amount === null) return "That RUSD amount isn't valid.";
-  if (!pocketSettings.rusd || !sameScript(script, pocketSettings.rusd)) return "Only RUSD can be added to a pocket.";
-  if (amount < MIN_POCKET_TOKEN_FUNDING) return "Add at least 1 RUSD.";
+  const token = pocketTokenOf(script);
+  if (!token) return pocketSettings.wbtc ? "Only RUSD or wBTC can be added to a pocket." : "Only RUSD can be added to a pocket.";
+  if (amount === null) return `That ${TOKEN_NAME[token]} amount isn't valid.`;
+  if (amount < MIN_FUNDING[token]) return TOO_LITTLE[token];
   const key = await tenantKey(userId, role);
   if (!key) return null;
   const live = await liveTokenChannels(key, script);
-  if (live.some((c) => c.state.state_name === "ChannelReady")) return "Your pocket already holds RUSD. Add to it after taking it out, or keep using it.";
+  if (live.some((c) => c.state.state_name === "ChannelReady")) return `Your pocket already holds ${TOKEN_NAME[token]}. Add to it after taking it out, or keep using it.`;
   return null;
 }
 
@@ -114,12 +141,13 @@ export async function acceptTokenOpening(userId: string, role: "main" | "helper"
   const r = request as { funding_udt_type_script?: ChainScript; funding_amount?: string } | null;
   const script = r?.funding_udt_type_script;
   if (!script || typeof r?.funding_amount !== "string") return null;
-  if (!pocketSettings.rusd || !sameScript(script, pocketSettings.rusd)) return null; // the hub refuses other tokens itself
-  const contribution = hubTokenContribution();
-  if (contribution === 0n) log.error("token_opening_unfunded", { reason: "HUB_POCKET_TOKEN_CONTRIBUTION is 0: the pocket can pay but not receive" });
+  const token = pocketTokenOf(script);
+  if (!token) return null; // the hub refuses other tokens itself
+  const contribution = hubTokenContribution(token);
+  if (contribution === 0n) log.error("token_opening_unfunded", { token, reason: `${CONTRIBUTION_SETTING[token]} is 0: the pocket can pay but not receive` });
   const amount = BigInt(r.funding_amount);
   // Below the minimum the hub never puts its tokens in (the route refuses it before the hub sees it).
-  if (amount < MIN_POCKET_TOKEN_FUNDING) return null;
+  if (amount < MIN_FUNDING[token]) return null;
   const tenantPubkey = await tenantKey(userId, role);
   if (!tenantPubkey) return null;
   const deadline = Date.now() + LOOK_MS;
@@ -127,14 +155,14 @@ export async function acceptTokenOpening(userId: string, role: "main" | "helper"
     const { channels } = (await gateway.pendingChannels()) as { channels: PendingChannel[] };
     const opening = findOpening(channels, tenantPubkey, script, amount);
     if (opening) {
-      // One live RUSD channel per pocket. Decided under a lock per pocket, so two openings sent at
+      // One live channel per token per pocket. Decided under a lock per pocket, so two openings sent at
       // once can't both be funded: the second is left unaccepted (it lapses at the hub after Fiber's
       // funding timeout and the wallet's coins are released), and no hub tokens go into it.
       const accepted = await db.transaction(async (tx) => {
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`token-open:${tenantPubkey}`}))`);
         const others = await liveTokenChannels(tenantPubkey, script, opening.channel_id);
         if (others.length) {
-          log.error("token_opening_refused", { reason: "pocket already has a live RUSD channel", temporaryChannelId: opening.channel_id, others: others.map((c) => ({ id: c.channel_id, state: c.state.state_name })) });
+          log.error("token_opening_refused", { reason: `pocket already has a live ${TOKEN_NAME[token]} channel`, temporaryChannelId: opening.channel_id, others: others.map((c) => ({ id: c.channel_id, state: c.state.state_name })) });
           return false;
         }
         await acceptWithContribution(opening.channel_id, contribution);

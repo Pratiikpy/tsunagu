@@ -6,7 +6,7 @@
 import { randomBytes } from "node:crypto";
 import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import { isFinal, nextCampaignState, nextPaymentRequestState, splitAmounts, type CampaignState, type HubObservation, type PaymentRequestState } from "@tsunagu/core";
+import { cchPayerStatus, isFinal, nextCampaignState, nextPaymentRequestState, splitAmounts, type CampaignState, type HubObservation, type PaymentRequestState } from "@tsunagu/core";
 import { auditLog, campaignParticipants, campaigns, paymentRequests, pockets, receipts, splitPayouts, splitRules, users, type schema } from "@tsunagu/db";
 import type { Gateway } from "@tsunagu/gateway";
 import type { TokenCipher } from "./tokens.js";
@@ -56,7 +56,34 @@ export function isConnected(p: { lastSeenAt: Date | null }, now = Date.now()): b
 
 export type PocketRole = "main" | "helper";
 
-export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCipher; log?: (event: string, detail: Record<string, unknown>) => void }) {
+/**
+ * Reads the payer's side of a Lightning payment (PLAN 10.1): the Cross-Chain Hub pays the creator's
+ * pocket for the fan, so its order is the payer's side of the request. Read from the CCH's order,
+ * not its single Fiber attempt: the CCH retries a failed attempt, and only its order's Failed is
+ * final (it then cancels the fan's Lightning hold). Null when unknown (or Lightning is off).
+ */
+export type LightningPayerReader = (paymentHash: string) => Promise<HubObservation["payer"]>;
+
+/**
+ * The reader for an operator's CCH node (CCH_RPC_URL, with CCH_RPC_TOKEN when it needs one), or
+ * undefined when Lightning is off. Shared by the web app and the worker, which both reconcile.
+ */
+export function cchLightningPayer(env: NodeJS.ProcessEnv, fetchImpl: typeof fetch = fetch): LightningPayerReader | undefined {
+  const url = env.CCH_RPC_URL?.trim();
+  if (!url) return undefined;
+  const token = env.CCH_RPC_TOKEN?.trim();
+  return async (paymentHash) => {
+    const res = await fetchImpl(url, {
+      method: "POST", signal: AbortSignal.timeout(15_000),
+      headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "get_cch_order", params: [{ payment_hash: paymentHash }] }),
+    });
+    const body = (await res.json().catch(() => null)) as { result?: { status?: string } } | null;
+    return cchPayerStatus(body?.result?.status);
+  };
+}
+
+export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCipher; log?: (event: string, detail: Record<string, unknown>) => void; lightningPayer?: LightningPayerReader | undefined }) {
   const { db, gateway, tokens } = deps;
   const log = deps.log ?? (() => undefined);
 
@@ -121,8 +148,11 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     const invoice = isConnected(payee)
       ? ((await gateway.tenant("get_invoice", [{ payment_hash: req.paymentHash }], tokens.decrypt(payee.tokenCiphertext)).catch(() => null)) as { status?: HubObservation["invoice"] } | null)
       : null;
+    // A Lightning payment has no Tsunagu payer: the CCH node is the Fiber payer, and it is read instead.
+    const lightning = !req.payerUserId && req.hashAlgorithm === "sha256" && req.kind === "instant" && deps.lightningPayer;
     const payment = payer?.tokenCiphertext
       ? ((await gateway.tenant("get_payment", [{ payment_hash: req.paymentHash }], tokens.decrypt(payer.tokenCiphertext)).catch(() => null)) as { status?: HubObservation["payer"] } | null)
+      : lightning ? { status: await deps.lightningPayer?.(req.paymentHash).catch(() => null) ?? undefined }
       : null;
     const delivery = (await gateway.paymentDelivery(req.paymentHash).catch(() => null)) as { status?: string; buffer_deadline?: string | number } | null;
     const deliveryStatus = delivery?.status === "deferred" ? "Deferred" : delivery?.status === "dispatching" ? "Dispatching" : delivery?.status === "in_flight" ? "InFlight"

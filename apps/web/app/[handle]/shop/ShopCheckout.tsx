@@ -8,6 +8,7 @@ import { abandonRequest, getPocket, payRequest, pocketNow, spendable, unlockKitK
 import { PaymentFailed } from "../../_ui/PaymentFailed";
 import { Scene } from "../../_ui/Scene";
 import { LocalPrice } from "../../_ui/LocalPrice";
+import { LightningCheckout } from "../../_ui/LightningCheckout";
 import { friendlyError, PersonError } from "@/lib/person-error";
 
 type Option = { id: string; kind: "meetup" | "courier"; label: string; fee: string };
@@ -18,10 +19,12 @@ type Props = {
   inCheckout?: number;
   /** What the price is in. */
   asset: AssetId;
+  /** The creator can receive Lightning payments now: anyone may buy from a Lightning wallet, no sign-up. */
+  lightning?: boolean;
 };
 
 /** Choose how many and how to get it, then pay from the pocket (F_Shop). */
-export function ShopCheckout({ asset, handle, name, blockId, title, description, photo, price, maxPerOrder, left, inCheckout = 0, delivery, signedIn, isCreator, settings, rpId }: Props) {
+export function ShopCheckout({ asset, handle, name, blockId, title, description, photo, price, maxPerOrder, left, inCheckout = 0, delivery, signedIn, isCreator, settings, rpId, lightning = false }: Props) {
   const router = useRouter();
   const most = Math.max(0, Math.min(maxPerOrder, left ?? maxPerOrder));
   const [quantity, setQuantity] = useState(Math.min(1, most));
@@ -37,6 +40,14 @@ export function ShopCheckout({ asset, handle, name, blockId, title, description,
   const needsAddress = option?.kind === "courier";
   const soldOut = left === 0;
   const fmt = (v: bigint) => formatAmount(v, asset);
+  /** Paying with Bitcoin Lightning (PLAN 10.1): the order as it was when Lightning was chosen. */
+  const [withLightning, setWithLightning] = useState<Record<string, unknown> | null>(null);
+
+  function startLightning() {
+    if (needsAddress && note.trim().length === 0) { setError("Where should it be sent? Add the address."); return; }
+    setError(null);
+    setWithLightning({ kind: "shop", blockId, quantity, deliveryId: choice, ...(note.trim() ? { note: note.trim() } : {}) });
+  }
 
   async function handlePay() {
     if (needsAddress && note.trim().length === 0) { setError("Where should it be sent? Add the address."); return; }
@@ -116,9 +127,23 @@ export function ShopCheckout({ asset, handle, name, blockId, title, description,
           </div>
           {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
           {error && <div className="alert" role="alert">{error}</div>}
-          {isCreator ? <p className="hint">This is your own item.</p>
-            : !signedIn ? <Link href="/start" className="btn">Get a Tsunagu pocket to buy</Link>
-            : <button type="button" className="btn" disabled={Boolean(step) || quantity < 1} onClick={handlePay}>Pay {fmt(total)}</button>}
+          {withLightning ? (
+            <LightningCheckout name={name} what={`${title} × ${quantity}`} request={withLightning} onBack={() => setWithLightning(null)}
+              paidExtra={<p className="lead" style={{ margin: 0 }} data-testid="ln-shop-next">{name} has your order{option?.kind === "courier" ? " and the address you gave" : ""}, and gets in touch about {option?.kind === "courier" ? "sending it" : "meeting up"}.</p>} />
+          ) : isCreator ? <p className="hint">This is your own item.</p>
+            : !signedIn && !lightning ? <Link href="/start" className="btn">Get a Tsunagu pocket to buy</Link>
+            : (
+              <>
+                {signedIn && <button type="button" className="btn" disabled={Boolean(step) || quantity < 1} onClick={handlePay}>Pay {fmt(total)}</button>}
+                {lightning && signedIn && <span className="ln-or" aria-hidden="true">or</span>}
+                {lightning && (
+                  <button type="button" className="btn lightning" data-testid="pay-lightning" disabled={Boolean(step) || quantity < 1} onClick={startLightning}>
+                    <span className="bolt" aria-hidden="true">⚡</span>Pay {fmt(total)} with Lightning
+                  </button>
+                )}
+                {lightning && <p className="hint" style={{ margin: 0 }}>From any Bitcoin Lightning wallet: no sign-up, no pocket.{!signedIn && <> Or <Link href="/start">get a pocket</Link> to pay in {asset === "rusd" ? "RUSD" : "CKB"}.</>}</p>}
+              </>
+            )}
         </>
       )}
     </main>

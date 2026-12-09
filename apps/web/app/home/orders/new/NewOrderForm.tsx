@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { startGroupOrder } from "@/lib/group-order-client";
-import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { getPocket, heldToken, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { ICONS as NEW } from "../../../_boards/V3NewOrder";
 import { AssetChoice } from "../../../_ui/AssetChoice";
 import { Svg } from "../../../_ui/Svg";
@@ -51,7 +51,7 @@ export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpI
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
       if (!pocket?.channelId || (await pocket.isClosed())) throw new PersonError("Set up your pocket first: that is where the order's money is held.");
       setStep("Publishing…");
-      if (asset !== "ckb" && !pocket.tokenAsset) throw new PersonError("Add RUSD to your pocket first: that is where the order's RUSD is held.");
+      if (asset !== "ckb" && !heldToken(pocket, "rusd")) throw new PersonError("Add RUSD to your pocket first: that is where the order's RUSD is held.");
       const { id } = await startGroupOrder(pocket, { title: title.trim(), description: description.trim(), unitPrice, target: people, deadlineMs, asset });
       router.push(`/home/orders/${id}/share`);
     } catch (e) {

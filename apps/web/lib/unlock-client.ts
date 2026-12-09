@@ -66,6 +66,20 @@ export async function buyUnlock(pocket: Pocket, blockId: string): Promise<{ id: 
   return { id: j.id, paymentHash: j.paymentHash, status };
 }
 
+/**
+ * Open an unlock bought with Lightning (PLAN 10.1): the paid checkout carries the payment's secret
+ * (the fan's Lightning wallet holds it too) and the content key sealed to it, so the file opens in
+ * this browser with no pocket. The secret also proves the payment when the file is fetched.
+ */
+export async function openLightningUnlock(paymentHash: string, u: { secret: string; wrap: string; assetId: string; mime: string; fileName: string }): Promise<{ url: string; mime: string; fileName: string }> {
+  const contentKey = await unwrapKey(await unlockKeyFromSecret(u.secret, paymentHash, u.assetId), u.wrap);
+  rememberKey(u.assetId, contentKey);
+  const file = await fetch(`/api/unlocks/asset/${u.assetId}`, { headers: { "x-payment-secret": u.secret } });
+  if (!file.ok) throw new PersonError("The file couldn't be fetched. Try again.");
+  const plain = await decryptFile(new Uint8Array(await file.arrayBuffer()), contentKey);
+  return { url: URL.createObjectURL(new Blob([new Uint8Array(plain)], { type: u.mime })), mime: u.mime, fileName: u.fileName };
+}
+
 const STORE = "tsunagu-unlock:";
 
 function rememberKey(assetId: string, key: Uint8Array): void {

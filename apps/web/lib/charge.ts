@@ -48,14 +48,15 @@ export interface ChargeInput {
 
 /** Refused because the asset isn't available on this network (RUSD where none is configured). */
 export class AssetUnavailableError extends Error {
-  constructor() { super("Payments in RUSD aren't available here yet. Nothing was taken."); }
+  constructor(asset: AssetId = "rusd") { super(asset === "wbtc" ? "Lightning payments aren't available here yet. Nothing was taken." : "Payments in RUSD aren't available here yet. Nothing was taken."); }
 }
 
 /** The type script an invoice or channel carries for an asset: none for CKB. */
 export function udtScriptFor(asset: AssetId): ChainScript | null {
   if (asset === "ckb") return null;
-  if (!pocketSettings.rusd) throw new AssetUnavailableError();
-  return pocketSettings.rusd;
+  const script = asset === "wbtc" ? pocketSettings.wbtc : pocketSettings.rusd;
+  if (!script) throw new AssetUnavailableError(asset);
+  return script;
 }
 
 function sameScript(a: ChainScript | null | undefined, b: ChainScript | null): boolean {
@@ -185,7 +186,8 @@ export async function createInstantCharge(tx: Tx, c: ChargeInput) {
     if ((open?.n ?? 0) >= MAX_OPEN_REQUESTS_PER_PAYER) throw new ChargeLimitError();
   }
   const isHelper = c.payeePocket.role === "helper";
-  const filters: SQL[] = [eq(hashPool.userId, c.payeeUserId), isNull(hashPool.usedByRequestId), isHelper ? eq(hashPool.pocketId, c.payeePocket.id) : isNull(hashPool.pocketId)];
+  // Fiber payments use the pool's ckb_hash secrets; the sha256 ones are kept for Lightning (PLAN 10.1).
+  const filters: SQL[] = [eq(hashPool.userId, c.payeeUserId), isNull(hashPool.usedByRequestId), eq(hashPool.hashAlgorithm, "ckb_hash"), isHelper ? eq(hashPool.pocketId, c.payeePocket.id) : isNull(hashPool.pocketId)];
   if (c.requireWrapFor) filters.push(sql`${hashPool.wrappedKeys} ? ${c.requireWrapFor}`);
   const [slot] = await tx.select({ id: hashPool.id, hash: hashPool.paymentHash }).from(hashPool)
     .where(and(...filters)).orderBy(hashPool.createdAt).limit(1).for("update", { skipLocked: true });

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { invoiceBySlug } from "@/lib/invoices";
 import { currentUser, pocketSettings, rp } from "@/lib/server";
 import { PayBill } from "./PayBill";
+import { acceptsLightning } from "@/lib/lightning";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -16,5 +17,6 @@ export default async function BillPage({ params }: Props) {
   const view = await invoiceBySlug((await params).slug);
   if (!view) notFound();
   const user = await currentUser();
-  return <div className="phone receipt-page" style={{ background: "var(--fuji-light)" }}><PayBill view={view} signedIn={Boolean(user)} isIssuer={user?.id === view.issuerId} isPayer={Boolean(user) && user?.id === view.payerId} settings={pocketSettings} rpId={rp.id} /></div>;
+  return <div className="phone receipt-page" style={{ background: "var(--fuji-light)" }}><PayBill view={view} signedIn={Boolean(user)} isIssuer={user?.id === view.issuerId} isPayer={Boolean(user) && user?.id === view.payerId} settings={pocketSettings} rpId={rp.id}
+    lightning={user?.id !== view.issuerId && (view.state === "open" || view.state === "overdue") && (await acceptsLightning(view.issuerId))} /></div>;
 }

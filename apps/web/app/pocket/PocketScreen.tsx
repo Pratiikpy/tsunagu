@@ -9,6 +9,7 @@ import { friendlyError, getPocket, openFunded, payRequest, unlockKitKey, type Po
 import { recoveryStatus } from "@/lib/recovery-client";
 import { RecoverPocket } from "./RecoverPocket";
 import { RusdPanel } from "./RusdPanel";
+import { BitcoinPanel } from "./BitcoinPanel";
 import { BackupStatus } from "./BackupStatus";
 import { NotifyCard } from "../_ui/NotifyCard";
 import { useWalletFunding, WalletPanel } from "../_ui/WalletFunding";
@@ -70,7 +71,7 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
   const kitKeyRef = useRef<CryptoKey | null>(null);
   const stopped = useRef(false);
   const serveLoop = useRef<Promise<void> | null>(null);
-  const lastSpendable = useRef<bigint | null>(null);
+  const lastSpendable = useRef<string | null>(null);
   const funding = useWalletFunding(settings);
   // On testnet a pocket is always filled from the person's wallet; on the dev chain from the dev
   // funder unless they choose their (test) wallet.
@@ -134,7 +135,7 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
     setBalances(all);
     setChannelId(pocket.channelId);
     // New money arrived or left, in either asset: reload the activity list from the server.
-    const spendable = (b?.spendable ?? 0n) * 2n ** 64n + (all.token?.balance.spendable ?? 0n);
+    const spendable = [b?.spendable ?? 0n, ...all.tokens.map((t) => t.balance.spendable)].join(":");
     if (lastSpendable.current !== null && spendable !== lastSpendable.current) router.refresh();
     lastSpendable.current = spendable;
   }
@@ -195,6 +196,8 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
   }
 
   const ready = phase === "ready" && balance;
+  // Token pockets still open beside a closed CKB pocket, by name (RUSD, wBTC).
+  const openTokens = (balances?.tokens ?? []).filter((t) => !t.closed).map((t) => t.asset.name);
   return (
     <div className="phone pocket-page">
       <header className="pocket-scene">
@@ -234,6 +237,12 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
                 approval={funding.approval ? <WalletPanel funding={funding} settings={settings} /> : null}
                 onChanged={() => { if (pocketRef.current) void refresh(pocketRef.current); router.refresh(); }} />
             )}
+            {pocketRef.current && (
+              <BitcoinPanel pocket={pocketRef.current} settings={settings} balances={balances}
+                wallet={async () => (fromWallet ? funding.source() : undefined)}
+                approval={funding.approval ? <WalletPanel funding={funding} settings={settings} /> : null}
+                onChanged={() => { if (pocketRef.current) void refresh(pocketRef.current); router.refresh(); }} />
+            )}
             <span className="pill ok" style={{ alignSelf: "flex-start" }}>Open to receive</span>
             <BackupStatus refreshKey={balance.spendable.toString()} />
             <div className="pocket-actions">
@@ -268,10 +277,10 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
           </div>
         ) : phase === "closed" ? (
           <>
-            {balances?.token && !balances.token.closed ? (
+            {openTokens.length > 0 ? (
               <div className="card" data-testid="pocket-closed">
                 <span className="label">Your CKB pocket is closed</span>
-                <p className="lead">Its CKB went back to your wallet. Your RUSD is still here: take it out below, or set up a new pocket to keep using it.</p>
+                <p className="lead">Its CKB went back to your wallet. Your {openTokens.join(" and ")} {openTokens.length > 1 ? "are" : "is"} still here: take {openTokens.length > 1 ? "them" : "it"} out below, or set up a new pocket to keep using {openTokens.length > 1 ? "them" : "it"}.</p>
               </div>
             ) : (
               <div className="card" data-testid="pocket-closed">
@@ -279,8 +288,14 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
                 <p className="lead">Its money went back to your wallet. Set up a new pocket to pay or receive again.</p>
               </div>
             )}
-            {settings.rusd && pocketRef.current && balances?.token && !balances.token.closed && (
+            {settings.rusd && pocketRef.current && openTokens.includes("RUSD") && (
               <RusdPanel pocket={pocketRef.current} settings={settings} balances={balances}
+                wallet={async () => (fromWallet ? funding.source() : undefined)}
+                approval={null}
+                onChanged={() => { if (pocketRef.current) void refresh(pocketRef.current); router.refresh(); }} />
+            )}
+            {pocketRef.current && openTokens.includes("wBTC") && (
+              <BitcoinPanel pocket={pocketRef.current} settings={settings} balances={balances}
                 wallet={async () => (fromWallet ? funding.source() : undefined)}
                 approval={null}
                 onChanged={() => { if (pocketRef.current) void refresh(pocketRef.current); router.refresh(); }} />

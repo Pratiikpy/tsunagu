@@ -4,7 +4,7 @@ import { connect } from "@tsunagu/db";
 import { SESSION_TTL_MS, userForSession, type RelyingParty } from "@tsunagu/auth";
 import { createGateway } from "@tsunagu/gateway";
 import { createOracle } from "@tsunagu/oracle";
-import { createPayments, tokenCipher } from "@tsunagu/payments";
+import { cchLightningPayer, createPayments, tokenCipher } from "@tsunagu/payments";
 
 function required(name: string): string {
   const v = process.env[name];
@@ -99,6 +99,26 @@ function rusdTypeScript(): ChainScript | null {
   return TESTNET_RUSD;
 }
 
+/** A CKB script from an operator setting, checked for shape; throws naming the setting. */
+function scriptSetting(name: string, raw: string): ChainScript {
+  let s: ChainScript;
+  try { s = JSON.parse(raw) as ChainScript; } catch { throw new Error(`${name} is not JSON`); }
+  if (!/^0x[0-9a-f]{64}$/.test(s.code_hash) || !["type", "data", "data1", "data2"].includes(s.hash_type) || !/^0x([0-9a-f]{2})*$/.test(s.args)) throw new Error(`${name} is not a script`);
+  return { code_hash: s.code_hash, hash_type: s.hash_type, args: s.args };
+}
+
+/**
+ * Wrapped BTC (wBTC) on this network: what Fiber's Cross-Chain Hub pays a pocket when a fan pays
+ * with Lightning (PLAN 10.1). Set by the operator in WBTC_TYPE_SCRIPT (the exact xUDT script the
+ * CCH node's `wrapped_btc_type_script` names); off when unset. Never on mainnet: no mainnet wrapped
+ * BTC is documented (research/cch-spike/FINDINGS.md).
+ */
+function wbtcTypeScript(): ChainScript | null {
+  const raw = process.env.WBTC_TYPE_SCRIPT?.trim();
+  if (!raw || process.env.CKB_NETWORK === "mainnet") return null;
+  return scriptSetting("WBTC_TYPE_SCRIPT", raw);
+}
+
 export const pocketSettings = {
   get lspNodeId() { return required("LSP_NODE_ID"); },
   platformFeeBasisPoints: Number(process.env.PLATFORM_FEE_BP ?? "100"),
@@ -107,6 +127,8 @@ export const pocketSettings = {
   network: (process.env.DEV_CHAIN === "true" ? "dev" : process.env.CKB_NETWORK === "mainnet" ? "mainnet" : "testnet") as "dev" | "testnet" | "mainnet",
   /** RUSD's type script here, or null where RUSD isn't available (then everything is in CKB). */
   rusd: rusdTypeScript(),
+  /** wBTC's type script here, or null where Lightning payments aren't set up. */
+  get wbtc() { return wbtcTypeScript(); },
   /** Fiber invoice currency for the chain: Fibd (dev), Fibt (testnet), Fibb (mainnet). */
   invoiceCurrency: process.env.DEV_CHAIN === "true" ? "Fibd" : process.env.CKB_NETWORK === "mainnet" ? "Fibb" : "Fibt",
   testWallet: process.env.DEV_CHAIN === "true" || (process.env.CKB_NETWORK !== "mainnet" && Boolean(process.env.QA_WALLET_KEYS)
@@ -132,7 +154,9 @@ export const log = {
 };
 
 /** Payment bookkeeping shared with the worker (packages/payments). */
-export const payments = lazy(() => createPayments({ db, gateway, tokens, log: (event, detail) => log.error(event, detail) }));
+export const payments = lazy(() => createPayments({ db, gateway, tokens, log: (event, detail) => log.error(event, detail),
+  // A Lightning payment's payer is the Cross-Chain Hub (PLAN 10.1): its order is read as the payer's side.
+  lightningPayer: cchLightningPayer(process.env) }));
 
 /** Tsunagu's oracle (ADR-5): signs that a group order filled. Its key stays in the native binary. */
 export const oracle = lazy(() => createOracle({ bin: required("ORACLE_BIN"), state: required("ORACLE_STATE"), secret: required("TSUNAGU_ORACLE_SECRET") }));

@@ -12,11 +12,14 @@ import { Bill } from "../../_ui/Bill";
 import { Svg } from "../../_ui/Svg";
 import { ICONS as RECEIPT } from "../../_boards/V3Receipt";
 import { friendlyError, PersonError } from "@/lib/person-error";
+import { LightningCheckout } from "../../_ui/LightningCheckout";
 
 const POLL_MS = 4000;
 
 /** Pay a bill from the pocket. It turns Paid for both sides, with a receipt anyone can check. */
-export function PayBill({ view, signedIn, isIssuer, isPayer, settings, rpId }: { view: InvoiceView; signedIn: boolean; isIssuer: boolean; isPayer: boolean; settings: PocketSettings; rpId: string }) {
+export function PayBill({ view, signedIn, isIssuer, isPayer, settings, rpId, lightning = false }: { view: InvoiceView; signedIn: boolean; isIssuer: boolean; isPayer: boolean; settings: PocketSettings; rpId: string;
+  /** The issuer can receive Lightning payments now: anyone with the link may pay from a Lightning wallet, no sign-up (PLAN 10.1). */
+  lightning?: boolean }) {
   const router = useRouter();
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -27,6 +30,8 @@ export function PayBill({ view, signedIn, isIssuer, isPayer, settings, rpId }: {
   const [paidRequest, setPaidRequest] = useState<string | null>(null);
   /** The hub read the payment as failed: the F_Failed screen, with what the pocket holds now. */
   const [failed, setFailed] = useState<{ pocketNow: bigint | null } | null>(null);
+  /** Paying with Bitcoin Lightning instead of a pocket. */
+  const [withLightning, setWithLightning] = useState(false);
   const total = formatAmount(BigInt(view.total), view.assetId);
   const watching = view.state === "paying" || (paidHere && view.state !== "paid");
   useEffect(() => {
@@ -95,9 +100,24 @@ export function PayBill({ view, signedIn, isIssuer, isPayer, settings, rpId }: {
         )}
         {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
         {error && <div className="alert" role="alert">{error}</div>}
-        {payable && !paidHere && (isIssuer ? <p className="hint">This is your own invoice.</p>
-          : !signedIn ? <Link href="/start" className="btn">Get a Tsunagu pocket to pay</Link>
-          : <button type="button" className="btn" disabled={Boolean(step)} onClick={handlePay}>Pay {total}</button>)}
+        {withLightning && (
+          <LightningCheckout name={view.issuerName} what={`bill ${view.number}`} request={{ kind: "invoice", slug: view.slug }}
+            onBack={() => setWithLightning(false)} onPaid={() => router.refresh()} />
+        )}
+        {payable && !paidHere && !withLightning && (isIssuer ? <p className="hint">This is your own invoice.</p>
+          : !signedIn && !lightning ? <Link href="/start" className="btn">Get a Tsunagu pocket to pay</Link>
+          : (
+            <>
+              {signedIn && <button type="button" className="btn" disabled={Boolean(step)} onClick={handlePay}>Pay {total}</button>}
+              {lightning && signedIn && <span className="ln-or" aria-hidden="true">or</span>}
+              {lightning && (
+                <button type="button" className="btn lightning" data-testid="pay-lightning" disabled={Boolean(step)} onClick={() => { setError(null); setWithLightning(true); }}>
+                  <span className="bolt" aria-hidden="true">⚡</span>Pay {total} with Lightning
+                </button>
+              )}
+              {lightning && <p className="hint" style={{ margin: 0 }}>From any Bitcoin Lightning wallet: no sign-up, no pocket.{!signedIn && <> Or <Link href="/start">get a pocket</Link> to pay in {view.assetId === "rusd" ? "RUSD" : "CKB"}.</>}</p>}
+            </>
+          ))}
       </div>
     </>
   );

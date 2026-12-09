@@ -7,6 +7,7 @@ import { fillPattern, Svg } from "../../_ui/Svg";
 import { findCreator } from "../data";
 import { listBlocks } from "@/lib/blocks";
 import { TreatSheet, type TipJar } from "./TreatSheet";
+import { acceptsLightning } from "@/lib/lightning";
 
 type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ b?: string }> };
 
@@ -39,7 +40,7 @@ export default async function TreatPage({ params, searchParams }: Props) {
       <div className="sheet-backdrop"><Svg svg={fillPattern(TREAT[0])} /><img src="/art/boardv3treat-1.svg" alt="" /></div>
       <section className="sheet">
         <div className="sheet-avatar"><CreatorAvatar avatar={c.avatar} label={`${c.name}'s picture`} /></div>
-        <TreatSheet signedIn={Boolean(user)} handle={c.handle} name={c.name} jar={jar} settings={pocketSettings} rpId={rp.id} closeIcon={TREAT[2]} heartIcon={TREAT[3]} />
+        <TreatSheet signedIn={Boolean(user)} lightning={await acceptsLightning(c.id)} handle={c.handle} name={c.name} jar={jar} settings={pocketSettings} rpId={rp.id} closeIcon={TREAT[2]} heartIcon={TREAT[3]} />
       </section>
     </div>
   );

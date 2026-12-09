@@ -188,6 +188,18 @@ export function cchFanPaid(status: string | null): boolean {
   return status === "IncomingAccepted" || status === "OutgoingInFlight" || status === "OutgoingSuccess" || status === "Success";
 }
 
+/**
+ * The CCH order's status as the payer's side of the payment request (the CCH pays the creator for
+ * the fan): held or on its way reads as in flight, either success as success, and only the order's
+ * own Failed as failed. A Pending order has no payment yet.
+ */
+export function cchPayerStatus(status: string | null | undefined): "Inflight" | "Success" | "Failed" | null {
+  if (status === "Success" || status === "OutgoingSuccess") return "Success";
+  if (status === "Failed") return "Failed";
+  if (status === "IncomingAccepted" || status === "OutgoingInFlight") return "Inflight";
+  return null;
+}
+
 /** States after which nothing about a Lightning payment can change. */
 export function lightningFinal(state: LightningFanState): boolean {
   return state === "paid" || state === "refunded" || state === "expired";

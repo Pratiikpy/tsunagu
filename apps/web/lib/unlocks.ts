@@ -2,7 +2,8 @@ import "server-only";
 import { ccc } from "@ckb-ccc/core";
 import { assetOf, type AssetId, type LocalPricing } from "@tsunagu/core";
 import { localOf, todayPrices } from "./local-pricing";
-import { and, asc, eq, ne } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { and, asc, eq, isNull, ne } from "drizzle-orm";
 import { unlockConfigFromJson, type UnlockConfig } from "@tsunagu/core";
 import { blocks, paymentRequests } from "@tsunagu/db";
 import { db } from "./server";
@@ -51,4 +52,17 @@ export async function provenUnlock(userId: string, blockId: string, secret: stri
   const [r] = await db.select({ id: paymentRequests.id, paymentHash: paymentRequests.paymentHash, status: paymentRequests.status }).from(paymentRequests)
     .where(and(eq(paymentRequests.payerUserId, userId), eq(paymentRequests.blockId, blockId), eq(paymentRequests.purpose, "unlock"), eq(paymentRequests.paymentHash, hash)));
   return r && !["failed", "refunded", "expired"].includes(r.status) ? r : null;
+}
+
+/**
+ * An unlock bought with Lightning (PLAN 10.1), proved by its payment's secret: the fan has no
+ * account, and the secret is what their Lightning wallet holds as proof of payment. It is a
+ * SHA-256 preimage (the CCH and LND only know SHA-256), and only a paid request counts.
+ */
+export async function lightningUnlock(blockId: string, secret: string | null) {
+  if (!secret || !/^0x[0-9a-f]{64}$/i.test(secret)) return null;
+  const hash = `0x${createHash("sha256").update(Buffer.from(secret.slice(2), "hex")).digest("hex")}`;
+  const [r] = await db.select({ id: paymentRequests.id, status: paymentRequests.status }).from(paymentRequests)
+    .where(and(isNull(paymentRequests.payerUserId), eq(paymentRequests.blockId, blockId), eq(paymentRequests.purpose, "unlock"), eq(paymentRequests.paymentHash, hash), eq(paymentRequests.hashAlgorithm, "sha256")));
+  return r?.status === "paid" ? r : null;
 }

@@ -4,6 +4,7 @@ import { currentUser, pocketSettings, rp } from "@/lib/server";
 import { paidUnlock, unlockBlock, listUnlockBlocks } from "@/lib/unlocks";
 import { findCreator } from "../data";
 import { UnlockView } from "./UnlockView";
+import { acceptsLightning } from "@/lib/lightning";
 
 type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ b?: string }> };
 
@@ -32,7 +33,8 @@ export default async function UnlockPage({ params, searchParams }: Props) {
     <div className={`phone theme-${c.theme}`}>
       <UnlockView asset={block.asset} handle={c.handle} name={c.name} blockId={block.id} title={block.title} description={block.config.description} cover={block.config.cover}
         price={block.config.price.toString()} kind={block.config.kind} fileName={block.config.fileName} bytes={block.config.bytes}
-        signedIn={Boolean(user)} isCreator={user?.id === c.id} paid={paid} settings={pocketSettings} rpId={rp.id} />
+        signedIn={Boolean(user)} isCreator={user?.id === c.id} paid={paid} settings={pocketSettings} rpId={rp.id}
+        lightning={user?.id !== c.id && !paid && (await acceptsLightning(c.id))} />
     </div>
   );
 }

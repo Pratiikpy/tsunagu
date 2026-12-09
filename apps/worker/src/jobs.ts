@@ -65,6 +65,12 @@ export function rusdScript(env: NodeJS.ProcessEnv = process.env): Script | null 
   return env.CKB_NETWORK === "mainnet" ? null : TESTNET_RUSD;
 }
 
+/** wBTC for Lightning payments (PLAN 10.1): WBTC_TYPE_SCRIPT, as the web app reads it; never on mainnet. */
+export function wbtcScript(env: NodeJS.ProcessEnv = process.env): Script | null {
+  const raw = env.WBTC_TYPE_SCRIPT?.trim();
+  return raw && env.CKB_NETWORK !== "mainnet" ? (JSON.parse(raw) as Script) : null;
+}
+
 /**
  * The hub puts HUB_POCKET_TOKEN_CONTRIBUTION of the token into each pocket's token channel (apps/web
  * lib/token-accept.ts). Below enough for HUB_MIN_TOKEN_POCKETS more openings, new token pockets
@@ -134,6 +140,21 @@ export function buildJobs(deps: { db: NodePgDatabase<typeof schema>; gateway: Ga
         const held = await hubTokens(gateway, token);
         if (held < contribution * HUB_MIN_TOKEN_POCKETS) {
           throw new Error(`hub is low on RUSD: ${held / 100_000_000n} RUSD, enough for ${held / contribution} more RUSD pockets; new ones open send-only until it is topped up`);
+        }
+        return undefined;
+      },
+    },
+    {
+      // Lightning (PLAN 10.1): each creator's room to receive Lightning payments is the hub's wBTC
+      // in her wBTC channel; below enough for HUB_MIN_TOKEN_POCKETS more, new ones can't receive.
+      name: "hub.wbtc-funds", everyMs: 5 * MINUTE,
+      run: async () => {
+        const token = wbtcScript();
+        const contribution = BigInt(process.env.HUB_POCKET_WBTC_CONTRIBUTION ?? "0");
+        if (!token || contribution === 0n) return undefined;
+        const held = await hubTokens(gateway, token);
+        if (held < contribution * HUB_MIN_TOKEN_POCKETS) {
+          throw new Error(`hub is low on wBTC: ${held} sats, enough for ${held / contribution} more Lightning pockets; new ones can't receive Lightning payments until it is topped up`);
         }
         return undefined;
       },

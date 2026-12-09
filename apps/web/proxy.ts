@@ -21,6 +21,8 @@ const LIMITS: Array<{ prefix: string; perMinute: number }> = [
   // Reading an order calls the shared hub; a person's own pocket reads a few at a time.
   { prefix: "/api/campaigns/", perMinute: 120 },
   { prefix: "/api/x/", perMinute: 60 },
+  // Lightning checkouts need no account (PLAN 10.1); the fan's page reads its status every few seconds.
+  { prefix: "/api/lightning", perMinute: 60 },
   // The stream overlay polls every few seconds; a little headroom for a reload.
   { prefix: "/api/overlay/", perMinute: 40 },
 ];

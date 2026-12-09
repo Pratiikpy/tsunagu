@@ -1,7 +1,7 @@
 /** Tsunagu's job runner (LLD §7). Run with the same environment as the web app. */
 import { connect } from "@tsunagu/db";
 import { createGateway } from "@tsunagu/gateway";
-import { createPayments, IDLE_EVICT_MS, tokenCipher } from "@tsunagu/payments";
+import { cchLightningPayer, createPayments, IDLE_EVICT_MS, tokenCipher } from "@tsunagu/payments";
 import { vapidSubject, webPushSender, type Sender } from "@tsunagu/notify";
 import { buildJobs } from "./jobs.js";
 import { startJobs, type Logger } from "./schedule.js";
@@ -22,7 +22,9 @@ const gateway = createGateway({
   ckbRpcUrl: required("CKB_RPC_URL"),
   devChain: process.env.DEV_CHAIN === "true",
 });
-const payments = createPayments({ db, gateway, tokens: tokenCipher(required("TOKEN_KEY")), log: (event, detail) => log("error", event, detail) });
+const payments = createPayments({ db, gateway, tokens: tokenCipher(required("TOKEN_KEY")), log: (event, detail) => log("error", event, detail),
+  // Lightning payments (PLAN 10.1): the CCH order is the payer's side of the request.
+  lightningPayer: cchLightningPayer(process.env) });
 // An empty or invalid setting means the default: 0 would put every awake pocket to sleep each minute.
 const idleSetting = Number(process.env.TENANT_IDLE_MS || NaN);
 const idleEvictMs = Number.isFinite(idleSetting) && idleSetting > 0 ? idleSetting : IDLE_EVICT_MS;

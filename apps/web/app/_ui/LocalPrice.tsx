@@ -3,7 +3,7 @@
 import { formatLocalMoney } from "@tsunagu/core";
 import { useEffect, useState } from "react";
 
-export type Rates = { source: string; at: string; perCkb: Record<string, number> };
+export type Rates = { source: string; at: string; perCkb: Record<string, number>; perBtc?: Record<string, number> };
 
 const REGION_CURRENCY: Record<string, string> = {
   PH: "php", JP: "jpy", KR: "krw", ID: "idr", TH: "thb", VN: "vnd", MY: "myr", SG: "sgd", IN: "inr", GB: "gbp", US: "usd",
@@ -42,7 +42,7 @@ function format(amount: number, currency: string): string {
  * "≈ ₱12.34" next to a CKB or RUSD amount, in the viewer's own money (ADR-9). Rendered only in the browser,
  * where the viewer's region is known; it shows nothing when no trustworthy rate is available.
  */
-export function LocalPrice({ shannons, prefix = "≈ ", suffix = "", rates, asset = "ckb" }: { shannons: bigint | string | number; prefix?: string; suffix?: string; rates?: Rates | null; asset?: "ckb" | "rusd" }) {
+export function LocalPrice({ shannons, prefix = "≈ ", suffix = "", rates, asset = "ckb" }: { shannons: bigint | string | number; prefix?: string; suffix?: string; rates?: Rates | null; asset?: "ckb" | "rusd" | "wbtc" }) {
   const [text, setText] = useState<string | null>(null);
   const value = typeof shannons === "bigint" ? Number(shannons) : Number(shannons);
   useEffect(() => {
@@ -50,8 +50,9 @@ export function LocalPrice({ shannons, prefix = "≈ ", suffix = "", rates, asse
     const update = () => void (rates !== undefined ? Promise.resolve(rates) : loadRates()).then((r) => {
       if (!live || !r) return;
       const c = viewerCurrency();
-      // RUSD is worth one dollar; other currencies get there through the dollar's CKB price.
-      const rate = asset === "ckb" ? r.perCkb[c] : c === "usd" ? 1 : r.perCkb[c] && r.perCkb.usd ? r.perCkb[c] / r.perCkb.usd : undefined;
+      // RUSD is worth one dollar; other currencies get there through the dollar's CKB price. wBTC is
+      // counted in sats, which are 1e-8 of a bitcoin: the same scale as shannons.
+      const rate = asset === "ckb" ? r.perCkb[c] : asset === "wbtc" ? r.perBtc?.[c] : c === "usd" ? 1 : r.perCkb[c] && r.perCkb.usd ? r.perCkb[c] / r.perCkb.usd : undefined;
       if (!rate) { setText(null); return; }
       const money = format((value / SHANNONS) * rate, c);
       // Under the smallest coin: "< $0.01" beside an amount, "Worth less than $0.01" in a sentence.

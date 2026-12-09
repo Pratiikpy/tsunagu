@@ -36,8 +36,10 @@ test("a new user opens a pocket on the dev chain and sees the balance the hub ho
   await expect(page).toHaveURL(/\/look$/);
   await page.getByRole("button", { name: "Use Sticker" }).click();
   await expect(page).toHaveURL(/\/home$/);
+  // Home's step leads to the guided start (PLAN 10.2, e2e/get-started.spec.ts); this spec opens the pocket screen itself.
   await page.getByRole("link", { name: /Set up your pocket/ }).click();
-  await expect(page).toHaveURL(/\/pocket$/);
+  await expect(page).toHaveURL(/\/start\/pocket$/);
+  await page.goto("/pocket");
   await page.getByRole("button", { name: "Open my pocket" }).click();
 
   // The dev chain only moves when blocks are mined: mine while the pocket waits for confirmation.

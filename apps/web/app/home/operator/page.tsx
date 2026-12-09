@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { formatBalance, percent, totalsEntries, type AssetTotals, type WeekActivity } from "@tsunagu/core";
+import { formatBalance, guideFunnel, percent, totalsEntries, type AssetTotals, type WeekActivity } from "@tsunagu/core";
 import { isOperator, operatorView } from "@/lib/retention";
 import { currentUser } from "@/lib/server";
 import { CreatorNav } from "../../_ui/CreatorNav";
@@ -30,7 +30,10 @@ export default async function OperatorPage() {
   const user = await currentUser();
   if (!isOperator(user?.id)) notFound();
   const view = await operatorView(new Date());
-  const { funnel, excluded } = view;
+  const { funnel, excluded, guide } = view;
+  const guideSteps = guideFunnel({ signedUp: funnel.signedUp, started: guide.started, wallet: guide.wallet, money: guide.money, pocket: guide.pocket });
+  const GUIDE_LABEL: Record<string, string> = { signedUp: "Signed up", started: "Opened the guide", wallet: "Made a wallet", money: "Had enough CKB", pocket: "Opened a pocket" };
+  const GUIDE_PROBLEMS: Record<string, number> = { wallet: guide.problems.wallet, money: guide.problems.money, pocket: guide.problems.pocket };
   const thisWeek = view.weeks.at(-1);
   const testTotal = excluded.accounts.suite + excluded.accounts.handle + excluded.accounts.operator;
   const steps = [
@@ -99,7 +102,27 @@ export default async function OperatorPage() {
               </li>
             ))}
           </ul>
-          <span className="sub">Each step as a share of sign-ups. The guided start&rsquo;s steps before a pocket (making a wallet, getting CKB) are not recorded yet, so they are not shown.</span>
+          <span className="sub">Each step as a share of sign-ups. The guided start&rsquo;s own steps are below.</span>
+        </section>
+
+        <section className="card" aria-labelledby="op-guide" data-testid="op-guide">
+          <h2 id="op-guide" className="label" style={{ margin: 0 }}>Getting started, step by step</h2>
+          <span className="sub">The guided start for people with no crypto: make a wallet, get CKB, open the pocket. Each step against the one before it, with how many left there and how many hit a problem.</span>
+          <ul className="stat-bars">
+            {guideSteps.map((s) => (
+              <li key={s.key} data-step={s.key}>
+                <span className="grow">{GUIDE_LABEL[s.key]}</span>
+                <strong>{s.n.toLocaleString("en-GB")}{s.fromPrevious === null ? "" : ` · ${percent(s.fromPrevious)} of the step before`}</strong>
+                <span className="bar" aria-hidden="true"><span style={{ width: `${funnel.signedUp > 0 ? Math.round((s.n * 100) / funnel.signedUp) : 0}%` }} /></span>
+                {s.key !== "signedUp" && (
+                  <span className="sub" style={{ gridColumn: "1 / -1" }} data-testid={`op-guide-${s.key}`}>
+                    {s.lost.toLocaleString("en-GB")} stopped here{(GUIDE_PROBLEMS[s.key] ?? 0) > 0 ? ` · ${(GUIDE_PROBLEMS[s.key] ?? 0).toLocaleString("en-GB")} hit a problem` : ""}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+          <span className="sub">&ldquo;Opened a pocket&rdquo; here counts pockets the guide saw open; the list above counts every pocket.</span>
         </section>
 
         <section className="card" aria-labelledby="op-mark-title">

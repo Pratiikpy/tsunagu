@@ -1,0 +1,82 @@
+/* The site's illustrations (art/kit.tsx): sticker scenes that scale with their box. Motion is
+   gentle and only runs when the reader hasn't asked for less of it; still, every scene reads. */
+.art-scene { display: block; width: 100%; height: auto; max-width: 560px; overflow: visible; }
+.art-text { font-family: var(--font-display); }
+.art-text-ja { font-family: var(--font-body); font-weight: 900; }
+.art-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 700; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .art-bob { animation: art-bob 3.2s ease-in-out infinite; }
+  .art-float { animation: art-float 4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+  .art-twinkle { animation: art-twinkle 2.6s ease-in-out infinite; }
+  .art-run { stroke-dasharray: 2 9; animation: art-run 1.6s linear infinite; }
+}
+@keyframes art-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes art-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -5px; } }
+@keyframes art-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+@keyframes art-run { to { stroke-dashoffset: -22; } }
+
+/* The landing's "how a payment moves" (HowItMoves.tsx). The still frame is the summary; the loop
+   (8 s) runs only without a reduced-motion wish, and the pause button stops it. */
+.hw { margin: 32px 0 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
+.hw-stage { min-width: 0; }
+.hw-scene { max-width: none; }
+.hw-coin { transform: translate(285.7px, 121.4px); }
+.hw-tap { opacity: 0; }
+.hw-seal { transform-box: fill-box; transform-origin: center; transform: rotate(-8deg); }
+.hw-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.hw-step { display: flex; gap: 12px; align-items: flex-start; background: var(--white); border: var(--outline); border-radius: 20px; padding: 14px 16px; box-shadow: var(--s1); }
+.hw-step div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.hw-step strong { font-size: 16px; font-weight: 900; }
+.hw-step span:not(.hw-step-n) { font-size: 14.5px; font-weight: 700; line-height: 1.5; }
+.hw-step-n { flex-shrink: 0; width: 34px; height: 34px; border-radius: 50%; border: var(--outline); background: var(--yuzu-light); display: flex; align-items: center; justify-content: center; font-size: 15px; }
+.hw-pause { justify-self: start; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 16px; background: var(--white); border: var(--outline); box-shadow: var(--s1); font: inherit; font-weight: 900; font-size: 14.5px; color: var(--ink); cursor: pointer; }
+.hw-pause-icon { flex-shrink: 0; }
+@media (prefers-reduced-motion: reduce) { .hw-pause { display: none; } }
+@media (min-width: 1000px) {
+  .hw { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); column-gap: 36px; }
+  .hw-stage { grid-row: 1 / span 2; }
+  .hw-steps { padding-top: 8px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hw-coin { animation: hw-coin 8s linear infinite; }
+  .hw-tap { transform-box: fill-box; transform-origin: center; animation: hw-tap 8s ease-out infinite; }
+  .hw-btn { animation: hw-btn 8s ease-in-out infinite; }
+  .hw-plus { transform-box: fill-box; transform-origin: center; animation: hw-pop 8s ease-out infinite; }
+  .hw-seal { transform-box: fill-box; transform-origin: center; animation: hw-stamp 8s ease-out infinite; }
+  .hw-thanks { transform-box: fill-box; transform-origin: 50% 100%; animation: hw-thanks 8s ease-out infinite; }
+  .hw-heart { animation: hw-heart 8s ease-out infinite; }
+  .hw-heart-2 { animation-delay: .25s; }
+  .hw-step-1 { animation: hw-step-1 8s step-end infinite; }
+  .hw-step-2 { animation: hw-step-2 8s step-end infinite; }
+  .hw-step-3 { animation: hw-step-3 8s step-end infinite; }
+  .hw-step { transition: background-color .3s ease; }
+}
+.hw[data-paused="true"] * { animation-play-state: paused !important; }
+@keyframes hw-coin {
+  0%, 15% { transform: translate(225px, 175px); opacity: 0; }
+  16.0% { transform: translate(225.0px, 175.0px); opacity: 1; }
+  19.4% { transform: translate(244.8px, 152.1px); opacity: 1; }
+  22.8% { transform: translate(265.0px, 134.2px); opacity: 1; }
+  26.2% { transform: translate(285.7px, 121.4px); opacity: 1; }
+  29.6% { transform: translate(306.5px, 113.8px); opacity: 1; }
+  33.0% { transform: translate(327.5px, 111.2px); opacity: 1; }
+  36.4% { transform: translate(348.5px, 113.8px); opacity: 1; }
+  39.8% { transform: translate(369.3px, 121.4px); opacity: 1; }
+  43.2% { transform: translate(390.0px, 134.2px); opacity: 1; }
+  46.6% { transform: translate(410.2px, 152.1px); opacity: 1; }
+  50.0% { transform: translate(430.0px, 175.0px); opacity: 1; }
+  53%, 100% { transform: translate(430px, 175px); opacity: 0; }
+}
+@keyframes hw-tap { 0%, 8% { opacity: 0; transform: scale(.4); } 10% { opacity: 1; } 16%, 100% { opacity: 0; transform: scale(1.5); } }
+@keyframes hw-btn { 0%, 9% { transform: none; } 11% { transform: translateY(2px); } 14%, 100% { transform: none; } }
+@keyframes hw-pop { 0%, 50% { opacity: 0; transform: scale(.6); } 54% { opacity: 1; transform: scale(1.08); } 57%, 93% { opacity: 1; transform: scale(1); } 98%, 100% { opacity: 0; transform: scale(1); } }
+@keyframes hw-stamp { 0%, 54% { opacity: 0; transform: scale(1.7) rotate(-14deg); } 58%, 93% { opacity: 1; transform: rotate(-8deg); } 98%, 100% { opacity: 0; transform: rotate(-8deg); } }
+@keyframes hw-thanks { 0%, 60% { opacity: 0; transform: translateY(8px) scale(.9); } 65%, 93% { opacity: 1; transform: none; } 98%, 100% { opacity: 0; transform: none; } }
+@keyframes hw-heart { 0%, 64% { opacity: 0; transform: translateY(6px); } 68% { opacity: 1; } 90% { opacity: 0; transform: translateY(-26px); } 100% { opacity: 0; transform: translateY(-26px); } }
+@keyframes hw-step-1 { 0% { background-color: var(--sakura-light); } 18%, 100% { background-color: var(--white); } }
+@keyframes hw-step-2 { 0% { background-color: var(--white); } 18% { background-color: var(--sakura-light); } 52%, 100% { background-color: var(--white); } }
+@keyframes hw-step-3 { 0% { background-color: var(--white); } 52% { background-color: var(--sakura-light); } 98%, 100% { background-color: var(--white); } }
+.ld-how { background: var(--fuji-light); }
+.nowrap { white-space: nowrap; }

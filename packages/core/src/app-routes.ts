@@ -18,6 +18,7 @@ export const APP_ROUTE_SEGMENTS: readonly string[] = [
   "helper",
   "home",
   "how_it_works",
+  "lightning",
   "look",
   "money",
   "overlay",

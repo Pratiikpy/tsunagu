@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { MIN_POCKET_FUNDING_SHANNONS } from "@tsunagu/core";
 import { pocketSettings } from "@/lib/server";
+import { FeesArt } from "../_landing/art/heroes";
 import { SitePage, SiteSection } from "../_landing/SiteChrome";
 
 export const metadata: Metadata = {
@@ -17,7 +18,7 @@ export default function Fees() {
   const minPocket = (MIN_POCKET_FUNDING_SHANNONS / CKB).toString();
   const example = (100 * (1 - pct / 100)).toFixed(2).replace(/\.00$/, "");
   return (
-    <SitePage current="/fees" kicker="Fees" tate="りょうきん"
+    <SitePage current="/fees" kicker="Fees" tate="りょうきん" art={<FeesArt />}
       title={`${pct}% when you're paid. Nothing else to sign up for.`}
       lede="No monthly plan, no card fees, no payout fees. Tsunagu takes a small share of each payment, and the network charges tiny amounts when a pocket opens or closes.">
 
@@ -46,6 +47,31 @@ export default function Fees() {
           </tbody>
         </table>
         <p className="site-note">See exactly what happens to the money on <Link href="/how-it-works">How it works</Link>.</p>
+      </SiteSection>
+
+      <SiteSection id="lightning" title="When fans pay with Bitcoin Lightning"
+        intro="Lightning payments are coming to the public test network; they run today on our local test network.">
+        <table className="site-table">
+          <caption className="sr-only">Fees on Lightning payments</caption>
+          <tbody>
+            <tr><th scope="row">Tsunagu fee</th><td>None. The {pct}% fee doesn&apos;t apply to Lightning payments.</td></tr>
+            <tr><th scope="row">Bridge fee</th><td>The Lightning bridge (Fiber&apos;s Cross-Chain Hub, run on Tsunagu&apos;s hub) charges a small fee for the swap, kept under a set cap. The fan sees it at checkout on its own line, before paying, and you receive the full price.</td></tr>
+            <tr><th scope="row">Taking it out to Lightning</th><td>The bridge fee and the network fee, both shown before you send.</td></tr>
+          </tbody>
+        </table>
+        <p className="site-note">What Lightning can pay for, and how: <Link href="/lightning">Pay with Lightning</Link>.</p>
+      </SiteSection>
+
+      <SiteSection id="keepsakes" title="Keeping a receipt on chain">
+        <table className="site-table">
+          <caption className="sr-only">Cost of a keepsake</caption>
+          <tbody>
+            <tr><th scope="row">CKB set aside</th><td>About 300 CKB from your own wallet while you keep it. All of it comes back if you melt the keepsake.</td></tr>
+            <tr><th scope="row">Network fee</th><td>A tiny fraction of a CKB for each step, paid to the network.</td></tr>
+            <tr><th scope="row">Tsunagu fee</th><td>None.</td></tr>
+          </tbody>
+        </table>
+        <p className="site-note">Keepsakes are optional and coming to the public test network. <Link href="/how-it-works#keepsakes">What a keepsake is</Link>.</p>
       </SiteSection>
 
       <SiteSection id="apps" title="When apps pay you">

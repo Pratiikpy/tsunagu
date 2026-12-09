@@ -13,7 +13,9 @@
 
 /* Hero */
 .site-hero { position: relative; overflow: hidden; border-bottom: var(--outline); padding: 28px 0 40px; background-image: url(/art/v3landing-1.svg); background-size: 1440px 780px; }
-.site-hero-copy { display: flex; flex-direction: column; gap: 14px; }
+.site-hero-grid { display: flex; flex-direction: column; gap: 26px; }
+.site-hero-copy { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.site-hero-art { width: 100%; max-width: 480px; align-self: center; }
 .site-kicker { align-self: flex-start; padding: 6px 14px; border-radius: 999px; background: var(--white); border: var(--outline); box-shadow: var(--s1); font-weight: 900; font-size: 14px; }
 .site-hero h1 { font-family: var(--font-display); font-size: clamp(32px, 7vw, 54px); line-height: 1.15; max-width: 900px; }
 .site-lede { font-size: clamp(16.5px, 1.8vw, 20px); font-weight: 700; line-height: 1.55; max-width: 720px; }
@@ -74,6 +76,14 @@
   .site-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .site-final-row { flex-direction: row; align-items: center; justify-content: space-between; }
 }
+@media (min-width: 960px) {
+  .site-hero-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); align-items: center; gap: 36px; }
+  .site-hero-art { max-width: none; }
+  .site-hero h1 { font-size: clamp(34px, 3.7vw, 50px); }
+}
+@media (min-width: 1280px) {
+  .site-hero-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 480px); gap: 48px; }
+}
 @media (min-width: 1100px) {
   .site-menu { display: none; }
   .site-signin { display: inline-flex; }
@@ -85,3 +95,13 @@
   .site-card { transition: transform .15s ease; }
   .site-card:hover { transform: translateY(-2px); }
 }
+
+/* A picture beside its text (the keepsake section). */
+.site-split { display: flex; flex-direction: column; gap: 22px; align-items: center; max-width: 1040px; }
+.site-split-art { width: 100%; max-width: 420px; flex-shrink: 0; }
+@media (min-width: 900px) {
+  .site-split { flex-direction: row; gap: 40px; }
+  .site-split-art { width: 400px; }
+}
+@media (min-width: 1100px) { .site-cards.pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 900px; } }
+.site-code:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }

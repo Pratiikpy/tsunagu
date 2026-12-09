@@ -7,6 +7,7 @@ import "./site.css";
 export const SITE_PAGES = [
   { href: "/how-it-works", label: "How it works" },
   { href: "/for", label: "Ways to use it" },
+  { href: "/lightning", label: "Lightning" },
   { href: "/fees", label: "Fees" },
   { href: "/developers", label: "For developers" },
   { href: "/help", label: "Help" },
@@ -62,8 +63,8 @@ export function SiteFooter() {
  * A subpage of the public site: the shared header, a hero with a vertical Japanese accent and the
  * page's question, the sections, a closing call to claim a link, and the shared footer.
  */
-export function SitePage({ current, kicker, title, lede, tate, bg = "var(--washi)", children }: {
-  current: string; kicker: string; title: string; lede: string; tate: string; bg?: string; children: ReactNode;
+export function SitePage({ current, kicker, title, lede, tate, bg = "var(--washi)", art, children }: {
+  current: string; kicker: string; title: string; lede: string; tate: string; bg?: string; art?: ReactNode; children: ReactNode;
 }) {
   return (
     <div className="ld">
@@ -72,10 +73,13 @@ export function SitePage({ current, kicker, title, lede, tate, bg = "var(--washi
       <main id="main">
         <section className="site-hero" style={{ background: bg }} aria-labelledby="site-title">
           <span lang="ja" aria-hidden="true" className="ld-tate site-tate">{tate}</span>
-          <div className="ld-wrap site-hero-copy">
-            <span className="site-kicker">{kicker}</span>
-            <h1 id="site-title" className="display">{title}</h1>
-            <p className="site-lede">{lede}</p>
+          <div className="ld-wrap site-hero-grid">
+            <div className="site-hero-copy">
+              <span className="site-kicker">{kicker}</span>
+              <h1 id="site-title" className="display">{title}</h1>
+              <p className="site-lede">{lede}</p>
+            </div>
+            {art && <div className="site-hero-art" data-testid="hero-art">{art}</div>}
           </div>
         </section>
         {children}
@@ -111,9 +115,9 @@ export function SiteSection({ id, title, intro, tate, children }: { id: string; 
 }
 
 /** A grid of plain cards: a coloured tile, a title and a sentence or two. */
-export function SiteCards({ items }: { items: ReadonlyArray<{ title: string; body: ReactNode; bg?: string; mark?: string }> }) {
+export function SiteCards({ items, pairs }: { items: ReadonlyArray<{ title: string; body: ReactNode; bg?: string; mark?: string }>; pairs?: boolean }) {
   return (
-    <ul className="site-cards">
+    <ul className={pairs ? "site-cards pairs" : "site-cards"}>
       {items.map((c) => (
         <li key={c.title} className="site-card">
           <span className="site-card-mark display" style={{ background: c.bg ?? "var(--sakura-light)" }} aria-hidden="true">{c.mark ?? "◎"}</span>

@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { LOCAL_CURRENCIES, MAX_HOLD_DAYS, MIN_POCKET_FUNDING_SHANNONS } from "@tsunagu/core";
 import { pocketSettings } from "@/lib/server";
+import { HelpArt } from "../_landing/art/heroes";
 import { SitePage, SiteSection } from "../_landing/SiteChrome";
 
 export const metadata: Metadata = {
@@ -21,7 +22,7 @@ export default function Help() {
     { id: "start", title: "Getting started", items: [
       { q: "What is Tsunagu?", a: <p>One link where people pay you every way you need: tips, a shop, unlocks, chapters, memberships, group orders, paid questions, invoices, settling up with friends, and paid access for apps. <Link href="/for">See the ways to use it</Link>.</p> },
       { q: "What do I need to start?", a: <p>A phone or computer with a passkey (your face, fingerprint or screen lock). Claim your link, then open your pocket with at least {minPocket} CKB from a CKB wallet such as JoyID.</p> },
-      { q: "Do the people paying me need anything?", a: <p>A Tsunagu pocket with money in it. Anyone can look at your page and see prices without one; the page shows them how to get one when they want to pay.</p> },
+      { q: "Do the people paying me need anything?", a: <p>A Tsunagu pocket with money in it. Anyone can look at your page and see prices without one; the page shows them how to get one when they want to pay. Paying from a Bitcoin Lightning wallet instead, with no pocket, is coming to the public test network. <Link href="/lightning">Pay with Lightning</Link>.</p> },
     ]},
     { id: "paying", title: "Getting paid", items: [
       { q: "How fast does money arrive?", a: <p>Usually within a few seconds. It moves over the Fiber Network straight from their pocket to yours.</p> },
@@ -34,6 +35,13 @@ export default function Help() {
       { q: "How long can money wait?", a: <p>Never more than {MAX_HOLD_DAYS} days. Every deal shows its deadline before anyone pays.</p> },
       { q: "Do I have to give refunds?", a: <p>Not for held money: if a deal doesn&apos;t happen, each payer&apos;s money stays in their own pocket and is free again there, finished the next time their pocket opens. Nobody has to ask for it. Ordinary payments, like tips and shop sales, are final once they land.</p> },
     ]},
+    { id: "bitcoin", title: "Bitcoin and keepsakes", items: [
+      { q: "Can fans pay with Bitcoin?", a: <p>Yes, from any Lightning wallet, with no CKB and no sign-up: tips, shop items, unlocks and bills. It works today on our local test network and is coming to the public test network. <Link href="/lightning">Pay with Lightning</Link>.</p> },
+      { q: "Why can't Lightning pay for a group order or a goal?", a: <p>Those hold money until something happens, for up to {MAX_HOLD_DAYS} days. A Lightning payment can only be held for about a day, so money that waits is paid from a pocket.</p> },
+      { q: "What does a Lightning payment cost?", a: <p>The {pct}% Tsunagu fee doesn&apos;t apply. The fan pays a small bridge fee for the swap, shown at checkout before anyone pays, and you receive the full price. <Link href="/fees#lightning">See fees</Link>.</p> },
+      { q: "What is a keepsake?", a: <p>A receipt kept on the CKB blockchain, in your own wallet, for an unlock, a club month or a limited edition. Whoever holds it can open what it bought, and it can be given away. It is coming to the public test network. <Link href="/how-it-works#keepsakes">More about keepsakes</Link>.</p> },
+      { q: "Does a keepsake cost anything?", a: <p>It sets aside about 300 CKB from your wallet while you keep it, and all of it comes back if you melt it. The exact amount shows before you sign.</p> },
+    ]},
     { id: "safety", title: "Your money and your phone", items: [
       { q: "Can Tsunagu take or freeze my money?", a: <p>No. The keys that sign payments stay on your device. Tsunagu&apos;s server shows your page and keeps receipts; it cannot move anyone&apos;s money.</p> },
       { q: "What if I lose my phone?", a: <p>Sign in on a new phone with the same passkey and choose &quot;I lost that phone&quot;. Your pocket is closed on the CKB blockchain and its money goes back to your own wallet.</p> },
@@ -44,7 +52,7 @@ export default function Help() {
     ]},
   ];
   return (
-    <SitePage current="/help" kicker="Help" tate="てつだい" title="Questions people ask"
+    <SitePage current="/help" kicker="Help" tate="てつだい" art={<HelpArt />} title="Questions people ask"
       lede="Short answers to the questions that come up most. Each one links to the page that explains more.">
       {groups.map((g) => (
         <SiteSection key={g.id} id={g.id} title={g.title}>

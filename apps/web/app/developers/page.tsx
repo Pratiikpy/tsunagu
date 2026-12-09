@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { pocketSettings } from "@/lib/server";
+import { DevelopersArt } from "../_landing/art/heroes";
 import { SitePage, SiteSection, SiteSteps } from "../_landing/SiteChrome";
 
 export const metadata: Metadata = {
@@ -12,7 +13,7 @@ export const metadata: Metadata = {
 export default function Developers() {
   const pct = pocketSettings.platformFeeBasisPoints / 100;
   return (
-    <SitePage current="/developers" kicker="For developers" tate="つなぐ"
+    <SitePage current="/developers" kicker="For developers" tate="つなぐ" art={<DevelopersArt />}
       title="Pay a creator per request, over HTTP 402"
       lede="A creator can open their shop, unlocks and other public listings to apps and AI agents, for a price per request. Your app pays each call from its own Fiber node. No account, no API key, no subscription.">
 
@@ -25,7 +26,7 @@ export default function Developers() {
       </SiteSection>
 
       <SiteSection id="example" title="An example">
-        <pre className="site-code"><code>{`# 1. Ask for a quote
+        <pre className="site-code" tabIndex={0} aria-label="Example requests and responses"><code>{`# 1. Ask for a quote
 curl -i https://<tsunagu-host>/api/x/hana
 
 HTTP/1.1 402 Payment Required

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { MAX_HOLD_DAYS } from "@tsunagu/core";
+import { HowItWorksArt, KeepsakeArt } from "../_landing/art/heroes";
 import { SiteCards, SitePage, SiteSection, SiteSteps } from "../_landing/SiteChrome";
 
 export const metadata: Metadata = {
@@ -11,7 +12,7 @@ export const metadata: Metadata = {
 /** How it works: every sentence here describes what the product does today (README, ADR-3, 4, 14, 50). */
 export default function HowItWorks() {
   return (
-    <SitePage current="/how-it-works" kicker="How it works" tate="しくみ"
+    <SitePage current="/how-it-works" kicker="How it works" tate="しくみ" art={<HowItWorksArt />}
       title="Your money goes straight to you, and nobody holds it in between"
       lede="Tsunagu is one page where people pay you. The payment moves from their pocket to yours over the Fiber Network, in seconds, with a tiny fee. Here is what happens underneath.">
 
@@ -51,6 +52,19 @@ export default function HowItWorks() {
           <p>Before your pocket signs anything, it saves a recovery kit, locked with your passkey. If your phone is lost, sign in on a new one with the same passkey and choose &quot;I lost that phone&quot;. Your pocket is closed on the CKB blockchain and everything in it goes back to your own wallet.</p>
           <p>The recovery kit can only bring money home. It can never be used to pay someone.</p>
         </div>
+      </SiteSection>
+
+      <SiteSection id="keepsakes" title="Keep a receipt on chain" tate="きねん"
+        intro="For an unlock, a club month or a limited edition, a buyer can keep their receipt as a keepsake in their own CKB wallet.">
+        <div className="site-split">
+          <div className="site-split-art"><KeepsakeArt /></div>
+          <div className="site-prose">
+            <p>After paying, choose <strong>Keep it on chain</strong>. The receipt becomes a Spore, a digital object on the CKB blockchain, held by your own wallet. It proves the purchase, and you keep it even if Tsunagu goes away.</p>
+            <p>Whoever holds it can open what it bought, by signing with the wallet that holds it. Give it to a friend and the access goes with it. For a kept unlock, Tsunagu keeps the file&apos;s key sealed so a new holder can open it; the screen says so before you sign.</p>
+            <p>On CKB, anything kept on chain sets aside CKB for its own size, so a keepsake locks about 300 CKB from your wallet. The exact amount shows before you sign, and all of it comes back if you melt the keepsake. It is a separate step from paying, never offered on tips, and always your choice.</p>
+          </div>
+        </div>
+        <p className="site-note" data-testid="keepsake-status"><strong>Coming to the public test network.</strong> Keepsakes are built and work end to end on our local test network: kept, proven, given and melted.</p>
       </SiteSection>
 
       <SiteSection id="honest" title="What's real today" tate="ほんと">

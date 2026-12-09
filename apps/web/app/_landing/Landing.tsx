@@ -2,6 +2,7 @@ import Link from "next/link";
 import { MAX_HOLD_DAYS, type Theme } from "@tsunagu/core";
 import { ICONS as LD } from "../_boards/V3Landing";
 import { Svg } from "../_ui/Svg";
+import { HowItMoves } from "./art/HowItMoves";
 import { ClaimLink } from "./ClaimLink";
 import { SamplePhone } from "./SamplePage";
 import { SiteFooter, SiteHeader } from "./SiteChrome";
@@ -83,6 +84,17 @@ export function Landing({ rusd }: { rusd: boolean }) {
               <img className="ld-stage-art" src="/art/v3landing-2.svg" alt="" width={1440} height={780} />
               <div className="ld-stage-phone"><SamplePhone look="sticker" size="hero" /></div>
             </div>
+          </div>
+        </section>
+
+        <section id="how" className="ld-section ld-how" aria-labelledby="how-title">
+          <span lang="ja" aria-hidden="true" className="ld-tate ld-tate-right">ながれ</span>
+          <div className="ld-wrap">
+            <div className="ld-head">
+              <h2 id="how-title" className="display">From a tap to a <span className="nowrap">thank-you</span></h2>
+              <p>Someone pays on your page and the money is usually yours a few seconds later, with nobody holding it in between. <Link href="/how-it-works">See how it works</Link>.</p>
+            </div>
+            <HowItMoves />
           </div>
         </section>
 

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { USE_ART } from "../../_landing/art/heroes";
 import { SiteCards, SitePage, SiteSection, SiteSteps } from "../../_landing/SiteChrome";
 import { USES, UseLinks, useBySlug } from "../uses";
 
@@ -15,8 +16,9 @@ export async function generateMetadata({ params }: { params: Promise<{ use: stri
 export default async function UsePage({ params }: { params: Promise<{ use: string }> }) {
   const u = useBySlug((await params).use);
   if (!u) notFound();
+  const Art = USE_ART[u.slug];
   return (
-    <SitePage current="/for" kicker={`For ${u.who.toLowerCase()}`} tate={u.tate} title={u.title} lede={u.lede} bg={u.bg}>
+    <SitePage current="/for" kicker={`For ${u.who.toLowerCase()}`} tate={u.tate} title={u.title} lede={u.lede} bg={u.bg} art={Art ? <Art /> : undefined}>
       <SiteSection id="blocks" title="What you can add">
         <SiteCards items={u.blocks.map((b) => ({ ...b, bg: u.bg, mark: u.mark }))} />
       </SiteSection>

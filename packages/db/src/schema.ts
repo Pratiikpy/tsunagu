@@ -35,9 +35,15 @@ export const users = pgTable("users", {
   theme: text("theme").notNull().default("washi"),
   /** Notification preferences (Settings → Notifications): groups turned off, quiet hours, time zone. */
   notifyPrefs: jsonb("notify_prefs"),
+  /**
+   * Why this is a test account, left out of the operator's numbers (TEST_ACCOUNT_REASONS in
+   * @tsunagu/core: "suite", "handle" or "operator"); null for a real person.
+   */
+  testAccount: text("test_account"),
   ...stamps,
 }, (t) => [
   uniqueIndex("users_handle_key").on(t.handle),
+  check("users_test_account", sql`${t.testAccount} IS NULL OR ${t.testAccount} IN ('suite', 'handle', 'operator')`),
   check("users_handle_format", sql`${t.handle} IS NULL OR ${t.handle} ~ '^[a-z0-9_]{3,30}$'`),
   check("users_avatar", sql`${t.avatar} IN ('bunny', 'mochi', 'cat', 'sprout', 'drop')`),
 ]);

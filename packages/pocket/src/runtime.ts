@@ -1124,7 +1124,7 @@ export class Pocket {
    * by itself; `follow()` keeps signing until it does. `waiting`, when given, says the server has
    * read the payment as held for an away payee: it is Pending then, without waiting out `waitMs`.
    */
-  async pay(invoice: string, paymentHash: string, listedPrice: bigint, hold?: { deadlineMs: number; hashAlgorithm: "sha256" | "ckb_hash"; finalExpiryDeltaMs?: number }, waitMs = PAY_WAIT_MS, asset: AssetChoice = "ckb", waiting?: () => Promise<boolean>, instantHashAlgorithm: PoolAlgorithm = "ckb_hash"): Promise<PayOutcome> {
+  async pay(invoice: string, paymentHash: string, listedPrice: bigint, hold?: { deadlineMs: number; hashAlgorithm: "sha256" | "ckb_hash"; finalExpiryDeltaMs?: number }, waitMs = PAY_WAIT_MS, asset: AssetChoice = "ckb", waiting?: () => Promise<boolean>, instantHashAlgorithm: PoolAlgorithm = "ckb_hash", tlcExpiryLimitMs?: number): Promise<PayOutcome> {
     const channelId = this.channelFor(asset);
     const { fee, payeeAmount, maxFeeRatePerThousand } = platformFee(listedPrice, this.config.platformFeeBasisPoints);
     const amount = exactAmount(payeeAmount + fee);
@@ -1139,7 +1139,7 @@ export class Pocket {
     this.hashChannel.set(paymentHash, channelId);
     await this.api.tenant("send_payment", [{
       invoice, max_fee_amount: hex(fee), max_fee_rate: hex(maxFeeRatePerThousand > 5n ? maxFeeRatePerThousand : 5n),
-      trampoline_hops: [this.config.lspNodeId], tlc_expiry_limit: hex(BigInt(lt.payerTlcExpiryLimitMs)),
+      trampoline_hops: [this.config.lspNodeId], tlc_expiry_limit: hex(BigInt(tlcExpiryLimitMs ?? lt.payerTlcExpiryLimitMs)),
     }], this.token());
     return this.follow(paymentHash, waitMs, waiting);
   }

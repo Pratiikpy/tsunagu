@@ -31,6 +31,13 @@ export const LIGHTNING_MAX_FINAL_EXPIRY_DELTA_MS = 11 * 3_600_000;
 export const LIGHTNING_EXPIRY_MARGIN_S = 60;
 /** How long a Lightning request stays payable unless the operator sets another time: one hour. */
 export const DEFAULT_LIGHTNING_TTL_S = 3600;
+/**
+ * The lock limit a creator's pocket sends a take-out to Lightning with (`send_btc`). The CCH's Fiber
+ * invoice for a take-out carries a long final delta (it must outlast the Lightning side), so the
+ * route through Tsunagu's hub needed 74.7 h on the dev chain, above the 3 days instant payments
+ * allow. Four days covers it; her wBTC is locked that long at most if the CCH stalls, and comes back.
+ */
+export const LIGHTNING_TAKE_OUT_TLC_LIMIT_MS = 4 * 86_400_000;
 /** A Lightning payment is at least one sat; an amount that converts to less is refused. */
 export const MIN_LIGHTNING_SATS = 1n;
 /** The largest Lightning payment Tsunagu asks for: 0.05 BTC, well inside one Lightning payment. */

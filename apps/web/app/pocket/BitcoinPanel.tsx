@@ -1,6 +1,6 @@
 "use client";
 
-import { formatAmount, formatCkb, HELD_LABEL } from "@tsunagu/core";
+import { formatAmount, formatCkb, HELD_LABEL, LIGHTNING_TAKE_OUT_TLC_LIMIT_MS } from "@tsunagu/core";
 import { PAY_WAIT_MS, TOKEN_FEE_RESERVE_SHANNONS, tokenBalanceOf, tokenChannelCkbReserve, type Pocket, type PocketBalances, type Script } from "@tsunagu/pocket";
 import { useEffect, useState, type ReactNode } from "react";
 import { friendlyError, openTokenFunded, wbtcAsset, type PocketSettings } from "@/lib/pocket-client";
@@ -90,7 +90,7 @@ export function BitcoinPanel({ pocket, settings, balances, wallet, approval, onC
   async function handleSend(quote: Quote) {
     try {
       setView({ kind: "working", step: `Sending ${sats(BigInt(quote.receiveSats))} to your Lightning wallet…` });
-      const outcome = await pocket.pay(quote.fiberInvoice, quote.paymentHash, BigInt(quote.payFromPocket), undefined, PAY_WAIT_MS, asset as NonNullable<typeof asset>, undefined, "sha256");
+      const outcome = await pocket.pay(quote.fiberInvoice, quote.paymentHash, BigInt(quote.payFromPocket), undefined, PAY_WAIT_MS, asset as NonNullable<typeof asset>, undefined, "sha256", LIGHTNING_TAKE_OUT_TLC_LIMIT_MS);
       if (outcome === "Failed") throw new PersonError("The bridge couldn't take it, so your wBTC stayed in your pocket. Nothing was taken.");
       // The bridge pays her Lightning invoice once her wBTC reaches it: follow its order.
       let landed = false;

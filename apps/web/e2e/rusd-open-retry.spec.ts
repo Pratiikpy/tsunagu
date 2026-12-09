@@ -42,6 +42,8 @@ function fakePocket(perOpening: Array<{ states: string[]; hubFailed?: boolean }>
   const current = () => perOpening[openings.length - 1];
   const pocket = {
     get tokenChannelId() { return openings.length ? channelId(openings.length) : null; },
+    tokenChannelIdOf() { return openings.length ? channelId(openings.length) : null; },
+    async fillLightningPool() { /* RUSD pockets have no Lightning pool to fill */ },
     async openTokenChannel(opts: { asset: { name: string }; tokenAmount: bigint; replacingFailedOpening?: string }) {
       openings.push({ tokenAmount: opts.tokenAmount, asset: opts.asset.name, replacing: opts.replacingFailedOpening ?? null });
       polls = 0;

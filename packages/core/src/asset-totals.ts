@@ -58,15 +58,19 @@ export function totalsFromStrings(raw: Readonly<Record<string, string>>): AssetT
 
 /**
  * What an amount was worth in `currency`, from the rates stored with the payment (units of
- * `currency` per CKB). RUSD is a dollar, so it is worth its own amount in dollars and reaches other
- * currencies through the dollar's CKB price. Null when the quote has no usable rate.
+ * `currency` per CKB, and per BTC when the quote has them). RUSD is a dollar, so it is worth its own
+ * amount in dollars and reaches other currencies through the dollar's CKB price. wBTC is counted in
+ * sats, worth the stored BTC price. Null when the quote has no usable rate.
  */
-export function worthInCurrency(amount: bigint, asset: AssetId, perCkb: Readonly<Record<string, number>> | null | undefined, currency: string): number | null {
+export function worthInCurrency(amount: bigint, asset: AssetId, perCkb: Readonly<Record<string, number>> | null | undefined, currency: string,
+  perBtc?: Readonly<Record<string, number>> | null): number | null {
+  const usable = (r: unknown): number | null => (typeof r === "number" && Number.isFinite(r) && r > 0 ? r : null);
+  const rate = (code: string): number | null => usable(perCkb?.[code]);
+  if (asset === "wbtc") {
+    const r = usable(perBtc?.[currency]);
+    return r === null ? null : (Number(amount) / 1e8) * r;
+  }
   const units = Number(amount) / 1e8;
-  const rate = (code: string): number | null => {
-    const r = perCkb?.[code];
-    return typeof r === "number" && Number.isFinite(r) && r > 0 ? r : null;
-  };
   if (asset === "ckb") {
     const r = rate(currency);
     return r === null ? null : units * r;

@@ -235,6 +235,8 @@ export const hashPool = pgTable("hash_pool", {
   /** The pocket that holds this hash's secret (null: the user's main pocket, as before helpers). */
   pocketId: uuid("pocket_id").references(() => pockets.id, { onDelete: "cascade" }),
   wrappedKeys: jsonb("wrapped_keys"),
+  /** `ckb_hash` for Fiber payments; `sha256` for Lightning payments, which the CCH needs (PLAN 10.1). */
+  hashAlgorithm: text("hash_algorithm").notNull().default("ckb_hash"),
   usedByRequestId: uuid("used_by_request_id").references(() => paymentRequests.id, { onDelete: "set null" }),
   ...stamps,
 }, (t) => [uniqueIndex("hash_pool_hash_key").on(t.paymentHash), index("hash_pool_unused_idx").on(t.userId).where(sql`${t.usedByRequestId} IS NULL`)]);
@@ -547,3 +549,52 @@ export const chapterPurchases = pgTable("chapter_purchases", {
   buyerUserId: uuid("buyer_user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
   ...stamps,
 }, (t) => [uniqueIndex("chapter_purchases_request_key").on(t.paymentRequestId), index("chapter_purchases_buyer_idx").on(t.buyerUserId, t.mediaAssetId)]);
+
+// ---- Pay with Bitcoin Lightning (PLAN 10.1) ----
+
+/**
+ * A Lightning checkout: the CCH's order behind one payment request. A fan with any Lightning
+ * wallet pays it, with no account, so the fan's page reaches it with an access key only it holds
+ * (stored here as a SHA-256 hash). The request itself is an ordinary instant request in wBTC on one
+ * of the creator's sha256 pool hashes, reconciled like every other.
+ */
+export const lightningOrders = pgTable("lightning_orders", {
+  paymentRequestId: uuid("payment_request_id").primaryKey().references(() => paymentRequests.id, { onDelete: "cascade" }),
+  /** SHA-256 (hex) of the access key the fan's page holds; the key itself is never stored. */
+  accessKeyHash: text("access_key_hash").notNull(),
+  /** A hash of the paying client's address, so one client can't hold every Lightning request. */
+  clientKey: text("client_key").notNull(),
+  /** The Lightning invoice the fan pays (BOLT11), from the CCH. */
+  bolt11: text("bolt11").notNull(),
+  /** What the fan pays in sats, the CCH's fee included. */
+  amountSats: amount("amount_sats").notNull(),
+  feeSats: amount("fee_sats").notNull(),
+  /** The CCH order's last status read (Pending, IncomingAccepted, OutgoingInFlight, OutgoingSuccess, Success, Failed). */
+  cchStatus: text("cch_status").notNull().default("Pending"),
+  /** When the CCH was first seen holding the fan's Lightning payment. */
+  fanPaidAt: timestamp("fan_paid_at", { withTimezone: true }),
+  /** The price in the block's own asset, for the receipt: "5 RUSD" became these sats. */
+  priceAsset: text("price_asset").notNull(),
+  priceAmount: amount("price_amount").notNull(),
+  ...stamps,
+}, (t) => [index("lightning_orders_client_idx").on(t.clientKey)]);
+
+/**
+ * A creator's take-out to a Lightning invoice (`send_btc`): her pocket pays the CCH's Fiber invoice
+ * in wBTC and the CCH pays her Lightning invoice in BTC, on the same payment hash.
+ */
+export const lightningPayouts = pgTable("lightning_payouts", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+  paymentHash: text("payment_hash").notNull(),
+  /** The creator's own Lightning invoice (BOLT11) that receives the BTC. */
+  destination: text("destination").notNull(),
+  /** The CCH's Fiber invoice her pocket pays, in wBTC. */
+  fiberInvoice: text("fiber_invoice").notNull(),
+  /** Sats her Lightning wallet receives. */
+  amountSats: amount("amount_sats").notNull(),
+  /** The CCH's fee, paid from her wBTC on top of the amount. */
+  feeSats: amount("fee_sats").notNull(),
+  cchStatus: text("cch_status").notNull().default("Pending"),
+  ...stamps,
+}, (t) => [uniqueIndex("lightning_payouts_hash_key").on(t.paymentHash), index("lightning_payouts_user_idx").on(t.userId)]);

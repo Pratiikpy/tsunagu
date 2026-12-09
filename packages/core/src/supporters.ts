@@ -43,11 +43,16 @@ export function usdPerCkbOf(quote: unknown): number | null {
  * effect when it was paid. Null when RUSD has no usable rate. Integer arithmetic throughout; the
  * result rounds down.
  */
-export function ckbEquivalent(amount: bigint, asset: AssetId, usdPerCkb: number | null | undefined): bigint | null {
+export function ckbEquivalent(amount: bigint, asset: AssetId, usdPerCkb: number | null | undefined, usdPerBtc?: number | null): bigint | null {
   if (asset === "ckb") return amount;
   if (typeof usdPerCkb !== "number" || !Number.isFinite(usdPerCkb) || usdPerCkb <= 0) return null;
   const scaled = BigInt(Math.round(usdPerCkb * Number(RATE_SCALE)));
-  return scaled > 0n ? (amount * RATE_SCALE) / scaled : null;
+  if (scaled <= 0n) return null;
+  if (asset === "rusd") return (amount * RATE_SCALE) / scaled;
+  // wBTC in sats: its dollars are sats x (dollars per BTC) / 1e8, which in shannons is sats x (dollars per BTC) / (dollars per CKB).
+  if (typeof usdPerBtc !== "number" || !Number.isFinite(usdPerBtc) || usdPerBtc <= 0) return null;
+  const btcScaled = BigInt(Math.round(usdPerBtc * Number(RATE_SCALE)));
+  return (amount * btcScaled) / scaled;
 }
 
 export interface SupporterPayment {
@@ -56,6 +61,8 @@ export interface SupporterPayment {
   readonly amount: bigint;
   /** Dollars per CKB when it was paid (from `usdPerCkbOf`), or null when no quote was stored. */
   readonly usdPerCkb: number | null;
+  /** Dollars per BTC when it was paid, for a payment in wBTC; null or absent otherwise. */
+  readonly usdPerBtc?: number | null;
 }
 
 /**
@@ -67,7 +74,7 @@ export function supporterTotal(payments: readonly SupporterPayment[], fallbackUs
   let total = 0n;
   let uncounted = 0;
   for (const p of payments) {
-    const eq = ckbEquivalent(p.amount, p.asset, p.usdPerCkb ?? fallbackUsdPerCkb);
+    const eq = ckbEquivalent(p.amount, p.asset, p.usdPerCkb ?? fallbackUsdPerCkb, p.usdPerBtc);
     if (eq === null) uncounted++;
     else total += eq;
   }

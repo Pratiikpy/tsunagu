@@ -73,10 +73,13 @@ export interface PocketApi {
   register(request: unknown): Promise<unknown>;
   saveKit(sealed: SealedKit): Promise<void>;
   contracts(): Promise<{ fundingLock: Uint8Array; commitmentLock: Uint8Array }>;
-  /** Upload fresh pool hashes (never the secrets). */
-  uploadHashes(hashes: string[]): Promise<void>;
-  /** How many published hashes no request has used yet, as the server counts them. */
-  unusedHashes(): Promise<number>;
+  /**
+   * Upload fresh pool hashes (never the secrets). `algorithm` is how each hash was made from its
+   * secret: `ckb_hash` (the default) for Fiber payments, `sha256` for Lightning payments (PLAN 10.1).
+   */
+  uploadHashes(hashes: string[], algorithm?: PoolAlgorithm): Promise<void>;
+  /** How many published hashes of `algorithm` no request has used yet, as the server counts them. */
+  unusedHashes(algorithm?: PoolAlgorithm): Promise<number>;
   /**
    * Send a fully signed transaction to the chain (the fee reserve's return). Optional: without it
    * the reserve stays where it is, safe, until a version of the app that has it.
@@ -94,6 +97,9 @@ export interface PocketApi {
    */
   requestTerms(paymentHash: string): Promise<RequestTerms | null>;
 }
+
+/** How a pool hash is made from its secret: blake2b (`ckb_hash`) for Fiber, sha256 for Lightning. */
+export type PoolAlgorithm = "ckb_hash" | "sha256";
 
 export interface RequestTerms {
   amount: string;
@@ -134,13 +140,29 @@ export interface AssetBalance {
   readonly ready: boolean;
 }
 
+/** A token channel's balance, with the CKB its cell keeps locked (comes back on close), in shannons. */
+export interface TokenBalance extends AssetBalance {
+  readonly asset: PocketAsset;
+  readonly ckbLocked: bigint;
+}
+
 export interface PocketBalances {
   readonly ckb: AssetBalance | null;
+  /** Every token channel the pocket holds (RUSD, wBTC), in the order they were opened. */
+  readonly tokens: readonly TokenBalance[];
+  /** The first token channel (kept for callers that know one token): `tokens[0]`. */
   readonly token: AssetBalance | null;
-  /** CKB the token channel keeps locked in its cell (comes back on close), in shannons. */
+  /** CKB the open token channels keep locked in their cells (comes back on close), in shannons. */
   readonly tokenChannelCkbLocked: bigint;
   /** Plain CKB in the pocket's fee reserve, in shannons. */
   readonly feeReserve: bigint;
+}
+
+/** The balance of one token in `balances`, or null when the pocket holds no channel in it. */
+export function tokenBalanceOf(balances: PocketBalances | null | undefined, asset: PocketAsset | Script | null | undefined): TokenBalance | null {
+  if (!balances || !asset) return null;
+  const script = "typeScript" in asset ? asset.typeScript : asset;
+  return balances.tokens.find((t) => sameScript(t.asset.typeScript, script)) ?? null;
 }
 
 interface TokenChannelRecord { channelId: string; asset: PocketAsset; ckbLocked: string }
@@ -154,6 +176,11 @@ export interface PocketConfig {
   readonly chain?: "dev" | "testnet";
   /** Key from the passkey PRF (kit.ts). Without it no signature is ever sent. */
   readonly kitKey: CryptoKey;
+  /**
+   * The token Lightning payments arrive in (wBTC), when Lightning is on here. While the pocket holds
+   * a channel in it, it keeps a pool of sha256 hashes for Lightning checkouts (PLAN 10.1).
+   */
+  readonly lightningAsset?: Script | null;
 }
 
 export type PayOutcome = "Success" | "Failed" | "Pending";
@@ -165,6 +192,12 @@ const SETTLE_PER_HOLD_MS = 20_000;
  * POOL_TARGET payments at once finds a hash for every payer. The server takes at most 50 per upload.
  */
 export const POOL_TARGET = 40;
+/**
+ * Unused sha256 hashes kept for Lightning payments (PLAN 10.1). Each Lightning checkout holds one
+ * until it is paid or expires (an hour by default), so this is how many fans can be paying with
+ * Lightning at once while the creator is away.
+ */
+export const LIGHTNING_POOL_TARGET = 12;
 
 /**
  * Fiber's channel scripts on the CKB testnet (fiber-scripts deployment 2025-02-28, as listed in
@@ -228,8 +261,11 @@ export class Pocket {
   private readonly toCollect = new Set<string>();
   /** The channel each payment this pocket authorized travels in (CKB or the token channel). */
   private readonly hashChannel = new Map<string, string>();
-  /** The pocket's channel in a token, beside its CKB channel (PLAN Phase 9). */
-  private tokenChannel: TokenChannelRecord | null = null;
+  /**
+   * The pocket's channels in tokens, beside its CKB channel: at most one per token (RUSD from PLAN
+   * Phase 9, wBTC for Lightning payments from PLAN 10.1), in the order they were opened.
+   */
+  private tokenChannels: TokenChannelRecord[] = [];
 
   private call<T>(fn: (w: WasmWallet) => T | Promise<T>): Promise<T> {
     const run = this.queue.then(() => fn(this.wallet));
@@ -261,13 +297,14 @@ export class Pocket {
 
   /** Reopen after a reload or a restart (T-3). */
   static async open(wasm: WasmModule, api: PocketApi, meta: Pick<SignerStore, "get" | "put">, config: PocketConfig): Promise<Pocket | null> {
-    const [root, state, channel, token] = await Promise.all([meta.get(utf8("root")), meta.get(utf8("state")), meta.get(utf8("channel")), meta.get(utf8("token_channel"))]);
+    const [root, state, channel, tokens, legacyToken] = await Promise.all([meta.get(utf8("root")), meta.get(utf8("state")), meta.get(utf8("channel")), meta.get(utf8("token_channels")), meta.get(utf8("token_channel"))]);
     if (!root || !state) return null;
     const wallet = await wasm.TsunaguWallet.openDurable(fromUtf8(root), fromUtf8(state));
     const pocket = new Pocket(wasm, wallet, api, meta, config, channel ? fromUtf8(channel) : null);
     pocket.tokenCache = wallet.tenantToken();
     pocket.tenantIdCache = wallet.tenantId();
-    pocket.tokenChannel = token ? (JSON.parse(fromUtf8(token)) as TokenChannelRecord) : null;
+    // One record per token; a pocket saved before it could hold two kept its one token channel alone.
+    pocket.tokenChannels = tokens ? (JSON.parse(fromUtf8(tokens)) as TokenChannelRecord[]) : legacyToken ? [JSON.parse(fromUtf8(legacyToken)) as TokenChannelRecord] : [];
     const kitVersion = await meta.get(utf8("kit_version"));
     if (kitVersion) pocket.kitVersion = Number(fromUtf8(kitVersion));
     const pool = await meta.get(utf8("pool"));
@@ -279,14 +316,34 @@ export class Pocket {
     return this.tenantIdCache;
   }
 
-  /** The token channel's id, or null before one is opened. */
+  /** The first token channel's id, or null before one is opened. */
   get tokenChannelId(): string | null {
-    return this.tokenChannel?.channelId ?? null;
+    return this.tokenChannels[0]?.channelId ?? null;
   }
 
-  /** The token the pocket holds a channel in, or null. */
+  /** The first token the pocket holds a channel in, or null. */
   get tokenAsset(): PocketAsset | null {
-    return this.tokenChannel?.asset ?? null;
+    return this.tokenChannels[0]?.asset ?? null;
+  }
+
+  /** Every token the pocket holds a channel in (being opened, ready, or closed and not replaced). */
+  get tokenAssets(): PocketAsset[] {
+    return this.tokenChannels.map((t) => t.asset);
+  }
+
+  private tokenRecord(asset: PocketAsset | Script): TokenChannelRecord | null {
+    const script = "typeScript" in asset ? asset.typeScript : asset;
+    return this.tokenChannels.find((t) => sameScript(t.asset.typeScript, script)) ?? null;
+  }
+
+  /** The pocket's channel in this token, or null when it has none. */
+  tokenChannelIdOf(asset: PocketAsset | Script): string | null {
+    return this.tokenRecord(asset)?.channelId ?? null;
+  }
+
+  /** The token as this pocket opened it (its contract deps included), or null when it holds none. */
+  heldAsset(asset: PocketAsset | Script): PocketAsset | null {
+    return this.tokenRecord(asset)?.asset ?? null;
   }
 
   private token(): string {
@@ -299,27 +356,26 @@ export class Pocket {
     await this.meta.put(utf8("root"), utf8(root));
     await this.meta.put(utf8("state"), utf8(state));
     if (this.channelId) await this.meta.put(utf8("channel"), utf8(this.channelId));
-    if (this.tokenChannel) await this.meta.put(utf8("token_channel"), utf8(JSON.stringify(this.tokenChannel)));
+    if (this.tokenChannels.length) await this.meta.put(utf8("token_channels"), utf8(JSON.stringify(this.tokenChannels)));
     await this.meta.put(utf8("pool"), utf8(JSON.stringify(Object.fromEntries(this.preimages))));
   }
 
   /** The channel for `asset`: the CKB channel by default. Throws when there is none. */
   private channelFor(asset: AssetChoice = "ckb"): string {
     if (!isToken(asset)) return this.requireChannel();
-    const t = this.tokenChannel;
+    const t = this.tokenRecord(asset);
     if (!t) throw new Error(`This pocket has no ${asset.name} yet`);
-    if (!sameScript(t.asset.typeScript, asset.typeScript)) throw new Error(`This pocket holds ${t.asset.name}, not ${asset.name}`);
     return t.channelId;
   }
 
   /** Every channel this pocket signs for. */
   private channelIds(): string[] {
-    return [this.channelId, this.tokenChannel?.channelId].filter((c): c is string => !!c);
+    return [this.channelId, ...this.tokenChannels.map((t) => t.channelId)].filter((c): c is string => !!c);
   }
 
   /** The asset a channel holds: its token's type script, or null for the CKB channel. */
   private channelAsset(channelId: string): Script | null {
-    return this.tokenChannel?.channelId === channelId ? this.tokenChannel.asset.typeScript : null;
+    return this.tokenChannels.find((t) => t.channelId === channelId)?.asset.typeScript ?? null;
   }
 
   /**
@@ -369,6 +425,30 @@ export class Pocket {
       await this.persist(); // secrets are stored before their hashes are published
       await this.api.uploadHashes(fresh);
     }
+    const lightning = await this.fillLightningPool();
+    return fresh.length + lightning;
+  }
+
+  /**
+   * Keep sha256 hashes for Lightning checkouts while the pocket holds a channel in the Lightning
+   * token (PLAN 10.1). The CCH and LND only know sha256, so these secrets hash with SHA-256; they
+   * live with the others and never leave the device. Returns how many were added.
+   */
+  async fillLightningPool(target = LIGHTNING_POOL_TARGET): Promise<number> {
+    const asset = this.config.lightningAsset;
+    if (!asset || !this.tokenRecord(asset)) return 0;
+    const unused = await this.api.unusedHashes("sha256");
+    const fresh: string[] = [];
+    while (unused + fresh.length < target && fresh.length < POOL_UPLOAD_MAX) {
+      const secret = randomSecret();
+      const hash = await sha256Hex(secret);
+      this.preimages.set(hash, secret);
+      fresh.push(hash);
+    }
+    if (fresh.length) {
+      await this.persist();
+      await this.api.uploadHashes(fresh, "sha256");
+    }
     return fresh.length;
   }
 
@@ -380,11 +460,15 @@ export class Pocket {
     // The kit carries where the money goes (each channel's exit script, and its asset), so a new
     // phone holding only the passkey can settle to the user's own address (kit payload v3; see
     // recovery.ts). `exit` stays the CKB channel's, as in v2.
-    const [exitRaw, tokenExitRaw] = await Promise.all([this.meta.get(utf8("exit")), this.meta.get(utf8("exit_token"))]);
+    const exitRaw = await this.meta.get(utf8("exit"));
     const exit = exitRaw ? (JSON.parse(fromUtf8(exitRaw)) as { channelId: string }) : null;
-    const tokenExit = tokenExitRaw && this.tokenChannel ? { ...(JSON.parse(fromUtf8(tokenExitRaw)) as { channelId: string }), asset: this.tokenChannel.asset } : null;
+    const tokenExits = [];
+    for (const t of this.tokenChannels) {
+      const raw = await this.tokenExitRaw(t.channelId);
+      if (raw) tokenExits.push({ ...(JSON.parse(raw) as { channelId: string }), asset: t.asset });
+    }
     const kit = await this.call((w) => w.exportRecoveryKit());
-    const payload = JSON.stringify({ v: 3, kit, exit, exits: [exit, tokenExit].filter((e) => !!e) });
+    const payload = JSON.stringify({ v: 3, kit, exit, exits: [exit, ...tokenExits].filter((e) => !!e) });
     await this.api.saveKit(await sealKit(payload, this.config.kitKey, this.kitVersion));
   }
 
@@ -553,7 +637,7 @@ export class Pocket {
   private async channelOfHash(paymentHash: string): Promise<string> {
     const known = this.hashChannel.get(paymentHash);
     if (known) return known;
-    if (this.tokenChannel) {
+    if (this.tokenChannels.length) {
       const ids = this.channelIds();
       const carrying = (await this.listChannels()).find((c) => ids.includes(c.channel_id) && c.pending_tlcs?.some((t) => t.payment_hash === paymentHash));
       if (carrying) return carrying.channel_id;
@@ -650,8 +734,7 @@ export class Pocket {
   /** The hub's view of the CKB channel, or of the token channel when `asset` names the token. */
   async channel(asset: AssetChoice = "ckb"): Promise<HubChannel | null> {
     if (!isToken(asset)) return this.channelById(this.channelId);
-    const t = this.tokenChannel;
-    return this.channelById(t && sameScript(t.asset.typeScript, asset.typeScript) ? t.channelId : null);
+    return this.channelById(this.tokenRecord(asset)?.channelId ?? null);
   }
 
   /** One channel's balance in its own units: shannons for CKB, token units for a token. */
@@ -673,19 +756,47 @@ export class Pocket {
       const name = c.state?.state_name;
       return { asset, channelId: id, balance: displayedBalance(c), closed: name === "Closed" || name === "ShuttingDown", ready: name === "ChannelReady" };
     };
-    const token = this.tokenChannel ? view(this.tokenChannel.asset, this.tokenChannel.channelId) : null;
+    const tokens: TokenBalance[] = [];
+    for (const t of this.tokenChannels) {
+      const v = view(t.asset, t.channelId);
+      if (v) tokens.push({ ...v, asset: t.asset, ckbLocked: v.closed ? 0n : BigInt(t.ckbLocked) });
+    }
     return {
       ckb: view("ckb", this.channelId),
-      token,
-      tokenChannelCkbLocked: token && !token.closed && this.tokenChannel ? BigInt(this.tokenChannel.ckbLocked) : 0n,
+      tokens,
+      token: tokens[0] ?? null,
+      tokenChannelCkbLocked: tokens.reduce((sum, t) => sum + t.ckbLocked, 0n),
       feeReserve,
     };
   }
 
   /** Where taken-out money goes: the lock script the money came from. */
   async exitScript(asset: AssetChoice = "ckb"): Promise<Script | null> {
-    const raw = await this.meta.get(utf8(isToken(asset) ? "exit_token" : "exit"));
-    return raw ? (JSON.parse(fromUtf8(raw)) as { local: Script }).local : null;
+    const raw = await this.exitRaw(asset);
+    return raw ? (JSON.parse(raw) as { local: Script }).local : null;
+  }
+
+  /** The exit record (JSON) of the channel for `asset`, or null. */
+  private async exitRaw(asset: AssetChoice): Promise<string | null> {
+    if (!isToken(asset)) {
+      const raw = await this.meta.get(utf8("exit"));
+      return raw ? fromUtf8(raw) : null;
+    }
+    const t = this.tokenRecord(asset);
+    return t ? this.tokenExitRaw(t.channelId) : null;
+  }
+
+  /**
+   * A token channel's exit record. Each is kept under its channel's id; a pocket saved when it could
+   * hold one token kept that one's under "exit_token", which still counts for that channel.
+   */
+  private async tokenExitRaw(channelId: string): Promise<string | null> {
+    const own = await this.meta.get(utf8(`exit_token:${channelId}`));
+    if (own) return fromUtf8(own);
+    const legacy = await this.meta.get(utf8("exit_token"));
+    if (!legacy) return null;
+    const text = fromUtf8(legacy);
+    return (JSON.parse(text) as { channelId?: string }).channelId === channelId ? text : null;
   }
 
   /** What Fiber keeps aside from this pocket's CKB funding (see channelReserve), or null if unknown. */
@@ -722,9 +833,9 @@ export class Pocket {
    */
   async takeOut(feeRatePerKb = TAKE_OUT_FEE_RATE, asset: AssetChoice = "ckb"): Promise<{ closeFee: bigint }> {
     const channelId = this.channelFor(asset);
-    const exitRaw = await this.meta.get(utf8(isToken(asset) ? "exit_token" : "exit"));
+    const exitRaw = await this.exitRaw(asset);
     if (!exitRaw) throw new Error("This pocket does not know where to send its money. Use your recovery kit to take it out.");
-    const exit = JSON.parse(fromUtf8(exitRaw)) as { channelId: string; local: unknown; remote: unknown };
+    const exit = JSON.parse(exitRaw) as { channelId: string; local: unknown; remote: unknown };
     if (exit.channelId !== channelId) throw new Error("This pocket's exit record is for another channel");
     const ch = await this.channelById(channelId);
     if (ch?.state?.state_name !== "ChannelReady") throw new Error("This pocket is not open, so there is nothing to take out");
@@ -849,8 +960,11 @@ export class Pocket {
   }): Promise<void> {
     if (opts.tokenAmount <= 0n) throw new Error(`Add some ${opts.asset.name} to open with. Nothing was taken.`);
     exactAmount(opts.tokenAmount);
-    if (this.tokenChannel && !(await this.isClosed(this.tokenChannel.asset)) && !(await this.isFailedOpening(opts.replacingFailedOpening))) {
-      throw new Error(`This pocket already holds ${this.tokenChannel.asset.name}. Take it out before opening another.`);
+    // One channel per token: another token may open beside it (RUSD and wBTC), the same one only
+    // once the old channel is closed or its opening failed.
+    const existing = this.tokenRecord(opts.asset);
+    if (existing && !(await this.isClosed(existing.asset)) && !(await this.isFailedOpening(opts.replacingFailedOpening))) {
+      throw new Error(`This pocket already holds ${existing.asset.name}. Take it out before opening another.`);
     }
     await this.ensureFeeReserve(opts.fundReserve);
     const material = JSON.parse(await this.call((w) => w.allocatePendingChannel()));
@@ -866,8 +980,9 @@ export class Pocket {
     const remote = context?.remote_shutdown_script;
     if (!remote) throw new Error("The hub did not say where its share goes on close");
     const ckbLocked = context?.local_reserved_ckb_amount ? BigInt(context.local_reserved_ckb_amount) : tokenChannelCkbReserve(opts.shutdownScript, opts.asset);
-    this.tokenChannel = { channelId: opened.channel_id, asset: opts.asset, ckbLocked: ckbLocked.toString() };
-    await this.meta.put(utf8("exit_token"), utf8(JSON.stringify({ channelId: opened.channel_id, local: opts.shutdownScript, remote })));
+    const record = { channelId: opened.channel_id, asset: opts.asset, ckbLocked: ckbLocked.toString() };
+    this.tokenChannels = [...this.tokenChannels.filter((t) => !sameScript(t.asset.typeScript, opts.asset.typeScript)), record];
+    await this.meta.put(utf8(`exit_token:${opened.channel_id}`), utf8(JSON.stringify({ channelId: opened.channel_id, local: opts.shutdownScript, remote })));
     await this.saveKit();
     await this.persist();
     await this.lockAfterExit(opened.channel_id, opened.unsigned_funding_tx, opts.sign);
@@ -875,9 +990,15 @@ export class Pocket {
 
   /** Is `channelId` this pocket's token opening, and did it never become ready? */
   private async isFailedOpening(channelId: string | undefined): Promise<boolean> {
-    const t = this.tokenChannel;
-    if (!channelId || !t || t.channelId !== channelId) return false;
+    const t = this.tokenChannels.find((x) => x.channelId === channelId);
+    if (!channelId || !t) return false;
     return (await this.channel(t.asset))?.state?.state_name !== "ChannelReady";
+  }
+
+  /** Is any token channel still open (so the fee reserve must stay)? */
+  private async anyTokenOpen(): Promise<boolean> {
+    for (const t of this.tokenChannels) if (!(await this.isClosed(t.asset))) return true;
+    return false;
   }
 
   /**
@@ -886,9 +1007,10 @@ export class Pocket {
    * nothing to pay its settlement with.
    */
   async returnFeeReserve(feeRatePerKb = TAKE_OUT_FEE_RATE): Promise<{ amount: bigint; txHash: string } | null> {
-    if (this.tokenChannel && !(await this.isClosed(this.tokenChannel.asset))) throw new Error("The fee reserve stays while the token pocket is open");
+    if (await this.anyTokenOpen()) throw new Error("The fee reserve stays while the token pocket is open");
     if (!this.api.sendTransaction) throw new Error("This app version can't send the fee reserve back yet. It stays safe in the pocket.");
-    const destination = (this.tokenChannel ? await this.exitScript(this.tokenChannel.asset) : null) ?? (await this.exitScript());
+    const first = this.tokenChannels[0];
+    const destination = (first ? await this.exitScript(first.asset) : null) ?? (await this.exitScript());
     if (!destination) throw new Error("This pocket does not know where to send its money");
     const dep = await sighashDep(this.config.chain === "testnet" ? "testnet" : "dev", (m, p) => this.api.ckb(m, p));
     const r = JSON.parse(await this.call((w) => w.sweepReserve(JSON.stringify(destination), JSON.stringify(dep), feeRatePerKb))) as { outcome: string; transaction?: unknown; amount?: number };
@@ -1002,7 +1124,7 @@ export class Pocket {
    * by itself; `follow()` keeps signing until it does. `waiting`, when given, says the server has
    * read the payment as held for an away payee: it is Pending then, without waiting out `waitMs`.
    */
-  async pay(invoice: string, paymentHash: string, listedPrice: bigint, hold?: { deadlineMs: number; hashAlgorithm: "sha256" | "ckb_hash"; finalExpiryDeltaMs?: number }, waitMs = PAY_WAIT_MS, asset: AssetChoice = "ckb", waiting?: () => Promise<boolean>): Promise<PayOutcome> {
+  async pay(invoice: string, paymentHash: string, listedPrice: bigint, hold?: { deadlineMs: number; hashAlgorithm: "sha256" | "ckb_hash"; finalExpiryDeltaMs?: number }, waitMs = PAY_WAIT_MS, asset: AssetChoice = "ckb", waiting?: () => Promise<boolean>, instantHashAlgorithm: PoolAlgorithm = "ckb_hash"): Promise<PayOutcome> {
     const channelId = this.channelFor(asset);
     const { fee, payeeAmount, maxFeeRatePerThousand } = platformFee(listedPrice, this.config.platformFeeBasisPoints);
     const amount = exactAmount(payeeAmount + fee);
@@ -1011,7 +1133,7 @@ export class Pocket {
       ? lockTimes({ kind: "hold", nowMs: now, deadlineMs: hold.deadlineMs, ...(hold.finalExpiryDeltaMs ? { finalExpiryDeltaMs: hold.finalExpiryDeltaMs } : {}) })
       : lockTimes({ kind: "instant", nowMs: now });
     await this.call((w) => w.authorizePayment(channelId, JSON.stringify({
-      payment_hash: paymentHash, hash_algorithm: hold?.hashAlgorithm ?? "ckb_hash", inbound: false, amount,
+      payment_hash: paymentHash, hash_algorithm: hold?.hashAlgorithm ?? instantHashAlgorithm, inbound: false, amount,
       expires_at_ms: now + 3_600_000, min_tlc_expiry_delta_ms: 3_600_000, max_tlc_expiry_ms: now + 15 * 86_400_000,
     })));
     this.hashChannel.set(paymentHash, channelId);
@@ -1044,6 +1166,13 @@ export class Pocket {
     await this.settle(async () => !(await this.carries(paymentHash)), 60_000);
     return status;
   }
+}
+
+/** SHA-256 of a 32-byte hex secret, as 0x-prefixed hex: the payment hash a Lightning payment uses. */
+async function sha256Hex(secretHex: string): Promise<string> {
+  const bytes = Uint8Array.from(secretHex.slice(2).match(/../g) ?? [], (x) => parseInt(x, 16));
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return `0x${[...digest].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
 }
 
 const utf8 = (s: string) => [...new TextEncoder().encode(s)].map((b) => b.toString(16).padStart(2, "0")).join("");

@@ -1,4 +1,4 @@
-import { ASSET_INFO, type AssetId } from "./assets.js";
+import { ASSET_INFO, formatAmount, type AssetId } from "./assets.js";
 import { SHANNONS_PER_CKB } from "./money.js";
 
 /**
@@ -58,6 +58,8 @@ export function formatPriceUnits(units: bigint): { text: string; exact: boolean 
 
 /** "≈ 49.02 CKB" or "5 CKB": formatPriceUnits with its asset's symbol. */
 export function formatPrice(units: bigint, asset: AssetId): string {
+  // Sats are whole: a price in sats is always exact.
+  if (ASSET_INFO[asset].decimals === 0) return formatAmount(units, asset);
   return `${formatPriceUnits(units).text} ${ASSET_INFO[asset].symbol}`;
 }
 
@@ -69,5 +71,6 @@ function groupedUnits(units: bigint): string {
 
 /** "383.84 CKB": a balance with its asset's symbol, rounded down to everyday precision. */
 export function formatBalance(units: bigint, asset: AssetId): string {
+  if (ASSET_INFO[asset].decimals === 0) return formatAmount(units, asset);
   return `${formatBalanceUnits(units)} ${ASSET_INFO[asset].symbol}`;
 }

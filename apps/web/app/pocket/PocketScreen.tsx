@@ -5,7 +5,11 @@ import type { DisplayedBalance, Pocket, PocketBalances } from "@tsunagu/pocket";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { friendlyError, getPocket, openFunded, payRequest, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { friendlyError, getPocket, openFunded, payRequest, rusdAsset, unlockKitKey, wbtcAsset, type PocketSettings } from "@/lib/pocket-client";
+import { tokenBalanceOf } from "@tsunagu/pocket";
+import type { LastKnown } from "@/lib/pocket-snapshot";
+import { PocketExtra } from "./PocketExtra";
+import { tileVar } from "../_ui/SceneArt";
 import { recoveryStatus } from "@/lib/recovery-client";
 import { RecoverPocket } from "./RecoverPocket";
 import { RusdPanel } from "./RusdPanel";
@@ -48,10 +52,15 @@ type Props = {
   settings: PocketSettings; rpId: string; activity: ActivityRow[]; held: { count: number; totals: Record<string, string> };
   /** From the hub: a live channel exists (no wallet needed to open it), none, or unknown (null). */
   hasChannel: boolean | null;
+  /** What the pocket last held, from the hub's records, shown before it is opened (null: unknown). */
+  lastKnown: LastKnown | null;
 };
 
+const RUSD_ICON = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15 9.2c-.6-1-1.7-1.5-3-1.5-1.7 0-3 .9-3 2.2 0 3 6 1.6 6 4.4 0 1.3-1.3 2.2-3 2.2-1.4 0-2.5-.6-3.1-1.6M12 6v1.7M12 16.5V18"/></svg>';
+const BOLT_ICON = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.4" stroke-linejoin="round"><path d="M13 2.5 5 13.5h6l-1 8 8-11h-6z"/></svg>';
+
 /** The pocket (design board F_Pocket): balance, take out, and recent activity. */
-export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Props) {
+export function PocketScreen({ settings, rpId, activity, held, hasChannel, lastKnown }: Props) {
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>("locked");
   const [recovering, setRecovering] = useState(false);
@@ -198,9 +207,21 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
   const ready = phase === "ready" && balance;
   // Token pockets still open beside a closed CKB pocket, by name (RUSD, wBTC).
   const openTokens = (balances?.tokens ?? []).filter((t) => !t.closed).map((t) => t.asset.name);
+  // RUSD and Lightning: compact rows under the everyday actions until they hold money (P1 #5).
+  const rusd = rusdAsset(settings);
+  const wbtc = wbtcAsset(settings);
+  const rusdHeld = tokenBalanceOf(balances, rusd);
+  const wbtcHeld = tokenBalanceOf(balances, wbtc);
+  const extraLine = (h: typeof rusdHeld, asset: "rusd" | "wbtc", idle: string) =>
+    h?.ready ? `${formatAmount(h.balance.spendable, asset)} ready to spend` : h && !h.closed ? "Opening on the network…" : idle;
+  // Before the pocket is opened: the last balance the hub saw, so a creator who was just paid sees a number (P1 #4).
+  const lastCkb = lastKnown?.ckb ? BigInt(lastKnown.ckb.spendable) : null;
+  const lastHeld = lastKnown?.ckb ? BigInt(lastKnown.ckb.held) : 0n;
+  const lastTokens = [lastKnown?.rusd && BigInt(lastKnown.rusd.spendable) > 0n ? formatAmount(BigInt(lastKnown.rusd.spendable), "rusd") : null,
+    lastKnown?.wbtc && BigInt(lastKnown.wbtc.spendable) > 0n ? formatAmount(BigInt(lastKnown.wbtc.spendable), "wbtc") : null].filter(Boolean);
   return (
     <div className="phone pocket-page">
-      <header className="pocket-scene">
+      <header className="pocket-scene" style={tileVar("/art/boardfpocket-1.svg")}>
         <img src="/art/boardfpocket-1.svg" alt="" />
         <img src="/art/boardfpocket-2.svg" alt="" />
         <Link href="/home" aria-label="Back home" className="round-btn press top-left"><Svg svg={POCKET[0]} /></Link>
@@ -231,31 +252,32 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
                 <Svg svg={POCKET[2]} />
               </Link>
             )}
-            {settings.rusd && pocketRef.current && (
-              <RusdPanel pocket={pocketRef.current} settings={settings} balances={balances}
-                wallet={async () => (fromWallet ? funding.source() : undefined)}
-                approval={funding.approval ? <WalletPanel funding={funding} settings={settings} /> : null}
-                onChanged={() => { if (pocketRef.current) void refresh(pocketRef.current); router.refresh(); }} />
-            )}
-            {pocketRef.current && (
-              <BitcoinPanel pocket={pocketRef.current} settings={settings} balances={balances}
-                wallet={async () => (fromWallet ? funding.source() : undefined)}
-                approval={funding.approval ? <WalletPanel funding={funding} settings={settings} /> : null}
-                onChanged={() => { if (pocketRef.current) void refresh(pocketRef.current); router.refresh(); }} />
-            )}
-            <span className="pill ok" style={{ alignSelf: "flex-start" }}>Open to receive</span>
-            <BackupStatus refreshKey={balance.spendable.toString()} />
             <div className="pocket-actions">
               <Link href="/pocket/add" className="pocket-action press" style={{ background: "var(--yuzu)" }}><Svg svg={POCKET[3]} />Add money</Link>
               <Link href="/pocket/out" className="pocket-action press"><Svg svg={POCKET[4]} />Take money out</Link>
             </div>
-            <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
-              <Link href="/clubs" className="see-all" data-testid="my-clubs-link">My clubs and renewals</Link>
-              <Link href="/settle" className="see-all" data-testid="settle-link">Settle up with friends</Link>
+            <div className="pocket-status">
+              <span className="pill ok">Open to receive</span>
+              <BackupStatus refreshKey={balance.spendable.toString()} />
             </div>
-            <CurrencyPicker />
-            <NotifyCard />
-            {oldPocketReturning && <RecoverPocket settings={settings} rpId={rpId} resume />}
+            {rusd && pocketRef.current && (
+              <PocketExtra id="rusd" title="Hold dollars too" line={extraLine(rusdHeld, "rusd", "RUSD, a dollar stablecoin, beside your CKB")}
+                icon={<Svg svg={RUSD_ICON} />} tint="var(--matcha-light)" holding={Boolean(rusdHeld && !rusdHeld.closed)}>
+                <RusdPanel pocket={pocketRef.current} settings={settings} balances={balances}
+                  wallet={async () => (fromWallet ? funding.source() : undefined)}
+                  approval={funding.approval ? <WalletPanel funding={funding} settings={settings} /> : null}
+                  onChanged={() => { if (pocketRef.current) void refresh(pocketRef.current); router.refresh(); }} />
+              </PocketExtra>
+            )}
+            {wbtc && pocketRef.current && (
+              <PocketExtra id="lightning" title="Take Bitcoin payments" line={extraLine(wbtcHeld, "wbtc", "Fans pay from any Lightning wallet")}
+                icon={<Svg svg={BOLT_ICON} />} tint="var(--yuzu-light)" holding={Boolean(wbtcHeld && !wbtcHeld.closed)}>
+                <BitcoinPanel pocket={pocketRef.current} settings={settings} balances={balances}
+                  wallet={async () => (fromWallet ? funding.source() : undefined)}
+                  approval={funding.approval ? <WalletPanel funding={funding} settings={settings} /> : null}
+                  onChanged={() => { if (pocketRef.current) void refresh(pocketRef.current); router.refresh(); }} />
+              </PocketExtra>
+            )}
           </>
         ) : phase === "elsewhere" ? (
           // A new pocket filled from a wallet needs the amount and the wallet first: show that step
@@ -301,6 +323,19 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
                 onChanged={() => { if (pocketRef.current) void refresh(pocketRef.current); router.refresh(); }} />
             )}
           </>
+        ) : lastCkb !== null && !needsFilling ? (
+          <>
+            <div className="pocket-total last-known" data-testid="last-known" data-shannons={lastCkb.toString()}>
+              <h1><span className="kicker">Last known balance</span><span className="display">{formatBalance(lastCkb, "ckb")}</span><LocalPrice shannons={lastCkb} /></h1>
+              <span className="sub">Open to spend or receive</span>
+            </div>
+            {(lastTokens.length > 0 || lastHeld > 0n) && (
+              <p className="sub" style={{ margin: "-4px 0 0" }} data-testid="last-known-more">
+                {lastTokens.length > 0 && <>Also {lastTokens.join(" and ")}. </>}
+                {lastHeld > 0n && <>{HELD_LABEL}: {formatBalance(lastHeld, "ckb")}.</>}
+              </p>
+            )}
+          </>
         ) : (
           <div className="card">
             <span className="label">Your money stays yours</span>
@@ -327,17 +362,20 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
             <WalletPanel funding={funding} settings={settings} amount={amount} />
           </>
         )}
-        {!ready && phase !== "elsewhere" && phase !== "replaced" && settings.devChain && needsFilling && phase !== "working" && (
-          <button type="button" className="see-all" style={{ alignSelf: "flex-start", background: "none", border: 0, padding: 0 }} onClick={() => setFromWallet((w) => !w)}>
-            {fromWallet ? "Use the development funder instead" : "Fill it from a CKB wallet instead"}
-          </button>
-        )}
         {phase === "working" && <p className="lead" role="status" aria-live="polite">{step}</p>}
         {dutyNote && phase === "ready" && <p className="hint" role="status" aria-live="polite" data-testid="duty-note">{dutyNote}</p>}
         {error && <div className="alert" role="alert">{error}</div>}
         {!ready && phase !== "elsewhere" && phase !== "replaced" && (
           <button type="button" className="btn" onClick={() => handleOpen(phase === "closed")} disabled={phase === "working" || (fromWallet && needsFilling && hasChannel === false && !funding.wallet)}>
             {phase === "working" ? "Working…" : phase === "closed" ? "Set up a new pocket" : "Open my pocket"}
+          </button>
+        )}
+        {!ready && phase === "locked" && lastCkb !== null && !needsFilling && (
+          <p className="hint">Only your key can move it: unlock with the face, fingerprint or screen lock you signed in with.</p>
+        )}
+        {!ready && phase !== "elsewhere" && phase !== "replaced" && settings.devChain && needsFilling && phase !== "working" && (
+          <button type="button" className="link-btn quiet-switch" onClick={() => setFromWallet((w) => !w)}>
+            {fromWallet ? "Use the development funder instead" : "Fill it from a CKB wallet instead"}
           </button>
         )}
         <section className="activity" aria-labelledby="activity-title">
@@ -362,6 +400,18 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel }: Pro
             </ul>
           )}
         </section>
+        {/* After the money and its activity: the rest of the pocket (visual audit P1 #5). */}
+        {ready && (
+          <>
+            <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+              <Link href="/clubs" className="see-all" data-testid="my-clubs-link">My clubs and renewals</Link>
+              <Link href="/settle" className="see-all" data-testid="settle-link">Settle up with friends</Link>
+            </div>
+            <CurrencyPicker />
+            <NotifyCard />
+            {oldPocketReturning && <RecoverPocket settings={settings} rpId={rpId} resume />}
+          </>
+        )}
       </main>
     </div>
   );

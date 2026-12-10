@@ -1,5 +1,8 @@
 "use client";
 
+import type { LastKnown } from "@/lib/pocket-snapshot";
+import { LastKnownCard } from "../LastKnownCard";
+import { tileVar } from "../../_ui/SceneArt";
 import { formatAmount, formatCkb, type AssetId } from "@tsunagu/core";
 import { TakeOutBlocked, type Pocket, type PocketAsset } from "@tsunagu/pocket";
 import Link from "next/link";
@@ -29,7 +32,7 @@ function shortScript(s: { args: string } | null): string {
 }
 
 /** Take everything out (design board F_PocketOutReady / F_PocketOut). */
-export function TakeOut({ settings, rpId, role = "main" }: { settings: PocketSettings; rpId: string; role?: "main" | "helper" }) {
+export function TakeOut({ settings, rpId, role = "main", lastKnown = null }: { settings: PocketSettings; rpId: string; role?: "main" | "helper"; lastKnown?: LastKnown | null }) {
   const [view, setView] = useState<View>({ kind: "locked" });
   const [pocket, setPocket] = useState<Pocket | null>(null);
 
@@ -98,7 +101,7 @@ export function TakeOut({ settings, rpId, role = "main" }: { settings: PocketSet
 
   return (
     <div className="phone pocket-page" style={{ background: "var(--matcha-light)" }}>
-      <header className="pocket-scene short">
+      <header className="pocket-scene short" style={tileVar("/art/boardfpocketoutready-1.svg")}>
         <img src="/art/boardfpocketoutready-1.svg" alt="" />
         <img src="/art/boardfpocketoutready-2.svg" alt="" />
         <Link href="/pocket" aria-label="Back to your pocket" className="round-btn press top-left"><Svg svg={OUT[0]} /></Link>
@@ -109,6 +112,9 @@ export function TakeOut({ settings, rpId, role = "main" }: { settings: PocketSet
           <h1 className="display" style={{ margin: 0, fontSize: 22 }}>Take everything out</h1>
           <p className="sub" style={{ margin: 0 }}>The whole pocket comes out at once.</p>
         </div>
+        {view.kind === "locked" && (
+          <LastKnownCard lastKnown={lastKnown} line={`Open your ${role === "helper" ? "helper" : "pocket"} to see exactly what you can take out. Nothing moves until you confirm.`} />
+        )}
         {(view.kind === "ready" || view.kind === "blocked") && (
           <>
             {view.kind === "ready" ? (

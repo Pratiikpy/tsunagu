@@ -1,6 +1,7 @@
 import { signInPath } from "@/lib/sign-in";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { tileVar } from "../../_ui/SceneArt";
 import { redirect } from "next/navigation";
 import { formatAmount, formatTotals, MAX_HOLD_DAYS, sumByAsset } from "@tsunagu/core";
 import { heldForFan, releaseDeadJoins } from "@/lib/campaigns";
@@ -20,7 +21,7 @@ export default async function HeldPage() {
   const total = sumByAsset(held.map((h) => ({ assetId: h.assetId, amount: BigInt(h.paid) })));
   return (
     <div className="phone pocket-page">
-      <header className="pocket-scene" style={{ height: 226 }}>
+      <header className="pocket-scene" style={{ height: 226, ...tileVar("/art/boardfheldlist-1.svg") }}>
         <img src="/art/boardfheldlist-1.svg" alt="" />
         <img src="/art/boardfheldlist-2.svg" alt="" />
         <Link href="/pocket" aria-label="Back to your pocket" className="round-btn press top-left"><Svg svg={POCKET[0]} /></Link>

@@ -1,5 +1,8 @@
 "use client";
 
+import type { LastKnown } from "@/lib/pocket-snapshot";
+import { LastKnownCard } from "../LastKnownCard";
+import { tileVar } from "../../_ui/SceneArt";
 import { formatCkb, SHANNONS_PER_CKB } from "@tsunagu/core";
 import { TakeOutBlocked, type Pocket } from "@tsunagu/pocket";
 import Link from "next/link";
@@ -26,7 +29,7 @@ type View =
  * Add money (ADR-16): the pocket moves to a bigger one. Its channel closes, returning the balance
  * to the wallet it came from, and a new channel opens for the old balance plus what is added.
  */
-export function AddMoney({ settings, rpId }: { settings: PocketSettings; rpId: string }) {
+export function AddMoney({ settings, rpId, lastKnown = null }: { settings: PocketSettings; rpId: string; lastKnown?: LastKnown | null }) {
   const [view, setView] = useState<View>({ kind: "locked" });
   const [extra, setExtra] = useState(CHOICES[1] as bigint);
   const [pocket, setPocket] = useState<Pocket | null>(null);
@@ -72,7 +75,7 @@ export function AddMoney({ settings, rpId }: { settings: PocketSettings; rpId: s
 
   return (
     <div className="phone pocket-page">
-      <header className="pocket-scene short">
+      <header className="pocket-scene short" style={tileVar("/art/boardv3addmoney-1.svg")}>
         <img src="/art/boardv3addmoney-1.svg" alt="" />
         <img src="/art/boardv3addmoney-2.svg" alt="" />
         <Link href="/pocket" aria-label="Back to your pocket" className="round-btn press top-left"><Svg svg={POCKET[0]} /></Link>
@@ -83,6 +86,9 @@ export function AddMoney({ settings, rpId }: { settings: PocketSettings; rpId: s
           <h1 className="display" style={{ margin: 0, fontSize: 22 }}>Add money</h1>
           <p className="sub" style={{ margin: 0 }}>Your pocket moves to a bigger one, with everything already in it.</p>
         </div>
+        {view.kind === "locked" && (
+          <LastKnownCard lastKnown={lastKnown} line="Open your pocket to choose how much to add. Your wallet asks before anything moves." />
+        )}
         {(view.kind === "ready" || view.kind === "blocked") && (
           <>
             {view.kind === "blocked" && (

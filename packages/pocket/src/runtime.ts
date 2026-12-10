@@ -1140,9 +1140,16 @@ export class Pocket {
    * by itself; `follow()` keeps signing until it does. `waiting`, when given, says the server has
    * read the payment as held for an away payee: it is Pending then, without waiting out `waitMs`.
    */
-  async pay(invoice: string, paymentHash: string, listedPrice: bigint, hold?: { deadlineMs: number; hashAlgorithm: "sha256" | "ckb_hash"; finalExpiryDeltaMs?: number }, waitMs = PAY_WAIT_MS, asset: AssetChoice = "ckb", waiting?: () => Promise<boolean>, instantHashAlgorithm: PoolAlgorithm = "ckb_hash", tlcExpiryLimitMs?: number): Promise<PayOutcome> {
+  async pay(invoice: string, paymentHash: string, listedPrice: bigint, hold?: { deadlineMs: number; hashAlgorithm: "sha256" | "ckb_hash"; finalExpiryDeltaMs?: number }, waitMs = PAY_WAIT_MS, asset: AssetChoice = "ckb", waiting?: () => Promise<boolean>, instantHashAlgorithm: PoolAlgorithm = "ckb_hash", tlcExpiryLimitMs?: number, routingFeeAtLeast?: bigint): Promise<PayOutcome> {
     const channelId = this.channelFor(asset);
-    const { fee, payeeAmount, maxFeeRatePerThousand } = platformFee(listedPrice, this.config.platformFeeBasisPoints);
+    const share = platformFee(listedPrice, this.config.platformFeeBasisPoints);
+    // A payment of a few sats has a 1% routing budget that rounds to nothing, and the hub can't route
+    // it then (a 52-sat take-out to Lightning failed this way). The caller may name a floor; the
+    // payer's price already includes it, so this only spends what was shown as "at most".
+    const fee = routingFeeAtLeast !== undefined && share.fee < routingFeeAtLeast ? routingFeeAtLeast : share.fee;
+    const payeeAmount = fee === share.fee ? share.payeeAmount : listedPrice - fee;
+    if (payeeAmount <= 0n) throw new Error("The payment is smaller than its routing fee");
+    const maxFeeRatePerThousand = fee === share.fee ? share.maxFeeRatePerThousand : (fee * 1000n + payeeAmount - 1n) / payeeAmount;
     const amount = exactAmount(payeeAmount + fee);
     const now = Date.now();
     const lt = hold

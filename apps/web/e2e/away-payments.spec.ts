@@ -100,7 +100,8 @@ test("a visitor who isn't signed in is shown how to get a pocket, not a passkey 
   await expect(getOne).toBeVisible();
   await visitor.screenshot({ path: `e2e-shots/${info.project.name}-treat-signed-out.png`, fullPage: true });
   await getOne.click();
-  await expect(visitor).toHaveURL(/\/start$/);
+  // After signing up they come back to this treat (ADR-116).
+  await expect(visitor).toHaveURL((u) => u.pathname === "/start" && (u.searchParams.get("next") ?? "").startsWith(`/${creator.handle}/treat`));
   await stop();
   expect(errors).toEqual([]);
 });

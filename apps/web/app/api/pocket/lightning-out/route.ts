@@ -6,6 +6,9 @@ import { db, jsonError, log, pocketSettings, requireUser } from "@/lib/server";
 
 /** A Lightning invoice (BOLT11) for the network this hub's CCH serves: mainnet, testnet, signet or regtest. */
 const BOLT11 = /^ln(bc|tb|tbs|bcrt)[0-9]*[munp]?1[02-9ac-hj-np-z]{50,}$/;
+/** The smallest routing budget a take-out carries, in sats (QA: a 52-sat take-out had a budget of 0 and failed). */
+const MIN_TAKE_OUT_ROUTING_SATS = 3n;
+const maxOf = (a: bigint, b: bigint) => (a > b ? a : b);
 /** Take-outs to Lightning one person may have under way at once: ones her pocket has actually paid into. */
 const MAX_PENDING_PAYOUTS = 3;
 /** Quotes (checked, maybe never sent) one person may ask for in a window. */
@@ -77,8 +80,9 @@ export async function POST(request: Request) {
     log.error("lightning_out_order_refused", { fee: fee.toString(), maxFee: maxFee.toString(), hasInvoice: Boolean(fiberInvoice) });
     return jsonError(502, "The Lightning bridge offered terms Tsunagu doesn't accept. Nothing was taken.");
   }
-  // Her pocket pays the bridge's invoice plus the hub's routing fee (at most Tsunagu's rate, as for every payment).
-  const pay = grossForNet(total, pocketSettings.platformFeeBasisPoints);
+  // Her pocket pays the bridge's invoice plus the hub's routing fee: at most Tsunagu's rate, as for every
+  // payment, but never under a few sats, or a small take-out has no routing budget at all.
+  const pay = maxOf(grossForNet(total, pocketSettings.platformFeeBasisPoints), total + MIN_TAKE_OUT_ROUTING_SATS);
   await db.insert(lightningPayouts).values({ userId: user.id, paymentHash: order.payment_hash, destination: invoice, fiberInvoice, amountSats: receive, feeSats: fee, cchStatus: order.status })
     .onConflictDoNothing();
   return Response.json({

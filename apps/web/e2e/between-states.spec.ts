@@ -44,8 +44,10 @@ test("sharing a new order, editing only its words, and the closed order's screen
   await expect(share).toContainText("Your group order");
   // The shared link carries a short reference, and it opens the same order (QA visual audit #26).
   await expect(creator.page.getByTestId("pay-link")).toContainText(new RegExp(`/${creator.handle}/order/[0-9a-hjkmnp-tv-z]{7,20}$`));
-  const shortPath = new URL((await creator.page.getByTestId("pay-link").textContent())!).pathname;
-  expect((await creator.page.request.get(shortPath)).status()).toBe(200);
+  // The link is shown without its scheme ("localhost:3000/…"), so read the path from the text itself.
+  const shortPath = /\/[a-z0-9_]+\/order\/[0-9a-hjkmnp-tv-z]{7,20}$/.exec((await creator.page.getByTestId("pay-link").textContent())!.trim())![0];
+  const viaShort = await creator.page.request.get(shortPath);
+  expect(viaShort.status(), `GET ${shortPath}`).toBe(200);
   expect((await creator.page.request.get(`/${creator.handle}/order/zzzzzzz`)).status()).toBe(404);
   await expect(creator.page.getByTestId("qr").locator("svg")).toBeVisible();
   await creator.page.getByRole("button", { name: "Embed" }).click();

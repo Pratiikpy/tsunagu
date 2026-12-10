@@ -131,6 +131,15 @@ test("an unlock, a shop item and a bill paid with Lightning by fans with no acco
   const fanS = await stranger(browser, info, errors, "shop-fan");
   await fanS.page.goto(`/${creator.handle}/shop?b=${shopId}`);
   await fanS.page.getByRole("radio").first().click();
+  // Under the Lightning floor (ADR-112, read from the page) the button waits, with the reason, until
+  // the total grows past it.
+  for (let i = 0; i < 4 && await fanS.page.getByTestId("pay-lightning").isDisabled(); i++) {
+    await expect(fanS.page.getByTestId("ln-floor")).toContainText("Lightning isn't offered under about");
+    const min = BigInt((await fanS.page.getByTestId("ln-floor").getAttribute("data-min"))!);
+    expect(min).toBeGreaterThan(0n);
+    await fanS.page.getByRole("button", { name: "One more" }).click();
+  }
+  await expect(fanS.page.getByTestId("pay-lightning")).toBeEnabled();
   await fanS.page.getByTestId("pay-lightning").click();
   await expect(fanS.page.locator(".alert")).toContainText("can reach you");
   await fanS.page.getByTestId("ln-contact").fill("charm-buyer@example.com");

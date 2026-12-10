@@ -136,3 +136,6 @@
 .site-hero-side { display: flex; flex-direction: column; align-items: flex-start; align-self: center; width: 100%; max-width: 480px; }
 .site-hero-side > .site-hero-art { align-self: stretch; }
 @media (min-width: 900px) { .site-hero-side { max-width: none; } }
+/* Inside the two-column section, a picture and its text share the text column: picture over text, or side by side only when it is wide. */
+@media (min-width: 1100px) { .site-section-wrap .site-split { gap: 28px; } .site-section-wrap .site-split-art { width: 320px; } }
+@media (min-width: 1100px) and (max-width: 1299px) { .site-section-wrap .site-split { flex-direction: column; align-items: flex-start; } }

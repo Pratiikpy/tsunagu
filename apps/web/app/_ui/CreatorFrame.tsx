@@ -13,8 +13,7 @@ export async function CreatorFrame({ children }: { children: ReactNode }) {
   if (!user) return children;
   return (
     <div className="creator-frame">
-      {children}
-      <ShellNav handle={user.handle} />
+      <ShellNav handle={user.handle}>{children}</ShellNav>
     </div>
   );
 }

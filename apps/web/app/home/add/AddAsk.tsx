@@ -1,7 +1,6 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { editorHref } from "@/lib/editor-href";
 import { useState } from "react";
 import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { Svg } from "../../_ui/Svg";
@@ -26,7 +25,7 @@ export function AddAsk({ icon, plus, settings, rpId }: { icon: string; plus: str
       const r = await fetch("/api/blocks", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "ask", creatorPledgeKey }) });
       const j = (await r.json().catch(() => ({}))) as { id?: string; error?: string };
       if (!r.ok || !j.id) throw new PersonError(j.error ?? "That didn't work. Try again.");
-      router.push(editorHref(j.id));
+      router.push(`/home/blocks/${j.id}`);
     } catch (e) {
       setStep(null);
       setError(friendlyError(e, "That didn't work. Try again."));

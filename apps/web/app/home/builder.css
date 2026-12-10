@@ -20,10 +20,22 @@
 .pane-split svg { width: 30px; height: 30px; }
 .pane-actions { display: flex; gap: 10px; }
 
+/* Home's tools (visual audit P2 #6, #7): rows like "Share your link", and a quiet sign-out at the foot. */
+.home-tools { display: flex; flex-direction: column; gap: 9px; }
+.home-tools .step .num svg { width: 18px; height: 18px; }
+.home-foot { display: flex; justify-content: center; }
+.sign-out { align-self: center; color: var(--sub); }
+@media (min-width: 900px) { .home-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; } }
+
 @media (min-width: 1100px) {
   .desk-only { display: inline-flex; }
   .phone.wide.has-builder { max-width: none; }
-  .has-builder > .home-scene, .has-builder .home-title, .has-builder .home-blocks { display: none; }
+  .has-builder > .home-scene, .has-builder .home-title, .has-builder .home-blocks, .has-builder .pocket-body > .earned { display: none; }
+  /* Under the builder: her tools two by two, then the cards, as one tidy grid (visual audit P2 #6). */
+  .has-builder .pocket-body.dash { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .db-earned { display: inline-flex; flex-direction: column; align-items: flex-end; line-height: 1.1; padding: 4px 14px; border-left: 2px dashed color-mix(in srgb, var(--ink) 20%, transparent); margin-left: 6px; }
+  .db-earned .sub { font-size: 12px; font-weight: 900; color: var(--sub); }
+  .db-earned strong { font-size: 22px; font-weight: 400; }
   .has-builder .pocket-body.dash { max-width: none; padding-top: 0; }
   .desk-slot { display: block; grid-column: 1 / -1; }
   .desk-slot:has(.desk-builder) .desk-skeleton { display: none; }

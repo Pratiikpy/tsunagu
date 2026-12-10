@@ -11,6 +11,8 @@ import { ICONS as SET } from "../../_boards/C_Settings";
 import { CreatorAvatar } from "../../_ui/CreatorAvatar";
 import { CreatorNav } from "../../_ui/CreatorNav";
 import { Svg } from "../../_ui/Svg";
+import { SceneImg, tileVar } from "../../_ui/SceneArt";
+import { SignOut } from "../SignOut";
 
 export const metadata: Metadata = { title: "Settings" };
 export const dynamic = "force-dynamic";
@@ -40,8 +42,8 @@ export default async function SettingsPage() {
   ];
   return (
     <div className="phone wide">
-      <header className="settings-head">
-        <img src="/art/c_settings-1.svg" alt="" width={390} height={122} />
+      <header className="settings-head" style={tileVar("/art/c_settings-1.svg")}>
+        <SceneImg art="/art/c_settings-1.svg" width={390} height={122} />
         <h1 className="display">Settings</h1>
         <span lang="ja" className="sub-jp" aria-hidden="true">せってい</span>
       </header>
@@ -65,6 +67,7 @@ export default async function SettingsPage() {
           </ul>
         </nav>
         <a href="/api/money/export" className="btn second" download><Svg svg={SET[16] as string} />Export all payments and receipts</a>
+        <SignOut />
       </main>
       <CreatorNav current="home" handle={user.handle} />
     </div>

@@ -1,5 +1,7 @@
 /* Tsunagu tokens (design canvas: S_Tokens). Colours, type, radius, outline and shadow. */
 :root {
+  /* The paper is always cream: native selects, date pickers and scrollbars stay light on a dark-mode OS (visual audit P3 #48). */
+  color-scheme: light;
   --ink: #2E2430; --sub: #6E5A68; --washi: #FBF6EE; --white: #FFFFFF;
   --sakura: #F4B6C2; --sakura-light: #FBE3E8; --matcha: #BCDDB7; --matcha-light: #E6F2E3;
   --fuji: #CBC3EC; --fuji-light: #ECE8F8; --yuzu: #F6D98A; --yuzu-light: #FCF0CC;
@@ -279,7 +281,7 @@ a.row-title { text-underline-offset: 3px; }
 
 /* ---- Creator home (C_EmptyHome, V3Builder) ---- */
 .home-scene { height: 262px; border-bottom: var(--outline); position: relative; flex-shrink: 0; overflow: hidden; background: var(--matcha-light); }
-.home-scene > img { position: absolute; left: 50%; top: 0; width: 390px; height: 262px; transform: translateX(-50%); }
+.home-scene > img, .home-scene > .scene-picture > img { position: absolute; left: 50%; top: 0; width: 390px; height: 262px; transform: translateX(-50%); }
 .home-scene .scene-tate { top: 76px; left: 26px; }
 .earned { background: var(--white); border: var(--outline); border-radius: 24px; box-shadow: var(--s1); padding: 10px 14px; display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
 /* The words keep a readable width; a long total (CKB and RUSD) drops to its own line instead. */
@@ -316,10 +318,11 @@ a.row-title { text-underline-offset: 3px; }
 /* ---- Add a block (V3AddBlock) and the tip jar editor (C_EditTip) ---- */
 .add-scene, .edit-scene { position: relative; flex-shrink: 0; overflow: hidden; border-bottom: var(--outline); background: var(--matcha-light); }
 .add-scene { height: 188px; } .edit-scene { height: 168px; background: var(--yuzu-light); }
-.add-scene > img { position: absolute; left: 50%; top: 0; width: 390px; height: 100%; transform: translateX(-50%); }
+.add-scene > img, .add-scene > .scene-picture > img { position: absolute; left: 50%; top: 0; width: 390px; height: 100%; transform: translateX(-50%); }
 /* The editor scenes carry their own pattern: drawn 390 wide, they scale to the screen so the pattern reaches both edges. */
 .edit-scene { height: auto; }
-.edit-scene > img { position: relative; display: block; width: 100%; height: auto; }
+.edit-scene > img, .edit-scene > .scene-picture > img { position: relative; display: block; width: 100%; height: auto; }
+.scene-picture { display: contents; }
 .add-title, .edit-title { position: absolute; left: 20px; top: 70px; display: flex; flex-direction: column; gap: 2px; }
 /* The scene's bunny stands at the right: the line under the title wraps before it. */
 .add-title { max-width: 200px; }
@@ -368,7 +371,8 @@ a.row-title { text-underline-offset: 3px; }
 .btn.second.small { height: 38px; padding: 0 14px; font-size: 13px; width: auto; flex: none; border-radius: 14px; }
 .stepper { display: inline-flex; align-items: center; gap: 12px; }
 .stepper button { width: 40px; height: 40px; border-radius: 999px; border: var(--outline); background: var(--white); font-size: 20px; font-weight: 900; }
-.choice { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: var(--outline); border-radius: 16px; background: var(--white); }
+.choice { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: var(--outline); border-radius: 16px; background: var(--white); font: inherit; color: var(--ink); text-align: left; width: 100%; box-sizing: border-box; cursor: pointer; }
+.choice strong { font-weight: 900; font-size: 15px; }
 .choice[aria-checked="true"] { background: var(--sakura-light); }
 .timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .timeline li { display: flex; gap: 10px; align-items: flex-start; }
@@ -404,7 +408,6 @@ a.row-title { text-underline-offset: 3px; }
     background-size: 22px 22px;
   }
   .phone { max-width: 480px; margin: 32px auto; min-height: calc(100dvh - 64px); border: var(--outline); border-radius: 32px; box-shadow: var(--s2); overflow: hidden; }
-  .phone.wide { max-width: 820px; }
   .phone .creator-nav { position: sticky; bottom: 0; }
 }
 
@@ -474,31 +477,6 @@ html:has(.overlay-root), body:has(.overlay-root) { background: transparent !impo
 .op-mark { display: flex; flex-direction: column; gap: 10px; }
 .op-mark-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 @media (min-width: 900px) { .op-figures { grid-template-columns: repeat(4, 1fr); } }
-
-/*
- * Creator dashboard on desktop (≥1100px): the wide screens (Home, Money, Stats, Invoices, Orders)
- * become a two-column dashboard with the tab bar as a left sidebar. Fan-facing pages stay a phone
- * card in the middle of the screen, as public link pages do on desktop.
- */
-@media (min-width: 1100px) {
-  .phone.wide { max-width: 1120px; display: grid; grid-template-columns: 96px minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: start; }
-  .phone.wide > :not(.creator-nav) { grid-column: 2; }
-  /* The tab bar becomes the desk boards' rail (S_DeskMoney, S_DeskBuilder): the logo, then each tab with its icon over its name. */
-  .phone.wide > .creator-nav {
-    grid-column: 1; grid-row: 1 / span 2; order: -1; position: sticky; top: 0; align-self: stretch; height: auto; min-height: 100%;
-    margin: 0; border-top: 0; border-right: var(--outline); display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 8px; padding: 20px 0;
-  }
-  .phone.wide > .creator-nav a { width: 72px; height: 64px; flex: none; border-radius: 18px; gap: 3px; font-size: 12px; color: var(--sub); }
-  .phone.wide > .creator-nav a[aria-current="page"] { color: var(--ink); }
-  .phone.wide > .creator-nav .nav-logo { display: flex; width: 60px; height: 44px; border-radius: 999px; background: var(--washi); border: var(--outline); box-shadow: var(--s1); color: var(--ink); font-family: var(--font-display); font-size: 11px; margin-bottom: 14px; }
-  /* The money screen and the page builder use the whole window, like their boards. */
-  .phone.wide.money-page, .phone.wide.has-builder { max-width: none; margin: 0; min-height: 100dvh; border: 0; border-radius: 0; box-shadow: none; }
-  /* Home is a two-column dashboard; lists and records (Money, Stats, Invoices, Orders) read as one column. */
-  .phone.wide .pocket-body { width: 100%; max-width: 880px; box-sizing: border-box; padding: 28px 32px 40px; }
-  .phone.wide .pocket-body.dash { max-width: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; }
-  .phone.wide .pocket-body.dash > :is(h1, h2, .see-all, a.btn, button.btn, nav, p, .alert, .note-row, [role="status"], div:has(> h1), section:has(.week-chart), section:has(.activity), .activity) { grid-column: 1 / -1; }
-  .phone.wide .pocket-body.dash > .see-all { justify-self: start; }
-}
 
 /* The creator's reply under a supporter's note (wall and receipt). */
 .wall-reply { margin-top: 6px; padding: 7px 10px; border-radius: 12px; background: var(--sakura-light); border: 2px solid var(--ink); font-size: 13.5px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
@@ -698,8 +676,6 @@ html:has(.overlay-root), body:has(.overlay-root) { background: transparent !impo
 .unlock-points { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 9px; }
 .unlock-points li { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
 .unlock-points .dot-icon { width: 30px; height: 30px; }
-/* Wide creator screens: the scene keeps its drawn size at the right; the band behind it carries the colour. */
-@media (min-width: 900px) { .phone.wide .edit-scene > img { width: 390px; margin-left: auto; } }
 /* The bill as a ticket (F_InvoicePay). */
 .bill-ticket .ticket-body { padding-top: 6px; gap: 6px; }
 .bill-ticket .bill { border: 0; border-radius: 0; box-shadow: none; padding: 0; background: transparent; }
@@ -787,3 +763,30 @@ input[type="file"]::file-selector-button { height: 40px; margin-right: 10px; pad
   .keepsake[data-state="live"] .keepsake-seal { animation: keepsake-stamp .5s cubic-bezier(.2, 1.4, .4, 1) both; }
   @keyframes keepsake-stamp { from { transform: rotate(-6deg) scale(1.6); opacity: 0; } to { transform: rotate(-6deg) scale(1); opacity: 1; } }
 }
+
+/* ---- Pocket order (visual audit P1 #4, #5, P2 #18, P3 #30) ---- */
+/* Before the pocket is opened: the last balance the hub saw, set in grey so it reads as not live. */
+.pocket-total.last-known .display { color: var(--sub); }
+.pocket-status { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+/* RUSD and Lightning as compact rows that open a sheet with the detail. */
+.extra-row { width: 100%; min-height: 60px; border-radius: 20px; background: var(--white); border: var(--outline); box-shadow: var(--s1); display: flex; align-items: center; gap: 12px; padding: 8px 12px; font: inherit; color: var(--ink); text-align: left; cursor: pointer; box-sizing: border-box; }
+.extra-row .grow { display: flex; flex-direction: column; min-width: 0; }
+.extra-row strong { font-size: 14.5px; font-weight: 900; }
+.extra-row .sub { font-size: 12.5px; font-weight: 700; color: var(--sub); }
+.extra-row:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.extra-inline, .extra-body { display: contents; }
+.extra-sheet { outline: none; }
+.extra-sheet-head { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; }
+.extra-sheet-head .sheet-grip { grid-column: 1 / -1; }
+.extra-sheet-head h2 { margin: 0; font-size: 22px; }
+.extra-sheet > .card { box-shadow: none; }
+.sheet-overlay[hidden] { display: none; }
+@media (min-width: 900px) {
+  .sheet-overlay:has(> .extra-sheet) { align-items: center; }
+  .bottom-sheet.extra-sheet { max-width: 480px; border: var(--outline); border-radius: 30px; box-shadow: var(--s3); }
+}
+/* A secondary way to fill the pocket: a quiet link under the main button. */
+.link-btn.quiet-switch { align-self: center; margin-top: -4px; }
+/* One line per payment: a long name is cut with an ellipsis instead of breaking mid-word. */
+.activity .row-title { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.activity li .grow > .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

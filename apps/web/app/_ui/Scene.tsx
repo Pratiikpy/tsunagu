@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { SceneImg, tileVar } from "./SceneArt";
 import { Svg } from "./Svg";
 
 const BACK = '<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
@@ -33,7 +34,7 @@ type Props = {
 export function Scene({ height, bg, pattern, patternOpacity = 0.5, patternArt, art, back, tate, seal, children }: Props) {
   return (
     <>
-      <header className="scene-head" style={{ height, background: bg }}>
+      <header className="scene-head" style={{ height, backgroundColor: bg, ...(patternArt ? tileVar(patternArt) : undefined) }}>
         {pattern && <span className="scene-pattern" style={{ backgroundImage: `url(${pattern})`, opacity: patternOpacity }} />}
         {patternArt && <img className="scene-pattern-art" src={patternArt} alt="" />}
         {art && <img className="scene-art" src={art} alt="" width={390} height={height} />}
@@ -75,8 +76,8 @@ export function TitleScene({ title, jp, sub, ...scene }: Props & { title: string
  */
 export function EditHeader({ art, back, title, jp, bg = "var(--sakura-light)", beside = false }: { art: string; back: { href: string; label: string }; title: string; jp: string; bg?: string; beside?: boolean }) {
   return (
-    <header className="edit-scene" style={{ background: bg }}>
-      <img src={art} alt="" />
+    <header className="edit-scene" style={{ backgroundColor: bg, ...tileVar(art) }}>
+      <SceneImg art={art} />
       <Link href={back.href} aria-label={back.label} className="round-btn press top-left"><Svg svg={BACK} /></Link>
       <div className={`edit-title${beside ? " beside-back" : ""}`}><h1 className="display">{title}</h1><span lang="ja">{jp}</span></div>
     </header>

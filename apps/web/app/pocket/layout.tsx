@@ -1,0 +1,6 @@
+import type { ReactNode } from "react";
+import { CreatorFrame } from "../_ui/CreatorFrame";
+
+export default function Layout({ children }: { children: ReactNode }) {
+  return <CreatorFrame>{children}</CreatorFrame>;
+}

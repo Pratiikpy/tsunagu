@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { connect } from "@tsunagu/db";
 import { SESSION_TTL_MS, userForSession, type RelyingParty } from "@tsunagu/auth";
@@ -54,9 +55,11 @@ export async function setSession(token: string, expiresAt: Date): Promise<void> 
   });
 }
 
-export async function currentUser() {
-  return userForSession(db, (await cookies()).get(SESSION_COOKIE)?.value);
-}
+/**
+ * The signed-in person, read once per request: a screen's layout (the creator frame's sidebar) and
+ * the screen itself share one read.
+ */
+export const currentUser = cache(async () => userForSession(db, (await cookies()).get(SESSION_COOKIE)?.value));
 
 /** Uniform JSON errors: the message is safe to show; internals are never leaked. */
 export function jsonError(status: number, message: string): Response {

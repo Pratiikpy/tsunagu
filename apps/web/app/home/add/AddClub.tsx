@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { editorHref } from "@/lib/editor-href";
 import { useState } from "react";
 import { Svg } from "../../_ui/Svg";
 import { send } from "@/lib/send";
@@ -14,7 +15,7 @@ export function AddClub({ icon, plus }: { icon: string; plus: string }) {
     setBusy(true); setError(null);
     const r = await send<{ id?: string }>("/api/blocks", { json: { type: "membership" }, fallback: "That block wasn't added. Try again." });
     if (!r.ok || !r.data.id) { setBusy(false); setError(r.ok ? "That block wasn't added. Try again." : r.error); return; }
-    router.push(`/home/blocks/${r.data.id}`);
+    router.push(editorHref(r.data.id));
   }
   return (
     <>

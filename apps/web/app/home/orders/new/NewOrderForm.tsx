@@ -1,5 +1,6 @@
 "use client";
 
+import { SceneImg, tileVar } from "../../../_ui/SceneArt";
 import { amountInputProblem, ASSET_INFO, formatAmount, MAX_HOLD_DAYS, formatCkb, parseCkb, platformFee, validateGroupOrderDraft, wholeNumberProblem, type AssetId } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -62,8 +63,8 @@ export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpI
 
   return (
     <div className="phone">
-      <header className="edit-scene" style={{ background: "var(--sakura-light)" }}>
-        <img src="/art/boardv3neworder-1.svg" alt="" />
+      <header className="edit-scene" style={{ backgroundColor: "var(--sakura-light)", ...tileVar("/art/boardv3neworder-1.svg") }}>
+        <SceneImg art="/art/boardv3neworder-1.svg" />
         <Link href="/home/add" aria-label="Back" className="round-btn press top-left"><Svg svg={NEW[0]} /></Link>
         <div className="edit-title"><h1 className="display">New group order</h1><span lang="ja">みんなで買う</span></div>
       </header>

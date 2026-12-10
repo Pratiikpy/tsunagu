@@ -1,0 +1,68 @@
+/*
+ * The creator shell on a desktop (visual audit 10 Dec, P1 #2 and #3). From 900 px every screen of
+ * one's own (CreatorFrame: Home, Add, block editors, forms, the pocket, Money and the rest) fills the
+ * window beside one sidebar that stays put as she moves between them. Only the content's width
+ * changes: forms read as one centred column (--col), dashboards get more room, and Money and the
+ * page builder use the whole width. Scene headers become full-width bands: the board's pattern
+ * repeats edge to edge (art/tiles) and the drawing keeps its drawn size beside the content's right
+ * edge (art/fg), so there is no seam and nothing is blown up. Fan screens stay phone cards.
+ */
+
+/* The frame's sidebar is for desktops; on a phone each screen keeps its own tab bar, or none. */
+.creator-nav.rail-only { display: none; }
+
+@media (min-width: 900px) {
+  body:has(.creator-frame > .phone) { background-image: none; }
+  .creator-frame > .phone {
+    --col: 680px;
+    /* The space beside the content column; % is the screen's width wherever it is used. */
+    --gutter: max(32px, calc((100% - var(--col)) / 2));
+    max-width: none; margin: 0; min-height: 100dvh; border: 0; border-radius: 0; box-shadow: none; overflow: visible;
+    padding-left: 96px;
+  }
+  .creator-frame > .phone.wide { --col: 1120px; }
+  .creator-frame > .phone.money-page, .creator-frame > .phone.has-builder { --col: 100%; }
+
+  /* The frame's tab bar is the desk boards' rail (S_DeskMoney, S_DeskBuilder): the logo, then each
+     tab. It stays mounted between screens; a screen's own bottom bar is for phones only. */
+  .creator-frame > .phone > .creator-nav { display: none; }
+  .creator-frame > .creator-nav.rail-only {
+    position: fixed; left: 0; top: 0; bottom: 0; z-index: 20; width: 96px; height: auto; margin: 0;
+    border-top: 0; border-right: var(--outline); background: var(--white);
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 8px; padding: 20px 0;
+  }
+  .creator-frame > .creator-nav a { width: 72px; height: 64px; flex: none; border-radius: 18px; gap: 3px; font-size: 12px; color: var(--sub); }
+  .creator-frame > .creator-nav a[aria-current="page"] { color: var(--ink); }
+  .creator-frame > .creator-nav .nav-logo { display: flex; width: 60px; height: 44px; border-radius: 999px; background: var(--washi); border: var(--outline); box-shadow: var(--s1); color: var(--ink); font-family: var(--font-display); font-size: 11px; margin-bottom: 14px; }
+
+  /* The content column, with the same edges as the header band's title and drawing. */
+  .creator-frame > .phone > main { width: 100%; box-sizing: border-box; padding: 28px var(--gutter) 40px; }
+  .creator-frame .pocket-body.dash { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; }
+  .creator-frame .pocket-body.dash > :is(h1, h2, .see-all, a.btn, button.btn, nav, p, .alert, .note-row, [role="status"], div:has(> h1), section:has(.week-chart), section:has(.activity), .activity, .home-title) { grid-column: 1 / -1; }
+  .creator-frame .pocket-body.dash > .see-all { justify-self: start; }
+
+  /* Header bands: the pattern tile across the whole band, the drawing at its own size on the right. */
+  .creator-frame :is(.edit-scene, .add-scene, .home-scene, .settings-head, .pocket-scene, .scene-head) {
+    background-image: var(--tile, none); background-repeat: repeat; background-position: 0 0;
+  }
+  .creator-frame .scene-picture { display: block; }
+  .creator-frame :is(.edit-scene, .settings-head) img { width: 390px; height: auto; margin: 0 var(--gutter) 0 auto; }
+  .creator-frame :is(.add-scene, .home-scene) .scene-picture > img { position: absolute; top: 0; width: 390px; height: 100%; }
+  .creator-frame :is(.add-scene, .home-scene) .scene-picture > img,
+  .creator-frame .pocket-scene > img:not(:first-child),
+  .creator-frame .scene-head .scene-art { left: auto; right: var(--gutter); transform: none; }
+  /* Pattern-only layers stretched to the band would be blown up: the tile stands in for them. */
+  .creator-frame .pocket-scene[style*="--tile"] > img:first-child,
+  .creator-frame .scene-head[style*="--tile"] > .scene-pattern-art { display: none; }
+  .creator-frame :is(.edit-scene, .add-scene, .home-scene, .pocket-scene, .scene-head, .settings-head) .top-left { left: var(--gutter); }
+  .creator-frame .settings-title { padding-left: var(--gutter); padding-right: var(--gutter); }
+  .creator-frame :is(.home-scene, .pocket-scene, .scene-head) .tate-tag,
+  .creator-frame :is(.home-scene, .settings-head) .top-right { right: var(--gutter); }
+  .creator-frame :is(.edit-title, .add-title, .scene-title) { left: var(--gutter); }
+  .creator-frame .edit-title.beside-back { left: calc(var(--gutter) + 56px); }
+  .creator-frame .home-scene .scene-tate { left: calc(var(--gutter) + 6px); }
+  .creator-frame .settings-head > :is(h1, .sub-jp) { left: var(--gutter); }
+  .creator-frame .settings-head > .sub-jp { left: calc(var(--gutter) + 2px); }
+  /* The sidebar carries the つなぐ logo: the scene's own logo pill would say it twice. */
+  .creator-frame .home-scene .home-pill { display: none; }
+}

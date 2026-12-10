@@ -6,6 +6,7 @@ import { currentUser, pocketSettings, rp } from "@/lib/server";
 import { ICONS as ADD } from "../../_boards/V3AddBlock";
 import { CreatorNav } from "../../_ui/CreatorNav";
 import { Svg } from "../../_ui/Svg";
+import { SceneImg, tileVar } from "../../_ui/SceneArt";
 import { BLOCK_ICON } from "../../_ui/kindIcons";
 import { AddAsk } from "./AddAsk";
 import { AddTipJar } from "./AddTipJar";
@@ -26,8 +27,8 @@ export default async function AddBlockPage() {
   if (!user.handle) redirect("/start");
   return (
     <div className="phone">
-      <header className="add-scene">
-        <img src="/art/boardv3addblock-1.svg" alt="" />
+      <header className="add-scene" style={tileVar("/art/boardv3addblock-1.svg")}>
+        <SceneImg art="/art/boardv3addblock-1.svg" />
         <Link href="/home" aria-label="Back" className="round-btn press top-left"><Svg svg={ADD[0]} /></Link>
         <div className="add-title">
           <h1 className="display">Add a block</h1>

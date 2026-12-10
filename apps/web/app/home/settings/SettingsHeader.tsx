@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Svg } from "../../_ui/Svg";
+import { SceneImg, tileVar } from "../../_ui/SceneArt";
 
 const BACK = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>';
 
@@ -12,9 +13,9 @@ export function SettingsHeader({ title, jp, back, art = "/art/c_settings-1.svg",
   const heading = <><h1 className="display">{title}</h1><span lang="ja" aria-hidden="true">{jp}</span></>;
   return (
     <>
-      <header className="settings-head">
-        <img src={art} alt="" />
-        <Link href={back} aria-label="Back" className="round-btn press" style={{ position: "absolute", left: 20, top: 14 }}>
+      <header className="settings-head" style={tileVar(art)}>
+        <SceneImg art={art} />
+        <Link href={back} aria-label="Back" className="round-btn press top-left">
           <Svg svg={BACK} />
         </Link>
         {overlay && <div className="edit-title settings-overlay">{heading}</div>}

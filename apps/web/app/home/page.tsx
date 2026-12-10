@@ -22,6 +22,9 @@ import { CreatorNav } from "../_ui/CreatorNav";
 import { RememberTimeZone } from "../_ui/RememberTimeZone";
 import { Svg } from "../_ui/Svg";
 import { BlockList } from "./BlockList";
+import { SceneImg, tileVar } from "../_ui/SceneArt";
+import { BLOCK_ICON } from "../_ui/kindIcons";
+import { ICONS as SET } from "../_boards/C_Settings";
 import { DeskBuilder } from "./DeskBuilder";
 import { OrderPane } from "./OrderPane";
 import { editorFor } from "./blocks/[id]/editorFor";
@@ -35,6 +38,20 @@ import { SignOut } from "./SignOut";
 export const metadata: Metadata = { title: "Your page" };
 
 const LOOK_NAME = { sticker: "Sticker", mochi: "Mochi", notebook: "Notebook" } as const;
+const SCENE = "/art/boardcemptyhome-1.svg";
+
+type ToolProps = { href: string; testId: string; icon: string; tint: string; title: string; sub: string };
+
+/** One of her tools: an icon, its name and what it does, then the way in. */
+function ToolRow({ href, testId, icon, tint, title, sub }: ToolProps) {
+  return (
+    <Link href={href} className="step press" data-testid={testId}>
+      <span className="num" style={{ background: tint }}><Svg svg={icon} /></span>
+      <span className="grow"><strong>{title}</strong><span className="sub">{sub}</span></span>
+      <Svg svg={HOME[3] as string} />
+    </Link>
+  );
+}
 
 /**
  * The block being edited in the desktop builder: the one asked for, else the first. A running
@@ -89,8 +106,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   return (
     <div className={`phone wide${desk ? " has-builder" : ""}`}>
       {!savedTimeZone(profile?.notifyPrefs) && <RememberTimeZone />}
-      <header className="home-scene">
-        <img src="/art/boardcemptyhome-1.svg" alt="" />
+      <header className="home-scene" style={tileVar(SCENE)}>
+        <SceneImg art={SCENE} />
         <Link href={`/${user.handle}`} aria-label="つなぐ, Tsunagu home" className="home-pill press top-left"><span lang="ja">つなぐ</span></Link>
         <Link href="/home/settings" aria-label="Settings" className="round-btn press top-right"><Svg svg={HOME[0]} /></Link>
         <span lang="ja" aria-hidden="true" className="scene-tate">ようこそ</span>
@@ -101,7 +118,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <div className="desk-slot">
             <div className="desk-skeleton" aria-hidden="true"><span /><span /><span /></div>
             <DeskBuilder handle={user.handle} lookName={LOOK_NAME[themeOf(profile?.theme)]} avatarSvg={avatarArt(avatarOf(profile?.avatar))}
-              blocks={deskBlocks} selectedId={desk.selected?.id ?? null} editor={desk.editor} />
+              blocks={deskBlocks} selectedId={desk.selected?.id ?? null} editor={desk.editor}
+              earned={<TotalsText totals={total} />} earnedNote={earnedNote} />
           </div>
         )}
         <div className="home-title">
@@ -143,20 +161,22 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </section>
         )}
         {hasBlocks && <div className="home-blocks"><BlockList blocks={deskBlocks} /></div>}
-        <Link href="/home/supporters" className="btn second plain" data-testid="supporters-link">Your supporters</Link>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-          <Link href="/home/split" className="btn second plain" data-testid="split-link">Split earnings</Link>
-          <Link href="/helper" className="btn second plain" data-testid="helper-link">Helper</Link>
-          {hasShop && <Link href="/home/shop-orders" className="btn second plain" data-testid="orders-to-send">Orders to send{toSend ? ` · ${toSend}` : ""}</Link>}
-        </div>
-        <CopyLink handle={user.handle} icon={HOME[4]} />
+        {/* Her tools, each with what it does in a line, like every other row here (visual audit P2 #7). */}
+        <nav aria-label="Your tools" className="home-tools">
+          {hasShop && <ToolRow href="/home/shop-orders" testId="orders-to-send" icon={BLOCK_ICON.shop_item} tint="var(--matcha-light)"
+            title={toSend ? `Orders to send · ${toSend}` : "Orders to send"} sub={toSend ? "Paid and waiting for you to send" : "Nothing waiting to be sent"} />}
+          <ToolRow href="/home/supporters" testId="supporters-link" icon={BLOCK_ICON.tip} tint="var(--sakura-light)" title="Your supporters" sub="Who comes back, and their levels" />
+          <ToolRow href="/home/split" testId="split-link" icon={BLOCK_ICON.group_order} tint="var(--yuzu-light)" title="Split earnings" sub="Share sales with people you make things with" />
+          <ToolRow href="/helper" testId="helper-link" icon={SET[10] as string} tint="var(--fuji-light)" title="Keep paid while away" sub="Accept payments while your phone is off" />
+          <CopyLink handle={user.handle} icon={HOME[4]} />
+        </nav>
         <NotifyCard />
         <OverlayLink handle={user.handle} />
         <div className="note-row" style={{ background: "var(--fuji-light)", alignItems: "flex-start" }}>
           <Svg svg={HOME[8]} />
           <p>When someone pays while your app is closed, it waits for you. Open the app within its time limit to accept it, or it goes back to them by itself.</p>
         </div>
-        <SignOut />
+        <div className="home-foot"><SignOut /></div>
       </main>
       <CreatorNav current="home" handle={user.handle} />
     </div>

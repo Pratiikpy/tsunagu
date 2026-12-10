@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import "./states.css";
+import "./shell.css";
 import { OfflineBanner } from "./OfflineBanner";
 import { NavigationLoading } from "./_ui/NavigationLoading";
 

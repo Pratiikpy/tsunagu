@@ -106,6 +106,9 @@ type Props = {
   selectedId: string | null;
   /** The selected block's editor (or a running order's terms), rendered on the server. */
   editor: ReactNode;
+  /** What she has earned so far, and the line under it: a figure in the header row. */
+  earned: ReactNode;
+  earnedNote: string;
 };
 
 /**
@@ -119,7 +122,7 @@ export function DeskBuilder(props: Props) {
   return <Builder {...props} />;
 }
 
-function Builder({ handle, lookName, avatarSvg, blocks, selectedId, editor }: Props) {
+function Builder({ handle, lookName, avatarSvg, blocks, selectedId, editor, earned, earnedNote }: Props) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [save, setSave] = useState<SaveState>("saved");
@@ -200,6 +203,7 @@ function Builder({ handle, lookName, avatarSvg, blocks, selectedId, editor }: Pr
         <span className={`db-saved ${save === "saved" && dirty ? "unsaved" : save}`} role="status" data-testid="builder-saved">
           {save === "saving" ? "Saving…" : save === "error" ? "Not saved" : dirty ? "Changes not saved yet" : <><Svg svg={DB[6]} />Saved</>}
         </span>
+        <span className="db-earned" title={earnedNote} data-testid="builder-earned"><span className="sub">Earned so far</span><strong className="display">{earned}</strong></span>
         <span className="db-head-actions">
           <Link href="/look?from=home" className="btn second plain db-btn press"><Svg svg={DB[7]} />Look: {lookName}</Link>
           <Link href={`/${handle}`} className="btn second plain db-btn press"><Svg svg={DB[8]} />See my page</Link>

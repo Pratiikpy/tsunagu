@@ -790,3 +790,9 @@ input[type="file"]::file-selector-button { height: 40px; margin-right: 10px; pad
 /* One line per payment: a long name is cut with an ellipsis instead of breaking mid-word. */
 .activity .row-title { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .activity li .grow > .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- Order detail (visual audit P2 #15, #16) ---- */
+/* Joins still being made, beside the count of held ones. */
+.order-joining { font-family: var(--font-body); font-weight: 900; font-size: 13px; color: var(--sub); }
+/* Closing early: a quiet choice at the foot; its sheet asks before anything happens. */
+.link-btn.quiet-danger { align-self: center; color: var(--seal); font-size: 13.5px; }

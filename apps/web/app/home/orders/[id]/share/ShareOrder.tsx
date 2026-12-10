@@ -91,7 +91,7 @@ export function ShareOrder({ id, kind, title, status, joined, target, targetAmou
   return (
     <div className="phone">
       <Scene height={318} bg="var(--matcha-light)" pattern="/art/v3share-bg.svg" patternOpacity={1} art="/art/v3share-1.svg"
-        back={{ href: `/home/orders/${id}`, label: "Back to your order" }}>
+        back={{ href: `/home/orders/${id}`, label: isGoal ? "Back to your goal" : "Back to your order" }}>
         <span lang="ja" aria-hidden="true" className="share-tate display">できた</span>
         <div className="share-qr-card">
           {/* Generated here from the order's own link, never from user-supplied markup. */}
@@ -132,7 +132,7 @@ export function ShareOrder({ id, kind, title, status, joined, target, targetAmou
           {isGoal ? <AmountBar held={BigInt(heldAmount)} target={BigInt(targetAmount as string)} /> : <Thread joined={joined} target={target} />}
           <span><strong>{isGoal ? `${formatAmount(BigInt(heldAmount), assetId)} of ${formatAmount(BigInt(targetAmount as string), assetId)}` : `${joined} of ${target}`}</strong><br /><span className="sub">{left}</span></span>
         </div>
-        <Link href={`/home/orders/${id}`} className="btn share-cta">Go to my order<Svg svg={ARROW} /></Link>
+        <Link href={`/home/orders/${id}`} className="btn share-cta">{isGoal ? "Go to my goal" : "Go to my order"}<Svg svg={ARROW} /></Link>
       </main>
     </div>
   );

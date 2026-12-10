@@ -41,7 +41,7 @@ test.describe("RUSD in every block (dev chain)", () => {
     await creator.page.screenshot({ path: `e2e-shots/${info.project.name}-rusd-40-goal-editor.png`, fullPage: true });
     await creator.page.getByRole("button", { name: "Publish goal" }).click();
     await expect(creator.page).toHaveURL(/\/home\/orders\/[0-9a-f-]{36}\/share$/, { timeout: 120_000 });
-    await creator.page.getByRole("link", { name: "Go to my order" }).click();
+    await creator.page.getByRole("link", { name: "Go to my goal" }).click();
     await expect(creator.page).toHaveURL(/\/home\/orders\/[0-9a-f-]{36}$/);
     const id = creator.page.url().split("/").pop() as string;
     await expect(creator.page.getByTestId("order-count")).toContainText("0 of 10 RUSD");

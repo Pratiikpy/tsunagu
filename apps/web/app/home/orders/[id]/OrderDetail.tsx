@@ -1,5 +1,6 @@
 "use client";
 
+import { SceneImg, tileVar } from "../../../_ui/SceneArt";
 import { formatAmount, formatCkb, platformFee } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -15,7 +16,7 @@ import { Thread } from "../../../_ui/Thread";
 import { friendlyError, PersonError } from "@/lib/person-error";
 import { send } from "@/lib/send";
 
-interface Joiner { name: string; status: string; at: string; blamed: boolean; amount: string | null }
+interface Joiner { name: string; status: string; at: string; blamed: boolean; amount: string | null; waiting?: boolean }
 type Props = { view: CampaignView; joiners: Joiner[]; settings: PocketSettings; rpId: string };
 
 /** The close-early sheet (C_CloseEarly): money back, no fee, link closed, final. */
@@ -52,6 +53,9 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
   const { fee, payeeAmount } = held > 0n ? platformFee(held, settings.platformFeeBasisPoints) : { fee: 0n, payeeAmount: 0n };
   const deadline = new Date(view.deadline);
   const s = view.status;
+  // Joins still being made: counted apart from the held ones (P2 #16), and those that wait for her to accept.
+  const joining = joiners.filter((j) => j.status === "joining").length;
+  const waitingOnYou = joiners.filter((j) => j.status === "joining" && j.waiting).length;
 
   /**
    * Runs one money action with the pocket. A failure says where the money is and the one thing to
@@ -106,17 +110,17 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
   return (
     <div className="phone">
       {s === "filled" || s === "complete" || s === "partial" ? (
-        <header className="edit-scene" style={{ background: s === "filled" ? "var(--sakura-light)" : "var(--matcha-light)" }}>
-          <img src={s === "filled" ? "/art/boardcfilled-1.svg" : "/art/boardcfilleddone-1.svg"} alt="" />
+        <header className="edit-scene" style={{ backgroundColor: s === "filled" ? "var(--sakura-light)" : "var(--matcha-light)", ...tileVar(s === "filled" ? "/art/boardcfilled-1.svg" : "/art/boardcfilleddone-1.svg") }}>
+          <SceneImg art={s === "filled" ? "/art/boardcfilled-1.svg" : "/art/boardcfilleddone-1.svg"} />
           <Link href="/home" aria-label="Back" className="round-btn press top-left"><Svg svg={DETAIL[0]} /></Link>
           {s === "filled" && <span lang="ja" aria-hidden="true" className="scene-tate" style={{ left: "auto", right: 26, top: 18, fontSize: 15 }}>まんいん</span>}
         </header>
       ) : (
-        <header className="edit-scene" style={{ background: "var(--sakura-light)" }}>
-          <img src="/art/boardcorderdetail-1.svg" alt="" />
+        <header className="edit-scene" style={{ backgroundColor: "var(--sakura-light)", ...tileVar("/art/boardcorderdetail-1.svg") }}>
+          <SceneImg art="/art/boardcorderdetail-1.svg" />
           <Link href="/home" aria-label="Back" className="round-btn press top-left"><Svg svg={DETAIL[0]} /></Link>
           <div className={`hanko scene-hanko${(STATUS[s] ?? "").length > 6 ? " long" : ""}`} aria-hidden="true"><span className="display">{STATUS[s]}</span></div>
-          <div className="edit-title"><h1 className="display" style={{ overflowWrap: "anywhere" }}>{view.title}</h1><span lang="ja">みんなで買う</span></div>
+          <div className="edit-title"><h1 className="display" style={{ overflowWrap: "anywhere" }}>{view.title}</h1><span lang="ja">{isGoal ? "目標 · みんなで応援" : "みんなで買う"}</span></div>
         </header>
       )}
       <main className="pocket-body" style={{ borderTop: 0, gap: 14 }}>
@@ -132,9 +136,16 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
         ) : <span className="sr-only" data-testid="order-status">{STATUS[s]}</span>}
         <div className="card" style={{ gap: 10 }}>
           {isGoal ? <AmountBar held={held} target={BigInt(view.targetAmount as string)} /> : <Thread joined={view.joined} target={view.target} />}
-          <div className="kv"><strong data-testid="order-count">{isGoal ? `${formatCkb(held)} of ${fmt(BigInt(view.targetAmount as string))}` : `${view.joined} of ${view.target}`}</strong><span>{fmt(held)} {s === "complete" || s === "partial" ? "paid" : "held"}</span></div>
+          <div className="kv"><strong><span data-testid="order-count">{isGoal ? `${formatCkb(held)} of ${fmt(BigInt(view.targetAmount as string))}` : `${view.joined} of ${view.target}`}</span>{joining > 0 && (s === "open" || s === "filled") && <span className="order-joining" data-testid="order-joining"> · {joining} joining</span>}</strong><span>{fmt(held)} {s === "complete" || s === "partial" ? "paid" : "held"}</span></div>
           {(s === "open" || s === "filled") && <p className="sub" style={{ margin: 0 }}>Closes <LocalTime iso={deadline.toISOString()} style="weekdayDateTime" />. {s === "filled" ? "Not confirmed by then? Everyone is refunded by itself." : isGoal ? "Goal not reached by then? Everyone is refunded by itself." : "Not full by then? Everyone is refunded by itself."}</p>}
         </div>
+        {joining > 0 && (s === "open" || s === "filled") && (
+          <div className="info-row yuzu" data-testid="order-joining-note"><p>
+            {waitingOnYou > 0
+              ? <>{waitingOnYou === 1 ? "1 person is" : `${waitingOnYou} people are`} waiting for you to accept: their money reached the hub while your app was closed. <Link href="/money/waiting">Accept now</Link> and {waitingOnYou === 1 ? "they count" : "they count"} toward the {isGoal ? "goal" : "order"}.</>
+              : <>{joining === 1 ? "1 person is" : `${joining} people are`} joining right now. {joining === 1 ? "They count" : "They count"} once their money is held; if it doesn&apos;t go through, their place opens again by itself.</>}
+          </p></div>
+        )}
         {(s === "open" || s === "filled") && (
           <div className="order-tools">
             <Link href={`/home/orders/${view.id}/share`} className="order-tool press" style={{ background: "var(--matcha-light)" }}><Svg svg={DETAIL[2]} />Share</Link>
@@ -180,10 +191,10 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
         )}
         {s === "refunded" && <div className="card" data-testid="order-refunded"><strong>Closed. Everyone got their money back.</strong><span className="sub">Nobody was charged and you paid no fee.</span></div>}
         <section className="activity" aria-labelledby="joiners-title">
-          <h2 id="joiners-title">Joiners{s === "open" || s === "filled" ? " · money held, not sent" : ""}</h2>
-          {joiners.length === 0 ? <p className="sub">No one yet. Share your page to fill it.</p> : (
+          <h2 id="joiners-title">{isGoal ? "Supporters" : "Joiners"}{s === "open" || s === "filled" ? " · money held, not sent" : ""}</h2>
+          {joiners.length === 0 ? <p className="sub">No one yet. Share it to {isGoal ? "gather supporters" : "fill it"}.</p> : (
             <ul>{shownJoiners.map((j, i) => (
-              <li key={`${j.at}${i}`}><span className="grow"><span className="row-title">{j.name}</span><span className="sub">joined <LocalTime iso={j.at} style="date" />{j.blamed ? " · pledge didn't open, refunded" : ""}</span></span>
+              <li key={`${j.at}${i}`}><span className="grow"><span className="row-title">{j.name}</span><span className="sub">{isGoal ? "supported" : "joined"} <LocalTime iso={j.at} style="date" />{j.blamed ? " · pledge didn't open, refunded" : ""}</span></span>
                 <span className="display act-amount">{fmt(j.amount === null ? price : BigInt(j.amount))}</span><span className="stamp">{STAMP[j.status] ?? j.status}</span></li>
             ))}</ul>
           )}
@@ -195,7 +206,7 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
         {s === "filled" && <button type="button" className="btn" disabled={Boolean(step)} onClick={handleConfirm}>Confirm and charge everyone</button>}
         {s === "settling" && <button type="button" className="btn" disabled={Boolean(step)} onClick={handleConfirm}>Finish charging</button>}
         {s === "closing" && <button type="button" className="btn" disabled={Boolean(step)} onClick={handleClose}>Give everyone&apos;s money back now</button>}
-        {(s === "open" || s === "filled") && !confirmClose && <button type="button" className="btn second danger" disabled={Boolean(step)} onClick={() => setConfirmClose(true)}><Svg svg={CLOSE_ICONS.back} />Close early and refund everyone</button>}
+        {s === "open" && <Link href={`/home/orders/${view.id}/share`} className="btn" data-testid="order-share-cta"><Svg svg={DETAIL[2]} />Share to {isGoal ? "reach the goal" : "fill it"}</Link>}
         {confirmClose && (s === "open" || s === "filled") && (
           <div className="sheet-overlay" onClick={() => !step && setConfirmClose(false)}>
             <div className="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="close-title" data-testid="close-early" onClick={(e) => e.stopPropagation()}>
@@ -216,6 +227,7 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
         )}
         {(s === "complete" || s === "partial") && <Link href="/money" className="btn">Go to my money</Link>}
         <Link href={`/${view.handle}`} className="hint">See it on your page</Link>
+        {(s === "open" || s === "filled") && !confirmClose && <button type="button" className="link-btn quiet-danger" disabled={Boolean(step)} onClick={() => setConfirmClose(true)}>Close early and refund everyone</button>}
       </main>
     </div>
   );

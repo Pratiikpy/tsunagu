@@ -15,7 +15,7 @@ test("a goal is reached by two supporters with different shares and settles exac
   await creator.page.getByLabel("Smallest share (CKB)").fill("5");
   await creator.page.getByRole("button", { name: "Publish goal" }).click();
   await expect(creator.page).toHaveURL(/\/home\/orders\/[0-9a-f-]{36}\/share$/, { timeout: 120_000 });
-  await creator.page.getByRole("link", { name: "Go to my order" }).click();
+  await creator.page.getByRole("link", { name: "Go to my goal" }).click();
   await expect(creator.page).toHaveURL(/\/home\/orders\/[0-9a-f-]{36}$/);
   const id = creator.page.url().split("/").pop() as string;
   await creator.page.goto("/pocket");

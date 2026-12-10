@@ -80,13 +80,15 @@ export async function heldPledges(campaignId: string) {
 /** Who joined, newest first, with the hub-read state of each payment. */
 export async function joiners(campaignId: string) {
   const rows = await db.select({ handle: users.handle, name: users.displayName, status: campaignParticipants.status, at: campaignParticipants.createdAt, blamed: campaignParticipants.blame,
-    amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee })
+    amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee, request: paymentRequests.status })
     .from(campaignParticipants).leftJoin(users, eq(campaignParticipants.payerUserId, users.id))
     .leftJoin(paymentRequests, eq(campaignParticipants.paymentRequestId, paymentRequests.id))
     .where(eq(campaignParticipants.campaignId, campaignId)).orderBy(desc(campaignParticipants.createdAt));
   // What each one holds or paid: their own share in a goal, the unit price in a group order.
   return rows.map((r) => ({ name: r.name || r.handle || "Someone", status: r.status, at: r.at.toISOString(), blamed: r.blamed !== null,
-    amount: r.amount === null || r.fee === null ? null : (r.amount + r.fee).toString() }));
+    amount: r.amount === null || r.fee === null ? null : (r.amount + r.fee).toString(),
+    // Paid while the creator was away: the money waits at the hub until she accepts it.
+    waiting: r.request === "waiting" }));
 }
 
 const LIVE_PLACE = new Set(["joining", "held", "paid"]);

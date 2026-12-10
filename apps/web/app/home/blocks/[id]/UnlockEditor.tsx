@@ -11,6 +11,7 @@ import { ICONS as EDIT } from "../../../_boards/C_EditTip";
 import { ImagePicker } from "../../../_ui/ImagePicker";
 import { Svg } from "../../../_ui/Svg";
 import { EditorShell, useEditorExit } from "./EditorShell";
+import { FilePicker } from "../../../_ui/FilePicker";
 import { RemoveBlock, useBlockSave } from "./blockSave";
 import { usePriceUnit } from "../../../_ui/PriceUnit";
 import { friendlyError, PersonError } from "@/lib/person-error";
@@ -70,14 +71,10 @@ export function UnlockEditor({ asset: initialAsset, rusdAvailable, assetLocked =
 
   return (
     <EditorShell art="/art/boardceditunlock-1.svg" title="Unlock" jp="ひらく" backIcon={EDIT[0]}>
-        <label className="form-field">
-          <span>File fans unlock</span>
-          <input type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-          <span className="sub" data-testid="unlock-file">
-            {file ? `${file.name} · ${sizeLabel(file.size)}${file.size > UNLOCK_MAX_BYTES ? " · too big (100 MB at most)" : ""}`
-              : config.assetId ? `${config.fileName} · ${sizeLabel(config.bytes)} · uploaded` : "A video, photo, audio or any file, up to 100 MB"}
-          </span>
-        </label>
+        <FilePicker label="File fans unlock" onFile={setFile} detailTestId="unlock-file"
+          chosen={file ? file.name : config.assetId ? config.fileName : null}
+          detail={file ? `${sizeLabel(file.size)}${file.size > UNLOCK_MAX_BYTES ? " · too big (100 MB at most)" : " · ready to upload"}`
+            : config.assetId ? `${sizeLabel(config.bytes)} · uploaded` : "A video, photo, audio or any file, up to 100 MB"} />
         <label className="form-field"><span>Title</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
         {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} lockedReason={assetLocked} legend="Buyers pay in" />}
         {pu.select}

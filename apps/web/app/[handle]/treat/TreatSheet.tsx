@@ -10,6 +10,7 @@ import { Svg } from "../../_ui/Svg";
 import { LocalTime } from "../../_ui/LocalTime";
 import { LocalPrice } from "../../_ui/LocalPrice";
 import { LightningCheckout } from "../../_ui/LightningCheckout";
+import { PaidKnot } from "../../_ui/PaidKnot";
 import { belowLightningFloor, lightningFloorLine } from "../../_ui/lightningFloor";
 import { friendlyError } from "@/lib/person-error";
 
@@ -185,7 +186,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
       <>
         {close}
         <div className="sheet-title" data-testid="tip-paid">
-          <span className="pill ok">Paid</span>
+          <PaidKnot label={`Paid: your treat is tied to ${name}`} />
           <h1 className="display">Treat sent!</h1>
           <p>{fmt(amount)} went straight to {name}.</p>
           {jar.thankYou && <p className="thank-you" data-testid="thank-you">&ldquo;{jar.thankYou}&rdquo; <span>— {name}</span></p>}

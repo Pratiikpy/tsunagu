@@ -13,6 +13,7 @@ import { sealUnlockKeys } from "@/lib/unlock-client";
 import { ICONS as EDIT } from "../../../_boards/C_EditTip";
 import { Svg } from "../../../_ui/Svg";
 import { EditorShell, useEditorExit } from "./EditorShell";
+import { FilePicker } from "../../../_ui/FilePicker";
 import { useBlockSave } from "./blockSave";
 import { usePriceUnit } from "../../../_ui/PriceUnit";
 
@@ -154,7 +155,8 @@ export function MeteredEditor({ asset: initialAsset, rusdAvailable, assetLocked 
             {chapters.map((c, i) => <li key={c.assetId}><span className="kv"><span>{c.title}</span><span className="sub">{mins(c.durationMs)}{i === 0 && config.firstFree ? " · free" : ""}</span></span></li>)}
           </ol>
           <label className="form-field"><span>Chapter {chapters.length + 1} title</span><input value={chapterTitle} maxLength={80} onChange={(e) => setChapterTitle(e.target.value)} /></label>
-          <label className="form-field"><span>Chapter {chapters.length + 1} file</span><input key={fileInput} type="file" accept="audio/*,video/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
+          <FilePicker label={`Chapter ${chapters.length + 1} file`} accept="audio/*,video/*" resetKey={fileInput} onFile={setFile}
+            chosen={file ? file.name : null} detail={file ? `${(file.size / (1024 * 1024)).toFixed(1)} MB` : "An audio or video file"} />
           <button type="button" className="btn second plain" disabled={Boolean(step) || !pendingReady} onClick={handleAddChapter}>Add chapter</button>
           {pendingReady && <span className="sub" data-testid="pending-chapter">Not added yet. Add it now, or Save adds it for you.</span>}
         </section>

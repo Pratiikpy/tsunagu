@@ -12,6 +12,7 @@ import { LocalTime } from "../../_ui/LocalTime";
 import { PaymentFailed } from "../../_ui/PaymentFailed";
 import { Scene, TitleScene } from "../../_ui/Scene";
 import { Svg } from "../../_ui/Svg";
+import { FilePicker } from "../../_ui/FilePicker";
 import { Countdown } from "./Countdown";
 import { PersonError } from "@/lib/person-error";
 
@@ -215,11 +216,8 @@ export function AskThread({ view, role, hasTreat, settings, rpId }: { view: AskV
       {role === "creator" && open && (
         <>
           {view.kind === "commission" && !view.delivery && !view.answer && (
-            <div className="form-field">
-              <label htmlFor="piece-file">Your piece</label>
-              <input id="piece-file" type="file" aria-describedby="piece-hint" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-              <span id="piece-hint" className="sub">A file, if there is one: up to {UNLOCK_MAX_BYTES / (1024 * 1024)} MB, encrypted on this device.</span>
-            </div>
+            <FilePicker label="Your piece" onFile={setFile} chosen={file ? file.name : null}
+              detail={file ? `${(file.size / (1024 * 1024)).toFixed(1)} MB · encrypted on this device` : `A file, if there is one: up to ${UNLOCK_MAX_BYTES / (1024 * 1024)} MB, encrypted on this device.`} />
           )}
           {view.delivery && !view.answer && <p className="hint">Piece uploaded: {view.delivery.fileName}.</p>}
           {!view.answer && (

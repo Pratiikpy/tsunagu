@@ -38,7 +38,7 @@ export default async function TreatPage({ params, searchParams }: Props) {
   const lightning = user?.id !== c.id && await acceptsLightning(c.id);
   const lightningMin = lightning ? await lightningMinimum(block.asset) : null;
   return (
-    <div className={`phone sheet-page theme-${c.theme}`} style={{ background: "var(--sakura-light)" }}>
+    <div className={`phone sheet-page fit-sheet treat-page theme-${c.theme}`} style={{ background: "var(--sakura-light)" }}>
       <div className="sheet-backdrop"><Svg svg={fillPattern(TREAT[0])} /><img src="/art/boardv3treat-1.svg" alt="" /></div>
       <section className="sheet">
         <div className="sheet-avatar"><CreatorAvatar avatar={c.avatar} label={`${c.name}'s picture`} /></div>

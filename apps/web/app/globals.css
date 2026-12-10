@@ -796,3 +796,25 @@ input[type="file"]::file-selector-button { height: 40px; margin-right: 10px; pad
 .order-joining { font-family: var(--font-body); font-weight: 900; font-size: 13px; color: var(--sub); }
 /* Closing early: a quiet choice at the foot; its sheet asks before anything happens. */
 .link-btn.quiet-danger { align-self: center; color: var(--seal); font-size: 13.5px; }
+
+/* ---- Paid moments (visual audit P2 #8, #9): the thread tied in a mizuhiki knot, the Paid seal ---- */
+.paid-knot { display: block; width: 100%; max-width: 300px; height: auto; margin: 2px auto -4px; }
+.unlock-paid { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: var(--outline); border-radius: 20px; background: var(--matcha-light); box-shadow: var(--s1); }
+.unlock-paid > div:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.unlock-paid strong { font-size: 19px; line-height: 1.2; }
+.unlock-paid .sub { font-size: 13px; font-weight: 700; color: var(--sub); }
+@media (prefers-reduced-motion: no-preference) {
+  .unlock-paid .hanko { animation: keepsake-stamp .5s cubic-bezier(.2, 1.4, .4, 1) both; }
+}
+.unlock-text { margin: 0; max-height: 360px; overflow: auto; padding: 12px 14px; border: var(--outline); border-radius: 18px; background: var(--washi); font-family: var(--font-body); font-weight: 700; font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* ---- Choosing a file (visual audit P2 #13): one sticker row, the browser's input unseen but reachable ---- */
+.file-pick { position: relative; }
+.file-pick input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+.file-row { min-height: 62px; display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 12px; background: var(--white); border: var(--outline); border-radius: 18px; box-shadow: var(--s1); cursor: pointer; }
+.file-row .tile { background: var(--fuji-light); }
+.file-row .grow { display: flex; flex-direction: column; min-width: 0; }
+.file-row strong { font-size: 14.5px; font-weight: 900; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-row .sub { font-size: 12.5px; font-weight: 700; color: var(--sub); }
+.file-choose { flex-shrink: 0; height: 36px; padding: 0 14px; display: inline-flex; align-items: center; border: var(--outline); border-radius: 999px; background: var(--sakura-light); font-weight: 900; font-size: 13px; white-space: nowrap; }
+.file-pick:has(input:focus-visible) .file-row { outline: 3px solid var(--ink); outline-offset: 3px; }
+.form-field > label.file-row { font-size: 14px; font-weight: 700; padding-left: 12px; margin-bottom: 0; }

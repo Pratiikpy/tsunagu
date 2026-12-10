@@ -40,6 +40,11 @@ type Props = {
 const KIND_LABEL: Record<UnlockKind, string> = { video: "Video", audio: "Audio", image: "Photo", file: "File" };
 const sizeLabel = (n: number) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
+/** How much of a text file is shown in the page; the whole file is always in Save. */
+const TEXT_PREVIEW_CHARS = 20_000;
+const RECEIPT_TRIES = 10;
+const RECEIPT_WAIT_MS = 1500;
+
 /** Pay, then the file opens in this browser: the key comes from the payment's own secret. */
 export function UnlockView({ asset, handle, name, blockId, title, description, cover, price, kind, fileName, bytes, signedIn, isCreator, paid: wasPaid, settings, rpId, lightning = false, receipt = null, lightningFloor = null }: Props) {
   const [paid, setPaid] = useState(wasPaid);
@@ -54,6 +59,27 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
   const payingPocket = useRef<Pocket | null>(null);
   const cost = formatAmount(BigInt(price), asset);
   useEffect(() => () => { if (opened) URL.revokeObjectURL(opened.url); }, [opened]);
+  /** Paid on this visit: the opened screen celebrates it (visual audit P2 #8). */
+  const [justPaid, setJustPaid] = useState(false);
+  /** The receipt of a payment made here, read once the server has written it, so its link shows at once. */
+  const [paidReceipt, setPaidReceipt] = useState<string | null>(null);
+  /** A text file's words, shown in the page instead of only offered as a download. */
+  const [text, setText] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    if (!opened || !opened.mime.startsWith("text/")) { setText(null); return; }
+    void fetch(opened.url).then((r) => r.text()).then((t) => { if (live) setText(t.slice(0, TEXT_PREVIEW_CHARS)); }, () => undefined);
+    return () => { live = false; };
+  }, [opened]);
+
+  /** The receipt is written as the payment settles: ask for it a few times, then stop quietly. */
+  async function readReceipt(requestId: string) {
+    for (let i = 0; i < RECEIPT_TRIES; i++) {
+      const j = (await fetch(`/api/payment-requests/${requestId}`).then((r) => r.json()).catch(() => null)) as { receipt?: string | null } | null;
+      if (j?.receipt) { setPaidReceipt(j.receipt); return; }
+      await new Promise((res) => setTimeout(res, RECEIPT_WAIT_MS));
+    }
+  }
 
   /** Unlocking with Bitcoin Lightning (PLAN 10.1), with no pocket. */
   const [withLightning, setWithLightning] = useState(false);
@@ -113,6 +139,8 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
         return;
       }
       setPaid(true);
+      setJustPaid(true);
+      void readReceipt(r.id);
       setStep("Opening…");
       setOpened(await openUnlock(blockId, async () => pocket, { id: r.id, paymentHash: r.paymentHash }));
       setStep(null);
@@ -132,6 +160,8 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
       return;
     }
     setPaid(true);
+    setJustPaid(true);
+    if (was) void readReceipt(was.id);
     setError(null);
     try {
       setStep("Opening…");
@@ -165,7 +195,8 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
       {opened.mime.startsWith("video/") && <video src={opened.url} controls playsInline />}
       {opened.mime.startsWith("audio/") && <><img src={cover ? `/api/images/${cover}` : "/art/boardv3unlock-2.svg"} alt="" /><audio src={opened.url} controls /></>}
       {opened.mime.startsWith("image/") && <img src={opened.url} alt={title} />}
-      {!/^(video|audio|image)\//.test(opened.mime) && <div className="unlock-file"><Svg svg={FILE} /><strong>{opened.fileName}</strong><span className="sub">{sizeLabel(bytes)}</span></div>}
+      {opened.mime.startsWith("text/") && text !== null && <pre className="unlock-text" data-testid="unlock-text">{text}</pre>}
+      {!/^(video|audio|image|text)\//.test(opened.mime) && <div className="unlock-file"><Svg svg={FILE} /><strong>{opened.fileName}</strong><span className="sub">{sizeLabel(bytes)}</span></div>}
     </div>
   ) : (
     <div className="unlock-frame" data-testid={cover ? "unlock-cover-view" : undefined}>
@@ -185,6 +216,12 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
       </header>
       <main className="status-body unlock-body">
         {media}
+        {opened && justPaid && (
+          <div className="unlock-paid" data-testid="unlock-paid">
+            <div className="hanko inline" aria-hidden="true"><span className="display">Paid</span><span lang="ja">支払済</span></div>
+            <div><strong className="display">It&apos;s yours!</strong><span className="sub">Opened right here. Every unlock goes straight to {name}.</span></div>
+          </div>
+        )}
         <div>
           <h1 className="display status-title" style={{ paddingRight: 0 }}>{title}</h1>
           <p className="status-sub" style={{ marginTop: 4 }}>{KIND_LABEL[kind]} · {sizeLabel(bytes)} · from {name}</p>
@@ -204,7 +241,7 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
             {!paid && <li><span className="dot-icon yuzu"><Svg svg={FILE_SMALL} /></span>{fileName}</li>}
           </ul>
         )}
-        {paid && (receipt ?? lnPurchase?.receipt) && <Link href={`/r/${receipt ?? lnPurchase?.receipt}`} className="hint" data-testid="unlock-receipt">Your receipt: keep it on chain as a keepsake</Link>}
+        {paid && (receipt ?? paidReceipt ?? lnPurchase?.receipt) && <Link href={`/r/${receipt ?? paidReceipt ?? lnPurchase?.receipt}`} className="btn second plain" data-testid="unlock-receipt">See your receipt, and keep it on chain</Link>}
         {withLightning && !opened && (
           <LightningCheckout name={name} what={`${title} (unlock)`} request={{ kind: "unlock", blockId }} onBack={() => setWithLightning(false)} onPaid={(v) => { void onLightningPaid(v); }} />
         )}

@@ -264,7 +264,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
         <button type="button" className="btn" onClick={handleSend} disabled={busy || amount === 0n}>
           <Svg svg={heartIcon} />{amount > 0n ? `Send ${formatPrice(amount, jar.asset)} treat` : "Choose an amount"}
         </button>
-      ) : !lightning ? <Link href="/start" className="btn"><Svg svg={heartIcon} />Get a pocket to send a treat</Link> : null}
+      ) : !lightning ? <Link href={`/start?next=${encodeURIComponent(`/${handle}/treat?b=${jar.id}`)}`} className="btn"><Svg svg={heartIcon} />Get a pocket to send a treat</Link> : null}
       {lightning && (
         <>
           {signedIn && !onlyLightning && <span className="ln-or" aria-hidden="true">or</span>}
@@ -275,7 +275,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
           <p className="hint" style={{ marginTop: -2 }}>From any Bitcoin Lightning wallet: no sign-up, no pocket.
             {onlyLightning
               ? <> <button type="button" className="link-button" data-testid="pay-from-pocket" onClick={() => setOnlyLightning(false)}>Pay from a Tsunagu pocket instead</button></>
-              : !signedIn && <> Or <Link href="/start">get a pocket</Link> to pay in {sym}.</>}</p>
+              : !signedIn && <> Or <Link href={`/start?next=${encodeURIComponent(`/${handle}/treat?b=${jar.id}`)}`}>get a pocket</Link> to pay in {sym}.</>}</p>
         </>
       )}
       {jar.messages && <p className="hint" style={{ marginTop: -2 }}>Your note goes on {name}&apos;s thank-you wall.</p>}

@@ -137,7 +137,7 @@ export function ClubView({ asset, handle, name, blockId, title, price, perks, de
       {error && <div className="alert" role="alert">{error}</div>}
       <div className="status-actions">
       {isCreator ? <p className="hint">This is your own club.</p>
-        : !signedIn ? <Link href="/start" className="btn">Get a Tsunagu pocket to join</Link>
+        : !signedIn ? <Link href={`/start?next=${encodeURIComponent(`/${handle}/club?b=${blockId}`)}`} className="btn">Get a Tsunagu pocket to join</Link>
         : watching ? null
         : state === "joining" || state === "lapsed" ? <button type="button" className="btn" disabled={Boolean(step)} onClick={handlePay}>{state === "lapsed" ? `Join again for ${cost}` : `Join for ${cost}`}</button>
         : state === "cancelled" ? <button type="button" className="btn" disabled={Boolean(step)} onClick={handleResume}>Keep my membership</button>

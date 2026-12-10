@@ -107,7 +107,7 @@ export function PayBill({ view, signedIn, isIssuer, isPayer, settings, rpId, lig
             onBack={() => setWithLightning(false)} onPaid={() => { setPaidHere(true); router.refresh(); }} />
         )}
         {payable && !paidHere && !withLightning && (isIssuer ? <p className="hint">This is your own invoice.</p>
-          : !signedIn && !lightning ? <><Link href="/start" className="btn">Get a Tsunagu pocket to pay</Link>{lightningFloor && <p className="hint" style={{ margin: 0 }} data-testid="ln-floor" data-min={lightningFloor.min}>{lightningFloor.line}</p>}</>
+          : !signedIn && !lightning ? <><Link href={`/start?next=${encodeURIComponent(`/bill/${view.slug}`)}`} className="btn">Get a Tsunagu pocket to pay</Link>{lightningFloor && <p className="hint" style={{ margin: 0 }} data-testid="ln-floor" data-min={lightningFloor.min}>{lightningFloor.line}</p>}</>
           : (
             <>
               {signedIn && <button type="button" className="btn" disabled={Boolean(step)} onClick={handlePay}>Pay {total}</button>}
@@ -118,7 +118,7 @@ export function PayBill({ view, signedIn, isIssuer, isPayer, settings, rpId, lig
                 </button>
               )}
               {lightningFloor && <p className="hint" style={{ margin: 0 }} data-testid="ln-floor" data-min={lightningFloor.min}>{lightningFloor.line}</p>}
-              {lightning && <p className="hint" style={{ margin: 0 }}>From any Bitcoin Lightning wallet: no sign-up, no pocket.{!signedIn && <> Or <Link href="/start">get a pocket</Link> to pay in {view.assetId === "rusd" ? "RUSD" : "CKB"}.</>}</p>}
+              {lightning && <p className="hint" style={{ margin: 0 }}>From any Bitcoin Lightning wallet: no sign-up, no pocket.{!signedIn && <> Or <Link href={`/start?next=${encodeURIComponent(`/bill/${view.slug}`)}`}>get a pocket</Link> to pay in {view.assetId === "rusd" ? "RUSD" : "CKB"}.</>}</p>}
             </>
           ))}
       </div>

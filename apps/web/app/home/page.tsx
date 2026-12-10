@@ -2,10 +2,10 @@ import { signInPath } from "@/lib/sign-in";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { avatarOf, formatAmount, formatTotals, isZeroTotals, savedTimeZone, sumByAsset, themeOf } from "@tsunagu/core";
 import { TotalsText } from "../_ui/TotalsText";
-import { users } from "@tsunagu/db";
+import { paymentRequests, users } from "@tsunagu/db";
 import { earningsBetween } from "@/lib/money";
 import { openAsksFor } from "@/lib/asks";
 import { LocalTime } from "../_ui/LocalTime";
@@ -80,7 +80,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     activePocket(user.id),
     pocketOpenState(user.id),
     earningsBetween(user.id),
-    db.select({ theme: users.theme, avatar: users.avatar, notifyPrefs: users.notifyPrefs }).from(users).where(eq(users.id, user.id)),
+    db.select({ theme: users.theme, avatar: users.avatar, notifyPrefs: users.notifyPrefs, bio: users.bio }).from(users).where(eq(users.id, user.id)),
     builderBlocks(user.id),
     guideResumeNote(user.id),
   ]);
@@ -91,6 +91,13 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const hasShop = deskBlocks.some((b) => b.type === "shop_item");
   const hasBlocks = deskBlocks.length > 0;
   const name = user.displayName || user.handle;
+  // Someone who came to pay a creator and has no page of their own yet: Home leads with what a fan
+  // needs, and making a page is the second offer (visual audit P2 #21).
+  const [supported] = hasBlocks || orders.length ? [] : await db.select({ handle: users.handle, name: users.displayName })
+    .from(paymentRequests).innerJoin(users, eq(users.id, paymentRequests.payeeUserId))
+    .where(and(eq(paymentRequests.payerUserId, user.id), inArray(paymentRequests.status, ["paid", "held", "waiting"])))
+    .orderBy(desc(paymentRequests.updatedAt)).limit(1);
+  const fanOf = supported?.handle && supported.handle !== user.handle ? { handle: supported.handle, name: supported.name || supported.handle } : null;
   // What she earned, per asset (RUSD is never added to CKB): what reached her less collaborators'
   // split shares, the same figure Money and Stats show.
   const total = sumByAsset(earnedRows);
@@ -98,10 +105,12 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const earnedNote = isZeroTotals(total) ? "Your first payment will show up here."
     : isZeroTotals(shared) ? "Paid to you, after Tsunagu's fee" : `After Tsunagu's fee and ${formatTotals(shared)} in split shares`;
   const steps = [
-    { done: hasBlocks || orders.length > 0, title: "Add your first block", detail: "A tip jar takes a minute", href: "/home/add", icon: HOME[2] },
+    { done: hasBlocks || orders.length > 0, title: fanOf ? "Make your own page too" : "Add your first block", detail: fanOf ? "Add a tip jar or a shop item when you like" : "A tip jar takes a minute", href: "/home/add", icon: HOME[2] },
     // Done only when the pocket really has a ready channel: a failed opening leaves a pocket row behind.
     // If the hub can't say just now, the row stands in rather than asking someone with a pocket to set one up.
     { done: pocketState === "open" || (pocketState === "unknown" && Boolean(pocket)), title: "Set up your pocket", detail: resumeNote ?? "Where your money arrives, straight to you", href: "/start/pocket", icon: HOME[6] },
+    // A page that shows a name and a line about her, not the raw link name (visual audit P2 #20, ADR-113).
+    { done: Boolean(profile?.bio) || (Boolean(user.displayName) && user.displayName !== user.handle), title: "Your name and picture", detail: "What fans see at the top of your page", href: "/home/settings/profile", icon: HOME[0] },
   ];
   return (
     <div className={`phone wide${desk ? " has-builder" : ""}`}>
@@ -128,6 +137,17 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             Your page is live at <Link href={`/${user.handle}`} data-testid="my-link">tsunagu/{user.handle}</Link> · {LOOK_NAME[themeOf(profile?.theme)]} look
           </p>
         </div>
+        {fanOf && (
+          <section className="card fan-home" aria-labelledby="fan-home-title" data-testid="fan-home">
+            <h2 id="fan-home-title" className="display">You&apos;re supporting {fanOf.name}</h2>
+            <p className="sub">Your pocket, your clubs and every receipt are kept here.</p>
+            <div className="fan-home-links">
+              <Link href={`/${fanOf.handle}`} className="btn press">Back to {fanOf.name}&apos;s page</Link>
+              <Link href="/pocket" className="btn second plain press">My pocket and receipts</Link>
+              <Link href="/clubs" className="see-all">My clubs and renewals</Link>
+            </div>
+          </section>
+        )}
         {/* Money waiting for her (C_Accept), or going back soon (C_Expiring). */}
         <WaitingAlert userId={user.id} read={{ asks: questions, orders }} />
         <div className="earned">

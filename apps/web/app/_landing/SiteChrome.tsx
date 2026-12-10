@@ -14,13 +14,19 @@ export const SITE_PAGES = [
   { href: "/help", label: "Help" },
 ] as const;
 
+/**
+ * The pages the header names. Lightning stays in the footer, the fees and its own page until it is on
+ * the public test network: a top-level tab for something marked "soon" oversold it (visual audit P2 #22).
+ */
+const HEADER_PAGES = SITE_PAGES.filter((p) => p.href !== "/lightning");
+
 /** The header shared by the landing page and its subpages. `current` marks the page being read. */
 export function SiteHeader({ current }: { current?: string }) {
   return (
     <header className="ld-nav">
       <Link href="/" className="ld-brand"><span lang="ja" className="ld-pill">つなぐ</span><span className="display ld-word">Tsunagu</span></Link>
       <nav aria-label="Main" className="ld-links">
-        {SITE_PAGES.map((p) => (
+        {HEADER_PAGES.map((p) => (
           <Link key={p.href} href={p.href} aria-current={current === p.href ? "page" : undefined}>{p.label}</Link>
         ))}
       </nav>
@@ -29,7 +35,7 @@ export function SiteHeader({ current }: { current?: string }) {
         <details className="site-menu">
           <summary className="ld-signin press">Menu</summary>
           <nav aria-label="Pages" className="site-menu-list">
-            {SITE_PAGES.map((p) => (
+            {HEADER_PAGES.map((p) => (
               <Link key={p.href} href={p.href} aria-current={current === p.href ? "page" : undefined}>{p.label}</Link>
             ))}
             <Link href="/signin">Sign in</Link>

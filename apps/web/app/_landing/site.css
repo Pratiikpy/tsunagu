@@ -105,3 +105,13 @@
 }
 @media (min-width: 1100px) { .site-cards.pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 900px; } }
 .site-code:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+/* Fee tables read as label over value on a phone, and give the label a third on a wide screen (visual audit P2 #23). */
+@media (min-width: 900px) { .site-table th { width: 30%; } }
+@media (max-width: 599px) {
+  .site-table, .site-table tbody, .site-table tr, .site-table th, .site-table td { display: block; width: auto; }
+  .site-table tr { padding: 12px 16px; border-bottom: 1.5px solid #E7DDD9; }
+  .site-table tr:last-child { border-bottom: 0; }
+  .site-table th, .site-table td { padding: 0; border-bottom: 0; }
+  .site-table th { margin-bottom: 2px; font-size: 14px; }
+}

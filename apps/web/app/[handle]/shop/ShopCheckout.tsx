@@ -147,7 +147,7 @@ export function ShopCheckout({ asset, handle, name, blockId, title, description,
             <LightningCheckout name={name} what={`${title} × ${quantity}`} request={withLightning} onBack={() => setWithLightning(null)} onPaid={() => router.refresh()}
               paidExtra={<p className="lead" style={{ margin: 0 }} data-testid="ln-shop-next">{name} has your order{option?.kind === "courier" ? ", the address" : ""} and how to reach you, and gets in touch about {option?.kind === "courier" ? "sending it" : "meeting up"}. Keep the receipt: it proves you paid.</p>} />
           ) : isCreator ? <p className="hint">This is your own item.</p>
-            : !signedIn && !lightning ? <Link href="/start" className="btn">Get a Tsunagu pocket to buy</Link>
+            : !signedIn && !lightning ? <Link href={`/start?next=${encodeURIComponent(`/${handle}/shop?b=${blockId}`)}`} className="btn">Get a Tsunagu pocket to buy</Link>
             : (
               <>
                 {signedIn && <button type="button" className="btn" disabled={Boolean(step) || quantity < 1} onClick={handlePay}>Pay {fmt(total)}</button>}
@@ -158,7 +158,7 @@ export function ShopCheckout({ asset, handle, name, blockId, title, description,
                   </button>
                 )}
                 {lnTooSmall && lightningMin && <p className="hint" style={{ margin: 0 }} data-testid="ln-floor" data-min={lightningMin}>{lightningFloorLine(BigInt(lightningMin), asset)}</p>}
-                {lightning && <p className="hint" style={{ margin: 0 }}>From any Bitcoin Lightning wallet: no sign-up, no pocket.{!signedIn && <> Or <Link href="/start">get a pocket</Link> to pay in {asset === "rusd" ? "RUSD" : "CKB"}.</>}</p>}
+                {lightning && <p className="hint" style={{ margin: 0 }}>From any Bitcoin Lightning wallet: no sign-up, no pocket.{!signedIn && <> Or <Link href={`/start?next=${encodeURIComponent(`/${handle}/shop?b=${blockId}`)}`}>get a pocket</Link> to pay in {asset === "rusd" ? "RUSD" : "CKB"}.</>}</p>}
               </>
             )}
         </>

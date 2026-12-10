@@ -832,3 +832,21 @@ input[type="file"]::file-selector-button { height: 40px; margin-right: 10px; pad
 .cohort-more summary::-webkit-details-marker { display: none; }
 .cohort-more[open] summary { margin-bottom: 8px; }
 .week-bar.empty { height: 0; border: 0; border-top: 2px dashed color-mix(in srgb, var(--ink) 25%, transparent); border-radius: 0; background: none; }
+
+/* ---- Mochi and Notebook on a desktop (visual audit P2 #19): the phone header's friends at their own
+   proportions instead of one drawing stretched across the band, and a side card in the look's own style ---- */
+.fan-home { gap: 8px; }
+.fan-home h2 { margin: 0; font-size: 20px; line-height: 1.25; }
+.fan-home .sub { margin: 0; font-size: 13px; font-weight: 700; color: var(--sub); }
+.fan-home-links { display: flex; flex-direction: column; gap: 8px; }
+@media (min-width: 900px) { .creator-frame .pocket-body.dash > .fan-home { grid-column: 1 / -1; } }
+@media (min-width: 1100px) {
+  .public-page:is(.theme-mochi, .theme-notebook) > .page-scene > img:first-child {
+    left: 50%; width: 390px; height: 128px; object-fit: contain; transform: translateX(-50%) scale(1.5); transform-origin: top center;
+  }
+  .theme-mochi .page-aside-art { border: 0; border-radius: 32px; background: linear-gradient(160deg, #FBE3E8 0%, #EFE9F9 60%, #E6F2E3 100%); box-shadow: 0 10px 26px rgba(176, 112, 140, 0.18); }
+  .theme-notebook .page-aside-art { border: 2px solid #24417A; border-radius: 6px; background: #FFFBEA; box-shadow: 3px 3px 0 rgba(36, 65, 122, 0.9); transform: rotate(-1deg); }
+  .public-page:is(.theme-mochi, .theme-notebook) .page-aside-art > img:first-child { display: none; }
+  .theme-mochi .page-aside-card { border: 0; border-radius: 28px; background: rgba(255, 255, 255, 0.75); box-shadow: var(--s1); }
+  .theme-notebook .page-aside-card { border-radius: 4px; border-color: #24417A; background: #FFFBEA; }
+}

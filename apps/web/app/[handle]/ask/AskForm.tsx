@@ -127,7 +127,7 @@ export function AskForm({ handle, name, blockId, title, price, asset, days, kind
       {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
       {error && <div className="alert" role="alert">{error}</div>}
       {isCreator ? <p className="hint">This is your own page.</p>
-        : !signedIn ? <Link href="/start" className="btn">Get a Tsunagu pocket to {kind === "booking" ? "book" : kind === "commission" ? "request" : "ask"}</Link>
+        : !signedIn ? <Link href={`/start?next=${encodeURIComponent(`/${handle}/ask?b=${blockId}`)}`} className="btn">Get a Tsunagu pocket to {kind === "booking" ? "book" : kind === "commission" ? "request" : "ask"}</Link>
         : <button type="button" className="btn" disabled={Boolean(step) || !ready} onClick={handleAsk}><Svg svg={ASK[0]} />{words.button}</button>}
     </>
   );

@@ -85,7 +85,7 @@ export function HelperScreen({ hasMain, hasHelper, settings, rpId }: Props) {
 
   return (
     <div className="phone">
-      <EditHeader art="/art/c_devices-1.svg" bg="var(--fuji-light)" back={{ href: "/home", label: "Back to My page" }} title="Keep paid while away" jp="おてつだい" />
+      <EditHeader beside art="/art/c_devices-1.svg" bg="var(--fuji-light)" back={{ href: "/home", label: "Back to My page" }} title="Keep paid while away" jp="おてつだい" />
       <main className="pocket-body" style={{ gap: 14, borderTop: 0 }} data-testid="helper" data-phase={phase}>
         <p className="lead" style={{ margin: 0 }}>Get paid while your phone is off. Leave a computer on with this page open, and fans and apps can buy from you at any hour.</p>
         {!hasMain && <div className="alert" role="alert">Set up your pocket on your phone first; the helper works beside it.</div>}

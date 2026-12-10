@@ -142,7 +142,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             <h2 id="fan-home-title" className="display">You&apos;re supporting {fanOf.name}</h2>
             <p className="sub">Your pocket, your clubs and every receipt are kept here.</p>
             <div className="fan-home-links">
-              <Link href={`/${fanOf.handle}`} className="btn press">Back to {fanOf.name}&apos;s page</Link>
+              <Link href={`/${fanOf.handle}`} className="btn long press">Back to {fanOf.name}&apos;s page</Link>
               <Link href="/pocket" className="btn second plain press">My pocket and receipts</Link>
               <Link href="/clubs" className="see-all">My clubs and renewals</Link>
             </div>

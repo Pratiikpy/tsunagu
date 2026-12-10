@@ -13,5 +13,5 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   if (!user) redirect(await signInPath());
   const view = await invoiceForIssuer(user.id, (await params).id);
   if (!view) notFound();
-  return <div className="phone"><EditHeader art="/art/boardcinvoices-1.svg" bg="var(--yuzu-light)" back={{ href: "/home/invoices", label: "Back to Invoices" }} title={`Invoice ${view.number}`} jp="せいきゅうしょ" /><InvoiceDetail view={view} payUrl={`${rp.origin}/bill/${view.slug}`} /></div>;
+  return <div className="phone"><EditHeader art="/art/boardcinvoices-1.svg" bg="var(--yuzu-light)" back={{ href: "/home/invoices", label: "Back to Invoices" }} title={view.number} jp="せいきゅうしょ" /><InvoiceDetail view={view} payUrl={`${rp.origin}/bill/${view.slug}`} /></div>;
 }

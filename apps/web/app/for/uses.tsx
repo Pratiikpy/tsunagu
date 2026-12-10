@@ -9,7 +9,7 @@ import { MAX_HOLD_DAYS } from "@tsunagu/core";
 export interface Use {
   slug: string; tate: string; bg: string; mark: string;
   name: string; who: string; title: string; lede: string;
-  blocks: ReadonlyArray<{ title: string; body: ReactNode }>;
+  blocks: ReadonlyArray<{ title: string; body: ReactNode; /** Its own kanji on the card. */ mark?: string }>;
   steps: ReadonlyArray<{ title: string; body: ReactNode }>;
   good: ReadonlyArray<string>;
 }
@@ -21,10 +21,10 @@ export const USES: ReadonlyArray<Use> = [
     title: "Sell things, files and stories from one link",
     lede: "Physical items with stock, digital files that open the moment they're paid, stories sold a chapter at a time, and invoices for clients.",
     blocks: [
-      { title: "Shop items", body: "Set a price and stock. Buyers choose meet-up or courier, the stock counts itself down, and a unit someone walks away from is released after two minutes." },
-      { title: "Unlocks", body: "Files, photos, audio and video, encrypted in your browser before they're uploaded. They open for the buyer the moment the payment lands, and for nobody else." },
-      { title: "Chapters", body: "Audio or video sold one chapter at a time. Listeners set a spend cap and can stop whenever they like; stopping costs at most one chapter. The first chapter can be free for anyone, even without a pocket." },
-      { title: "Invoices", body: "Send a client a bill with its own link. It shows paid, overdue or cancelled, and can be paid only once." },
+      { title: "Shop items", mark: "店", body: "Set a price and stock. Buyers choose meet-up or courier, the stock counts itself down, and a unit someone walks away from is released after two minutes." },
+      { title: "Unlocks", mark: "開", body: "Files, photos, audio and video, encrypted in your browser before they're uploaded. They open for the buyer the moment the payment lands, and for nobody else." },
+      { title: "Chapters", mark: "章", body: "Audio or video sold one chapter at a time. Listeners set a spend cap and can stop whenever they like; stopping costs at most one chapter. The first chapter can be free for anyone, even without a pocket." },
+      { title: "Invoices", mark: "請", body: "Send a client a bill with its own link. It shows paid, overdue or cancelled, and can be paid only once." },
     ],
     steps: [
       { title: "Add the block", body: "Pick Shop, Unlock, Chapters or Invoice and fill in the price." },
@@ -39,16 +39,15 @@ export const USES: ReadonlyArray<Use> = [
     title: "Charge only if enough people join",
     lede: "Everyone's money is held while the order fills. If it fills, everyone is charged together. If it doesn't, everyone's money stays in their own pocket, free again.",
     blocks: [
-      { title: "Group orders", body: "Set how many people you need, a price each and a deadline. Nobody can join past the number you set, and two people racing for the last place can't both get it." },
-      { title: "Goals", body: `Raise towards an amount. Supporters can give more than the minimum and the goal keeps taking support until you confirm it. Nothing waits more than ${MAX_HOLD_DAYS} days.` },
-      { title: "Closing early", body: "Change your mind before it fills? Close it, and every joiner's money goes back. Nothing was taken from anyone." },
+      { title: "Group orders", mark: "集", body: "Set how many people you need, a price each and a deadline. Nobody can join past the number you set, and two people racing for the last place can't both get it." },
+      { title: "Goals", mark: "標", body: `Raise towards an amount. Supporters can give more than the minimum and the goal keeps taking support until you confirm it. Nothing waits more than ${MAX_HOLD_DAYS} days.` },
     ],
     steps: [
       { title: "Publish the order", body: "Name it, set the price, the number of people and the deadline." },
       { title: "People join and their money is held", body: "Their faces link up on the order as they join. The money stays in their own pockets, locked to this order." },
       { title: "Confirm when it fills", body: "Press Confirm and everyone is charged at once. Miss the deadline and it all goes back." },
     ],
-    good: ["No refunds to chase, ever", "The deadline is shown before anyone pays", "Works for strangers: nobody has to trust the organizer with their money"],
+    good: ["No refunds to chase, ever", "The deadline is shown before anyone pays", "Works for strangers: nobody has to trust the organizer with their money", "Changed your mind before it fills? Close it early and every joiner's money goes back"],
   },
   {
     slug: "replies", tate: "こたえる", bg: "var(--matcha-light)", mark: "答", name: "Questions, commissions and bookings",
@@ -56,9 +55,9 @@ export const USES: ReadonlyArray<Use> = [
     title: "Get paid when you deliver, on time",
     lede: "Someone pays to ask a question, order a commission or book a session. Their money is held until you deliver, and goes back if you don't.",
     blocks: [
-      { title: "Questions", body: "A fan asks and holds the price. You answer before the deadline and you're paid; they read the answer once the payment has gone through." },
-      { title: "Commissions", body: "Deliver a file. The buyer can open it once it's paid, and only they can." },
-      { title: "Bookings", body: "Offer times. Once the session is over, mark it done and you're paid. Can't make it? Decline, and the money goes back straight away." },
+      { title: "Questions", mark: "問", body: "A fan asks and holds the price. You answer before the deadline and you're paid; they read the answer once the payment has gone through." },
+      { title: "Commissions", mark: "描", body: "Deliver a file. The buyer can open it once it's paid, and only they can." },
+      { title: "Bookings", mark: "約", body: "Offer times. Once the session is over, mark it done and you're paid. Can't make it? Decline, and the money goes back straight away." },
     ],
     steps: [
       { title: "Add the block", body: "Choose Questions, Commission or Booking, set the price and how long you take." },
@@ -73,10 +72,10 @@ export const USES: ReadonlyArray<Use> = [
     title: "Let people support you, and share it fairly",
     lede: "Tips with a note, monthly members, a thank-you wall, and income shared automatically with the people you make things with.",
     blocks: [
-      { title: "Tip jar", body: "Fans pick an amount or type their own and can leave a note. Notes can appear on your thank-you wall." },
-      { title: "Memberships", body: "A monthly price for members. A member who stops renewing keeps the month they paid for and isn't charged again for it." },
-      { title: "Splits", body: "Give a collaborator a share of any block, even access for apps. Their share is sent to them when the sale lands, and waits for them if they're away." },
-      { title: "Stream overlay", body: "Show new treats on your stream with a browser source." },
+      { title: "Tip jar", mark: "礼", body: "Fans pick an amount or type their own and can leave a note. Notes can appear on your thank-you wall." },
+      { title: "Memberships", mark: "会", body: "A monthly price for members. A member who stops renewing keeps the month they paid for and isn't charged again for it." },
+      { title: "Splits", mark: "分", body: "Give a collaborator a share of any block, even access for apps. Their share is sent to them when the sale lands, and waits for them if they're away." },
+      { title: "Stream overlay", mark: "映", body: "Show new treats on your stream with a browser source." },
     ],
     steps: [
       { title: "Add a tip jar or membership", body: "Pick amounts in CKB or in your own currency." },
@@ -91,9 +90,9 @@ export const USES: ReadonlyArray<Use> = [
     title: "Split costs and settle up with real money",
     lede: "Add what each person paid, see who owes whom, and settle it in a tap. Not an IOU: the money actually moves.",
     blocks: [
-      { title: "Shared tab", body: "Invite friends with a link. Anyone in the tab can add an expense, and whoever added one can fix it until someone pays." },
-      { title: "Few payments", body: "The tab works out who pays whom, so everyone ends up even with as few payments as it can." },
-      { title: "Pay in parts", body: "A big debt can be paid in parts. The tab shows what can go through right now and keeps the rest owed." },
+      { title: "Shared tab", mark: "割", body: "Invite friends with a link. Anyone in the tab can add an expense, and whoever added one can fix it until someone pays." },
+      { title: "Few payments", mark: "少", body: "The tab works out who pays whom, so everyone ends up even with as few payments as it can." },
+      { title: "Pay in parts", mark: "部", body: "A big debt can be paid in parts. The tab shows what can go through right now and keeps the rest owed." },
     ],
     steps: [
       { title: "Start a tab and invite people", body: "They join from the link, signed in or not." },

@@ -68,10 +68,10 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
     ["To", payeeName],
     // In the reader's own time zone (ADR-49).
     ["Time", <LocalTime key="t" iso={new Date(s.paidAt).toISOString()} style="fullDateTime" />],
-    ["Receipt no.", slug],
+    ["Receipt no.", <code key="no" className="receipt-no">{slug}</code>],
   ];
   if (ln) rows.push(["From", r.payerLabel === "Someone" ? "A Lightning wallet" : r.payerLabel], ["To", payeeName],
-    ["Time", <LocalTime key="t" iso={new Date(s.paidAt).toISOString()} style="fullDateTime" />], ["Receipt no.", slug]);
+    ["Time", <LocalTime key="t" iso={new Date(s.paidAt).toISOString()} style="fullDateTime" />], ["Receipt no.", <code key="no" className="receipt-no">{slug}</code>]);
   return (
     <div className="phone receipt-page">
       <Svg svg={fillPattern(RECEIPT[0])} />

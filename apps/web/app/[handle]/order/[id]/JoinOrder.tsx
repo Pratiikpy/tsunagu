@@ -270,9 +270,11 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
         <div className="sheet-title">
           <h1 className="display">{full ? <>{view.creatorName}&apos;s group order is full</> : <>Join {view.creatorName}&apos;s group order</>}</h1>
           <div className="sheet-chips">
-            <span className="pill ok"><Svg svg={JOIN[3]} />{view.joined} of {view.target} linked</span>
+            <span className={`pill ${view.joined > 0 ? "ok" : "wait"}`}>{view.joined > 0 && <Svg svg={JOIN[3]} />}{view.joined} of {view.target} linked</span>
             <span className="pill wait">{full ? "Full" : `${Math.max(0, view.target - view.joined)} more and it happens`}</span>
           </div>
+          {/* The faces link up as people join, here too (visual audit P3 #33). */}
+          <div className="join-thread"><Thread joined={view.joined} target={view.target} /></div>
         </div>
         <div className="item-row">
           <Svg svg={JOIN[4]} />

@@ -35,7 +35,7 @@ export function SignIn({ returnTo = null }: { returnTo?: string | null }) {
   }
 
   return (
-    <div className="phone">
+    <div className="phone signin-page">
       <header className="scene">
         <img src="/art/key-header.svg" alt="" />
         <div className="top-left"><Link href="/" aria-label="つなぐ, Tsunagu home" className="home-pill press"><span lang="ja">つなぐ</span></Link></div>

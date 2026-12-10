@@ -15,14 +15,15 @@ export function Thread({ joined, target, you, ending }: { joined: number; target
   const shown = Math.min(target, MAX_BEADS);
   const filled = Math.min(joined, shown);
   const rows = Math.ceil(shown / PER_ROW);
-  const width = PER_ROW * STEP;
+  // As wide as its beads, so a short thread lines up with the words beside it (visual audit P3 #31).
+  const width = Math.min(shown, PER_ROW) * STEP;
   const knot = ending === "tied" ? KNOT : 0;
   const height = rows * ROW + knot;
   const lastRowY = (rows - 1) * ROW + 13;
   const cutFrom = ending === "cut" && filled > 0 && filled < shown ? filled - 1 : -1;
   return (
     <svg role="img" aria-label={`${joined} of ${target} places linked${you ? `, and you are number ${you}` : ""}`} width={width} height={height}
-      viewBox={`0 0 ${width} ${height}`} className="thread" style={{ maxWidth: "100%", height: "auto", overflow: "visible", alignSelf: "center" }}>
+      viewBox={`0 0 ${width} ${height}`} className="thread" style={{ maxWidth: "100%", height: "auto", overflow: "visible", alignSelf: "flex-start" }}>
       {Array.from({ length: rows }, (_, r) => {
         const inRow = Math.min(PER_ROW, Math.max(0, filled - r * PER_ROW));
         return inRow > 1 ? <path key={`t${r}`} d={`M15 ${r * ROW + 13}h${(inRow - 1) * STEP}`} stroke="#D9434E" strokeWidth={2.6} strokeLinecap="round" fill="none" /> : null;

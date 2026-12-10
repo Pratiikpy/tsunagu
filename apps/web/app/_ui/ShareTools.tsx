@@ -50,7 +50,7 @@ export function ShareTools({ url, embedUrl, title, heading = "Sell it anywhere",
       {/* The SVG is generated here from the item's own URL, never from user-supplied markup. */}
       <div className="qr" data-testid="qr" role="img" aria-label={`QR code for ${title}`} dangerouslySetInnerHTML={{ __html: svg }} />
       <span className="sub">{hint}</span>
-      {embed && <details>
+      {embed && <details className="embed-more">
         <summary>Embed on your website</summary>
         <textarea readOnly rows={3} value={embed} aria-label="Embed code" style={{ width: "100%", fontSize: 12 }} />
         <button type="button" className="btn second plain small" onClick={() => copy("embed", embed)}>{copied === "embed" ? "Copied" : "Copy embed code"}</button>

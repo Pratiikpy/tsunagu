@@ -850,3 +850,30 @@ input[type="file"]::file-selector-button { height: 40px; margin-right: 10px; pad
   .theme-mochi .page-aside-card { border: 0; border-radius: 28px; background: rgba(255, 255, 255, 0.75); box-shadow: var(--s1); }
   .theme-notebook .page-aside-card { border-radius: 4px; border-color: #24417A; background: #FFFBEA; }
 }
+
+/* ---- Visual audit P3 ---- */
+/* #35: the receipt number in a type where a closing dash reads as part of it. */
+.receipt-no { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-size: 13px; font-weight: 700; padding: 1px 6px; border-radius: 6px; background: var(--washi); letter-spacing: .02em; }
+/* #35: "Worth less than $0.01" at the size of the sentence it is in. */
+.local-price.in-sentence { font-family: inherit; font-size: inherit; color: inherit; margin-left: 0; font-weight: inherit; }
+/* #38: the embed code opens from a sticker row, not the browser's triangle. */
+.embed-more summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border: var(--outline); border-radius: 14px; background: var(--white); box-shadow: var(--s1); font-weight: 900; font-size: 13.5px; }
+.embed-more summary::-webkit-details-marker { display: none; }
+.embed-more summary::after { content: "+"; font-family: var(--font-display); font-size: 16px; }
+.embed-more[open] summary::after { content: "−"; }
+.embed-more summary:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.embed-more[open] summary { margin-bottom: 8px; }
+/* #39: the thank-you wall's notes hang on the red thread its empty state promises. */
+.wall-list { position: relative; }
+.wall-list::before { content: ""; position: absolute; left: 21px; top: 22px; bottom: 22px; border-left: 3px solid var(--akane); border-radius: 2px; opacity: .85; }
+.wall-list li > span:first-child { position: relative; z-index: 1; flex-shrink: 0; }
+/* #41: sign-in on a desktop is as tall as what it holds. */
+@media (min-width: 900px) { .phone.signin-page { min-height: 0; margin-top: max(32px, 10vh); } }
+/* #47: the split's share with its % inside the field, and blocks switched on like every other choice. */
+.split-percent { display: flex; align-items: center; gap: 6px; height: 48px; border: var(--outline); border-radius: 16px; background: var(--white); padding: 0 12px 0 0; }
+.split-percent input { border: 0 !important; height: 44px !important; min-width: 0; }
+.split-percent > span { font-family: var(--font-display); color: var(--sub); }
+.split-percent:focus-within { outline: 3px solid var(--ink); outline-offset: 2px; }
+.split-block:has(input:checked) { background: var(--sakura-light); }
+.join-thread { display: flex; justify-content: center; margin-top: 4px; }
+.join-thread .thread { align-self: center !important; }

@@ -28,7 +28,8 @@ export function ShopEditor({ asset: initialAsset, rusdAvailable, assetLocked = n
   const ckb = (t: string): bigint | null => pu.parse(t);
   const exit = useEditorExit();
   const blockSave = useBlockSave(id, version);
-  const [title, setTitle] = useState(initialTitle);
+  // A new item's stored placeholder name is not shown as if she had typed it.
+  const [title, setTitle] = useState(initialTitle === "New item" ? "" : initialTitle);
   const [price, setPrice] = useState(() => pu.initialText(config.price, "price"));
   const [limited, setLimited] = useState(config.stock !== null);
   const [stock, setStock] = useState(String(config.stock ?? 10));
@@ -69,7 +70,7 @@ export function ShopEditor({ asset: initialAsset, rusdAvailable, assetLocked = n
 
   return (
     <EditorShell art="/art/boardceditshop-1.svg" title="Shop item" jp="おみせ" backIcon={EDIT[0]}>
-        <label className="form-field"><span>Item name</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
+        <label className="form-field"><span>Item name</span><input value={title} maxLength={60} placeholder="e.g. Washi tape set: sakura" onChange={(e) => setTitle(e.target.value)} /></label>
         <label className="form-field"><span>What buyers get (optional)</span><textarea rows={2} maxLength={280} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
         <ImagePicker label="Photo (optional)" hint="Shown on your page and to buyers. A clear photo of the item sells best." value={photo} onChange={setPhoto} testId="shop-photo" />
         {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} lockedReason={assetLocked} legend="Buyers pay in" />}
@@ -90,7 +91,7 @@ export function ShopEditor({ asset: initialAsset, rusdAvailable, assetLocked = n
             <div key={o.id} className="card" style={{ gap: 8 }} data-testid="delivery-option">
               <div className="kv"><strong>{o.kind === "meetup" ? "Meet-up · free" : "Courier"}</strong>
                 {options.length > 1 && <button type="button" className="btn second plain small" onClick={() => setOptions(options.filter((_, j) => j !== i))}>Remove</button>}</div>
-              <label className="form-field"><span>{o.kind === "meetup" ? "Where" : "Where you send to"}</span><input value={o.label} maxLength={60} onChange={(e) => setOption(i, { label: e.target.value })} /></label>
+              <label className="form-field"><span>{o.kind === "meetup" ? "Where you meet" : "Where you send to"}</span><input value={o.label === "Meet-up" ? "" : o.label} maxLength={60} placeholder={o.kind === "meetup" ? "e.g. Meet-up in Shibuya" : "e.g. Courier anywhere in Japan"} onChange={(e) => setOption(i, { label: e.target.value || (o.kind === "meetup" ? "Meet-up" : "") })} /></label>
               {o.kind === "courier" && <label className="form-field"><span>Delivery fee ({pu.label})</span><input inputMode="decimal" value={o.fee} onChange={(e) => setOption(i, { fee: e.target.value })} /></label>}
             </div>
           ))}

@@ -85,9 +85,9 @@ export function SitePage({ current, kicker, title, lede, tate, bg = "var(--washi
               <span className="site-kicker">{kicker}</span>
               <h1 id="site-title" className="display">{title}</h1>
               <p className="site-lede">{lede}</p>
-              {art && <MotionButton className="site-hero-motion" />}
             </div>
-            {art && <div className="site-hero-art" data-testid="hero-art">{art}</div>}
+            {/* The pause button sits under the illustration it controls, on a phone too (visual audit P3 #42). */}
+            {art && <div className="site-hero-art" data-testid="hero-art">{art}<MotionButton className="site-hero-motion" /></div>}
           </div>
         </section>
         {children}
@@ -111,7 +111,7 @@ export function SiteSection({ id, title, intro, tate, children }: { id: string; 
   return (
     <section id={id} className="ld-section" aria-labelledby={`${id}-title`}>
       {tate && <span lang="ja" aria-hidden="true" className="ld-tate ld-tate-right">{tate}</span>}
-      <div className="ld-wrap">
+      <div className="ld-wrap site-section-wrap">
         <div className="ld-head">
           <h2 id={`${id}-title`} className="display">{title}</h2>
           {intro && <p>{intro}</p>}

@@ -51,7 +51,7 @@ export function ClubEditor({ asset: initialAsset, rusdAvailable, assetLocked = n
           <legend>What members get</legend>
           {perks.map((p, i) => (
             <div key={i} style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              <input aria-label={`Perk ${i + 1}`} value={p} maxLength={100} style={{ flex: 1 }} onChange={(e) => setPerks(perks.map((x, j) => (j === i ? e.target.value : x)))} />
+              <textarea aria-label={`Perk ${i + 1}`} rows={2} value={p} maxLength={100} style={{ flex: 1 }} onChange={(e) => setPerks(perks.map((x, j) => (j === i ? e.target.value.replace(/\n/g, " ") : x)))} />
               {perks.length > 1 && <button type="button" className="btn second plain small" onClick={() => setPerks(perks.filter((_, j) => j !== i))}>Remove</button>}
             </div>
           ))}

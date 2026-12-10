@@ -115,3 +115,20 @@
   .site-table th, .site-table td { padding: 0; border-bottom: 0; }
   .site-table th { margin-bottom: 2px; font-size: 14px; }
 }
+
+/* Long text sections on a wide screen (visual audit P3 #45): the heading beside the text, every block
+   in the text column at one width, instead of 860 / 820 / 900 px columns with an empty right half. */
+@media (min-width: 1100px) {
+  .site-section-wrap { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(0, 2.3fr); gap: 0 56px; align-items: start; }
+  .site-section-wrap > .ld-head { position: sticky; top: 24px; }
+  .site-section-wrap > .ld-head h2 { font-size: clamp(26px, 2.4vw, 36px); }
+  .site-section-wrap > .site-body > *, .site-section-wrap .site-steps, .site-section-wrap .site-note, .site-section-wrap .site-table,
+  .site-section-wrap .site-body > p, .site-section-wrap .site-prose p { max-width: none; }
+  /* Four cards read two by two rather than three and a hole (P3 #43). */
+  .site-cards:has(> li:nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* The footer's note gets a line of its own instead of a 200 px column (P3 #44). */
+@media (min-width: 900px) {
+  .ld-foot { flex-wrap: wrap; padding-top: 32px; padding-bottom: 32px; }
+  .ld-foot-note { width: 100%; max-width: 760px; }
+}

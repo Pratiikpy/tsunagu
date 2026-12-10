@@ -57,13 +57,16 @@ export function LocalPrice({ shannons, prefix = "≈ ", suffix = "", rates, asse
       const money = format((value / SHANNONS) * rate, c);
       // Under the smallest coin: "< $0.01" beside an amount, "Worth less than $0.01" in a sentence.
       const tiny = money.startsWith("< ");
-      setText(`${tiny ? (prefix === "≈ " ? money : `${prefix}less than ${money.slice(2)}`) : `${prefix}${money}`}${suffix}`);
+      // Beside an amount, "< $0.01" read as broken on bills (visual audit P3 #36): nothing is shown.
+      if (tiny && prefix === "≈ ") { setText(null); return; }
+      setText(`${tiny ? `${prefix}less than ${money.slice(2)}` : `${prefix}${money}`}${suffix}`);
     });
     update();
     window.addEventListener("tsunagu-currency", update);
     return () => { live = false; window.removeEventListener("tsunagu-currency", update); };
   }, [value, prefix, suffix, rates, asset]);
-  return text ? <span className="local-price" data-testid="local-price">{text}</span> : null;
+  // In a sentence ("Worth less than $0.01") it is set at the sentence's own size (visual audit P3 #35).
+  return text ? <span className={prefix === "≈ " ? "local-price" : "local-price in-sentence"} data-testid="local-price">{text}</span> : null;
 }
 
 /** Lets a viewer pick the money amounts are shown in. */

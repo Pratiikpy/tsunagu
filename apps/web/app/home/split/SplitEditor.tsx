@@ -43,9 +43,9 @@ export function SplitEditor({ me, initial, blocks }: Props) {
         <div className="card" style={{ gap: 10 }}>
           <div className="kv"><span><strong>{me} (you)</strong><span className="sub" style={{ display: "block" }}>Paid to this pocket</span></span><strong data-testid="split-mine">{mine}%</strong></div>
           {people.map((p, i) => (
-            <div key={i} style={{ display: "grid", gridTemplateColumns: "1fr 90px auto", gap: 8, alignItems: "end" }}>
+            <div key={i} style={{ display: "grid", gridTemplateColumns: "1fr 116px auto", gap: 8, alignItems: "end" }}>
               <label className="form-field"><span>Collaborator&apos;s Tsunagu name</span><input aria-label={`Collaborator ${i + 1}`} value={p.handle} placeholder="yui" onChange={(e) => set(i, { handle: e.target.value })} /></label>
-              <label className="form-field"><span>%</span><input aria-label={`Share ${i + 1}`} inputMode="decimal" value={p.percent} onChange={(e) => set(i, { percent: e.target.value })} /></label>
+              <label className="form-field split-share"><span>Their share</span><span className="split-percent"><input aria-label={`Share ${i + 1}`} inputMode="decimal" value={p.percent} onChange={(e) => set(i, { percent: e.target.value })} /><span aria-hidden="true">%</span></span></label>
               {people.length > 1 && <button type="button" className="btn second plain small" onClick={() => setPeople(people.filter((_, j) => j !== i))}>Remove</button>}
             </div>
           ))}
@@ -56,9 +56,12 @@ export function SplitEditor({ me, initial, blocks }: Props) {
           <legend>Use this split on</legend>
           {blocks.length === 0 && <span className="sub">Add a block first; then choose which ones share their earnings.</span>}
           {blocks.map((b) => (
-            <label key={b.id} className="choice" style={{ alignItems: "center" }}>
-              <input type="checkbox" checked={picked.has(b.id)} onChange={(e) => { setSaved(false); const next = new Set(picked); if (e.target.checked) next.add(b.id); else next.delete(b.id); setPicked(next); }} />
+            <label key={b.id} className="choice split-block" style={{ alignItems: "center" }}>
               <span className="grow"><strong>{b.title}</strong><span className="sub" style={{ display: "block" }}>{KIND[b.type] ?? b.type}</span></span>
+              <span className="switch">
+                <input type="checkbox" checked={picked.has(b.id)} onChange={(e) => { setSaved(false); const next = new Set(picked); if (e.target.checked) next.add(b.id); else next.delete(b.id); setPicked(next); }} />
+                <span className="track" aria-hidden="true" />
+              </span>
             </label>
           ))}
         </fieldset>

@@ -57,7 +57,7 @@ export function OrderStatus({ view, role }: { view: ShopOrderView; role: "buyer"
       <div className="card" style={{ gap: 6 }}>
         <div className="kv"><strong>{view.title}</strong><span>× {view.quantity}</span></div>
         <span className="sub">{where}</span>
-        {view.note && <span className="sub">Note: &ldquo;{view.note}&rdquo;</span>}
+        {view.note && <span className="sub">{view.delivery?.kind === "courier" ? "Ship to" : "Note"}: &ldquo;{view.note}&rdquo;</span>}
         <div className="kv"><span>Total</span><strong>{total}</strong></div>
       </div>
       {error && <div className="alert" role="alert">{error}</div>}

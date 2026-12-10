@@ -200,7 +200,7 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
           )}
           {shownJoiners.length < joiners.length && <button type="button" className="see-all" style={{ background: "none", border: 0, padding: 0, cursor: "pointer", font: "inherit", fontWeight: 900, textDecoration: "underline" }} onClick={() => setAllJoiners(true)}>See all {joiners.length} {isGoal ? "supporters" : "joiners"}</button>}
         </section>
-        {s === "open" && <div className="info-row yuzu"><p>When it {isGoal ? "reaches its goal" : "fills"}, you confirm with one tap and {isGoal ? "every supporter is" : `all ${view.target} are`} charged together.</p></div>}
+        {s === "open" && <div className="info-row yuzu"><p>When it {isGoal ? "reaches its goal" : "fills"}, you confirm with one tap and {isGoal ? "every supporter is" : view.target === 2 ? "both are" : `all ${view.target} are`} charged together.</p></div>}
         {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
         {error && <div className="alert" role="alert">{error}</div>}
         {s === "filled" && <button type="button" className="btn" disabled={Boolean(step)} onClick={handleConfirm}>Confirm and charge everyone</button>}

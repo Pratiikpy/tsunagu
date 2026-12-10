@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { campaignView } from "@/lib/campaigns";
 import { currentUser, payments, rp } from "@/lib/server";
+import { campaignShortRef } from "@/lib/short-ref";
 import { ShareOrder } from "./ShareOrder";
 
 export const metadata: Metadata = { title: "Share your order" };
@@ -21,7 +22,7 @@ export default async function ShareOrderPage({ params }: { params: Promise<{ id:
   return (
     <ShareOrder id={view.id} kind={view.kind} title={view.title} status={view.status} joined={view.joined} target={view.target}
       targetAmount={view.targetAmount} heldAmount={view.heldAmount} assetId={view.assetId} left={timeLeft(view.deadline)}
-      url={`${rp.origin}/${view.handle}/order/${view.id}`} embedUrl={`${rp.origin}/embed/${view.handle}/${view.blockId}`} />
+      url={`${rp.origin}/${view.handle}/order/${await campaignShortRef(user.id, view.id)}`} embedUrl={`${rp.origin}/embed/${view.handle}/${view.blockId}`} />
   );
 }
 

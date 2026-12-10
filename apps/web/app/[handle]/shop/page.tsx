@@ -4,12 +4,14 @@ import { currentUser, pocketSettings, rp } from "@/lib/server";
 import { releaseStaleCheckouts, shopBlock, unitsInCheckout, unitsLeft, unitsTaken, listShopBlocks } from "@/lib/shop";
 import { findCreator } from "../data";
 import { ShopCheckout } from "./ShopCheckout";
+import { resolveBlockRef } from "@/lib/short-ref";
 import { acceptsLightning, lightningMinimum } from "@/lib/lightning";
 
 type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ b?: string }> };
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
-  const [c, { b }] = await Promise.all([findCreator((await params).handle), searchParams]);
+  const [c, { b: ref }] = await Promise.all([findCreator((await params).handle), searchParams]);
+  const b = c ? await resolveBlockRef(c.id, ref) : null;
   const block = b ? await shopBlock(b) : null;
   return c && block ? { title: `${block.title} from ${c.name}`, description: block.config.description || `Buy ${block.title} from ${c.name} on Tsunagu.` } : { title: "Not found" };
 }
@@ -18,7 +20,9 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 export default async function ShopPage({ params, searchParams }: Props) {
   const c = await findCreator((await params).handle);
   if (!c) notFound();
-  const { b } = await searchParams;
+  // A shared link may carry a short reference instead of the full id (QA visual audit #26).
+  const b = await resolveBlockRef(c.id, (await searchParams).b);
+  if (b === null) notFound();
   // A link without a block (tsunagu/name/shop) opens the creator's first one, as the treat link does.
   if (!b) {
     const first = (await listShopBlocks(c.id, { liveOnly: true }))[0];

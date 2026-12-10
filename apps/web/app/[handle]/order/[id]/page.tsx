@@ -9,6 +9,7 @@ import { findCreator } from "../../data";
 import { listAskBlocks, listBlocks } from "@/lib/blocks";
 import { FillProof } from "./FillProof";
 import { JoinOrder } from "./JoinOrder";
+import { resolveCampaignRef } from "@/lib/short-ref";
 import type { ClosedOrderData, NextStep } from "./ClosedOrder";
 
 type Props = { params: Promise<{ handle: string; id: string }> };
@@ -20,7 +21,10 @@ const HOUR = 3_600_000;
 const OFFER: Record<string, string> = { tip: "treats", unlock: "unlocks", membership: "a club", shop_item: "a shop", metered: "stories", ask: "questions", group_order: "group orders" };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const v = await campaignView((await params).id);
+  const { handle, id: ref } = await params;
+  const c = await findCreator(handle);
+  const id = c ? await resolveCampaignRef(c.id, ref) : null;
+  const v = id ? await campaignView(id) : null;
   return { title: v ? `Join ${v.creatorName}'s group order` : "Not found" };
 }
 
@@ -69,9 +73,12 @@ async function closedOrder(view: CampaignView): Promise<ClosedOrderData> {
 
 /** Join a group order (V3Join), then see it held (V3Held), paid (V3Filled), returned, or closed (F_Expired). */
 export default async function OrderPage({ params }: Props) {
-  const { handle, id } = await params;
+  const { handle, id: ref } = await params;
   const c = await findCreator(handle);
   if (!c) notFound();
+  // A shared link may carry a short reference instead of the full id (QA visual audit #26).
+  const id = await resolveCampaignRef(c.id, ref);
+  if (!id) notFound();
   // A join cut off before its payment left the fan's pocket is given up first, so it reads as failed.
   if (/^[0-9a-f-]{36}$/.test(id)) await releaseDeadJoins({ campaignId: id }).catch(() => undefined);
   await payments.reconcileCampaign(id).catch(() => null);

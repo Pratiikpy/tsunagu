@@ -7,12 +7,14 @@ import { paidUnlock, unlockBlock, listUnlockBlocks } from "@/lib/unlocks";
 import { findCreator } from "../data";
 import { UnlockView } from "./UnlockView";
 import { acceptsLightning, lightningMinimum } from "@/lib/lightning";
+import { resolveBlockRef } from "@/lib/short-ref";
 import { lightningFloorLine } from "../../_ui/lightningFloor";
 
 type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ b?: string }> };
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
-  const [c, { b }] = await Promise.all([findCreator((await params).handle), searchParams]);
+  const [c, { b: ref }] = await Promise.all([findCreator((await params).handle), searchParams]);
+  const b = c ? await resolveBlockRef(c.id, ref) : null;
   const block = b ? await unlockBlock(b) : null;
   return { title: c && block ? `${block.title} from ${c.name}` : "Not found" };
 }
@@ -21,7 +23,9 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 export default async function UnlockPage({ params, searchParams }: Props) {
   const c = await findCreator((await params).handle);
   if (!c) notFound();
-  const { b } = await searchParams;
+  // A shared link may carry a short reference instead of the full id (QA visual audit #26).
+  const b = await resolveBlockRef(c.id, (await searchParams).b);
+  if (b === null) notFound();
   // A link without a block (tsunagu/name/unlock) opens the creator's first one, as the treat link does.
   if (!b) {
     const first = (await listUnlockBlocks(c.id, { liveOnly: true })).find((x) => x.config.assetId);

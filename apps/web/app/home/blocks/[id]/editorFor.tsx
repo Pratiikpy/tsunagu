@@ -17,6 +17,7 @@ import { ShopEditor } from "./ShopEditor";
 import { ClubEditor } from "./ClubEditor";
 import { MeteredEditor } from "./MeteredEditor";
 import { ApiEditor } from "./ApiEditor";
+import { blockShortRef } from "@/lib/short-ref";
 import { TipEditor } from "./TipEditor";
 
 interface Owner { id: string; handle: string | null; displayName: string }
@@ -51,7 +52,7 @@ export async function editorFor(user: Owner, id: string): Promise<ReactNode | nu
   if (shop) {
     const c = shop.config;
     return <ShopEditor version={version} assetLocked={await assetLockReason(shop.id, shop.asset)} local={shop.local ?? null} asset={shop.asset} rusdAvailable={Boolean(pocketSettings.rusd)} id={shop.id} status={shop.status} title={shop.title} taken={await unitsTaken(shop.id)}
-      payUrl={`${rp.origin}/${user.handle}/shop?b=${shop.id}`} embedUrl={`${rp.origin}/embed/${user.handle}/${shop.id}`}
+      payUrl={`${rp.origin}/${user.handle}/shop?b=${await blockShortRef(user.id, shop.id)}`} embedUrl={`${rp.origin}/embed/${user.handle}/${shop.id}`}
       config={{ price: c.price.toString(), stock: c.stock, description: c.description, maxPerOrder: c.maxPerOrder, photo: c.photo, delivery: c.delivery.map((d) => ({ ...d, fee: d.fee.toString() })) }} />;
   }
   const unlock = (await listUnlockBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);

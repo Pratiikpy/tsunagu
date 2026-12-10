@@ -7,6 +7,7 @@ import { fillPattern, Svg } from "../../_ui/Svg";
 import { findCreator } from "../data";
 import { listBlocks } from "@/lib/blocks";
 import { TreatSheet, type TipJar } from "./TreatSheet";
+import { resolveBlockRef } from "@/lib/short-ref";
 import { acceptsLightning, lightningMinimum } from "@/lib/lightning";
 
 type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ b?: string; pay?: string }> };
@@ -21,7 +22,8 @@ export default async function TreatPage({ params, searchParams }: Props) {
   const c = await findCreator((await params).handle);
   if (!c) notFound();
   // The tip jar named in the link, or the page's first one.
-  const { b: wanted, pay } = await searchParams;
+  const { b: ref, pay } = await searchParams;
+  const wanted = await resolveBlockRef(c.id, ref);
   const live = await listBlocks(c.id, { liveOnly: true });
   const block = (wanted ? live.find((b) => b.id === wanted) : undefined) ?? live[0];
   if (!block) notFound();

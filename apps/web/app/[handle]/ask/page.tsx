@@ -7,6 +7,7 @@ import { listAskBlocks } from "@/lib/blocks";
 import { currentUser, db, pocketSettings, rp } from "@/lib/server";
 import { findCreator } from "../data";
 import { AskForm } from "./AskForm";
+import { resolveBlockRef } from "@/lib/short-ref";
 import { CreatorAvatar } from "../../_ui/CreatorAvatar";
 
 type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ b?: string }> };
@@ -31,7 +32,9 @@ async function freeSlots(blockId: string, slots: string[]): Promise<string[]> {
 export default async function AskPage({ params, searchParams }: Props) {
   const c = await findCreator((await params).handle);
   if (!c) notFound();
-  const { b } = await searchParams;
+  // A shared link may carry a short reference instead of the full id (QA visual audit #26).
+  const b = await resolveBlockRef(c.id, (await searchParams).b);
+  if (b === null) notFound();
   const live = await listAskBlocks(c.id, { liveOnly: true });
   // A link without a block (tsunagu/name/ask) opens her question block, else her first request block.
   if (!b) {

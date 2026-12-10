@@ -37,7 +37,8 @@ test("a shop item sells out, is paid exactly, and moves from paid to sent to rec
   // Live: the editor now shows the pay link, a QR code, and an embed card that may be framed.
   await creator.page.goto(editUrl);
   const payLink = (await creator.page.getByTestId("pay-link").textContent())!;
-  expect(payLink).toMatch(/\/shop\?b=[0-9a-f-]{36}$/);
+  // The shared link carries a short reference, not the 36-character id (QA visual audit #26).
+  expect(payLink).toMatch(/\/shop\?b=[0-9a-hjkmnp-tv-z]{7,20}$/);
   await expect(creator.page.getByTestId("qr").locator("svg")).toBeVisible();
   await creator.page.screenshot({ path: `e2e-shots/${info.project.name}-48-shop-share.png`, fullPage: true });
   const embedPath = new URL((await creator.page.getByLabel("Embed code").inputValue()).match(/src="([^"]+)"/)![1]!).pathname;
@@ -84,7 +85,7 @@ test("a shop item sells out, is paid exactly, and moves from paid to sent to rec
   const late = await person(await browser.newContext(info.project.use), "w", errors);
   await late.page.goto(new URL(payLink).pathname + new URL(payLink).search);
   await expect(late.page.getByTestId("sold-out")).toBeVisible();
-  const blockId = new URL(payLink).searchParams.get("b")!;
+  const blockId = new URL(editUrl).pathname.split("/").pop()!;
   const refused = await late.page.request.post(`/api/shop/${blockId}/buy`, { headers: { "idempotency-key": "late" }, data: { quantity: 1, deliveryId: "meetup", note: "" } });
   expect(refused.status()).toBe(409);
   // A stranger cannot see or move the order; the buyer cannot mark it sent.

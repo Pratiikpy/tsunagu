@@ -3,12 +3,14 @@ import { notFound, redirect } from "next/navigation";
 import { keptFreeChapters, meteredBlock, paidChapters, listMeteredBlocks } from "@/lib/metered";
 import { currentUser, pocketSettings, rp } from "@/lib/server";
 import { findCreator } from "../data";
+import { resolveBlockRef } from "@/lib/short-ref";
 import { Player } from "./Player";
 
 type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ b?: string }> };
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
-  const [c, { b }] = await Promise.all([findCreator((await params).handle), searchParams]);
+  const [c, { b: ref }] = await Promise.all([findCreator((await params).handle), searchParams]);
+  const b = c ? await resolveBlockRef(c.id, ref) : null;
   const block = b ? await meteredBlock(b) : null;
   return { title: c && block ? `${block.title} by ${c.name}` : "Not found" };
 }
@@ -17,7 +19,9 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 export default async function ListenPage({ params, searchParams }: Props) {
   const c = await findCreator((await params).handle);
   if (!c) notFound();
-  const { b } = await searchParams;
+  // A shared link may carry a short reference instead of the full id (QA visual audit #26).
+  const b = await resolveBlockRef(c.id, (await searchParams).b);
+  if (b === null) notFound();
   // A link without a block (tsunagu/name/listen) opens the creator's first one, as the treat link does.
   if (!b) {
     const first = (await listMeteredBlocks(c.id, { liveOnly: true })).find((x) => x.config.chapters.length >= 2);

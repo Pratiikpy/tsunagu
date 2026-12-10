@@ -87,7 +87,7 @@ export function SitePage({ current, kicker, title, lede, tate, bg = "var(--washi
               <p className="site-lede">{lede}</p>
             </div>
             {/* The pause button sits under the illustration it controls, on a phone too (visual audit P3 #42). */}
-            {art && <div className="site-hero-art" data-testid="hero-art">{art}<MotionButton className="site-hero-motion" /></div>}
+            {art && <div className="site-hero-side"><div className="site-hero-art" data-testid="hero-art">{art}</div><MotionButton className="site-hero-motion" /></div>}
           </div>
         </section>
         {children}

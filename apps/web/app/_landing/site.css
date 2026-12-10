@@ -132,3 +132,7 @@
   .ld-foot { flex-wrap: wrap; padding-top: 32px; padding-bottom: 32px; }
   .ld-foot-note { width: 100%; max-width: 760px; }
 }
+/* The pause button under the illustration it controls (visual audit P3 #42). */
+.site-hero-side { display: flex; flex-direction: column; align-items: flex-start; align-self: center; width: 100%; max-width: 480px; }
+.site-hero-side > .site-hero-art { align-self: stretch; }
+@media (min-width: 900px) { .site-hero-side { max-width: none; } }

@@ -3,34 +3,41 @@ import pg from "pg";
 import { env, onTestnet, signUp } from "./helpers";
 
 /**
- * Creator screens on a desktop (≥1100 px): the tab bar becomes a left sidebar, the content sits
- * beside it in two columns, and nothing scrolls sideways. Narrower windows keep the phone card.
+ * Creator screens on a desktop (≥900 px, visual audit P1 #3): every screen of one's own, dashboards
+ * and forms alike, has the same left sidebar beside its content, and nothing scrolls sideways. A
+ * tablet keeps the phone card with the tab bar at the bottom.
  */
-test("creator screens use a sidebar dashboard on desktop and stay intact at every width", async ({ browser }, info) => {
+const OWN_SCREENS = ["/home", "/home/add", "/pocket", "/money", "/home/stats", "/home/invoices", "/home/invoices/new", "/home/shop-orders",
+  "/home/goals/new", "/home/orders/new", "/home/settings", "/home/supporters", "/home/split", "/helper"];
+
+test("creator screens share one sidebar shell on desktop and stay intact at every width", async ({ browser }, info) => {
   test.skip(info.project.name !== "phone", "one run per suite");
   const errors: string[] = [];
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const { page } = await signUp(context, "dk", errors);
-  for (const path of ["/home", "/money", "/home/stats", "/home/invoices", "/home/shop-orders"]) {
-    await page.goto(path);
-    const nav = page.getByRole("navigation", { name: "Main" });
-    await expect(nav).toBeVisible();
-    const box = (await nav.boundingBox())!;
-    const main = (await page.locator(".phone.wide > :not(.creator-nav)").first().boundingBox())!;
-    expect(box.x + box.width, `${path}: sidebar left of the content`).toBeLessThanOrEqual(main.x + 1);
-    expect(box.height, `${path}: sidebar runs down the side`).toBeGreaterThan(300);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${path}: no sideways scroll`).toBe(true);
-    await page.screenshot({ path: `e2e-shots/desktop-dash${path.replaceAll("/", "-")}.png`, fullPage: true });
-  }
-  // A laptop just under the breakpoint, and a tablet: the phone card with the tab bar at the bottom.
-  for (const width of [1024, 768]) {
+  for (const width of [1440, 1024]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto("/home");
-    const nav = (await page.getByRole("navigation", { name: "Main" }).boundingBox())!;
-    expect(nav.width, `${width}px: tab bar spans the card`).toBeGreaterThan(300);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${width}px: no sideways scroll`).toBe(true);
-    await page.screenshot({ path: `e2e-shots/desktop-dash-home-${width}.png`, fullPage: true });
+    for (const path of OWN_SCREENS) {
+      await page.goto(path);
+      const nav = page.getByRole("navigation", { name: "Main" });
+      await expect(nav, `${width}px ${path}: one sidebar`).toHaveCount(1);
+      await expect(nav).toBeVisible();
+      const box = (await nav.boundingBox())!;
+      const content = (await page.locator(".creator-frame > .phone > :is(header, main)").first().boundingBox())!;
+      expect(box.x, `${width}px ${path}: sidebar at the left edge`).toBe(0);
+      expect(box.x + box.width, `${width}px ${path}: sidebar left of the content`).toBeLessThanOrEqual(content.x + 1);
+      expect(box.height, `${width}px ${path}: sidebar runs down the side`).toBeGreaterThan(600);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${width}px ${path}: no sideways scroll`).toBe(true);
+      if (width === 1440) await page.screenshot({ path: `e2e-shots/desktop-dash${path.replaceAll("/", "-")}.png`, fullPage: true });
+    }
   }
+  // A tablet: the phone card with the tab bar at the bottom.
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.goto("/home");
+  const nav = (await page.getByRole("navigation", { name: "Main" }).boundingBox())!;
+  expect(nav.width, "768px: tab bar spans the card").toBeGreaterThan(300);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "768px: no sideways scroll").toBe(true);
+  await page.screenshot({ path: "e2e-shots/desktop-dash-home-768.png", fullPage: true });
   expect(errors).toEqual([]);
 });
 

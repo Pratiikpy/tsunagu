@@ -17,9 +17,11 @@ import { LightningCheckout } from "../../_ui/LightningCheckout";
 const POLL_MS = 4000;
 
 /** Pay a bill from the pocket. It turns Paid for both sides, with a receipt anyone can check. */
-export function PayBill({ view, signedIn, isIssuer, isPayer, settings, rpId, lightning = false }: { view: InvoiceView; signedIn: boolean; isIssuer: boolean; isPayer: boolean; settings: PocketSettings; rpId: string;
+export function PayBill({ view, signedIn, isIssuer, isPayer, settings, rpId, lightning = false, lightningFloor = null }: { view: InvoiceView; signedIn: boolean; isIssuer: boolean; isPayer: boolean; settings: PocketSettings; rpId: string;
   /** The issuer can receive Lightning payments now: anyone with the link may pay from a Lightning wallet, no sign-up (PLAN 10.1). */
-  lightning?: boolean }) {
+  lightning?: boolean;
+  /** Lightning isn't offered because the bill is under its floor (ADR-112): the line that says so. */
+  lightningFloor?: { min: string; line: string } | null }) {
   const router = useRouter();
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -105,7 +107,7 @@ export function PayBill({ view, signedIn, isIssuer, isPayer, settings, rpId, lig
             onBack={() => setWithLightning(false)} onPaid={() => { setPaidHere(true); router.refresh(); }} />
         )}
         {payable && !paidHere && !withLightning && (isIssuer ? <p className="hint">This is your own invoice.</p>
-          : !signedIn && !lightning ? <Link href="/start" className="btn">Get a Tsunagu pocket to pay</Link>
+          : !signedIn && !lightning ? <><Link href="/start" className="btn">Get a Tsunagu pocket to pay</Link>{lightningFloor && <p className="hint" style={{ margin: 0 }} data-testid="ln-floor" data-min={lightningFloor.min}>{lightningFloor.line}</p>}</>
           : (
             <>
               {signedIn && <button type="button" className="btn" disabled={Boolean(step)} onClick={handlePay}>Pay {total}</button>}
@@ -115,6 +117,7 @@ export function PayBill({ view, signedIn, isIssuer, isPayer, settings, rpId, lig
                   <span className="bolt" aria-hidden="true">⚡</span>Pay {total} with Lightning
                 </button>
               )}
+              {lightningFloor && <p className="hint" style={{ margin: 0 }} data-testid="ln-floor" data-min={lightningFloor.min}>{lightningFloor.line}</p>}
               {lightning && <p className="hint" style={{ margin: 0 }}>From any Bitcoin Lightning wallet: no sign-up, no pocket.{!signedIn && <> Or <Link href="/start">get a pocket</Link> to pay in {view.assetId === "rusd" ? "RUSD" : "CKB"}.</>}</p>}
             </>
           ))}

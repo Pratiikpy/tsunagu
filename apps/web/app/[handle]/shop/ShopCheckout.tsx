@@ -9,6 +9,7 @@ import { PaymentFailed } from "../../_ui/PaymentFailed";
 import { Scene } from "../../_ui/Scene";
 import { LocalPrice } from "../../_ui/LocalPrice";
 import { LightningCheckout } from "../../_ui/LightningCheckout";
+import { belowLightningFloor, lightningFloorLine } from "../../_ui/lightningFloor";
 import { friendlyError, PersonError } from "@/lib/person-error";
 
 type Option = { id: string; kind: "meetup" | "courier"; label: string; fee: string };
@@ -21,10 +22,12 @@ type Props = {
   asset: AssetId;
   /** The creator can receive Lightning payments now: anyone may buy from a Lightning wallet, no sign-up. */
   lightning?: boolean;
+  /** The smallest order total Lightning is offered for (ADR-112), in the item's units; null when it couldn't be priced. */
+  lightningMin?: string | null;
 };
 
 /** Choose how many and how to get it, then pay from the pocket (F_Shop). */
-export function ShopCheckout({ asset, handle, name, blockId, title, description, photo, price, maxPerOrder, left, inCheckout = 0, delivery, signedIn, isCreator, settings, rpId, lightning = false }: Props) {
+export function ShopCheckout({ asset, handle, name, blockId, title, description, photo, price, maxPerOrder, left, inCheckout = 0, delivery, signedIn, isCreator, settings, rpId, lightning = false, lightningMin = null }: Props) {
   const router = useRouter();
   const most = Math.max(0, Math.min(maxPerOrder, left ?? maxPerOrder));
   const [quantity, setQuantity] = useState(Math.min(1, most));
@@ -44,8 +47,13 @@ export function ShopCheckout({ asset, handle, name, blockId, title, description,
   const fmt = (v: bigint) => formatAmount(v, asset);
   /** Paying with Bitcoin Lightning (PLAN 10.1): the order as it was when Lightning was chosen. */
   const [withLightning, setWithLightning] = useState<Record<string, unknown> | null>(null);
+  /** Lightning chosen: only then is the buyer asked how to be reached (visual audit P2 #12). */
+  const [lnChosen, setLnChosen] = useState(false);
+  // Below the floor the bridge's fee would be most of the order: Lightning steps aside until it grows.
+  const lnTooSmall = lightning && belowLightningFloor(total, lightningMin);
 
   function startLightning() {
+    setLnChosen(true);
     if (needsAddress && note.trim().length === 0) { setError("Where should it be sent? Add the address."); return; }
     setError(null);
     if (contact.trim().length < 3) { setError(`Add how ${name} can reach you: an email, a Telegram name or a phone number.`); return; }
@@ -123,8 +131,8 @@ export function ShopCheckout({ asset, handle, name, blockId, title, description,
           </div>
           <label className="form-field"><span>{needsAddress ? `Ship to (only ${name} sees this)` : `A note for ${name} (optional)`}</span>
             <textarea rows={2} maxLength={DELIVERY_NOTE_MAX} value={note} readOnly={Boolean(withLightning)} onChange={(e) => setNote(e.target.value)} /></label>
-          {lightning && (
-            <label className="form-field"><span>Paying with Lightning? How {name} can reach you (only {name} sees this)</span>
+          {lightning && (lnChosen || withLightning) && (
+            <label className="form-field"><span>How {name} can reach you, since Lightning needs no account (only {name} sees this)</span>
               <input type="text" maxLength={120} autoComplete="email" placeholder="Email, Telegram name or phone" value={contact} readOnly={Boolean(withLightning)}
                 onChange={(e) => setContact(e.target.value)} data-testid="ln-contact" /></label>
           )}
@@ -145,10 +153,11 @@ export function ShopCheckout({ asset, handle, name, blockId, title, description,
                 {signedIn && <button type="button" className="btn" disabled={Boolean(step) || quantity < 1} onClick={handlePay}>Pay {fmt(total)}</button>}
                 {lightning && signedIn && <span className="ln-or" aria-hidden="true">or</span>}
                 {lightning && (
-                  <button type="button" className="btn lightning" data-testid="pay-lightning" disabled={Boolean(step) || quantity < 1} onClick={startLightning}>
+                  <button type="button" className="btn lightning" data-testid="pay-lightning" disabled={Boolean(step) || quantity < 1 || lnTooSmall} onClick={startLightning}>
                     <span className="bolt" aria-hidden="true">⚡</span>Pay {fmt(total)} with Lightning
                   </button>
                 )}
+                {lnTooSmall && lightningMin && <p className="hint" style={{ margin: 0 }} data-testid="ln-floor" data-min={lightningMin}>{lightningFloorLine(BigInt(lightningMin), asset)}</p>}
                 {lightning && <p className="hint" style={{ margin: 0 }}>From any Bitcoin Lightning wallet: no sign-up, no pocket.{!signedIn && <> Or <Link href="/start">get a pocket</Link> to pay in {asset === "rusd" ? "RUSD" : "CKB"}.</>}</p>}
               </>
             )}

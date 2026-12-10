@@ -1,5 +1,5 @@
 import "server-only";
-import { DEFAULT_LIGHTNING_TTL_S, lightningInvoiceTerms, type CchOrderView, type LightningInvoiceTerms } from "@tsunagu/core";
+import { DEFAULT_LIGHTNING_TTL_S, lightningInvoiceTerms, type CchFeeTerms, type CchOrderView, type LightningInvoiceTerms } from "@tsunagu/core";
 
 /**
  * Fiber's Cross-Chain Hub (CCH) as Tsunagu's server uses it (PLAN 10.1). The operator runs a Fiber
@@ -14,6 +14,10 @@ import { DEFAULT_LIGHTNING_TTL_S, lightningInvoiceTerms, type CchOrderView, type
  *   the minimum above by LIGHTNING_EXPIRY_MARGIN_S, and is how long a creator can be away.
  * - CCH_MAX_BASE_FEE_SATS / CCH_MAX_FEE_RATE_PPM: the most the CCH may charge; an order with a higher
  *   fee is refused before the fan sees it (Fiber's defaults are 100 sats and 3,000 per million).
+ * - CCH_BASE_FEE_SATS / CCH_FEE_RATE_PPM: the fee the CCH node actually runs with (its
+ *   `base_fee_sats` and `fee_rate_per_million_sats`; Fiber's defaults are 100 and 3,000). Tsunagu
+ *   estimates each Lightning fee from these and offers Lightning only where the fee is at most a
+ *   fifth of what the fan pays (ADR-112).
  */
 
 export class CchError extends Error {
@@ -41,6 +45,8 @@ export interface CchSettings {
   terms: LightningInvoiceTerms;
   maxBaseFeeSats: bigint;
   maxFeeRatePerMillion: bigint;
+  /** The node's own fee terms, for the estimate the Lightning floor is decided on. */
+  fee: CchFeeTerms;
 }
 
 /** The CCH settings, or null when Lightning is off here. Throws when they are set but can't work. */
@@ -53,6 +59,7 @@ export function cchSettings(): CchSettings | null {
     terms,
     maxBaseFeeSats: BigInt(wholeSetting("CCH_MAX_BASE_FEE_SATS", 100)),
     maxFeeRatePerMillion: BigInt(wholeSetting("CCH_MAX_FEE_RATE_PPM", 3000)),
+    fee: { baseFeeSats: BigInt(wholeSetting("CCH_BASE_FEE_SATS", 100)), feeRatePerMillion: BigInt(wholeSetting("CCH_FEE_RATE_PPM", 3000)) },
   };
 }
 

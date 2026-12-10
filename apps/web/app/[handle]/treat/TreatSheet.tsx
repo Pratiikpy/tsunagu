@@ -10,6 +10,7 @@ import { Svg } from "../../_ui/Svg";
 import { LocalTime } from "../../_ui/LocalTime";
 import { LocalPrice } from "../../_ui/LocalPrice";
 import { LightningCheckout } from "../../_ui/LightningCheckout";
+import { belowLightningFloor, lightningFloorLine } from "../../_ui/lightningFloor";
 import { friendlyError } from "@/lib/person-error";
 
 type State =
@@ -40,7 +41,9 @@ type Props = { handle: string; name: string; jar: TipJar; settings: PocketSettin
    * Opened as `?pay=lightning` (the guided start sends people with no CKB here, PLAN 10.2): Lightning
    * is the way to pay, first and alone; paying from a pocket is one tap away.
    */
-  lightningFirst?: boolean };
+  lightningFirst?: boolean;
+  /** The smallest treat Lightning is offered for (ADR-112), in the jar's units; null when it couldn't be priced. */
+  lightningMin?: string | null };
 
 /** Typed amount → shannons, or null when it is not a valid amount for a tip. */
 function typedAmount(text: string): bigint | null {
@@ -53,17 +56,21 @@ function typedAmount(text: string): bigint | null {
 }
 
 /** Choose an amount, add a note, pay from the visitor's own pocket, then confirm with the server. */
-export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heartIcon, signedIn, lightning = false, lightningFirst = false }: Props) {
+export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heartIcon, signedIn, lightning = false, lightningFirst = false, lightningMin = null }: Props) {
   const fmt = (v: bigint): string => formatAmount(v, jar.asset);
   const sym = ASSET_INFO[jar.asset].symbol;
   const offered = jar.amounts.map((a) => BigInt(a));
   // The creator's own prices in her money ("₱5.00 · ₱20.00"), when she set them that way.
   const local = jar.local;
   const localPrices = local ? local.minor.map((m) => formatLocalMoney(Number(formatLocalMinor(BigInt(m), local.currency)), local.currency, "en-US")).join(" · ") : null;
-  const [picked, setPicked] = useState<bigint | "own">(offered[Math.min(1, offered.length - 1)] ?? "own");
+  // Opened to pay with Lightning: the smallest offered amount Lightning is offered for, when the jar has one.
+  const firstLightning = lightningFirst && lightning ? offered.find((a) => !belowLightningFloor(a, lightningMin)) : undefined;
+  const [picked, setPicked] = useState<bigint | "own">(firstLightning ?? offered[Math.min(1, offered.length - 1)] ?? "own");
   const [own, setOwn] = useState("");
   const ownAmount = typedAmount(own);
   const amount = picked === "own" ? (ownAmount ?? 0n) : picked;
+  // Below the floor the bridge's fee would be most of the treat: Lightning steps aside for this amount.
+  const lightningTooSmall = lightning && amount > 0n && belowLightningFloor(amount, lightningMin);
   const [note, setNote] = useState("");
   const [state, setState] = useState<State>({ kind: "idle" });
   /** Lightning chosen up front (`?pay=lightning`) and the creator can take it: the pocket option steps back. */
@@ -201,7 +208,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
       {offered.length > 0 && (
         <div role="group" aria-label="Treat amount" className="amount-grid" style={{ gridTemplateColumns: `repeat(${offered.length}, minmax(0, 1fr))` }}>
           {offered.map((a) => (
-            <button key={a.toString()} type="button" aria-pressed={picked === a} className="amount press stacked" disabled={busy}
+            <button key={a.toString()} type="button" aria-pressed={picked === a} className="amount press stacked" disabled={busy} data-amount={a.toString()}
               onClick={() => { setPicked(a); setOwn(""); }}><span className="amount-figure">{formatPriceUnits(a).text}</span> <span className="amount-unit">{sym}</span></button>
           ))}
         </div>
@@ -260,9 +267,10 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
       {lightning && (
         <>
           {signedIn && !onlyLightning && <span className="ln-or" aria-hidden="true">or</span>}
-          <button type="button" className="btn lightning" data-testid="pay-lightning" onClick={() => setState({ kind: "lightning" })} disabled={busy || amount === 0n}>
+          <button type="button" className="btn lightning" data-testid="pay-lightning" data-min={lightningMin ?? undefined} onClick={() => setState({ kind: "lightning" })} disabled={busy || amount === 0n || lightningTooSmall}>
             <span className="bolt" aria-hidden="true">⚡</span>{amount > 0n ? `Pay ${formatPrice(amount, jar.asset)} with Lightning` : "Pay with Lightning"}
           </button>
+          {lightningTooSmall && lightningMin && <p className="hint" data-testid="ln-floor" data-min={lightningMin}>{lightningFloorLine(BigInt(lightningMin), jar.asset)}</p>}
           <p className="hint" style={{ marginTop: -2 }}>From any Bitcoin Lightning wallet: no sign-up, no pocket.
             {onlyLightning
               ? <> <button type="button" className="link-button" data-testid="pay-from-pocket" onClick={() => setOnlyLightning(false)}>Pay from a Tsunagu pocket instead</button></>

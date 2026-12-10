@@ -24,7 +24,7 @@ test("a RUSD treat, end to end: add RUSD, pay a RUSD tip jar, take RUSD out", as
   });
 
   // The creator adds RUSD, so the hub opens her RUSD pocket with room to receive.
-  await expect(creator.page.getByTestId("rusd-panel")).toBeVisible({ timeout: 60_000 });
+  await expect(creator.page.getByTestId("rusd-row")).toBeVisible({ timeout: 60_000 });
   await creator.page.screenshot({ path: `e2e-shots/${info.project.name}-rusd-1-panel.png`, fullPage: true });
   const creatorToken = await addRusd(creator.page, "10 RUSD");
   await creator.page.screenshot({ path: `e2e-shots/${info.project.name}-rusd-2-creator-rusd.png`, fullPage: true });

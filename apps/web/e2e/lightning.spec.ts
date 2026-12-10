@@ -64,7 +64,8 @@ test("a fan pays with Lightning, with no account: awake, asleep, and refunded at
   // ---- The creator: a pocket, a tip jar, and Lightning turned on (her wBTC channel). ----
   const creator = await person(await browser.newContext(info.project.use), "ln", errors);
   await addTipJar(creator.page);
-  await expect(creator.page.getByTestId("btc-panel")).toBeVisible({ timeout: 180_000 });
+  await creator.page.getByTestId("lightning-row").click({ timeout: 180_000 });
+  await expect(creator.page.getByTestId("btc-panel")).toBeVisible();
   await expect(creator.page.getByTestId("wbtc-ckb-note")).toContainText("1,000 sats");
   await creator.page.screenshot({ path: `e2e-shots/${info.project.name}-ln-01-turn-on.png`, fullPage: true });
   await creator.page.getByTestId("turn-on-lightning").click();
@@ -97,6 +98,35 @@ test("a fan pays with Lightning, with no account: awake, asleep, and refunded at
   expect(wrongPrice.status()).toBe(400);
   expect((await wrongPrice.json()).error).toMatch(/This tip jar takes|Treats are between/);
   expect((await fan.page.request.get(`/api/lightning/00000000-0000-0000-0000-000000000000`, { headers: { "x-lightning-key": "x".repeat(32) } })).status()).toBe(404);
+
+  // ---- The fee floor (ADR-112), read from the page: below it the bridge's fee would be most of the payment. ----
+  await fan.page.goto(`/${creator.handle}/treat`);
+  const lnButton = fan.page.getByTestId("pay-lightning");
+  const floorAttr = await lnButton.getAttribute("data-min");
+  expect(floorAttr, "the page states the smallest treat Lightning is offered for").not.toBeNull();
+  const floorMin = BigInt(floorAttr!);
+  const amountButtons = fan.page.getByRole("group", { name: "Treat amount" }).getByRole("button");
+  const offered: bigint[] = [];
+  for (let i = 0; i < await amountButtons.count(); i++) offered.push(BigInt((await amountButtons.nth(i).getAttribute("data-amount"))!));
+  for (const [i, amount] of offered.entries()) {
+    await amountButtons.nth(i).click();
+    if (amount < floorMin) {
+      await expect(lnButton).toBeDisabled();
+      await expect(fan.page.getByTestId("ln-floor")).toContainText("Lightning isn't offered under about");
+      // The server refuses it too, before an invoice is made or the bridge is asked.
+      const small = await post({ kind: "tip", handle: creator.handle, blockId, price: amount.toString() });
+      expect(small.status()).toBe(400);
+      expect((await small.json()).error).toMatch(/bridge's fee .* would be most of it.*Nothing was taken/);
+    } else {
+      await expect(lnButton).toBeEnabled();
+      await expect(fan.page.getByTestId("ln-floor")).toHaveCount(0);
+    }
+  }
+  await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-ln-02b-floor.png`, fullPage: true });
+  // ?pay=lightning starts on the smallest jar amount Lightning is offered for.
+  const qualifying = offered.find((a) => a >= floorMin);
+  await fan.page.goto(`/${creator.handle}/treat?pay=lightning`);
+  if (qualifying !== undefined) await expect(fan.page.locator(`[data-amount="${qualifying}"]`)).toHaveAttribute("aria-pressed", "true");
   expect(Number((await db.query("select count(*) from lightning_orders l join payment_requests r on r.id = l.payment_request_id join users u on u.id = r.payee_user_id where u.handle = $1", [creator.handle])).rows[0].count)).toBe(0);
 
   // ---- 1. Awake: her pocket is open. ----

@@ -56,7 +56,8 @@ test("an unlock, a shop item and a bill paid with Lightning by fans with no acco
 
   // ---- The creator: a pocket with Lightning on, an unlock, a shop item and a bill. ----
   const creator = await person(await browser.newContext(info.project.use), "ls", errors);
-  await expect(creator.page.getByTestId("btc-panel")).toBeVisible({ timeout: 180_000 });
+  await creator.page.getByTestId("lightning-row").click({ timeout: 180_000 });
+  await expect(creator.page.getByTestId("btc-panel")).toBeVisible();
   await creator.page.getByTestId("turn-on-lightning").click();
   await expect(creator.page.getByTestId("wbtc-balance")).toHaveAttribute("data-sats", "1000", { timeout: 300_000 });
 

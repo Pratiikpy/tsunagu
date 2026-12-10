@@ -31,6 +31,8 @@ type Props = {
   asset: AssetId;
   /** The creator can receive Lightning payments now: anyone may unlock from a Lightning wallet, no sign-up. */
   lightning?: boolean;
+  /** Lightning isn't offered because the price is under its floor (ADR-112): the line that says so. */
+  lightningFloor?: { min: string; line: string } | null;
   /** The buyer's receipt for this purchase, where it can be kept on chain (PLAN 10.4). */
   receipt?: string | null;
 };
@@ -39,7 +41,7 @@ const KIND_LABEL: Record<UnlockKind, string> = { video: "Video", audio: "Audio",
 const sizeLabel = (n: number) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 /** Pay, then the file opens in this browser: the key comes from the payment's own secret. */
-export function UnlockView({ asset, handle, name, blockId, title, description, cover, price, kind, fileName, bytes, signedIn, isCreator, paid: wasPaid, settings, rpId, lightning = false, receipt = null }: Props) {
+export function UnlockView({ asset, handle, name, blockId, title, description, cover, price, kind, fileName, bytes, signedIn, isCreator, paid: wasPaid, settings, rpId, lightning = false, receipt = null, lightningFloor = null }: Props) {
   const [paid, setPaid] = useState(wasPaid);
   const [opened, setOpened] = useState<{ url: string; mime: string; fileName: string } | null>(null);
   const [step, setStep] = useState<string | null>(null);
@@ -219,6 +221,7 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
             : !signedIn ? <Link href={`/start?next=${encodeURIComponent(`/${handle}/unlock?b=${blockId}`)}`} className="btn">Get a Tsunagu pocket to unlock</Link>
             : paid ? <button type="button" className="btn" disabled={Boolean(step)} onClick={handleOpen}><Svg svg={PLAY_SMALL} />Open it</button>
             : <button type="button" className="btn" disabled={Boolean(step)} onClick={handleBuy}><Svg svg={LOCK} />Unlock for {cost}</button>}
+          {!lightning && !isCreator && !paid && !opened && lightningFloor && <p className="hint" style={{ margin: 0 }} data-testid="ln-floor" data-min={lightningFloor.min}>{lightningFloor.line}</p>}
           {lightning && !isCreator && !paid && !opened && !withLightning && (
             <>
               {signedIn && <span className="ln-or" aria-hidden="true">or</span>}

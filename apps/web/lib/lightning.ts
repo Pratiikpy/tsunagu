@@ -2,8 +2,8 @@ import "server-only";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, count, eq, gt, isNull, sql, type SQL, min } from "drizzle-orm";
 import {
-  cchFanPaid, cchFee, cchOrderProblem, formatAmount, lightningAmountProblem, lightningFanState, satsFor,
-  type AssetId, type CchOrderView, type LightningFanState,
+  cchFanPaid, cchFee, cchOrderProblem, formatAmount, lightningAmountProblem, lightningFanState, lightningFeeAcceptable, satsFor,
+  smallestLightningPrice, type AssetId, type CchOrderView, type LightningFanState,
 } from "@tsunagu/core";
 import { hashPool, lightningOrders, paymentRequests, receipts, users, type pockets } from "@tsunagu/db";
 import { isConnected } from "@tsunagu/payments";
@@ -114,6 +114,27 @@ export async function priceInSats(units: bigint, asset: AssetId): Promise<bigint
   return sats;
 }
 
+/**
+ * The smallest price, in the asset's own units, that Lightning is offered for here today (ADR-112):
+ * below it the bridge's fee would be more than a fifth of what the fan pays. Null when Lightning is
+ * off, today's rate isn't available, or no price qualifies; the page then doesn't offer it.
+ */
+export async function lightningMinimum(asset: AssetId): Promise<bigint | null> {
+  const settings = cchSettings();
+  if (!settings) return null;
+  if (asset === "wbtc") return smallestLightningPrice("wbtc", { usdPerCkb: null, usdPerBtc: null }, settings.fee);
+  const rates = await currentRates().catch(() => null);
+  if (!rates || Date.now() - Date.parse(rates.at) > CHARGE_RATE_MAX_AGE_MS) return null;
+  return smallestLightningPrice(asset, { usdPerCkb: rates.perCkb.usd ?? null, usdPerBtc: rates.perBtc?.usd ?? null }, settings.fee);
+}
+
+/** Why a payment this size isn't offered over Lightning, in the fan's words, or null when it is. */
+export function lightningFloorProblem(sats: bigint, settings: NonNullable<ReturnType<typeof cchSettings>>): string | null {
+  if (lightningFeeAcceptable(sats, settings.fee)) return null;
+  const fee = cchFee(sats, settings.fee.baseFeeSats, settings.fee.feeRatePerMillion);
+  return `Lightning isn't offered for a payment this small: the Bitcoin bridge's fee (${formatAmount(fee, "wbtc")}) would be most of it. Pay from a Tsunagu pocket instead, or choose a larger amount. Nothing was taken.`;
+}
+
 export interface LightningStart {
   payeeUserId: string;
   payeePocket: PocketRow;
@@ -152,6 +173,10 @@ export async function startLightning(s: LightningStart): Promise<LightningCreate
     if ((waiting?.n ?? 0) > 0) throw new LightningUnavailableError("This creator is away, and a payment is already waiting for them to come back. New Lightning payments open again once they're back. Nothing was taken.", 409);
   }
   const sats = await priceInSats(s.priceAmount, s.priceAsset);
+  // The page doesn't offer Lightning below the floor; a request that asks anyway is refused here,
+  // before an invoice is made or the bridge is called (ADR-112).
+  const floorProblem = lightningFloorProblem(sats, settings);
+  if (floorProblem) throw new LightningUnavailableError(floorProblem, 400);
   const clientKey = lightningClientKey(s.clientAddress);
   const key = randomBytes(24).toString("base64url");
   const now = new Date();

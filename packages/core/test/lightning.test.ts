@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   cchFanPaid, cchFee, cchNumber, cchOrderProblem, cchPayerStatus, lightningAmountProblem, lightningFanState, lightningFinal, lightningInvoiceTerms,
-  LIGHTNING_FINAL_EXPIRY_DELTA_MS, LIGHTNING_MAX_FINAL_EXPIRY_DELTA_MS, satsFor,
+  LIGHTNING_FINAL_EXPIRY_DELTA_MS, LIGHTNING_MAX_FEE_SHARE, LIGHTNING_MAX_FINAL_EXPIRY_DELTA_MS, lightningFeeAcceptable, MAX_LIGHTNING_SATS, satsFor,
+  smallestLightningPrice, smallestLightningSats,
 } from "../src/lightning.js";
 import { ASSET_INFO, assetOf, formatAmount, formatUnits, priceAssetOf } from "../src/assets.js";
 import { formatBalance, formatPrice } from "../src/display.js";
@@ -146,5 +147,69 @@ describe("what the fan sees", () => {
     expect(cchFanPaid("IncomingAccepted")).toBe(true);
     expect(cchFanPaid("Pending")).toBe(false);
     expect(cchFanPaid(null)).toBe(false);
+  });
+});
+
+describe("the Lightning fee floor (ADR-112)", () => {
+  const fiberDefault = { baseFeeSats: 100n, feeRatePerMillion: 3000n };
+  const devNode = { baseFeeSats: 2n, feeRatePerMillion: 3000n };
+  const share = (sats: bigint, t: typeof fiberDefault) => {
+    const fee = cchFee(sats, t.baseFeeSats, t.feeRatePerMillion);
+    return Number(fee) / Number(sats + fee);
+  };
+
+  it("refuses the audit's 5 CKB treat: 100 sats of fee on 15 sats", () => {
+    expect(lightningFeeAcceptable(15n, fiberDefault)).toBe(false);
+    expect(share(15n, fiberDefault)).toBeGreaterThan(0.85);
+  });
+
+  it("puts the floor exactly where the fee reaches a fifth of the payment", () => {
+    const floor = smallestLightningSats(fiberDefault)!;
+    expect(lightningFeeAcceptable(floor, fiberDefault)).toBe(true);
+    expect(lightningFeeAcceptable(floor - 1n, fiberDefault)).toBe(false);
+    expect(share(floor, fiberDefault)).toBeLessThanOrEqual(LIGHTNING_MAX_FEE_SHARE);
+    expect(share(floor - 1n, fiberDefault)).toBeGreaterThan(LIGHTNING_MAX_FEE_SHARE);
+    // 100 sats base and 0.3%: at 404 sats the fee is 101, a fifth of the 505 the fan pays.
+    expect(floor).toBe(404n);
+  });
+
+  it("follows the node's own terms: a 2-sat base fee allows small payments", () => {
+    const floor = smallestLightningSats(devNode)!;
+    expect(floor).toBe(8n);
+    expect(lightningFeeAcceptable(7n, devNode)).toBe(false);
+    expect(lightningFeeAcceptable(1_000n, devNode)).toBe(true);
+  });
+
+  it("stays allowed above the floor, all the way to the largest payment", () => {
+    const floor = smallestLightningSats(fiberDefault)!;
+    for (const s of [floor, floor + 1n, floor * 2n, 10_000n, 1_000_000n, MAX_LIGHTNING_SATS]) expect(lightningFeeAcceptable(s, fiberDefault)).toBe(true);
+    expect(lightningFeeAcceptable(MAX_LIGHTNING_SATS + 1n, fiberDefault)).toBe(false);
+    expect(lightningFeeAcceptable(0n, fiberDefault)).toBe(false);
+  });
+
+  it("offers nothing when the fee rate alone is over a quarter of the amount", () => {
+    expect(smallestLightningSats({ baseFeeSats: 1n, feeRatePerMillion: 300_000n })).toBeNull();
+    expect(smallestLightningPrice("ckb", { usdPerCkb: 0.004, usdPerBtc: 100_000 }, { baseFeeSats: 1n, feeRatePerMillion: 300_000n })).toBeNull();
+  });
+
+  it("finds the smallest price in CKB, RUSD and sats that qualifies", () => {
+    const prices = { usdPerCkb: 0.004, usdPerBtc: 100_000 };
+    for (const asset of ["ckb", "rusd", "wbtc"] as const) {
+      const p = smallestLightningPrice(asset, prices, fiberDefault)!;
+      expect(p).not.toBeNull();
+      expect(lightningFeeAcceptable(satsFor(p, asset, prices)!, fiberDefault)).toBe(true);
+      if (p > 1n) expect(lightningFeeAcceptable(satsFor(p - 1n, asset, prices)!, fiberDefault)).toBe(false);
+    }
+    expect(smallestLightningPrice("wbtc", prices, fiberDefault)).toBe(404n);
+    // 404 sats at $100,000 a BTC is $0.404: 100.75 CKB at $0.004 already rounds up to 404 sats.
+    const ckb = smallestLightningPrice("ckb", prices, fiberDefault)!;
+    expect(Number(ckb) / 1e8).toBeGreaterThan(100.7);
+    expect(Number(ckb) / 1e8).toBeLessThanOrEqual(101);
+  });
+
+  it("can't price a floor without today's rate", () => {
+    expect(smallestLightningPrice("ckb", { usdPerCkb: null, usdPerBtc: 100_000 }, fiberDefault)).toBeNull();
+    expect(smallestLightningPrice("rusd", { usdPerCkb: 0.004, usdPerBtc: null }, fiberDefault)).toBeNull();
+    expect(smallestLightningPrice("wbtc", { usdPerCkb: null, usdPerBtc: null }, fiberDefault)).toBe(404n);
   });
 });

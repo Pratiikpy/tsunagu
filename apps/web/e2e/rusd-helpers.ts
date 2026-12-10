@@ -6,6 +6,8 @@ export const RUSD = 100_000_000n;
 
 /** Add RUSD from the pocket screen (the dev funder is the wallet) and wait until it can be spent. */
 export async function addRusd(page: Page, amount: string): Promise<string> {
+  // RUSD is a compact row on the pocket until it holds money; its sheet has the amounts (visual audit P1 #5).
+  await page.getByTestId("rusd-row").click();
   await page.getByTestId("rusd-panel").getByRole("button", { name: amount, exact: true }).click();
   await expect(page.getByTestId("rusd-ckb-note")).toContainText("fee reserve");
   await page.getByTestId("add-rusd").click();

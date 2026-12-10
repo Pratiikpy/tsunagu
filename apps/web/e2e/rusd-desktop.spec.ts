@@ -28,7 +28,7 @@ test("RUSD screens hold together at desktop width", async ({ browser }, info) =>
 
   const creator = await person(await browser.newContext(wide), "dzc", errors);
   await addTipJar(creator.page, async (p) => { await p.getByTestId("asset-choice").getByText("RUSD", { exact: true }).click(); });
-  await expect(creator.page.getByTestId("rusd-panel")).toBeVisible({ timeout: 60_000 });
+  await expect(creator.page.getByTestId("rusd-row")).toBeVisible({ timeout: 60_000 });
   await checkWide(creator.page, "1-pocket-panel-empty");
   await addRusd(creator.page, "10 RUSD");
   await checkWide(creator.page, "2-pocket-panel-held");

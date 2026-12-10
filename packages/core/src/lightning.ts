@@ -98,6 +98,69 @@ export function lightningAmountProblem(sats: bigint): string | null {
   return null;
 }
 
+/**
+ * The most of a Lightning payment the bridge's fee may be (ADR-112): a fifth of what the fan pays.
+ * Tsunagu's promise is small fees; under this, a payment is better made from a pocket, where the
+ * fee is 1%. (The visual audit found a 5 CKB treat costing 115 sats, 100 of them the bridge's.)
+ */
+export const LIGHTNING_MAX_FEE_SHARE = 0.2;
+const SHARE_PER_MILLE = BigInt(Math.round(LIGHTNING_MAX_FEE_SHARE * 1000));
+
+/** The fee terms the CCH node runs with (its `base_fee_sats` and `fee_rate_per_million_sats`). */
+export interface CchFeeTerms { readonly baseFeeSats: bigint; readonly feeRatePerMillion: bigint }
+
+/** Whether Lightning is offered for a payment of this many sats: the estimated fee is at most a fifth of the total. */
+export function lightningFeeAcceptable(sats: bigint, terms: CchFeeTerms): boolean {
+  if (sats < MIN_LIGHTNING_SATS || sats > MAX_LIGHTNING_SATS) return false;
+  const fee = cchFee(sats, terms.baseFeeSats, terms.feeRatePerMillion);
+  return fee * 1000n <= SHARE_PER_MILLE * (sats + fee);
+}
+
+/**
+ * The smallest payment in sats that Lightning is offered for, or null when none up to the largest
+ * Lightning payment is (a fee rate of a quarter or more). The rule only gets easier as the amount
+ * grows (the fee rate is far below the share), so the first amount that passes is the floor.
+ */
+export function smallestLightningSats(terms: CchFeeTerms): bigint | null {
+  if (!lightningFeeAcceptable(MAX_LIGHTNING_SATS, terms)) return null;
+  let lo = MIN_LIGHTNING_SATS;
+  let hi = MAX_LIGHTNING_SATS;
+  while (lo < hi) {
+    const mid = (lo + hi) / 2n;
+    if (lightningFeeAcceptable(mid, terms)) hi = mid; else lo = mid + 1n;
+  }
+  return lo;
+}
+
+/**
+ * The smallest price, in the asset's own units (1e-8 CKB or dollar, or sats), that Lightning is
+ * offered for at these prices: the first price whose sats (satsFor, rounded up) reach the floor.
+ * Null when a needed price is missing or no price qualifies.
+ */
+export function smallestLightningPrice(asset: AssetId, prices: UsdPrices, terms: CchFeeTerms): bigint | null {
+  const floor = smallestLightningSats(terms);
+  if (floor === null) return null;
+  if (asset === "wbtc") return floor;
+  const reaches = (units: bigint) => {
+    const s = satsFor(units, asset, prices);
+    return s !== null && s >= floor;
+  };
+  if (satsFor(1n, asset, prices) === null) return null;
+  // Double until the price reaches the floor, then search between the last two steps.
+  let hi = 1n;
+  while (!reaches(hi)) {
+    if (hi > 1n << 80n) return null;
+    hi *= 2n;
+  }
+  let lo = hi / 2n + 1n;
+  if (hi === 1n) lo = 1n;
+  while (lo < hi) {
+    const mid = (lo + hi) / 2n;
+    if (reaches(mid)) hi = mid; else lo = mid + 1n;
+  }
+  return lightningFeeAcceptable(satsFor(lo, asset, prices) as bigint, terms) ? lo : null;
+}
+
 /** The order as the CCH answers `receive_btc` and `get_cch_order` (the fields Tsunagu reads). */
 export interface CchOrderView {
   readonly payment_hash: string;

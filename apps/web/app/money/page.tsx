@@ -17,6 +17,7 @@ import { TotalsText } from "../_ui/TotalsText";
 import { WaitingAlert } from "../_ui/WaitingAlert";
 import { Donut, KindLegend, LatestList, longMonth, MonthChart, OrderCards, OrdersTable, SplitBars } from "./MoneyParts";
 import { ExportLink } from "./ExportLink";
+import { EmptyState } from "../_ui/EmptyState";
 import { MonthPicker } from "./MonthPicker";
 import { durationText } from "./waiting/time";
 import "./money.css";
@@ -150,7 +151,8 @@ export default async function MoneyPage({ searchParams }: { searchParams: Search
         <section aria-labelledby="chart-title" className="card m-chart-card m-desk">
           <div className="m-card-head"><h2 id="chart-title" className="display">Earned by month</h2>{kindsShown.length > 0 && <KindLegend kinds={kindsShown} />}</div>
           {charts.length === 0 ? (
-            <p className="m-empty">Nothing paid to you from {longMonth(firstChartMonth)} to {monthName} yet. Treats, orders and sales show here month by month.</p>
+            <EmptyState cast="coins" title="No earnings yet" line={`Nothing paid to you from ${longMonth(firstChartMonth)} to ${monthName} yet. Treats, orders and sales show here month by month.`}
+              action={{ href: `/${user.handle}`, label: "Open my page to share it" }} />
           ) : charts.map((c) => (
             <div key={c.asset} className="m-chart-wrap">
               {charts.length > 1 && <span className="label">{c.asset === "ckb" ? "In CKB" : "In RUSD"}</span>}

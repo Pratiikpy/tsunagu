@@ -64,8 +64,8 @@ test.describe("get started (PLAN 10.2)", () => {
     // Home leads to the guide.
     await page.getByRole("link", { name: /Set up your pocket/ }).click();
     await expect(page).toHaveURL(/\/start\/pocket$/);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Make your wallet");
-    await expect(page.getByTestId("guide-step")).toHaveText("Step 1 of 3");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your test wallet is ready");
+    await expect(page.getByTestId("guide-step")).toHaveText("Pocket · 1 of 3");
     await expect(page.getByTestId("guide-wallet")).toHaveAttribute("data-state", "current");
     await expect(page.getByTestId("guide-money")).toHaveAttribute("data-state", "todo");
     await shot(page, info, "1-wallet");
@@ -75,7 +75,7 @@ test.describe("get started (PLAN 10.2)", () => {
     await page.getByRole("button", { name: "Use the test wallet" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Open your pocket");
     await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
-    await expect(page.getByTestId("guide-step")).toHaveText("Step 3 of 3");
+    await expect(page.getByTestId("guide-step")).toHaveText("Pocket · 3 of 3");
     await expect(page.getByTestId("guide-wallet")).toContainText("Test wallet ready");
     await expect(page.getByTestId("guide-money")).toHaveAttribute("data-state", "done");
     await expect(page.getByTestId("guide-money")).toContainText("Test money ready");
@@ -114,7 +114,7 @@ test.describe("get started (PLAN 10.2)", () => {
     await first.page.goto("/start/pocket");
     await shot(first.page, info, "1-wallet");
     await first.page.getByRole("button", { name: "Use the test wallet" }).click();
-    await expect(first.page.getByTestId("guide-step")).toHaveText("Step 3 of 3");
+    await expect(first.page.getByTestId("guide-step")).toHaveText("Pocket · 3 of 3");
     await shot(first.page, info, "3-pocket");
     // She leaves the site (the passkey stays with this browser tab, as on a phone).
     const page = first.page;
@@ -156,7 +156,7 @@ test.describe("get started (PLAN 10.2)", () => {
     await page.goto(`/start/pocket?next=${encodeURIComponent(`/${handle}`)}`);
     await page.getByRole("button", { name: "Use the test wallet" }).click();
     await expect(page.getByTestId("guide-error")).toHaveText("Tsunagu couldn't save that just now. Please try again.");
-    await expect(page.getByTestId("guide-step")).toHaveText("Step 1 of 3");
+    await expect(page.getByTestId("guide-step")).toHaveText("Pocket · 1 of 3");
     asked.push("502");
     await shot(page, info, "e1-wallet-failed");
     expect(await withDb(async (db) => (await db.query("select 1 from onboarding o join users u on u.id = o.user_id where u.handle = $1", [handle])).rowCount)).toBe(0);
@@ -174,14 +174,14 @@ test.describe("get started (PLAN 10.2)", () => {
       return r.fulfill({ status: 503, contentType: "application/json", body: "{}" });
     });
     await page.getByRole("button", { name: "Use the test wallet" }).click();
-    await expect(page.getByTestId("guide-step")).toHaveText("Step 2 of 3");
+    await expect(page.getByTestId("guide-step")).toHaveText("Pocket · 2 of 3");
     await expect(page.getByTestId("guide-balance-amount")).toHaveText("0 CKB");
     await expect(page.getByTestId("guide-lightning")).toHaveCount(0);
     await expect(page.getByTestId("guide-check-failed")).toBeVisible({ timeout: 15_000 });
     asked.push("503");
     await shot(page, info, "e2-money-check-failed");
     await page.unroute("**/api/start");
-    await expect(page.getByTestId("guide-step")).toHaveText("Step 3 of 3", { timeout: 15_000 });
+    await expect(page.getByTestId("guide-step")).toHaveText("Pocket · 3 of 3", { timeout: 15_000 });
     await expect(page.getByTestId("guide-check-failed")).toHaveCount(0);
 
     // Step 3: the funder can't be reached when the pocket opens. Nothing was taken; the failure is
@@ -221,7 +221,7 @@ test.describe("get started (PLAN 10.2)", () => {
     }
     await expect(page.getByRole("button", { name: "Use the test wallet" })).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page.getByTestId("guide-step")).toHaveText("Step 3 of 3");
+    await expect(page.getByTestId("guide-step")).toHaveText("Pocket · 3 of 3");
     expect(errors).toEqual([]);
   });
 

@@ -129,7 +129,7 @@ test.describe("RUSD access for apps (dev chain)", () => {
     // The phone is away; the always-on helper comes on (it holds CKB only).
     await page.waitForTimeout(27_000);
     await page.goto("/helper");
-    await page.getByRole("button", { name: /Set up .*helper here/ }).click();
+    await page.getByRole("button", { name: "Set up on this computer" }).click();
     await expect(page.getByTestId("helper-on").or(page.locator(".alert"))).toBeVisible({ timeout: 240_000 });
     await expect(page.locator(".alert")).toHaveCount(0);
     await expect(page.getByTestId("helper-balance")).not.toHaveText("…", { timeout: 60_000 });

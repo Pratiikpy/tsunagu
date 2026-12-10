@@ -110,7 +110,9 @@ export default async function StatsPage() {
             <div className="week-chart" role="img" aria-label={`Earnings in ${ASSET_INFO[chart.asset].symbol} over the last ${WEEKS} weeks: ${chart.weeks.map((w) => `${dayFmt.format(w.start)} ${formatAmount(w.total, chart.asset)}`).join(", ")}`}>
               {chart.weeks.map((w) => (
                 <span key={w.start} className="week-col">
-                  <span className="week-bar" style={{ height: `${chart.peak > 0n ? Math.max(4, Number((w.total * 100n) / chart.peak)) : 4}%` }} />
+                  {w.total > 0n
+                    ? <span className="week-bar" style={{ height: `${Math.max(4, Number((w.total * 100n) / chart.peak))}%` }} />
+                    : <span className="week-bar empty" />}
                   <span className="week-label">{dayFmt.format(w.start)}</span>
                 </span>
               ))}

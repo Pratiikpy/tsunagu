@@ -39,6 +39,11 @@ const SLOW_FAUCET_MS = 3 * 60_000;
 
 const STEP_TITLE: Record<GuideStep, string> = { wallet: "Make your wallet", money: "Get some CKB", pocket: "Open your pocket" };
 
+/** A step's name; on the dev chain there is no wallet to make, so the first step says so (visual audit P2 #17). */
+function stepTitle(step: GuideStep, view: GuideViewJson): string {
+  return step === "wallet" && view.network === "dev" ? "Your test wallet is ready" : STEP_TITLE[step];
+}
+
 function stepDetail(step: GuideStep, view: GuideViewJson): string {
   if (step === "wallet") return view.network === "dev" ? "The test wallet stands in on this test network" : "Where your money waits before your pocket";
   if (step === "money") return view.network === "testnet" ? "Free test money, one tap" : view.network === "dev" ? "Test money for trying things out" : "Buy a little CKB";
@@ -191,18 +196,19 @@ export function GuidedStart({ initial, settings, rpId, next, lightningHref }: Pr
         <img src="/art/boardfpocket-1.svg" alt="" />
         <img src="/art/boardfpocket-2.svg" alt="" />
         <Link href="/home" aria-label="Back home" className="round-btn press top-left"><Svg svg={POCKET[0]} /></Link>
-        <span className="chip guide-chip" data-testid="guide-step">{stepNo ? `Step ${stepNo} of 3` : "All set"}</span>
         <span lang="ja" aria-hidden="true" className="tate-tag display">はじめの一歩</span>
       </header>
       <main className="pocket-body guide-body">
-        <h1 className="title" tabIndex={-1} ref={headingRef}>{position === "done" ? "Your pocket is open" : STEP_TITLE[position]}</h1>
+        {/* Its own count, after sign-up's three steps: "Pocket · 1 of 3", never a second "Step 1 of 3". */}
+        <span className="chip guide-chip" data-testid="guide-step">{stepNo ? `Pocket · ${stepNo} of 3` : "All set"}</span>
+        <h1 className="title" tabIndex={-1} ref={headingRef}>{position === "done" ? "Your pocket is open" : stepTitle(position, view)}</h1>
         <ol className="steps guide-steps" aria-label="Getting started">
           {steps.map((s, i) => (
             <li key={s.step} data-testid={`guide-${s.step}`} data-state={s.state}>
               <div className={`step${s.state === "done" ? " done" : ""}${s.state === "current" ? " current" : ""}`} aria-current={s.state === "current" ? "step" : undefined}>
                 <span className="num" aria-hidden="true">{s.state === "done" ? "✓" : i + 1}</span>
                 <span className="grow">
-                  <strong>{STEP_TITLE[s.step]}</strong>
+                  <strong>{stepTitle(s.step, view)}</strong>
                   <span className="sub">{s.state === "done" ? doneNote(s.step, view, balance) : stepDetail(s.step, view)}</span>
                 </span>
                 <span className="sr-only">{s.state === "done" ? "Done" : s.state === "current" ? "You are here" : "Not yet"}</span>

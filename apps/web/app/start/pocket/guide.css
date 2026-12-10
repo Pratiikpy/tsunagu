@@ -1,6 +1,6 @@
 /* The guided start (PLAN 10.2): the pocket's scene, three steps, then the step's own cards. */
 
-.guide-page .guide-chip { position: absolute; left: 20px; bottom: 14px; z-index: 2; box-shadow: var(--s1); }
+.guide-page .guide-chip { align-self: flex-start; height: 32px; margin-bottom: -6px; background: var(--yuzu-light); }
 .guide-body { gap: 14px; }
 .guide-body h1.title { outline: none; }
 .guide-body h1.title:focus-visible { outline: 3px solid var(--fuji); outline-offset: 4px; border-radius: 8px; }

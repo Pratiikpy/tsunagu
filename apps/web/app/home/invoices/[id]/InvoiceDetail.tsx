@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { InvoiceView } from "@/lib/invoices";
@@ -22,8 +21,7 @@ export function InvoiceDetail({ view, payUrl }: { view: InvoiceView; payUrl: str
   }
   const payable = view.state === "open" || view.state === "overdue";
   return (
-    <main className="pocket-body" style={{ gap: 14 }}>
-      <Link href="/home/invoices" className="see-all">← Invoices</Link>
+    <main className="pocket-body" style={{ gap: 14, borderTop: 0 }}>
       <Bill view={view} />
       {view.contact && (
         <div className="kv" data-testid="invoice-contact">

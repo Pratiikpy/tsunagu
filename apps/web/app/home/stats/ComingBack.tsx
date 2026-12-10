@@ -1,6 +1,10 @@
+import type { ReactNode } from "react";
 import { percent, type SupporterRetention } from "@tsunagu/core";
 
 type Props = { retention: SupporterRetention; zone: string };
+
+/** From this many supporters the month-by-month table reads as a pattern; below it, a sentence says it (visual audit P2 #24). */
+const TABLE_FROM_PEOPLE = 5;
 
 /** "Oct" for "2026-10", with the year when it is not this one's ("Dec 25"). */
 function monthLabel(key: string, thisYear: number): string {
@@ -30,14 +34,8 @@ export function ComingBack({ retention, zone }: Props) {
       {people === 0 ? (
         <div className="coming-back-empty" data-testid="stats-coming-back-empty">
           <p className="sub" style={{ margin: 0 }}>
-            Nobody has paid you yet. Once they do, this shows who comes back: anyone who pays you on a second day counts as returning,
-            and each month gets a row with how many of that month&rsquo;s new supporters paid again in the months after.
+            Nobody has paid you yet. Once they do, this shows who comes back: anyone who pays you on a second day counts as returning.
           </p>
-          <div className="cohort-ghost" aria-hidden="true">
-            {Array.from({ length: 3 }, (_, r) => (
-              <span key={r} className="cohort-ghost-row">{Array.from({ length: 5 }, (_, c) => <span key={c} style={{ opacity: c <= 3 - r ? 1 : 0.35 }} />)}</span>
-            ))}
-          </div>
         </div>
       ) : (
         <>
@@ -52,9 +50,16 @@ export function ComingBack({ retention, zone }: Props) {
             </div>
           </div>
 
+          {people < TABLE_FROM_PEOPLE && (
+            <p className="lead coming-back-line" style={{ margin: 0 }} data-testid="stats-coming-back-line">
+              {people === 1 ? "1 person has" : `${people} people have`} supported you so far{returning > 0 ? `, and ${returning === people ? (people === 1 ? "they came" : "all of them came") : `${returning} came`} back on another day` : ""}.
+              {" "}Month by month shows once {TABLE_FROM_PEOPLE} people have.
+            </p>
+          )}
+          <Cohorts show={people >= TABLE_FROM_PEOPLE}>
           <div className="cohort-wrap">
             <table className="cohort-table" data-testid="stats-cohorts">
-              <caption className="sub">First paid in…, and how many paid again 1 to {columns} months later</caption>
+              <caption className="sub">Each row: the month people first paid you, how many, and how many of them paid again 1 to {columns} months later</caption>
               <thead>
                 <tr>
                   <th scope="col">Month</th>
@@ -81,10 +86,17 @@ export function ComingBack({ retention, zone }: Props) {
               </tbody>
             </table>
           </div>
-          {returning === 0 && <p className="sub" style={{ margin: 0 }}>No one has paid you on a second day yet.</p>}
+          </Cohorts>
+          {returning === 0 && people >= TABLE_FROM_PEOPLE && <p className="sub" style={{ margin: 0 }}>No one has paid you on a second day yet.</p>}
         </>
       )}
       <span className="sub">Counted from paid support only: money that went back is left out, and so are split shares, settle-ups and your own payments. {zoneNote}</span>
     </section>
   );
+}
+
+/** The month-by-month table: open from enough supporters, behind a quiet disclosure before that. */
+function Cohorts({ show, children }: { show: boolean; children: ReactNode }) {
+  if (show) return <>{children}</>;
+  return <details className="cohort-more"><summary>See month by month</summary>{children}</details>;
 }

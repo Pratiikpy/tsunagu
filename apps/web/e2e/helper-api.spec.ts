@@ -78,7 +78,7 @@ test("an app pays per request over HTTP 402 and the creator's helper receives it
     await page.getByRole("button", { name: "Use a QA test wallet (testnet)" }).click();
     await expect(page.getByTestId("wallet-connected")).toBeVisible({ timeout: 120_000 });
   }
-  await page.getByRole("button", { name: /Set up .*helper here/ }).click();
+  await page.getByRole("button", { name: "Set up on this computer" }).click();
   if (onTestnet) await page.getByRole("button", { name: "Approve in the test wallet" }).click({ timeout: 600_000 });
   await expect(page.getByTestId("helper-on").or(page.locator(".alert"))).toBeVisible({ timeout: onTestnet ? 900_000 : 240_000 });
   await expect(page.locator(".alert")).toHaveCount(0);

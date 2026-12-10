@@ -7,6 +7,7 @@ import { currentUser } from "@/lib/server";
 import { ordersToSend } from "@/lib/shop";
 import { CreatorNav } from "../../_ui/CreatorNav";
 import { EditHeader } from "../../_ui/Scene";
+import { EmptyState } from "../../_ui/EmptyState";
 import { LocalTime } from "../../_ui/LocalTime";
 
 export const metadata: Metadata = { title: "Orders to send" };
@@ -32,11 +33,13 @@ export default async function ShopOrdersPage() {
     <div className="phone wide">
       <EditHeader art="/art/boardcorders-1.svg" bg="var(--matcha-light)" back={{ href: "/home", label: "Back to My page" }} title="Orders to send" jp="おくる" />
       <main className="pocket-body" style={{ gap: 14, borderTop: 0 }}>
-        {orders.length === 0 && <p className="hint">Paid orders appear here with the buyer&apos;s delivery choice.</p>}
+        {orders.length === 0 && <EmptyState cast="parcel" title="Nothing to send yet" testId="orders-empty"
+          line="When someone buys from your shop, the order lands here with how they want to get it."
+          action={{ href: "/home/add", label: "Add a shop item" }} />}
         {toSend.length > 0 && <section className="block-list" aria-label="To send"><span className="sub">To send · {toSend.length}</span><ol>{toSend.map(row)}</ol></section>}
         {sent.length > 0 && <section className="block-list" aria-label="Sent"><span className="sub">Sent, waiting for the buyer · {sent.length}</span><ol>{sent.map(row)}</ol></section>}
         {received.length > 0 && <section className="block-list" aria-label="Received"><span className="sub">Received · {received.length}</span><ol>{received.map(row)}</ol></section>}
-        <p className="hint">Buyers with a pocket see Sent, with your note, the moment you mark it. Someone who paid with Lightning has no account: reach them the way their note says, and mark it received once they have it.</p>
+        {orders.length > 0 && <p className="hint">Buyers with a pocket see Sent, with your note, the moment you mark it. Someone who paid with Lightning has no account: reach them the way their note says, and mark it received once they have it.</p>}
       </main>
       <CreatorNav current="home" handle={user.handle} />
     </div>

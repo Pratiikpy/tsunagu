@@ -82,6 +82,9 @@ async function checkStats(page: Page, expected: Expected): Promise<void> {
   await expect(card.getByTestId("stats-returning").locator("strong")).toHaveText(String(expected.returning));
   await expect(card.getByTestId("stats-returning")).toContainText(`of ${expected.people} people`);
   await expect(card.getByTestId("stats-repeat-rate").locator("strong")).toHaveText(`${Math.round((expected.returning * 100) / expected.people)}%`);
+  // Below five supporters the table sits behind "See month by month" (visual audit P2 #24).
+  const more = card.getByText("See month by month");
+  if (await more.count()) await more.click();
   const rows = card.locator("tbody tr");
   const months = await rows.evaluateAll((trs) => trs.map((tr) => tr.getAttribute("data-month") ?? ""));
   expect(months).toHaveLength(6);

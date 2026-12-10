@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { myMemberships } from "@/lib/memberships";
 import { inArray } from "drizzle-orm";
 import { users } from "@tsunagu/db";
+import { EmptyState } from "../_ui/EmptyState";
 import { Scene } from "../_ui/Scene";
 import { currentUser, db } from "@/lib/server";
 
@@ -27,7 +28,8 @@ export default async function ClubsPage() {
       <Scene height={164} bg="var(--sakura-light)" patternArt="/art/boardfclubjoined-1.svg" back={{ href: "/pocket", label: "Back to Pocket" }} tate="会員" />
       <main className="pocket-body" style={{ gap: 14 }}>
         <h1 className="display" style={{ margin: 0, fontSize: 24 }}>My clubs <span lang="ja" className="sub" style={{ fontSize: 14 }}>会員</span></h1>
-        {mine.length === 0 && <p className="hint">Clubs you join show here, with each month&apos;s renewal waiting for your approval.</p>}
+        {mine.length === 0 && <EmptyState cast="club" title="No clubs yet" testId="clubs-empty"
+          line="Clubs you join show here, with each month's renewal waiting for your approval." />}
         <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }}>
           {mine.map(({ block, member }) => (
             <li key={block.id}><Link href={`/${handleOf.get(block.userId)}/club?b=${block.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="my-club" data-state={member.state}>

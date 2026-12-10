@@ -9,6 +9,7 @@ import { useWalletFunding, WalletPanel } from "../_ui/WalletFunding";
 import { sealUnlockKeys } from "@/lib/unlock-client";
 import { PersonError } from "@/lib/person-error";
 import { useReportAwayWhenGone } from "@/lib/pocket-presence";
+import { EditHeader } from "../_ui/Scene";
 
 const DEV_FUNDING = 300n * 100_000_000n;
 /** The helper's pocket filled from the person's wallet: 100 CKB reserve plus a little. */
@@ -17,13 +18,13 @@ const HELPER_WALLET_FUNDING = 250n * 100_000_000n;
 const SEAL_MS = 30_000;
 const BALANCE_MS = 5_000;
 
-type Props = { hasMain: boolean; hasHelper: boolean; name: string; settings: PocketSettings; rpId: string };
+type Props = { hasMain: boolean; hasHelper: boolean; settings: PocketSettings; rpId: string };
 
 /**
  * Runs the helper pocket for as long as this page is open: it signs incoming payments, keeps its
  * payment slots topped up and sealed for unlocks and chapters, and keeps the screen awake.
  */
-export function HelperScreen({ hasMain, hasHelper, name, settings, rpId }: Props) {
+export function HelperScreen({ hasMain, hasHelper, settings, rpId }: Props) {
   const [phase, setPhase] = useState<"idle" | "working" | "on" | "error">("idle");
   const [step, setStep] = useState("");
   const funding = useWalletFunding(settings);
@@ -84,10 +85,9 @@ export function HelperScreen({ hasMain, hasHelper, name, settings, rpId }: Props
 
   return (
     <div className="phone">
-      <main className="pocket-body" style={{ gap: 14 }} data-testid="helper" data-phase={phase}>
-        <Link href="/home" className="see-all">← My page</Link>
-        <h1 className="display" style={{ margin: 0, fontSize: 24 }}>Helper <span lang="ja" className="sub" style={{ fontSize: 14 }}>おてつだい</span></h1>
-        <p className="sub" style={{ margin: 0 }}>A second pocket on a computer you leave on. While your phone is away, sales land here instead of waiting for you, so fans and apps can buy at any hour. Your phone&apos;s pocket stays yours; the helper only receives.</p>
+      <EditHeader art="/art/c_devices-1.svg" bg="var(--fuji-light)" back={{ href: "/home", label: "Back to My page" }} title="Keep paid while away" jp="おてつだい" />
+      <main className="pocket-body" style={{ gap: 14, borderTop: 0 }} data-testid="helper" data-phase={phase}>
+        <p className="lead" style={{ margin: 0 }}>Get paid while your phone is off. Leave a computer on with this page open, and fans and apps can buy from you at any hour.</p>
         {!hasMain && <div className="alert" role="alert">Set up your pocket on your phone first; the helper works beside it.</div>}
         {phase === "on" ? (
           <div className="card" style={{ gap: 6 }} data-testid="helper-on">
@@ -101,13 +101,13 @@ export function HelperScreen({ hasMain, hasHelper, name, settings, rpId }: Props
           <>
             <div className="card" style={{ gap: 6 }}>
               <strong>How it works</strong>
-              <span className="sub">It signs in with your passkey and keeps its own keys on this computer. When your phone is open, sales go to your phone as usual.</span>
-              <span className="sub">Unlocks and chapters you sell are sealed for the helper too, so they open for buyers the moment they pay.</span>
+              <span className="sub">This computer gets a small helper pocket of its own, unlocked with your passkey. It only receives: your phone&apos;s pocket stays yours.</span>
+              <span className="sub">When your phone is open, sales go to it as usual. Unlocks and chapters you sell open for buyers here too.</span>
             </div>
             {!settings.devChain && (phase !== "working" || funding.approval) && <WalletPanel funding={funding} settings={settings} amount={HELPER_WALLET_FUNDING} />}
             {phase === "working" && <p className="hint" role="status" aria-live="polite">{step}</p>}
             {error && <div className="alert" role="alert">{error}</div>}
-            <button type="button" className="btn" disabled={!hasMain || phase === "working" || (!settings.devChain && !funding.wallet)} onClick={() => void handleStart()}>{hasHelper ? "Turn the helper on" : `Set up ${name}'s helper here`}</button>
+            <button type="button" className="btn" disabled={!hasMain || phase === "working" || (!settings.devChain && !funding.wallet)} onClick={() => void handleStart()}>{hasHelper ? "Turn the helper on" : "Set up on this computer"}</button>
           </>
         )}
       </main>

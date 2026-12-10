@@ -818,3 +818,17 @@ input[type="file"]::file-selector-button { height: 40px; margin-right: 10px; pad
 .file-choose { flex-shrink: 0; height: 36px; padding: 0 14px; display: inline-flex; align-items: center; border: var(--outline); border-radius: 999px; background: var(--sakura-light); font-weight: 900; font-size: 13px; white-space: nowrap; }
 .file-pick:has(input:focus-visible) .file-row { outline: 3px solid var(--ink); outline-offset: 3px; }
 .form-field > label.file-row { font-size: 14px; font-weight: 700; padding-left: 12px; margin-bottom: 0; }
+
+/* ---- Empty lists (visual audit P2 #25): a small scene, one line, the next thing to do ---- */
+.empty-state { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 18px 16px 20px; border: 2px dashed var(--ink); border-radius: 24px; background: var(--white); }
+.empty-state .empty-art { width: 100%; max-width: 220px; height: auto; }
+.empty-state strong { font-size: 18px; font-weight: 400; }
+.empty-state p { margin: 0; max-width: 420px; font-size: 13.5px; font-weight: 700; color: var(--sub); line-height: 1.45; }
+.btn.empty-action { width: auto; height: 44px; padding: 0 18px; margin-top: 6px; font-size: 14px; }
+.m-chart-card > .empty-state { border: 0; margin: auto 0; }
+/* ---- Stats (visual audit P2 #24): a sentence below five supporters, faint baselines for empty weeks ---- */
+.coming-back-line { font-size: 14.5px; }
+.cohort-more summary { cursor: pointer; font-size: 13px; font-weight: 900; text-decoration: underline; text-underline-offset: 3px; list-style: none; padding: 4px 0; }
+.cohort-more summary::-webkit-details-marker { display: none; }
+.cohort-more[open] summary { margin-bottom: 8px; }
+.week-bar.empty { height: 0; border: 0; border-top: 2px dashed color-mix(in srgb, var(--ink) 25%, transparent); border-radius: 0; background: none; }

@@ -15,5 +15,5 @@ export default async function HelperPage() {
   const user = await currentUser();
   if (!user) redirect(await signInPath());
   const [main, helper] = await Promise.all([activePocket(user.id, "main"), activePocket(user.id, "helper")]);
-  return <HelperScreen hasMain={Boolean(main)} hasHelper={Boolean(helper)} name={user.displayName || user.handle || ""} settings={pocketSettings} rpId={rp.id} />;
+  return <HelperScreen hasMain={Boolean(main)} hasHelper={Boolean(helper)} settings={pocketSettings} rpId={rp.id} />;
 }

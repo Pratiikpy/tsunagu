@@ -143,6 +143,26 @@ export const pockets = pgTable("pockets", {
   uniqueIndex("pockets_user_role_active_key").on(t.userId, t.role).where(sql`${t.status} = 'active'`),
 ]);
 
+/**
+ * Every time the hub put its own tokens into a pocket's channel (audit 06, M3; ADR-121): what is
+ * counted against the per-account and per-day caps on the hub's liquidity.
+ */
+export const hubContributions = pgTable("hub_contributions", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  pocketId: uuid("pocket_id").references(() => pockets.id, { onDelete: "set null" }),
+  token: text("token").notNull(),
+  temporaryChannelId: text("temporary_channel_id").notNull(),
+  amount: amount("amount").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("hub_contributions_channel_key").on(t.temporaryChannelId),
+  index("hub_contributions_user_idx").on(t.userId, t.token, t.createdAt),
+  index("hub_contributions_created_idx").on(t.createdAt),
+  check("hub_contributions_amount_positive", sql`${t.amount} > 0`),
+  check("hub_contributions_token", sql`${t.token} IN ('rusd', 'wbtc')`),
+]);
+
 /** ADR-14: the newest encrypted recovery kit per pocket. Ciphertext only. */
 export const pocketKits = pgTable("pocket_kits", {
   pocketId: uuid("pocket_id").primaryKey().references(() => pockets.id, { onDelete: "cascade" }),

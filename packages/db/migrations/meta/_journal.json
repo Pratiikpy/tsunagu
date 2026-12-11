@@ -281,6 +281,13 @@
       "when": 1796947801396,
       "tag": "0039_step_up_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796947979280,
+      "tag": "0040_hub_contributions",
+      "breakpoints": true
     }
   ]
 }

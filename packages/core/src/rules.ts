@@ -133,3 +133,23 @@ export function lockTimes(input: LockTimeInput): LockTimes {
     payeeMaxTlcExpiryMs: input.deadlineMs + HOLD_GRACE_MS + TRAMPOLINE_MARGIN_MS + DAY,
   };
 }
+
+/**
+ * Caps on the hub's own liquidity put into pockets' token channels (audit 06, M3; ADR-121). Accounts
+ * are free, so without them a crowd of throwaway accounts could tie up the hub's tokens.
+ */
+export const HUB_CONTRIBUTIONS_PER_ACCOUNT = 2;
+/** The window the per-account cap counts over: one month. */
+export const HUB_CONTRIBUTION_WINDOW_MS = 30 * 86_400_000;
+/** How many token channels the hub funds in one day across everyone, unless set otherwise. */
+export const DEFAULT_HUB_CONTRIBUTIONS_PER_DAY = 40;
+
+/**
+ * Whether the hub adds its tokens to one more pocket channel: the account has had fewer than
+ * HUB_CONTRIBUTIONS_PER_ACCOUNT in the window (its main pocket and its helper), and the day's total
+ * is under the daily cap. When it doesn't, the pocket still opens and can pay; it can't receive in
+ * that token until the cap frees.
+ */
+export function hubContributionAllowed(f: { readonly accountRecent: number; readonly lastDay: number; readonly perDay: number }): boolean {
+  return f.accountRecent < HUB_CONTRIBUTIONS_PER_ACCOUNT && f.lastDay < f.perDay;
+}

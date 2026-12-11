@@ -12,6 +12,7 @@ import { PocketExtra } from "./PocketExtra";
 import { tileVar } from "../_ui/SceneArt";
 import { recoveryStatus } from "@/lib/recovery-client";
 import { RecoverPocket } from "./RecoverPocket";
+import { ClosureStatus } from "./ClosureStatus";
 import { RusdPanel } from "./RusdPanel";
 import { BitcoinPanel } from "./BitcoinPanel";
 import { BackupStatus } from "./BackupStatus";
@@ -140,6 +141,9 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel, lastK
   async function refresh(pocket: Pocket) {
     const all = await pocket.balances();
     const b = all.ckb && !all.ckb.closed ? all.ckb.balance : null;
+    // The hub closed the pocket while this screen was open (a force close before a payment's
+    // deadline, T-4/T-5): show where its money is, read from the chain, instead of a blank pocket.
+    if (all.ckb?.closed) setPhase((p) => (p === "ready" ? "closed" : p));
     setBalance(b);
     setBalances(all);
     setChannelId(pocket.channelId);
@@ -248,7 +252,7 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel, lastK
             {held.count > 0 && (
               <Link href="/pocket/held" className="held-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="held-link">
                 <span className="dot"><Svg svg={POCKET[1]} /></span>
-                <span className="grow"><strong>Held {formatTotals(totalsFromStrings(held.totals))} in {held.count} {held.count === 1 ? "thing" : "things"}</strong><span className="sub">Not sent yet. Each comes back by itself if its condition isn&apos;t met.</span></span>
+                <span className="grow"><strong>Held {formatTotals(totalsFromStrings(held.totals))} in {held.count} {held.count === 1 ? "thing" : "things"}</strong><span className="sub">Not sent yet. Each is released back if its condition isn&apos;t met.</span></span>
                 <Svg svg={POCKET[2]} />
               </Link>
             )}
@@ -302,14 +306,15 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel, lastK
             {openTokens.length > 0 ? (
               <div className="card" data-testid="pocket-closed">
                 <span className="label">Your CKB pocket is closed</span>
-                <p className="lead">Its CKB went back to your wallet. Your {openTokens.join(" and ")} {openTokens.length > 1 ? "are" : "is"} still here: take {openTokens.length > 1 ? "them" : "it"} out below, or set up a new pocket to keep using {openTokens.length > 1 ? "them" : "it"}.</p>
+                <p className="lead">Your {openTokens.join(" and ")} {openTokens.length > 1 ? "are" : "is"} still here: take {openTokens.length > 1 ? "them" : "it"} out below, or set up a new pocket to keep using {openTokens.length > 1 ? "them" : "it"}. Where the CKB is, read from the network:</p>
               </div>
             ) : (
               <div className="card" data-testid="pocket-closed">
                 <span className="label">This pocket is closed</span>
-                <p className="lead">Its money went back to your wallet. Set up a new pocket to pay or receive again.</p>
+                <p className="lead">Set up a new pocket to pay or receive again. Where its money is, read from the network:</p>
               </div>
             )}
+            {pocketRef.current && <ClosureStatus pocket={pocketRef.current} chain={settings.network} />}
             {settings.rusd && pocketRef.current && openTokens.includes("RUSD") && (
               <RusdPanel pocket={pocketRef.current} settings={settings} balances={balances}
                 wallet={async () => (fromWallet ? funding.source() : undefined)}

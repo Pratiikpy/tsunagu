@@ -56,8 +56,8 @@ export interface GroupOrderInput {
 }
 
 export function validateGroupOrder(o: GroupOrderInput): Check {
-  if (!Number.isInteger(o.target) || o.target < 2 || o.target > 500) {
-    return fail("target", "Between 2 and 500 people");
+  if (!Number.isInteger(o.target) || o.target < 2 || o.target > MAX_OPEN_HOLDS_PER_CREATOR) {
+    return fail("target", `Between 2 and ${MAX_OPEN_HOLDS_PER_CREATOR} people`);
   }
   const ahead = o.deadlineMs - o.nowMs;
   if (ahead < HOUR || ahead > MAX_HOLD_DEADLINE_MS) {

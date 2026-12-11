@@ -77,9 +77,9 @@ describe("group order", () => {
   test("a reasonable order passes", () => {
     expect(validateGroupOrder(base)).toEqual({ ok: true });
   });
-  test("target 2–500", () => {
+  test("target 2–60: no more places than a pocket can hold at once (audit 05, P2-16)", () => {
     expect(validateGroupOrder({ ...base, target: 1 }).ok).toBe(false);
-    expect(validateGroupOrder({ ...base, target: 501 }).ok).toBe(false);
+    expect(validateGroupOrder({ ...base, target: MAX_OPEN_HOLDS_PER_CREATOR + 1 }).ok).toBe(false);
   });
   test("deadline 1 hour to 12 days ahead", () => {
     expect(validateGroupOrder({ ...base, deadlineMs: NOW + HOUR - 1 }).ok).toBe(false);

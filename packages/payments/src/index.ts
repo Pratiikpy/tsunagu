@@ -4,7 +4,7 @@
  * hub runtimes to sleep so the hub's active-tenant limit is never reached.
  */
 import { randomBytes } from "node:crypto";
-import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { cchPayerStatus, isFinal, nextCampaignState, nextPaymentRequestState, nextPeriodEnd, splitAmounts, type CampaignState, type HubObservation, type PaymentRequestState } from "@tsunagu/core";
 import { auditLog, campaignParticipants, campaigns, invoices, memberships, paymentRequests, pockets, receipts, splitPayouts, splitRules, users, type schema } from "@tsunagu/db";
@@ -39,6 +39,30 @@ export const AWAY_PAYER_READ_MS = 15 * 60_000;
 /** Open requests older than this are left to the hourly sweep instead of the 30-second loop. */
 const RECENT_MS = 24 * 60 * 60_000;
 const OPEN_STATES: PaymentRequestState[] = ["open", "waiting", "held"];
+
+/** How many requests the reconciler reads from the hub at once. */
+const RECONCILE_CONCURRENCY = 4;
+
+/**
+ * How long the reconciler waits before reading a request again when nothing changed: a tenth of its
+ * age, between 30 seconds and an hour. A fresh payment is followed closely; an old abandoned one
+ * costs a hub read an hour at most (audit 05, P2-2).
+ */
+export function reconcileBackoffMs(ageMs: number): number {
+  return Math.min(60 * 60_000, Math.max(30_000, Math.floor(ageMs / 10)));
+}
+
+/** Run `work` over `items`, at most `limit` at a time. */
+async function inParallel<T>(items: readonly T[], limit: number, work: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  const lanes = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const item = items[next++] as T;
+      await work(item);
+    }
+  });
+  await Promise.all(lanes);
+}
 
 /** What a payment attempt pays for (payment_requests.subject). */
 export interface Subject { kind: "invoice" | "membership" | "split_payout"; id: string }
@@ -231,7 +255,7 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
    */
   async function moveRequest(tx: Tx, req: RequestRow, next: PaymentRequestState, why: { actor: string; evidence: Record<string, unknown> }): Promise<void> {
     const committed = next === "held" || next === "paid";
-    const updated = await tx.update(paymentRequests).set({ status: next, ...(committed && !req.heldAt ? { heldAt: new Date() } : {}) })
+    const updated = await tx.update(paymentRequests).set({ status: next, nextCheckAt: null, ...(committed && !req.heldAt ? { heldAt: new Date() } : {}) })
       .where(and(eq(paymentRequests.id, req.id), eq(paymentRequests.status, req.status))).returning({ id: paymentRequests.id });
     if (!updated.length) return; // another reader already moved it
     await tx.insert(auditLog).values({ actor: why.actor, action: "payment_status", subject: `payment_request:${req.id}`,
@@ -328,15 +352,22 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
 
   /** Worker job `request.reconcile`: every open request, recent ones each run, all of them when `all`. */
   async function reconcileOpen(opts: { all: boolean; limit?: number }): Promise<{ checked: number; moved: number }> {
-    const since = new Date(Date.now() - RECENT_MS);
-    const rows = await db.select({ id: paymentRequests.id, status: paymentRequests.status }).from(paymentRequests)
-      .where(and(inArray(paymentRequests.status, OPEN_STATES), opts.all ? undefined : sql`${paymentRequests.updatedAt} > ${since}`))
+    const now = new Date();
+    const since = new Date(now.getTime() - RECENT_MS);
+    // Due requests only, the least recently checked first, so a pass never rereads the same rows
+    // while others wait (audit 05, P2-2). Each check that changes nothing pushes the next one back.
+    const rows = await db.select({ id: paymentRequests.id, status: paymentRequests.status, createdAt: paymentRequests.createdAt }).from(paymentRequests)
+      .where(and(inArray(paymentRequests.status, OPEN_STATES), opts.all ? undefined : sql`${paymentRequests.updatedAt} > ${since}`,
+        or(isNull(paymentRequests.nextCheckAt), lte(paymentRequests.nextCheckAt, now))))
+      .orderBy(sql`${paymentRequests.nextCheckAt} ASC NULLS FIRST`, asc(paymentRequests.updatedAt))
       .limit(opts.limit ?? 500);
     let moved = 0;
-    for (const r of rows) {
+    await inParallel(rows, RECONCILE_CONCURRENCY, async (r) => {
       const next = await reconcile(r.id).catch((e: unknown) => { log("reconcile_failed", { id: r.id, error: String(e) }); return r.status; });
-      if (next !== r.status) moved++;
-    }
+      if (next !== r.status) { moved++; return; }
+      await db.update(paymentRequests).set({ nextCheckAt: new Date(Date.now() + reconcileBackoffMs(Date.now() - r.createdAt.getTime())) })
+        .where(and(eq(paymentRequests.id, r.id), eq(paymentRequests.status, r.status)));
+    });
     return { checked: rows.length, moved };
   }
 

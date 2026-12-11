@@ -13,7 +13,7 @@ import { MAX_OPEN_HOLDS_PER_CREATOR } from "@tsunagu/core";
 import { blocks, campaigns, hashPool, invoices, memberships, paymentRequests, pockets, receipts, schema, splitPayouts, users } from "@tsunagu/db";
 import { HubError, type Gateway } from "@tsunagu/gateway";
 import {
-  assertHoldRoom, createCharges, createPayments, HoldLimitError, recordInstantCharge, retryOnRetiredSlot, SlotRetiredError, subjectOf, tokenCipher,
+  assertHoldRoom, createCharges, createPayments, HoldLimitError, reconcileBackoffMs, recordInstantCharge, retryOnRetiredSlot, SlotRetiredError, subjectOf, tokenCipher,
 } from "../src/index.js";
 
 const ADMIN = process.env.DATABASE_URL ?? "postgres://tsunagu:tsunagu-dev-only@127.0.0.1:55432/tsunagu";
@@ -265,6 +265,28 @@ describe("a payment that lands on an earlier attempt is applied to what it paid 
     expect(Math.abs(row.currentPeriodEnd!.getTime() - expected.getTime())).toBeLessThan(4 * 86_400_000);
     // The newer attempt is still the one the club waits on.
     expect(row.renewalRequestId).toBe(fresh.id);
+  });
+});
+
+describe("the reconciler reads due requests, oldest first, and backs off (P2-2)", () => {
+  test("a pass skips requests not yet due, and an unchanged request is pushed back", async () => {
+    const h = hub();
+    const payments = createPayments({ db, gateway: h.gateway, tokens });
+    const creator = await person("p22_maker");
+    const fan = await person("p22_fan");
+    await pool3(creator.id);
+    const due = await db.transaction((tx) => recordInstantCharge(tx, charge(creator, fan.id)));
+    const later = await db.transaction((tx) => recordInstantCharge(tx, charge(creator, fan.id)));
+    await db.update(paymentRequests).set({ nextCheckAt: new Date(Date.now() + 3_600_000) }).where(eq(paymentRequests.id, later!.id));
+
+    await payments.reconcileOpen({ all: true });
+
+    // The due request was read and now waits its turn; the other, not due for an hour, was left alone.
+    const laterAt = (await requestById(later!.id)).nextCheckAt!.getTime();
+    expect(laterAt).toBeGreaterThan(Date.now() + 3_500_000);
+    expect((await requestById(due!.id)).nextCheckAt!.getTime()).toBeGreaterThan(Date.now());
+    expect(reconcileBackoffMs(0)).toBe(30_000);
+    expect(reconcileBackoffMs(30 * 86_400_000)).toBe(3_600_000);
   });
 });
 

@@ -261,12 +261,22 @@ export const paymentRequests = pgTable("payment_requests", {
    * (audit 05, P1-3), so a payment that lands late is never lost.
    */
   subject: text("subject"),
+  /** When the reconciler reads this request next (null: as soon as it can). Backs off as a request ages (audit 05, P2-2). */
+  nextCheckAt: timestamp("next_check_at", { withTimezone: true }),
   ...stamps,
 }, (t) => [
   uniqueIndex("payment_requests_hash_key").on(t.paymentHash),
   index("payment_requests_subject_idx").on(t.subject).where(sql`${t.subject} IS NOT NULL`),
   check("payment_requests_subject_format", sql`${t.subject} IS NULL OR ${t.subject} ~ '^(invoice|membership|split_payout):[0-9a-f-]{36}$'`),
   uniqueIndex("payment_requests_idempotency_key").on(t.payerUserId, t.idempotencyKey),
+  // A payer outside Tsunagu (an app, a Lightning fan) has no payer id: its keys are unique on their own (audit 05, P2-15).
+  uniqueIndex("payment_requests_anonymous_idempotency_key").on(t.idempotencyKey).where(sql`${t.payerUserId} IS NULL`),
+  // The reconciler reads open requests oldest-touched first, every 30 s (audit 05, P2-2, P2-14).
+  index("payment_requests_open_updated_idx").on(t.updatedAt).where(sql`${t.status} IN ('open', 'waiting', 'held')`),
+  index("payment_requests_open_next_check_idx").on(t.nextCheckAt).where(sql`${t.status} IN ('open', 'waiting', 'held')`),
+  index("payment_requests_block_idx").on(t.blockId),
+  check("payment_requests_hash_algorithm", sql`${t.hashAlgorithm} IN ('ckb_hash', 'sha256')`),
+  check("payment_requests_purpose", sql`${t.purpose} IN ('tip', 'shop_item', 'unlock', 'invoice', 'membership', 'group_order', 'goal', 'ask', 'split_payout', 'metered', 'settle_up', 'api_call')`),
   index("payment_requests_payee_status_idx").on(t.payeeUserId, t.status),
   check("payment_requests_amount_positive", sql`${t.assetAmount} > 0`),
   check("payment_requests_fee_nonnegative", sql`${t.platformFee} >= 0`),
@@ -284,7 +294,8 @@ export const hashPool = pgTable("hash_pool", {
   hashAlgorithm: text("hash_algorithm").notNull().default("ckb_hash"),
   usedByRequestId: uuid("used_by_request_id").references(() => paymentRequests.id, { onDelete: "set null" }),
   ...stamps,
-}, (t) => [uniqueIndex("hash_pool_hash_key").on(t.paymentHash), index("hash_pool_unused_idx").on(t.userId).where(sql`${t.usedByRequestId} IS NULL`)]);
+}, (t) => [uniqueIndex("hash_pool_hash_key").on(t.paymentHash), index("hash_pool_unused_idx").on(t.userId).where(sql`${t.usedByRequestId} IS NULL`),
+  check("hash_pool_hash_algorithm", sql`${t.hashAlgorithm} IN ('ckb_hash', 'sha256')`)]);
 
 export const messages = pgTable("messages", {
   id: id(),
@@ -324,7 +335,7 @@ export const splitPayouts = pgTable("split_payouts", {
   status: payoutStatus("status").notNull().default("pending"),
   attempts: integer("attempts").notNull().default(0),
   ...stamps,
-}, (t) => [uniqueIndex("split_payouts_source_recipient_key").on(t.sourceRequestId, t.recipientUserId)]);
+}, (t) => [uniqueIndex("split_payouts_source_recipient_key").on(t.sourceRequestId, t.recipientUserId), index("split_payouts_request_idx").on(t.paymentRequestId)]);
 
 // ---- 3.4 Money that waits ----
 
@@ -353,7 +364,12 @@ export const campaigns = pgTable("campaigns", {
   ...stamps,
 }, (t) => [
   check("campaigns_deadline_window", sql`${t.deadlineAt} <= ${t.createdAt} + interval '13 days'`),
-  check("campaigns_target_range", sql`${t.targetCount} IS NULL OR (${t.targetCount} BETWEEN 2 AND 500)`),
+  // At most as many places as a creator's pocket can hold at once (MAX_OPEN_HOLDS_PER_CREATOR; audit 05, P2-16).
+  check("campaigns_target_range", sql`${t.targetCount} IS NULL OR (${t.targetCount} BETWEEN 2 AND 60)`),
+  check("campaigns_group_order_target", sql`${t.kind} <> 'group_order' OR ${t.targetCount} IS NOT NULL`),
+  check("campaigns_goal_target", sql`${t.kind} <> 'goal' OR ${t.targetAmount} IS NOT NULL`),
+  index("campaigns_status_idx").on(t.status),
+  index("campaigns_block_idx").on(t.blockId),
 ]);
 
 export const campaignParticipants = pgTable("campaign_participants", {
@@ -370,6 +386,7 @@ export const campaignParticipants = pgTable("campaign_participants", {
   blame: jsonb("blame"),
   ...stamps,
 }, (t) => [uniqueIndex("campaign_participants_request_key").on(t.paymentRequestId), check("campaign_participants_quantity", sql`${t.quantity} >= 1`),
+  index("campaign_participants_campaign_idx").on(t.campaignId),
   // One live place per person per order: two joins at the same moment can't both hold money.
   uniqueIndex("campaign_participants_one_live_key").on(t.campaignId, t.payerUserId)
     .where(sql`${t.payerUserId} IS NOT NULL AND ${t.status} IN ('joining', 'held', 'paid')`)]);
@@ -399,6 +416,8 @@ export const asks = pgTable("asks", {
   ...stamps,
 }, (t) => [
   uniqueIndex("asks_request_key").on(t.paymentRequestId),
+  index("asks_campaign_idx").on(t.campaignId),
+  check("asks_status", sql`${t.status} IN ('open', 'answered', 'declined')`),
   check("asks_kind_valid", sql`${t.kind} in ('question', 'commission', 'booking')`),
   check("asks_booking_has_slot", sql`(${t.kind} = 'booking') = (${t.slotAt} is not null)`),
   index("asks_block_slot_idx").on(t.blockId, t.slotAt),
@@ -469,6 +488,8 @@ export const memberships = pgTable("memberships", {
 }, (t) => [
   uniqueIndex("memberships_block_member_key").on(t.blockId, t.memberUserId),
   check("memberships_status", sql`${t.status} IN ('active', 'cancelled')`),
+  check("memberships_months_paid", sql`${t.monthsPaid} >= 0`),
+  index("memberships_member_idx").on(t.memberUserId),
 ]);
 
 export const shopOrders = pgTable("shop_orders", {
@@ -487,7 +508,8 @@ export const shopOrders = pgTable("shop_orders", {
   sentAt: timestamp("sent_at", { withTimezone: true }),
   receivedAt: timestamp("received_at", { withTimezone: true }),
   ...stamps,
-}, (t) => [uniqueIndex("shop_orders_request_key").on(t.paymentRequestId), index("shop_orders_block_idx").on(t.blockId), check("shop_orders_fulfilment", sql`${t.fulfilmentStatus} IN ('new', 'sent', 'received')`)]);
+}, (t) => [uniqueIndex("shop_orders_request_key").on(t.paymentRequestId), index("shop_orders_block_idx").on(t.blockId), check("shop_orders_fulfilment", sql`${t.fulfilmentStatus} IN ('new', 'sent', 'received')`),
+  check("shop_orders_quantity", sql`${t.quantity} >= 1`)]);
 
 export const invoices = pgTable("invoices", {
   id: id(),
@@ -512,6 +534,7 @@ export const invoices = pgTable("invoices", {
   ...stamps,
 }, (t) => [
   uniqueIndex("invoices_slug_key").on(t.slug),
+  index("invoices_request_idx").on(t.paymentRequestId),
   uniqueIndex("invoices_issuer_number_key").on(t.issuerUserId, t.number),
   check("invoices_status", sql`${t.status} IN ('open', 'paid', 'void')`),
   check("invoices_asset", sql`${t.assetId} IN ('ckb', 'rusd')`),
@@ -546,7 +569,7 @@ export const ledgerMembers = pgTable("ledger_members", {
   ledgerId: uuid("ledger_id").notNull().references(() => ledgers.id, { onDelete: "cascade" }),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
   ...stamps,
-}, (t) => [uniqueIndex("ledger_members_key").on(t.ledgerId, t.userId)]);
+}, (t) => [uniqueIndex("ledger_members_key").on(t.ledgerId, t.userId), index("ledger_members_user_idx").on(t.userId)]);
 
 export const ledgerEntries = pgTable("ledger_entries", {
   id: id(),
@@ -570,7 +593,8 @@ export const ledgerSettlements = pgTable("ledger_settlements", {
   amount: amount("amount").notNull(),
   paymentRequestId: uuid("payment_request_id").notNull().references(() => paymentRequests.id, { onDelete: "restrict" }),
   ...stamps,
-}, (t) => [uniqueIndex("ledger_settlements_request_key").on(t.paymentRequestId), index("ledger_settlements_ledger_idx").on(t.ledgerId)]);
+}, (t) => [uniqueIndex("ledger_settlements_request_key").on(t.paymentRequestId), index("ledger_settlements_ledger_idx").on(t.ledgerId),
+  check("ledger_settlements_amount_positive", sql`${t.amount} > 0`)]);
 
 /**
  * Who opened a story's free first chapter while it was free. Turning "first chapter free" off
@@ -743,6 +767,9 @@ export const keepsakes = pgTable("keepsakes", {
   uniqueIndex("keepsakes_request_key").on(t.paymentRequestId),
   uniqueIndex("keepsakes_spore_key").on(t.sporeId),
   index("keepsakes_creator_idx").on(t.creatorUserId),
+  index("keepsakes_status_proxy_idx").on(t.status, t.proxyReservedUntil),
+  // One mint at a time per proxy cell: two reservations of the same outpoint can't both be live (audit 05, P2-5).
+  uniqueIndex("keepsakes_live_proxy_key").on(t.proxyOutPoint).where(sql`${t.proxyOutPoint} IS NOT NULL AND ${t.status} IN ('preparing', 'minting')`),
   check("keepsakes_kind", sql`${t.kind} IN ('unlock', 'membership', 'edition')`),
   check("keepsakes_status", sql`${t.status} IN ('preparing', 'minting', 'live', 'melted', 'failed')`),
   check("keepsakes_network", sql`${t.network} IN ('dev', 'testnet', 'mainnet')`),

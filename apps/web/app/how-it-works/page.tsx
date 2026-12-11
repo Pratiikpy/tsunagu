@@ -2,19 +2,21 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { MAX_HOLD_DAYS } from "@tsunagu/core";
 import { HowItWorksArt, KeepsakeArt } from "../_landing/art/heroes";
+import { siteFacts } from "../_landing/facts";
 import { SiteCards, SitePage, SiteSection, SiteSteps } from "../_landing/SiteChrome";
 
 export const metadata: Metadata = {
-  title: "How Tsunagu works: your pocket, payments and money that waits",
-  description: "Where the money goes when someone pays on Tsunagu, what a pocket is, how held money comes back, and what happens if you lose your phone.",
+  title: "How it works: your pocket, payments and money that waits",
+  description: "Where the money goes when someone pays on Tsunagu, what a pocket is, how held money is released, what Tsunagu can and can't do with your money, and what happens if you lose your phone.",
 };
 
 /** How it works: every sentence here describes what the product does today (README, ADR-3, 4, 14, 50). */
 export default function HowItWorks() {
+  const { receiveLimit } = siteFacts();
   return (
     <SitePage current="/how-it-works" kicker="How it works" tate="しくみ" art={<HowItWorksArt />}
-      title="Your money goes straight to you, and nobody holds it in between"
-      lede="Tsunagu is one page where people pay you. The payment moves from their pocket to yours over the Fiber Network, in seconds, with a tiny fee. Here is what happens underneath.">
+      title="Nobody holds your money on the way"
+      lede="Tsunagu is one page where people pay you. Each payment moves from their pocket to yours over the Fiber Network, usually in a few seconds, with a small fee. Here is what happens underneath, including what Tsunagu can and can't do.">
 
       <SiteSection id="pocket" title="Everyone has a pocket" tate="おさいふ"
         intro="A pocket is where your money lives on Tsunagu. It belongs to you, not to Tsunagu.">
@@ -22,7 +24,7 @@ export default function HowItWorks() {
           { title: "Opened with your face or fingerprint", mark: "鍵", bg: "var(--sakura-light)",
             body: "Your pocket opens with a passkey, the same screen lock you already use. There is no seed phrase to write down and no password to forget." },
           { title: "The keys stay on your device", mark: "守", bg: "var(--matcha-light)",
-            body: "The part that signs payments runs inside your browser. Tsunagu's server shows your page and keeps receipts, but it cannot move anyone's money." },
+            body: "The part that signs payments runs inside your browser, so Tsunagu can't spend your money. Its server shows your page and keeps receipts. Its hub passes payments along, and can close a pocket's channel; the money in it then waits on chain for a safety delay until your pocket signs it home." },
           { title: "Take it out any time", mark: "出", bg: "var(--yuzu-light)",
             body: <p>Everything in your pocket can go back to your own CKB wallet whenever you like, from <Link href="/pocket/out">Take money out</Link>.</p> },
         ]} />
@@ -34,7 +36,7 @@ export default function HowItWorks() {
           { title: "Their pocket pays yours", body: "The payment travels over Fiber, a payment network on the CKB blockchain, from their pocket to yours through Tsunagu's hub. It usually lands in a few seconds." },
           { title: "You both get a receipt", body: "The receipt says what was paid, what it was worth at that moment, and what reached you. Every number on it is read from the network, not typed in by anyone." },
         ]} />
-        <p className="site-note"><strong>If you're away when someone pays:</strong> the payment waits at the hub for you instead of failing. You'll see it under Money as waiting, and it lands the next time you open your pocket.</p>
+        <p className="site-note"><strong>If you're away when someone pays:</strong> the payment waits at the hub for a while instead of failing. You'll see it under Money as waiting, and it lands if you open your pocket before it expires, an hour for most payments. After that it's released back to the payer. A <Link href="/help#paying">helper</Link> on a computer can take payments while your phone is off.</p>
       </SiteSection>
 
       <SiteSection id="waits" title="Money that waits" tate="あんしん"
@@ -70,6 +72,7 @@ export default function HowItWorks() {
       <SiteSection id="honest" title="What's real today" tate="ほんと">
         <div className="site-prose">
           <p>Tsunagu runs on Fiber&apos;s public test network while Fiber prepares its main network, so the CKB on it is test money. Every flow on this site has been run end to end there or on a local network, and the results are written down in the project&apos;s test records.</p>
+          {receiveLimit && <p data-testid="receive-limit">{receiveLimit}</p>}
         </div>
       </SiteSection>
     </SitePage>

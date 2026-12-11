@@ -39,8 +39,8 @@ export default async function HeldPage() {
           <Link key={w.id} href={`/${w.handle}`} className="card press" style={{ textDecoration: "none", color: "var(--ink)", gap: 6 }} data-testid="waiting-item">
             <div className="kv"><strong style={{ textAlign: "left" }}>{w.what}</strong><span className="display">{formatAmount(BigInt(w.amount), w.assetId)}</span></div>
             <span className="stamp" style={{ alignSelf: "flex-start" }}>On its way</span>
-            <span className="sub">Waits for {w.creator} to come online, then turns Paid by itself</span>
-            {w.returnsAt && <span className="sub">Else back by itself <LocalTime iso={w.returnsAt} /></span>}
+            <span className="sub">Waits for {w.creator} to come online, then turns Paid when they accept it</span>
+            {w.returnsAt && <span className="sub">Released back to you if not accepted by <LocalTime iso={w.returnsAt} /></span>}
           </Link>
         ))}
         {count === 0 && <div className="card"><p className="lead" style={{ margin: 0 }}>Nothing is held right now.</p></div>}
@@ -49,10 +49,10 @@ export default async function HeldPage() {
             <div className="kv"><strong style={{ textAlign: "left" }}>{h.title}</strong><span className="display">{formatAmount(BigInt(h.paid), h.assetId)}</span></div>
             <span className="stamp" style={{ alignSelf: "flex-start" }}>{h.status === "held" ? "Held" : "On its way"}</span>
             <span className="sub">{h.kind === "goal" ? `${h.joined} supporter${h.joined === 1 ? "" : "s"} · waits for the goal to be reached` : h.kind === "ask" ? "Waits for an answer" : `${h.joined} of ${h.target} joined · waits for ${h.target} people to join`}</span>
-            <span className="sub">Else back by itself <LocalTime iso={new Date(Date.parse(h.deadline)).toISOString()} /></span>
+            <span className="sub">Else released back <LocalTime iso={new Date(Date.parse(h.deadline)).toISOString()} /></span>
           </Link>
         ))}
-        <p className="hint">Every deadline is at most {MAX_HOLD_DAYS} days away. Money not used by its deadline comes back by itself.</p>
+        <p className="hint">Every deadline is at most {MAX_HOLD_DAYS} days away. Money not used by its deadline is released back to whoever paid.</p>
       </main>
     </div>
   );

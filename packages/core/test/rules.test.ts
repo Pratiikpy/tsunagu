@@ -5,7 +5,7 @@ import { describe, expect, test } from "vitest";
 // @ts-expect-error -- a plain Node script with no types; the test only calls its exported functions.
 import { appRouteSegments } from "../../../scripts/app-routes.mjs";
 import { APP_ROUTE_SEGMENTS } from "../src/app-routes.js";
-import { holdFinalExpiryDelta, lockTimes, MAX_HOLD_DEADLINE_MS, MAX_TLC_EXPIRY_LIMIT_MS, RESERVED_HANDLES, suggestHandle, TRAMPOLINE_MARGIN_MS, validateGroupOrder, validateHandle, validateMessage, MAX_OPEN_HOLDS_PER_CREATOR } from "../src/rules.js";
+import { holdFinalExpiryDelta, lockTimes, MAX_HOLD_DEADLINE_MS, MAX_TLC_EXPIRY_LIMIT_MS, RESERVED_HANDLES, suggestHandle, TRAMPOLINE_MARGIN_MS, validateGroupOrder, validateHandle, validateMessage, MAX_OPEN_HOLDS_PER_CREATOR, HUB_CONTRIBUTIONS_PER_ACCOUNT, hubContributionAllowed } from "../src/rules.js";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -77,9 +77,9 @@ describe("group order", () => {
   test("a reasonable order passes", () => {
     expect(validateGroupOrder(base)).toEqual({ ok: true });
   });
-  test("target 2–500", () => {
+  test("target 2–60: no more places than a pocket can hold at once (audit 05, P2-16)", () => {
     expect(validateGroupOrder({ ...base, target: 1 }).ok).toBe(false);
-    expect(validateGroupOrder({ ...base, target: 501 }).ok).toBe(false);
+    expect(validateGroupOrder({ ...base, target: MAX_OPEN_HOLDS_PER_CREATOR + 1 }).ok).toBe(false);
   });
   test("deadline 1 hour to 12 days ahead", () => {
     expect(validateGroupOrder({ ...base, deadlineMs: NOW + HOUR - 1 }).ok).toBe(false);
@@ -153,5 +153,18 @@ describe("trampoline margin on a release hub", () => {
   });
   test("the longest hold still fits Fiber's 14-day cap with the margin", () => {
     expect(MAX_HOLD_DEADLINE_MS + 24 * 3_600_000 + TRAMPOLINE_MARGIN_MS).toBeLessThanOrEqual(MAX_TLC_EXPIRY_LIMIT_MS);
+  });
+});
+
+describe("hub liquidity caps (audit 06, M3)", () => {
+  test("an account gets the hub's tokens for its main pocket and its helper, not a third time in the window", () => {
+    expect(hubContributionAllowed({ accountRecent: 0, lastDay: 0, perDay: 40 })).toBe(true);
+    expect(hubContributionAllowed({ accountRecent: 1, lastDay: 0, perDay: 40 })).toBe(true);
+    expect(hubContributionAllowed({ accountRecent: HUB_CONTRIBUTIONS_PER_ACCOUNT, lastDay: 0, perDay: 40 })).toBe(false);
+  });
+  test("a crowd of new accounts stops at the day's cap", () => {
+    expect(hubContributionAllowed({ accountRecent: 0, lastDay: 39, perDay: 40 })).toBe(true);
+    expect(hubContributionAllowed({ accountRecent: 0, lastDay: 40, perDay: 40 })).toBe(false);
+    expect(hubContributionAllowed({ accountRecent: 0, lastDay: 0, perDay: 0 })).toBe(false);
   });
 });

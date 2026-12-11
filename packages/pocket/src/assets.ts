@@ -8,6 +8,8 @@
  * that settlement after a force-close can always be funded, also by the recovery kit on a new phone.
  */
 
+import { networkProfile, type PocketChain } from "./network.js";
+
 export interface Script { code_hash: string; hash_type: string; args: string }
 
 /** One contract cell a token's type script needs, as the hub's `udt_whitelist` lists it. */
@@ -122,9 +124,10 @@ export async function trustedAssetsJson(assets: readonly PocketAsset[], ckb: (me
 /** The testnet's secp256k1 sighash dep group (the fee reserve's lock). */
 export const TESTNET_SIGHASH_DEP = { out_point: { tx_hash: "0xf8de3bb47d055cdf460d93a2a6e1b05f7432f9777c8c474abf4eec1d4aee5d37", index: "0x0" }, dep_type: "dep_group" } as const;
 
-/** The sighash dep group as a CKB JSON cell dep: on the dev chain, genesis's second transaction. */
-export async function sighashDep(chain: "dev" | "testnet", ckb: (method: string, params: unknown[]) => Promise<unknown>): Promise<{ out_point: { tx_hash: string; index: string }; dep_type: string }> {
-  if (chain === "testnet") return TESTNET_SIGHASH_DEP;
+/** The sighash dep group as a CKB JSON cell dep: pinned per network; on the dev chain, genesis's second transaction. */
+export async function sighashDep(chain: PocketChain, ckb: (method: string, params: unknown[]) => Promise<unknown>): Promise<{ out_point: { tx_hash: string; index: string }; dep_type: string }> {
+  const pinned = networkProfile(chain).deployment;
+  if (pinned) return { out_point: { tx_hash: pinned.sighashDepGroup, index: "0x0" }, dep_type: "dep_group" };
   const genesis = (await ckb("get_block_by_number", ["0x0"])) as { transactions: Array<{ hash: string }> };
   const group = genesis.transactions[1]?.hash;
   if (!group) throw new Error("The dev chain's genesis has no dep group");

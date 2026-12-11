@@ -18,6 +18,8 @@ export interface CampaignFacts {
   readonly holdsPaid: number;
   readonly holdsSettling: number;
   readonly holdsFailedToSettle: number;
+  /** Holds whose money was committed and then went back to the payer (refunded, failed, expired). */
+  readonly holdsReturned?: number;
   /** During closing: holds not yet cancelled back to their payers. */
   readonly holdsOpen: number;
 }
@@ -40,7 +42,11 @@ export function nextCampaignState(current: CampaignState, f: CampaignFacts): Cam
       if (f.holdsSettling === 0 && f.holdsFailedToSettle > 0) return "partial";
       return current;
     case "closing":
-      return f.holdsOpen === 0 ? "refunded" : "closing";
+      if (f.holdsOpen > 0) return "closing";
+      // Money taken while closing (a confirm that raced the deadline) is never reported as refunded:
+      // the order reads complete, or partial when some holds went back (audit 05, P1-4).
+      if (f.holdsPaid > 0) return (f.holdsReturned ?? 0) > 0 ? "partial" : "complete";
+      return "refunded";
   }
 }
 

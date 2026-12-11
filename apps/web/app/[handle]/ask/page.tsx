@@ -1,3 +1,4 @@
+import { blockMetadata } from "@/lib/page-previews";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
@@ -13,9 +14,9 @@ import { hasPocket } from "@/lib/fan";
 
 type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ b?: string }> };
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const c = await findCreator((await params).handle);
-  return { title: c ? `Request from ${c.name}` : "Not found" };
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+  const [{ handle }, { b: ref }] = await Promise.all([params, searchParams]);
+  return blockMetadata(handle, ref, "ask");
 }
 
 /** Times of a booking block nobody holds now (the same rule the server applies when booking). */

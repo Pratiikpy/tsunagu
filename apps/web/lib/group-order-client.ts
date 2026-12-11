@@ -25,7 +25,7 @@ async function post<T>(path: string, body: unknown, headers: Record<string, stri
   return j;
 }
 
-export interface NewOrder { title: string; description: string; unitPrice: bigint; target: number; deadlineMs: number; asset?: AssetId }
+export interface NewOrder { title: string; description: string; unitPrice: bigint; target: number; deadlineMs: number; asset?: AssetId; /** What she asks each joiner (ADR-192). */ join?: { options: string[]; optionLabel: string; contactPrompt: string; maxPerJoiner: number } }
 export interface NewGoal { title: string; description: string; targetAmount: bigint; minShare: bigint; deadlineMs: number; asset?: AssetId }
 
 
@@ -45,7 +45,7 @@ export async function startGroupOrder(pocket: Pocket, order: NewOrder): Promise<
  * Join: make a secret on this device, seal it into a pledge bound to this order, send the hash and
  * pledge (never the secret), then pay the creator's hold invoice as a hold until the deadline.
  */
-export async function joinGroupOrder(pocket: Pocket, campaignId: string, honest = true, amount?: bigint): Promise<{ id: string; status: string }> {
+export async function joinGroupOrder(pocket: Pocket, campaignId: string, honest = true, amount?: bigint, details?: { quantity: number; option?: string | null; contact?: string | null }): Promise<{ id: string; status: string }> {
   const view = (await (await fetch(`/api/campaigns/${campaignId}`)).json()) as { terms?: unknown; error?: string };
   if (!view.terms) throw new PersonError(view.error ?? "This order can't be joined right now");
   const wasm = await loadWasm();
@@ -54,7 +54,7 @@ export async function joinGroupOrder(pocket: Pocket, campaignId: string, honest 
   const make = honest ? wasm.fanCreatePledge : (wasm as unknown as { fanCreateBadPledge: (t: string) => string }).fanCreateBadPledge;
   const made = JSON.parse(make(JSON.stringify(view.terms))) as { payment_hash: string; pledge: unknown };
   const join = await post<{ id: string; invoice: string; paymentHash: string; price: string; deadlineMs: number; finalExpiryDeltaMs: number; assetId?: AssetId }>(
-    `/api/campaigns/${campaignId}/join`, { pledge: made.pledge, paymentHash: `0x${made.payment_hash}`, ...(amount ? { amount: amount.toString() } : {}) }, { "idempotency-key": crypto.randomUUID() });
+    `/api/campaigns/${campaignId}/join`, { pledge: made.pledge, paymentHash: `0x${made.payment_hash}`, ...(amount ? { amount: amount.toString() } : {}), ...(details ?? {}) }, { "idempotency-key": crypto.randomUUID() });
   try {
     const sent = await pocket.pay(join.invoice, join.paymentHash, BigInt(join.price), { deadlineMs: join.deadlineMs, hashAlgorithm: "sha256", finalExpiryDeltaMs: join.finalExpiryDeltaMs }, FOLLOW_MS,
       payingChannel(pocket, join.assetId ?? "ckb"));

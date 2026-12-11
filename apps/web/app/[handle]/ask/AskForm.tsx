@@ -51,10 +51,10 @@ export function AskForm({ handle, name, blockId, title, price, asset, days, kind
   const ready = check.ok && (kind !== "booking" || slotAt !== null);
   const max = kind === "commission" ? BRIEF_MAX : QUESTION_MAX;
   const words = kind === "booking"
-    ? { field: "Anything to know before? (optional)", sending: "Booking your time…", lead: `A ${sessionMinutes}-minute session with ${name}. ${cost}.`, button: `Hold ${cost} and book`, paidWhen: `${name} is paid once the session has happened.`, back: "If it doesn't happen, or isn't marked done within a day, it comes back by itself." }
+    ? { field: "Anything to know before? (optional)", sending: "Booking your time…", lead: `A ${sessionMinutes}-minute session with ${name}. ${cost}.`, button: `Hold ${cost} and book`, paidWhen: `${name} is paid once the session has happened.`, back: "If it doesn't happen, or isn't marked done within a day, it is released back to you; your pocket takes it in the next time you open Tsunagu." }
     : kind === "commission"
-      ? { field: "Describe what you'd like", sending: "Sending your request…", lead: `${name} makes it and delivers it here. ${cost}.`, button: `Hold ${cost} and request`, paidWhen: `${name} is paid only on delivery.`, back: `Not delivered in ${days} day${days === 1 ? "" : "s"}? It comes back by itself.` }
-      : { field: "Your question", sending: "Sending your question…", lead: `${name} replies in writing. ${cost} a question.`, button: `Hold ${cost} and ask`, paidWhen: `${name} is paid only after answering.`, back: `No answer in ${days} day${days === 1 ? "" : "s"}? It comes back by itself.` };
+      ? { field: "Describe what you'd like", sending: "Sending your request…", lead: `${name} makes it and delivers it here. ${cost}.`, button: `Hold ${cost} and request`, paidWhen: `${name} is paid only on delivery.`, back: `Not delivered in ${days} day${days === 1 ? "" : "s"}? It is released back to you; your pocket takes it in the next time you open Tsunagu.` }
+      : { field: "Your question", sending: "Sending your question…", lead: `${name} replies in writing. ${cost} a question.`, button: `Hold ${cost} and ask`, paidWhen: `${name} is paid only after answering.`, back: `No answer in ${days} day${days === 1 ? "" : "s"}? It is released back to you; your pocket takes it in the next time you open Tsunagu.` };
 
   async function handleAsk() {
     // A request saved by an earlier try whose hold didn't happen is held again, not asked twice;

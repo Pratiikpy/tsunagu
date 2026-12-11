@@ -1,8 +1,13 @@
 import { addDaysKey, assetOf, dayKeyIn, formatAmount, goesBackSoon, HOLD_SOON_MS, notifyDecision, notifyPrefsFromJson, RENEW_OPENS_MS, savedTimeZone, WAITING_SOON_MS } from "@tsunagu/core";
-import { asks, blocks, campaigns, invoices, memberships, messages, notificationLog, paymentRequests, pushSubscriptions, receipts, users, type schema } from "@tsunagu/db";
+import { asks, blocks, campaigns, invoices, memberships, messages, notificationLog, paymentRequests, pockets, pushSubscriptions, receipts, users, type schema } from "@tsunagu/db";
 import { aliasedTable, and, between, eq, gt, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { generateRequestDetails } from "web-push";
+import { fanDue, recordActivity, type FanKind } from "./fan.js";
+import { EMAIL_KINDS, emailTransport, notificationEmail, sendEmail, verifiedEmails } from "./email.js";
+
+export * from "./fan.js";
+export * from "./email.js";
 
 /** Consecutive failed sends after which a push subscription is dropped. */
 export const MAX_PUSH_FAILURES = 10;
@@ -29,7 +34,7 @@ export interface PushMessage {
 }
 
 export type NotificationKind = "payment.waiting" | "payment.expiring" | "sale.new" | "request.new" | "request.closing" | "request.delivered" | "membership.renew"
-  | "order.filled" | "order.closing" | "supporters.daily" | "test";
+  | "order.filled" | "order.closing" | "supporters.daily" | "pocket.signin" | FanKind | "test";
 
 export interface Due {
   readonly userId: string;
@@ -77,6 +82,9 @@ export function webPushSender(vapid: { subject: string; publicKey: string; priva
 
 /** Events older than this are never notified (a new deployment does not replay history). */
 // 9 hours: long enough that a push held through quiet hours (up to 8 h) is still found in the morning.
+/** A pocket whose sign-in lapses within this is reminded to open (the pocket itself renews a week ahead). */
+export const SIGNIN_RENEW_AHEAD_MS = 7 * 24 * 3_600_000;
+
 export const NOTIFY_LOOKBACK_MS = 9 * 3_600_000;
 const KIND_WORD: Record<string, string> = { question: "question", commission: "commission", booking: "booking" };
 
@@ -137,6 +145,7 @@ function waitingWhat(w: { purpose: string; kind: string; title: string | null; a
     case "goal": return `held ${sent} for ${w.title ?? "your goal"}`;
     case "ask": return `held ${sent} for ${w.askKind === "commission" ? "a commission" : w.askKind === "booking" ? "a booking" : "a question"}`;
     case "tip": return `sent you a ${sent} treat`;
+    case "refund": return `is refunding you ${sent}`;
     default: return w.kind === "hold" ? `held ${sent} for ${w.title ?? "you"}` : `sent you ${sent}`;
   }
 }
@@ -281,6 +290,23 @@ export async function dueNotifications(db: Db, now: Date): Promise<Due[]> {
     });
   }
 
+  // A pocket's sign-in to the hub (its tenant token, 30 days) lapses within a week. Only the pocket
+  // can renew it, with a fresh proof from its own key, and it does so whenever it is opened; a
+  // pocket nobody opens is reminded once per token, while there is still time (audit 09 P1-6).
+  const lapsing = await db.select({ id: pockets.id, userId: pockets.userId, role: pockets.role, expiresAt: pockets.tokenExpiresAt })
+    .from(pockets).where(and(eq(pockets.status, "active"), between(pockets.tokenExpiresAt, now, new Date(now.getTime() + SIGNIN_RENEW_AHEAD_MS))));
+  for (const p of lapsing) {
+    const expiresAt = p.expiresAt as Date;
+    out.push({
+      userId: p.userId, kind: "pocket.signin", subject: `${p.id}:${expiresAt.toISOString()}`,
+      message: {
+        title: p.role === "helper" ? "Open your Tsunagu helper to keep it signed in" : "Open your pocket to keep it signed in",
+        body: `Its sign-in to the network renews when you open it, and lapses ${inAbout(expiresAt.getTime() - now.getTime())} otherwise. Your money is safe either way.`,
+        url: p.role === "helper" ? "/helper" : "/pocket", tag: `signin-${p.id}`,
+      },
+    });
+  }
+
   // Once a day: how many supporters left a public note yesterday, "yesterday" being the creator's
   // own day in her saved zone (QA area F, finding 4). The push opens her thank-you wall (finding 13).
   // Two days back covers every zone's yesterday (UTC−12 to UTC+14).
@@ -301,6 +327,8 @@ export async function dueNotifications(db: Db, now: Date): Promise<Due[]> {
       message: { title: `${s.n} ${s.n === 1 ? "supporter" : "supporters"} left you a note yesterday`, body: "See them on your thank-you wall.", url: s.handle ? `/${s.handle}/wall` : "/home/supporters", tag: "supporters" },
     });
   }
+  // What happened to the money of people who paid (ADR-194).
+  out.push(...(await fanDue(db, now, since)));
   return out;
 }
 
@@ -402,11 +430,17 @@ export interface RunSummary {
  */
 export async function runNotifications(db: Db, send: Sender, now = new Date(), onError?: (error: unknown) => void): Promise<RunSummary> {
   const due = await dueNotifications(db, now);
+  // Every due notification is also kept in the person's activity list, sent or not (ADR-194).
+  await recordActivity(db, due).catch((e: unknown) => onError?.(e));
   // Each person's preferences decide: send now, hold for quiet hours (a later run), or not at all.
   const ids = [...new Set(due.map((d) => d.userId))];
   const prefRows = ids.length ? await db.select({ id: users.id, prefs: users.notifyPrefs }).from(users).where(inArray(users.id, ids)) : [];
   const prefsOf = new Map(prefRows.map((r) => [r.id, notifyPrefsFromJson(r.prefs)]));
   let sent = 0, retrying = 0, failed = 0, muted = 0;
+  // Email as well as push, for people who added and verified an address (ADR-196); off unless configured.
+  const mail = emailTransport();
+  const addresses = mail ? await verifiedEmails(db, ids) : new Map<string, string>();
+  const origin = (process.env.RP_ORIGIN ?? "").replace(/\/+$/, "");
   for (const d of due) {
     const decision = notifyDecision(prefsOf.get(d.userId) ?? notifyPrefsFromJson(null), d.kind, now);
     if (decision === "later") continue;
@@ -419,6 +453,9 @@ export async function runNotifications(db: Db, send: Sender, now = new Date(), o
     const claimed = await claim(db, d, now);
     if (!claimed) continue;
     const r = await deliverDetailed(db, send, d.userId, d.message, onError);
+    // Once per notification: on its first attempt only, never on a push retry.
+    const to = addresses.get(d.userId);
+    if (to && claimed.attempts === 1 && EMAIL_KINDS.has(d.kind)) await sendEmail(db, mail, { userId: d.userId, to, ...notificationEmail(origin, d.message) }, onError);
     const retry = r.sent === 0 && r.transient > 0 && claimed.attempts < MAX_PUSH_ATTEMPTS;
     const outcome = r.sent > 0 ? "sent" : r.devices === 0 ? "no_device" : retry ? "retry" : "failed";
     await db.update(notificationLog).set({ delivered: r.sent, outcome, retryAt: retry ? new Date(now.getTime() + retryDelayMs(claimed.attempts)) : null, updatedAt: now })

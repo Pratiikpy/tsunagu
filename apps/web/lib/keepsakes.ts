@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { ccc } from "@ckb-ccc/core";
 import { spore } from "@ckb-ccc/spore";
 import { packRawSporeData } from "@ckb-ccc/spore/advanced";
-import { and, asc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import {
   assetOf, encodeKeepsakeContent, keepsakeCapacity, keepsakeProportionate, paidInShannons, keepsakeChallengeMessage, keepsakeChallengeProblem, keepsakeItemDescriptor,
   KEEPSAKE_CHALLENGE_TTL_MS, KEEPSAKE_CONTENT_TYPE, nextPeriodEnd, sha256Hex, shopConfigFromJson, unlockConfigFromJson, type KeepsakeKind,
@@ -228,18 +228,24 @@ async function sendIssuerTx(cfg: ServerConfig, tx: ccc.Transaction): Promise<str
   return serverClient(cfg).sendTransaction(await issuer.signTransaction(tx));
 }
 
-/** Set a free proxy cell aside for one mint; refills the pool when it has run dry. */
-async function reserveProxy(cfg: ServerConfig): Promise<string | null> {
+/**
+ * Set a free proxy cell aside for one mint, refilling the pool when it has run dry, and record the
+ * reservation (`record`) before the issuer lock is released (audit 05, P2-5): two mints can no
+ * longer be handed the same cell. Reservations that ran out first give their cells back.
+ */
+async function reserveProxy<T>(cfg: ServerConfig, record: (proxy: string) => Promise<T>): Promise<T | null> {
   return withIssuerLock(async () => {
+    await db.update(keepsakes).set({ proxyOutPoint: null })
+      .where(and(eq(keepsakes.status, "preparing"), isNotNull(keepsakes.proxyOutPoint), lte(keepsakes.proxyReservedUntil, new Date())));
     const free = await freeProxies(cfg);
-    if (free[0]) return outPointText(free[0].outPoint);
+    if (free[0]) return record(outPointText(free[0].outPoint));
     await fundIssuer(cfg, PROXY_CAPACITY * BigInt(POOL_TARGET) + 100_000_000n);
     const tx = ccc.Transaction.from({});
     addProxyOutputs(tx, await issuerLock(cfg), POOL_TARGET);
     await sendIssuerTx(cfg, tx);
     // The new cells are in CCC's cache at once (the node takes a transaction spending them).
     const again = await freeProxies(cfg);
-    return again[0] ? outPointText(again[0].outPoint) : null;
+    return again[0] ? record(outPointText(again[0].outPoint)) : null;
   });
 }
 
@@ -488,18 +494,21 @@ export async function prepareMint(slug: string, userId: string, buyerLockLike: u
   const capacity = keepsakeCapacity(ccc.bytesFrom(buyerLock.args).length, content.length);
   if (!(await proportionate(r.req, capacity))) throw new KeepsakeError(400, "This keepsake would lock more CKB than the purchase cost, so it isn't offered for it.");
 
-  const proxy = await reserveProxy(cfg);
-  if (!proxy) return null;
   const reservedUntil = new Date(Date.now() + RESERVE_MS);
-  const values = {
-    paymentRequestId: r.req.id, ownerUserId: userId, creatorUserId: r.req.payeeUserId, kind: r.kind, network: cfg.chain.network, status: "preparing",
-    content: ccc.hexFrom(content), itemDescriptor: descriptor, capacity, buyerLock: scriptJson(buyerLock), proxyOutPoint: proxy, proxyReservedUntil: reservedUntil,
-    sporeId: null, mintTxHash: null, secretCiphertext, validUntil: validUntil ?? null,
-  };
-  // Only a row still being prepared (or one whose mint failed) is replaced: never a sent mint.
-  const [row] = await db.insert(keepsakes).values(values).onConflictDoUpdate({
-    target: keepsakes.paymentRequestId, set: values, where: inArray(keepsakes.status, ["preparing", "failed"]),
-  }).returning({ id: keepsakes.id });
+  const reserved = await reserveProxy(cfg, async (proxy) => {
+    const values = {
+      paymentRequestId: r.req.id, ownerUserId: userId, creatorUserId: r.req.payeeUserId, kind: r.kind, network: cfg.chain.network, status: "preparing",
+      content: ccc.hexFrom(content), itemDescriptor: descriptor, capacity, buyerLock: scriptJson(buyerLock), proxyOutPoint: proxy, proxyReservedUntil: reservedUntil,
+      sporeId: null, mintTxHash: null, secretCiphertext, validUntil: validUntil ?? null,
+    };
+    // Only a row still being prepared (or one whose mint failed) is replaced: never a sent mint.
+    const [kept] = await db.insert(keepsakes).values(values).onConflictDoUpdate({
+      target: keepsakes.paymentRequestId, set: values, where: inArray(keepsakes.status, ["preparing", "failed"]),
+    }).returning({ id: keepsakes.id });
+    return { row: kept, proxy };
+  });
+  if (!reserved) return null;
+  const { row, proxy } = reserved;
   if (!row) throw new KeepsakeError(409, "This receipt is already being kept on chain.");
   return {
     keepsakeId: row.id, contentType: KEEPSAKE_CONTENT_TYPE, content: ccc.hexFrom(content), clusterId, proxyOutPoint: proxy,
@@ -554,17 +563,31 @@ export async function finishMint(slug: string, userId: string, rawTx: unknown): 
     if (e instanceof KeepsakeTxError) throw new KeepsakeError(400, `Tsunagu didn't sign it: ${e.message}`);
     throw e;
   }
-  const [claimed] = await db.update(keepsakes).set({ status: "minting", sporeId })
+  // The mint's hash is known before it is sent (witnesses don't change it) and is stored with the
+  // claim (audit 05, P2-6): a crash or a timed-out send still leaves a row the chain can settle.
+  const signed = await issuerOf(cfg).signOnlyTransaction(tx);
+  const expected = signed.hash();
+  const [claimed] = await db.update(keepsakes).set({ status: "minting", sporeId, mintTxHash: expected, lastTxHash: expected, lastAction: "mint" })
     .where(and(eq(keepsakes.id, row.id), eq(keepsakes.status, "preparing"), eq(keepsakes.proxyOutPoint, row.proxyOutPoint))).returning({ id: keepsakes.id });
   if (!claimed) throw new KeepsakeError(409, "This receipt is already being kept on chain.");
   let hash: string;
   try {
-    hash = await client.sendTransaction(await issuerOf(cfg).signOnlyTransaction(tx));
+    hash = await client.sendTransaction(signed);
   } catch (e) {
-    await db.update(keepsakes).set({ status: "preparing", sporeId: null }).where(eq(keepsakes.id, row.id));
-    throw chainRefusal(e);
+    // Sent anyway (the answer was lost)? Then it stays minting and refresh() follows the chain.
+    // Only a send the chain never took is undone.
+    const s = await txStatus(cfg, expected);
+    if (s !== "committed" && s !== "pending") {
+      await db.update(keepsakes).set({ status: "preparing", sporeId: null, mintTxHash: null, lastTxHash: null, lastAction: null })
+        .where(and(eq(keepsakes.id, row.id), eq(keepsakes.status, "minting")));
+      throw chainRefusal(e);
+    }
+    hash = expected;
   }
-  await db.update(keepsakes).set({ mintTxHash: hash, lastTxHash: hash, lastAction: "mint" }).where(eq(keepsakes.id, row.id));
+  if (hash !== expected) {
+    log.error("keepsake_hash_mismatch", { keepsakeId: row.id, expected, sent: hash });
+    await db.update(keepsakes).set({ mintTxHash: hash, lastTxHash: hash }).where(eq(keepsakes.id, row.id));
+  }
   await db.insert(keepsakeEvents).values({ keepsakeId: row.id, action: "mint", txHash: hash, holderArgs: buyerLock.args, userId });
   return { keepsakeId: row.id, sporeId, txHash: hash };
 }

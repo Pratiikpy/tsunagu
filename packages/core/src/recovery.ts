@@ -31,6 +31,8 @@ export interface ChannelSettlement {
   readonly arrived: bigint;
   /** Settlement transactions found so far, after the commitment. */
   readonly steps: number;
+  /** The transactions that paid `destination` (the on-chain proof of what arrived), oldest first. */
+  readonly paidBy: readonly string[];
 }
 
 type Tx = { inputs: Array<{ previous_output: { tx_hash: string; index: string } }>; outputs: Array<{ capacity: string; lock: ChainScript; type: ChainScript | null }>; outputs_data: string[] };
@@ -79,10 +81,11 @@ export async function settlementOf(rpc: CkbRpc, commitmentTxHash: string, destin
     return cache.get(key) ?? null;
   };
   const commitment = await getTx(commitmentTxHash);
-  if (!commitment) return { complete: false, arrived: 0n, steps: 0 };
+  if (!commitment) return { complete: false, arrived: 0n, steps: 0, paidBy: [] };
   const first = commitment.outputs[0];
   if (commitment.outputs.length !== 1 || !first || (first.lock.args.length - 2) / 2 < COMMITMENT_PREFIX_BYTES) {
-    return { complete: true, arrived: paidTo(commitment, destination, udt), steps: 0 };
+    const paid = paidTo(commitment, destination, udt);
+    return { complete: true, arrived: paid, steps: 0, paidBy: paid > 0n ? [commitmentTxHash.toLowerCase()] : [] };
   }
   const prefix: ChainScript = { ...first.lock, args: first.lock.args.slice(0, 2 + COMMITMENT_PREFIX_BYTES * 2).toLowerCase() };
   const carriesOn = (tx: Tx) => {
@@ -103,6 +106,7 @@ export async function settlementOf(rpc: CkbRpc, commitmentTxHash: string, destin
 
   let current = { tx_hash: commitmentTxHash.toLowerCase(), index: 0 };
   let arrived = 0n;
+  const paidBy: string[] = [];
   for (let steps = 0; steps < MAX_SETTLEMENT_STEPS; steps++) {
     let next: { hash: string; tx: Tx } | null = null;
     for (const hash of spenders) {
@@ -110,12 +114,14 @@ export async function settlementOf(rpc: CkbRpc, commitmentTxHash: string, destin
       if (tx?.inputs.some((i) => i.previous_output.tx_hash.toLowerCase() === current.tx_hash && Number(i.previous_output.index) === current.index)) { next = { hash, tx }; break; }
     }
     // Nothing has spent the current cell yet: it is still live, waiting for its next step.
-    if (!next) return { complete: false, arrived, steps };
-    arrived += paidTo(next.tx, destination, udt);
-    if (!carriesOn(next.tx)) return { complete: true, arrived, steps: steps + 1 };
+    if (!next) return { complete: false, arrived, steps, paidBy };
+    const paid = paidTo(next.tx, destination, udt);
+    arrived += paid;
+    if (paid > 0n) paidBy.push(next.hash.toLowerCase());
+    if (!carriesOn(next.tx)) return { complete: true, arrived, steps: steps + 1, paidBy };
     current = { tx_hash: next.hash.toLowerCase(), index: 0 };
   }
-  return { complete: false, arrived, steps: MAX_SETTLEMENT_STEPS };
+  return { complete: false, arrived, steps: MAX_SETTLEMENT_STEPS, paidBy };
 }
 
 /**
@@ -175,4 +181,20 @@ export function reserveTopUp(reason: string): bigint {
   const missing = m ? BigInt(m[1] as string) : 0n;
   const wholeCkb = ((missing + 99_999_999n) / 100_000_000n) * 100_000_000n;
   return wholeCkb > RESERVE_TOP_UP ? wholeCkb : RESERVE_TOP_UP;
+}
+
+/**
+ * How far one recovery-kit save may move the version ahead of the saved one. The pocket counts a save
+ * before it is acknowledged, so a few failed saves leave gaps; a version far ahead would refuse every
+ * later honest save, which is how a stolen session could destroy the backup (audit 06, M2).
+ */
+export const MAX_KIT_VERSION_STEP = 64;
+
+/** Why a kit version is refused against the stored one (null: no kit yet), or null when it is accepted. */
+export function kitVersionRefusal(stored: number | null, next: number): string | null {
+  if (!Number.isSafeInteger(next) || next < 0) return "Malformed backup";
+  const floor = stored ?? 0;
+  if (stored !== null && next <= stored) return "A newer backup is already saved";
+  if (next > floor + MAX_KIT_VERSION_STEP) return "This backup's version is too far ahead of the saved one";
+  return null;
 }

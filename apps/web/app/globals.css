@@ -77,6 +77,8 @@ ul.points li { display: flex; align-items: center; gap: 12px; font-size: 14.5px;
 .page-name { margin: 6px 0 0; font-family: var(--font-display); font-weight: 400; font-size: 23px; line-height: 1.1; text-align: center; overflow-wrap: anywhere; }
 .page-link { margin: -2px 0 0; font-size: 13px; font-weight: 900; color: var(--sub); text-align: center; overflow-wrap: anywhere; }
 .page-bio { margin: 0; font-size: 13.5px; font-weight: 700; text-align: center; padding: 0 10px; line-height: 1.4; }
+.page-record { margin: 4px 0 0; font-size: 12.5px; font-weight: 700; text-align: center; padding: 0 10px; line-height: 1.5; color: var(--sub); }
+.page-record .pill { font-size: 11px; vertical-align: 1px; margin-right: 4px; }
 .page-blocks { display: flex; flex-direction: column; gap: 12px; padding: 16px 20px 28px; }
 .block-row { min-height: 54px; border-radius: 20px; background: var(--white); border: var(--outline); box-shadow: var(--s1); display: flex; align-items: center; gap: 12px; padding: 8px 16px 8px 12px; text-decoration: none; font-weight: 900; font-size: 15px; box-sizing: border-box; }
 .wall-teaser { background: var(--white); border: 2px dashed var(--ink); border-radius: 20px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }

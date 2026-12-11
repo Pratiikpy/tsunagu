@@ -1,0 +1,1 @@
+ALTER TABLE "payment_requests" ALTER COLUMN "invoice_address" DROP NOT NULL;

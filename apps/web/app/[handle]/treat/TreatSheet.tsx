@@ -74,14 +74,18 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
   const back = `/${handle}/treat?b=${jar.id}`;
   // What the fan picked and typed, kept while they sign up or open a pocket and come back (ADR-171).
   const fallbackPick = firstLightning ?? offered[Math.min(1, offered.length - 1)];
-  const [draft, setDraft, clearDraft] = useDraft(`treat:${jar.id}`, { picked: fallbackPick === undefined ? "own" : fallbackPick.toString(), own: "", note: "", anonymous: "" });
+  const [draft, setDraft, clearDraft] = useDraft(`treat:${jar.id}`, { picked: fallbackPick === undefined ? "own" : fallbackPick.toString(), own: "", note: "", anonymous: "", privateNote: "" });
   const picked: bigint | "own" = draft.picked === "own" ? "own" : offered.find((a) => a.toString() === draft.picked) ?? fallbackPick ?? "own";
   const setPicked = (p: bigint | "own") => setDraft({ picked: p === "own" ? "own" : p.toString() });
   const own = draft.own;
   const setOwn = (v: string) => setDraft({ own: v });
   const note = draft.note;
   const setNote = (v: string) => setDraft({ note: v });
+  // The fan's choices on privacy (ADR-195, from the features work) are kept with the rest of the draft.
   const anonymous = draft.anonymous === "yes";
+  const setAnonymous = (on: boolean) => setDraft({ anonymous: on ? "yes" : "" });
+  const privateNote = draft.privateNote === "yes";
+  const setPrivateNote = (on: boolean) => setDraft({ privateNote: on ? "yes" : "" });
   const ownAmount = typedAmount(own);
   const amount = picked === "own" ? (ownAmount ?? 0n) : picked;
   // Below the floor the bridge's fee would be most of the treat: Lightning steps aside for this amount.
@@ -121,7 +125,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
       const have = open ? ((await pocket.balance(asset))?.spendable ?? 0n) : 0n;
       if (have < amount) { setState({ kind: "not-enough", have }); return; }
       setState({ kind: "working", step: `Sending to ${name}…` });
-      const { id, paymentHash, status } = await tip(pocket, handle, jar.id, amount, jar.messages ? note : "", asset, anonymous);
+      const { id, paymentHash, status } = await tip(pocket, handle, jar.id, amount, jar.messages ? note : "", asset, { private: privateNote, anonymous });
       if (status === "Failed") { setState({ kind: "returned", pocketNow: await pocketNow(pocket, asset) }); return; }
       setState({ kind: "working", step: "Confirming…" });
       await followUntilFinal(pocket, id, paymentHash, asset);
@@ -160,7 +164,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
         </div>
         <div className="card">
           <div className="kv"><span>If not accepted by</span><strong>{state.returnsAt ? <LocalTime iso={new Date(state.returnsAt).toISOString()} /> : "its time limit"}</strong></div>
-          <p className="lead" style={{ color: "var(--sub)" }}>It comes back to your pocket by itself if {name} doesn&apos;t come online in time. Nothing is lost. It turns Paid here the moment {name} accepts, and you can follow it under Held and on its way on your Home.</p>
+          <p className="lead" style={{ color: "var(--sub)" }}>If {name} doesn&apos;t come online in time, it is released back to you, and your pocket takes it in while Tsunagu is open. Nothing is lost. It turns Paid here the moment {name} accepts, and you can follow it under Held and on its way on your Home.</p>
         </div>
         <Link href={`/${handle}`} className="btn second">Back to {name}&apos;s page</Link>
       </>
@@ -243,7 +247,13 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <label htmlFor="treat-note" style={{ fontSize: 13, fontWeight: 900, paddingLeft: 4 }}>Say something nice (optional)</label>
           <textarea id="treat-note" className="note" rows={2} maxLength={280} value={note} disabled={busy} onChange={(e) => setNote(e.target.value)} />
+          <label className="check-row" style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, fontWeight: 700 }}>
+            <input type="checkbox" checked={privateNote} disabled={busy} onChange={(e) => setPrivateNote(e.target.checked)} data-testid="treat-private" />Only {name} sees my note</label>
         </div>
+      )}
+      {!onlyLightning && (
+        <label className="check-row" style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, fontWeight: 700 }}>
+          <input type="checkbox" checked={anonymous} disabled={busy} onChange={(e) => setAnonymous(e.target.checked)} data-testid="treat-anonymous" />Send without my name on the wall and receipt</label>
       )}
       {onlyLightning ? (
         // Over Lightning the treat is paid in sats at today's rate and the creator gets all of it;
@@ -287,13 +297,10 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
               : !signedIn && <> Or <Link href={`/start?next=${encodeURIComponent(back)}`}>get a pocket</Link> to pay in {sym}.</>}</p>
         </>
       )}
-      {signedIn && !onlyLightning && (
-        <label className="check-row fine" data-testid="treat-anonymous">
-          <input type="checkbox" checked={anonymous} disabled={busy} onChange={(e) => setDraft({ anonymous: e.target.checked ? "yes" : "" })} />
-          <span>Send anonymously: {name} still sees it&apos;s from you, the public wall and receipt don&apos;t.</span>
-        </label>
-      )}
-      {jar.messages && <p className="hint" style={{ marginTop: -2 }}>{anonymous ? `Your note goes on ${name}'s thank-you wall as Anonymous.` : signedIn ? `Your name, amount and note go on ${name}'s thank-you wall.` : `Your note goes on ${name}'s thank-you wall.`}</p>}
+      {jar.messages && <p className="hint" style={{ marginTop: -2 }} data-testid="treat-wall-line">{privateNote
+        ? `Only ${name} sees your note.`
+        : anonymous ? `Your note goes on ${name}'s thank-you wall without your name.`
+        : signedIn ? `Your name, amount and note go on ${name}'s thank-you wall.` : `Your note goes on ${name}'s thank-you wall.`}</p>}
     </>
   );
 }

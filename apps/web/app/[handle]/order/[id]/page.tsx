@@ -1,16 +1,20 @@
+import { orderMetadata } from "@/lib/page-previews";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { formatAmount } from "@tsunagu/core";
 import { blocks } from "@tsunagu/db";
-import { campaignView, closedFacts, myPlace, otherOpenCampaigns, releaseDeadJoins, type CampaignView } from "@/lib/campaigns";
-import { currentUser, db, payments, pocketSettings, rp } from "@/lib/server";
+import { campaignView, closedFacts, myPlace, otherOpenCampaigns, type CampaignView } from "@/lib/campaigns";
+import { currentUser, db, pocketSettings, rp } from "@/lib/server";
 import { findCreator } from "../../data";
 import { listAskBlocks, listBlocks } from "@/lib/blocks";
 import { FillProof } from "./FillProof";
 import { JoinOrder } from "./JoinOrder";
+import { joinSetupOf, myJoinDetails, trackRecord } from "@/lib/join-details";
+import { trackRecordLine } from "@tsunagu/core";
 import { resolveCampaignRef } from "@/lib/short-ref";
 import { hasPocket } from "@/lib/fan";
+import { refreshOrderForView } from "@/lib/order-refresh";
 import type { ClosedOrderData, NextStep } from "./ClosedOrder";
 
 type Props = { params: Promise<{ handle: string; id: string }> };
@@ -23,10 +27,7 @@ const OFFER: Record<string, string> = { tip: "treats", unlock: "unlocks", member
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { handle, id: ref } = await params;
-  const c = await findCreator(handle);
-  const id = c ? await resolveCampaignRef(c.id, ref) : null;
-  const v = id ? await campaignView(id) : null;
-  return { title: v ? `Join ${v.creatorName}'s group order` : "Not found" };
+  return orderMetadata(handle, ref);
 }
 
 /** "closes in 4 days": relative, so it reads right in any time zone. */
@@ -80,9 +81,8 @@ export default async function OrderPage({ params }: Props) {
   // A shared link may carry a short reference instead of the full id (QA visual audit #26).
   const id = await resolveCampaignRef(c.id, ref);
   if (!id) notFound();
-  // A join cut off before its payment left the fan's pocket is given up first, so it reads as failed.
-  if (/^[0-9a-f-]{36}$/.test(id)) await releaseDeadJoins({ campaignId: id }).catch(() => undefined);
-  await payments.reconcileCampaign(id).catch(() => null);
+  // Up to date with the hub, shared between views and capped in time (lib/order-refresh.ts).
+  await refreshOrderForView(id);
   const view = await campaignView(id);
   if (!view || view.creatorId !== c.id) notFound();
   const user = await currentUser();
@@ -92,7 +92,8 @@ export default async function OrderPage({ params }: Props) {
   const closed = open || view.kind === "ask" ? null : await closedOrder(view);
   return (
     <div className={`phone theme-${c.theme}`}>
-      <JoinOrder view={view} avatar={c.avatar} hasTreat={hasTreat} place={place} signedIn={Boolean(user)} hasPocket={user ? await hasPocket(user.id) : false} isCreator={user?.id === c.id} settings={pocketSettings} rpId={rp.id} closed={closed} />
+      <JoinOrder view={view} avatar={c.avatar} hasTreat={hasTreat} place={place} signedIn={Boolean(user)} hasPocket={user ? await hasPocket(user.id) : false} isCreator={user?.id === c.id} settings={pocketSettings} rpId={rp.id} closed={closed}
+        joinAsk={await joinSetupOf(view.id)} record={trackRecordLine(await trackRecord(c.id))} delivery={user ? await myJoinDetails(view.id, user.id) : null} />
       {(view.status === "settling" || view.status === "partial" || view.status === "complete") && (
         <div style={{ padding: "0 16px 24px" }}><FillProof campaignId={view.id} asset={view.assetId} /></div>
       )}

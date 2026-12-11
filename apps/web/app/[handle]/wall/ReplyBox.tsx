@@ -23,11 +23,24 @@ export function ReplyBox({ id, from, reply }: { id: string; from: string; reply:
     router.refresh();
   }
 
+  // Take the note off the wall (ADR-195): it stays in Money for her, and leaves every public place.
+  async function hide() {
+    setBusy(true); setError(null);
+    const r = await sendRequest(`/api/messages/${id}/hide`, { method: "POST", fallback: "That didn't save. Try again." });
+    setBusy(false);
+    if (!r.ok) { setError(r.error); return; }
+    router.refresh();
+  }
+
   if (!open) {
     return (
-      <button type="button" className="link-btn" onClick={() => setOpen(true)}>
-        {reply ? "Change your reply" : `Reply to ${from}`}
-      </button>
+      <span style={{ display: "inline-flex", gap: 12, flexWrap: "wrap" }}>
+        <button type="button" className="link-btn" onClick={() => setOpen(true)}>
+          {reply ? "Change your reply" : `Reply to ${from}`}
+        </button>
+        <button type="button" className="link-btn" disabled={busy} onClick={hide} data-testid="hide-note">Hide from wall</button>
+        {error && <span role="alert" className="hint error">{error}</span>}
+      </span>
     );
   }
   return (

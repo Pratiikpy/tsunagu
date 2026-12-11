@@ -1,3 +1,4 @@
+import { ogImagePath, previewMetadata } from "@/lib/preview";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
@@ -17,8 +18,21 @@ import { ReceiptCheck } from "./ReceiptCheck";
 import { LocalTime } from "../../_ui/LocalTime";
 import { itemBought } from "@/lib/receipt-item";
 import { liveItemFor } from "@/lib/fan";
+import { refundView } from "@/lib/refunds";
+import { RefundPanel } from "../../_ui/RefundPanel";
+import { rp } from "@/lib/server";
 
-export const metadata: Metadata = { title: "Receipt" };
+/** A receipt previews in the chat it is shared in, and is never indexed (ADR-197). */
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  if (!/^[A-Za-z0-9_-]{6,40}$/.test(slug)) return { title: "Receipt", robots: { index: false } };
+  const [r] = await db.select({ payee: receipts.payeeHandle, summary: receipts.summary, asset: paymentRequests.assetId, status: paymentRequests.status })
+    .from(receipts).innerJoin(paymentRequests, eq(receipts.paymentRequestId, paymentRequests.id)).where(eq(receipts.publicSlug, slug));
+  if (!r) return { title: "Receipt", robots: { index: false } };
+  const amount = formatAmount(BigInt((r.summary as { amount: string }).amount), assetOf(r.asset));
+  return previewMetadata({ title: `Receipt: ${r.payee} received ${amount}`, description: r.status === "refunded" ? "Paid on Tsunagu, then refunded in full." : "Paid on Tsunagu over Fiber. Open it to check it against the payment.",
+    path: `/r/${slug}`, image: ogImagePath("receipt", { s: slug }), index: false });
+}
 
 
 /** A public receipt (design board V3Receipt). Anyone with the link can open it. */
@@ -31,7 +45,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
   const s = r.summary as { amount: string; fee: string; paidAt: string; purpose?: string };
   const payouts = await payoutsFor(r.paymentRequestId);
   // What CKB was worth when this payment was asked for: shown in the reader's own money.
-  const [q] = await db.select({ quote: paymentRequests.quote, assetId: paymentRequests.assetId, paymentHash: paymentRequests.paymentHash, blockId: paymentRequests.blockId, payerUserId: paymentRequests.payerUserId }).from(paymentRequests).where(eq(paymentRequests.id, r.paymentRequestId));
+  const [q] = await db.select({ quote: paymentRequests.quote, assetId: paymentRequests.assetId, paymentHash: paymentRequests.paymentHash, blockId: paymentRequests.blockId, status: paymentRequests.status, payerUserId: paymentRequests.payerUserId }).from(paymentRequests).where(eq(paymentRequests.id, r.paymentRequestId));
   // A group order or goal share has a public fill proof; a question's hold is private (no proof).
   const [order] = await db.select({ campaignId: campaigns.id, attestation: campaigns.attestation }).from(campaignParticipants)
     .innerJoin(campaigns, eq(campaignParticipants.campaignId, campaigns.id))
@@ -46,6 +60,10 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
   const viewer = await currentUser();
   const keepsake = await keepsakeView(slug, viewer?.id ?? null).catch((e: unknown) => { log.error("keepsake_view_failed", { error: String(e) }); return null; });
   const walletKinds = pocketSettings.network === "dev" ? ["dev" as const] : pocketSettings.network === "mainnet" ? ["joyid" as const] : ["joyid" as const, ...(pocketSettings.testWallet ? ["test-key" as const] : [])];
+  // A sale its creator refunded in full (ADR-190): the receipt says so, and the two people in it see the refund.
+  const refunded = q?.status === "refunded";
+  const refund = viewer && s.purpose !== "refund" ? await refundView(r.paymentRequestId, viewer.id) : null;
+  const refundRole = refund && viewer ? (viewer.handle === r.payeeHandle ? "creator" as const : "payer" as const) : null;
   const item = await itemBought({ id: r.paymentRequestId, purpose: s.purpose ?? "tip", blockId: q?.blockId ?? null });
   // The payer reading their own receipt (F-15): it speaks to them, and leads back to what they bought (F-10).
   const isPayer = Boolean(viewer && q?.payerUserId && viewer.id === q.payerUserId);
@@ -86,7 +104,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
       <article className="ticket">
         <Svg svg={RECEIPT[2]} />
         <div className="ticket-body">
-          <div className="hanko" aria-label="Paid"><span className="display">Paid</span><span lang="ja">支払済</span></div>
+          {refunded ? <div className="hanko" aria-label="Refunded" data-testid="receipt-refunded"><span className="display">Refunded</span><span lang="ja">返金済</span></div> : <div className="hanko" aria-label="Paid"><span className="display">Paid</span><span lang="ja">支払済</span></div>}
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}><Svg svg={RECEIPT[3]} /><span className="ticket-kicker">Tsunagu receipt <span lang="ja">領収書</span></span></div>
           <p className="ticket-sub">{isPayer && !ln ? "You paid" : `${payeeName} received`}</p>
           {isPayer && !ln
@@ -129,11 +147,17 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
         )}
         <Svg svg={RECEIPT[5]} />
       </article>
+      {refund && refundRole && (refundRole === "creator" || refund.state !== "none") && (
+        <section className="receipt-refund" aria-label="Refund" style={{ display: "grid", gap: 8, margin: "0 30px", position: "relative" }}>
+          <RefundPanel view={refund} role={refundRole} {...(refundRole === "creator" ? { settings: pocketSettings, rpId: rp.id } : {})} />
+        </section>
+      )}
       {keepsake?.enabled && keepsake.kind && <Keepsake slug={slug} initial={keepsake} walletKinds={walletKinds} itemName={keepsakeItemTitle(keepsake.kind)} />}
       <img src="/art/boardv3receipt-1.svg" alt="" className="receipt-art" />
       <div className="receipt-actions">
         {live && <Link href={live.href} className="btn" data-testid="receipt-live-item">{live.label}</Link>}
         <ShareButton name={`Receipt for ${payeeName}`} icon={RECEIPT[6]} label="Share receipt" wide />
+        {viewer && viewer.handle !== r.payeeHandle && <Link href="/purchases" className="btn second" data-testid="receipt-purchases">My purchases</Link>}
         <Link href={`/${r.payeeHandle}`} className="btn second">Done</Link>
         {isPayer && <Link href="/purchases" className="see-all" style={{ alignSelf: "center" }} data-testid="receipt-purchases">All my purchases</Link>}
       </div>

@@ -24,7 +24,7 @@ export interface WaitingPayment {
   amount: string; assetId: AssetId; returnsAt: string | null;
 }
 
-/** Payments this person sent that wait for the creator to come online; each returns by itself at `returnsAt`. */
+/** Payments this person sent that wait for the creator to come online; each is released back to them at `returnsAt` if not accepted. */
 export async function waitingForFan(userId: string): Promise<WaitingPayment[]> {
   const rows = await db.select({
     id: paymentRequests.id, purpose: paymentRequests.purpose, amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee,

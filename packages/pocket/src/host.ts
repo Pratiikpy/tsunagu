@@ -84,3 +84,60 @@ export function installHost(api: PocketApi, store: SignerStore): void {
   };
   (globalThis as unknown as { tsunaguHost: typeof host }).tsunaguHost = host;
 }
+
+/** Chain reads the signer's checks rest on (opening context, commitment lineage, settlement inputs, contract cells). */
+const CROSS_CHECKED: ReadonlySet<string> = new Set(["get_live_cell", "get_transaction", "get_header", "get_block_by_number"]);
+
+/** Tsunagu's chain proxy and the independent node answered differently; nothing was decided on it. */
+export class ChainSourcesDisagree extends Error {
+  constructor(method: string) {
+    super(`Two CKB nodes answered ${method} differently, so your pocket didn't act on it. This usually clears in a minute; try again.`);
+    this.name = "ChainSourcesDisagree";
+  }
+}
+
+type CkbCall = (method: string, params: unknown[]) => Promise<unknown>;
+type Json = { [key: string]: Json } | Json[] | string | number | boolean | null;
+const field = (v: Json | undefined, ...path: string[]): Json => {
+  let cur: Json | undefined = v;
+  for (const k of path) cur = cur && typeof cur === "object" && !Array.isArray(cur) ? cur[k] : undefined;
+  return cur ?? null;
+};
+
+/** The part of an answer both nodes must agree on: what the signer decides with, not node-local detail. */
+export function chainEssence(method: string, r: unknown): string {
+  const v = (r ?? null) as Json;
+  if (v === null) return "null";
+  if (method === "get_live_cell") return JSON.stringify([field(v, "status"), field(v, "cell", "output"), field(v, "cell", "data", "hash")]);
+  if (method === "get_transaction") {
+    const status = field(v, "tx_status", "status");
+    if (status === "committed") return JSON.stringify([status, field(v, "tx_status", "block_hash"), field(v, "transaction", "hash")]);
+    return JSON.stringify([status === "rejected" || status === "unknown" ? "absent" : "pending"]);
+  }
+  const hash = field(v, "hash");
+  return JSON.stringify(hash ?? field(v, "header", "hash") ?? v);
+}
+
+/**
+ * A chain source that cross-checks Tsunagu's read-only proxy against a public CKB node neither
+ * Tsunagu nor the hub's operator runs (audit 09 P1-3), for the reads the signer's checks rest on.
+ * Both are asked at once; when they disagree the read fails (ChainSourcesDisagree) instead of
+ * trusting either. When the independent node can't be reached, the proxy's answer is used alone:
+ * availability is kept, and that is the one case where the pocket trusts Tsunagu's chain proxy.
+ */
+export function crossCheckedCkb(primary: CkbCall, independentRpcUrl: string | null, fetchImpl: typeof fetch = (...a) => fetch(...a)): CkbCall {
+  if (!independentRpcUrl) return primary;
+  const independent: CkbCall = async (method, params) => {
+    const res = await fetchImpl(independentRpcUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+    const body = (await res.json()) as { result?: unknown; error?: unknown };
+    if (body.error !== undefined || !res.ok) throw new Error(`${method}: independent node error`);
+    return body.result ?? null;
+  };
+  return async (method, params) => {
+    if (!CROSS_CHECKED.has(method)) return primary(method, params);
+    const [ours, theirs] = await Promise.all([primary(method, params), independent(method, params).then((r) => ({ r }), () => null)]);
+    if (theirs === null) return ours;
+    if (chainEssence(method, ours) !== chainEssence(method, theirs.r)) throw new ChainSourcesDisagree(method);
+    return ours;
+  };
+}

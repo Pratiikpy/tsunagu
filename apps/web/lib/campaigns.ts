@@ -41,11 +41,12 @@ export async function campaignView(id: string): Promise<CampaignView | null> {
   // A question is a one-person hold; its statement's target is 1.
   const target = c?.c.kind === "goal" ? c.c.targetAmount : c?.c.kind === "ask" ? 1 : c?.c.targetCount;
   if (!c || !c.c.oraclePubkey || !c.c.oracleNonce || !c.c.creatorPledgeKey || target === null || target === undefined || !c.c.unitPriceMinor || !c.u.handle) return null;
-  const counted = await db.select({ assetId: paymentRequests.assetId, gross: sql<string>`${paymentRequests.assetAmount} + ${paymentRequests.platformFee}` }).from(campaignParticipants)
+  const counted = await db.select({ assetId: paymentRequests.assetId, gross: sql<string>`${paymentRequests.assetAmount} + ${paymentRequests.platformFee}`, units: campaignParticipants.quantity }).from(campaignParticipants)
     .innerJoin(paymentRequests, eq(campaignParticipants.paymentRequestId, paymentRequests.id))
     .where(and(eq(campaignParticipants.campaignId, id), inArray(campaignParticipants.status, ["held", "paid"])));
-  const n = { n: counted.length };
-  const [ever] = await db.select({ n: count() }).from(campaignParticipants)
+  // Places are units: one joiner may hold several (ADR-192).
+  const n = { n: counted.reduce((s, r) => s + r.units, 0) };
+  const [ever] = await db.select({ n: sql<number>`coalesce(sum(${campaignParticipants.quantity}), 0)::int` }).from(campaignParticipants)
     .innerJoin(paymentRequests, eq(campaignParticipants.paymentRequestId, paymentRequests.id))
     .where(and(eq(campaignParticipants.campaignId, id), isNotNull(paymentRequests.heldAt)));
   // One order is paid in one asset, the block's; total only that asset so two are never added.

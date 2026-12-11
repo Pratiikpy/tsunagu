@@ -1,5 +1,5 @@
 import { and, count, eq, inArray } from "drizzle-orm";
-import { ASSET_INFO, formatAmount, MAX_OPEN_HOLDS_PER_CREATOR, TIP_MIN, validateGoalDraft, validateGroupOrder, validateGroupOrderDraft } from "@tsunagu/core";
+import { ASSET_INFO, formatAmount, MAX_OPEN_HOLDS_PER_CREATOR, parseJoinSetup, TIP_MIN, validateGoalDraft, validateGroupOrder, validateGroupOrderDraft } from "@tsunagu/core";
 import { blocks, campaigns, paymentRequests } from "@tsunagu/db";
 import { activePocket } from "@/lib/payments";
 import { receivable } from "@/lib/charge";
@@ -31,6 +31,10 @@ export async function POST(request: Request) {
     ? validateGoalDraft({ title: draft.title, description, target: draft.targetAmount as bigint, minShare: draft.unitPrice, deadlineMs: draft.deadlineMs }, now, ASSET_INFO[asset].symbol)
     : validateGroupOrderDraft(draft, now, ASSET_INFO[asset].symbol);
   if (!check.ok) return jsonError(400, check.reason);
+  // What the organizer asks each joiner (ADR-192): a choice, a contact or delivery answer, and how many one person may hold.
+  const joinAsk = parseJoinSetup(body.join);
+  if ("error" in joinAsk) return jsonError(400, joinAsk.error);
+  const join = isGoal ? { ...joinAsk.setup, maxPerJoiner: 1 } : joinAsk.setup;
 
   const pocket = await activePocket(user.id);
   if (!pocket?.tokenCiphertext) return jsonError(409, "Set up your pocket first: that is where the order's money is held");
@@ -41,6 +45,9 @@ export async function POST(request: Request) {
   const [open] = await db.select({ n: count() }).from(paymentRequests)
     .where(and(eq(paymentRequests.payeeUserId, user.id), eq(paymentRequests.kind, "hold"), inArray(paymentRequests.status, ["open", "waiting", "held"])));
   if (isGoal) {
+    // Each supporter of a goal is one more payment waiting in the pocket: none can start once the
+    // creator's pocket is at its limit (joins are capped one by one, audit 05 P1-2).
+    if ((open?.n ?? 0) >= MAX_OPEN_HOLDS_PER_CREATOR) return jsonError(400, `${MAX_OPEN_HOLDS_PER_CREATOR} payments are already waiting in your pocket. Let an order or goal finish first.`);
     // A goal must fit in the creator's receiving room as a whole.
     if ((draft.targetAmount as bigint) > room) return jsonError(400, `Your pocket can receive at most ${formatAmount(room, asset)} at once, so a ${formatAmount(draft.targetAmount as bigint, asset)} goal can't be reached in it. Lower the target.`);
   } else {
@@ -54,7 +61,7 @@ export async function POST(request: Request) {
     const [last] = await tx.select({ position: blocks.position }).from(blocks).where(eq(blocks.userId, user.id)).orderBy(blocks.position);
     const [block] = await tx.insert(blocks).values({
       userId: user.id, type: isGoal ? "goal" : "group_order", position: (last?.position ?? 0) - 1, status: "live", title: draft.title,
-      config: { description: draft.description }, priceMinor: draft.unitPrice, currency: asset,
+      config: { description: draft.description, join }, priceMinor: draft.unitPrice, currency: asset,
     }).returning({ id: blocks.id });
     if (!block) throw new Error("block insert returned nothing");
     const [campaign] = await tx.insert(campaigns).values({

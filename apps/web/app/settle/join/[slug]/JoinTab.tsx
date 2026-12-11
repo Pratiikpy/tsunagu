@@ -43,7 +43,7 @@ export function JoinTab({ slug, title, signedIn, owner, members, expenses, total
         <div className="card" style={{ gap: 6 }} data-testid="join-tab-summary">
           <div className="kv"><span>In the tab</span><strong>{members.length ? members.join(", ") : "Nobody yet"}</strong></div>
           <div className="kv"><span>Expenses so far</span><strong>{expenses === 0 ? "None yet" : <>{expenses} · {formatCkb(BigInt(total))} CKB<LocalPrice shannons={total} /></>}</strong></div>
-          <p className="sub" style={{ margin: 0 }}>Joining owes nothing by itself. Expenses already added are shared only by the people chosen when they were added.</p>
+          <p className="sub" style={{ margin: 0 }}>Joining doesn&apos;t make you owe anything. Expenses already added are shared only by the people chosen when they were added.</p>
         </div>
         {error && <div className="alert" role="alert">{error}</div>}
         {signedIn ? <button type="button" className="btn" disabled={busy} onClick={handleJoin}>Join {title}</button> : (

@@ -25,6 +25,12 @@ const LIMITS: Array<{ prefix: string; perMinute: number }> = [
   { prefix: "/api/lightning", perMinute: 60 },
   // The stream overlay polls every few seconds; a little headroom for a reload.
   { prefix: "/api/overlay/", perMinute: 40 },
+  // Link previews render a picture per request; chat apps fetch each link a few times (ADR-197).
+  { prefix: "/api/og", perMinute: 60 },
+  // A refund asks the hub for an invoice; a person sends a handful at most (ADR-190).
+  { prefix: "/api/refunds", perMinute: 20 },
+  // Codes by email: a person asks for a few, never dozens (ADR-196).
+  { prefix: "/api/me/email", perMinute: 10 },
 ];
 const WINDOW_MS = 60_000;
 const hits = new Map<string, { start: number; count: number }>();
@@ -42,7 +48,7 @@ function limited(key: string, perMinute: number, now: number): boolean {
 
 /** The client's address for rate limits (see clientAddressFrom in @tsunagu/core). */
 function clientAddress(request: NextRequest): string {
-  return clientAddressFrom(request.headers.get("x-forwarded-for"), request.headers.get("x-real-ip"), process.env.TRUST_PROXY_HEADERS);
+  return clientAddressFrom(request.headers.get("x-forwarded-for"), process.env.TRUST_PROXY_HEADERS);
 }
 /**
  * The same path with its handle in lowercase, or null when it already is (or has none). A handle is

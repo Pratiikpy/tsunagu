@@ -3,6 +3,7 @@
 
 /** The app's own top-level paths: no handle may equal one. */
 export const APP_ROUTE_SEGMENTS: readonly string[] = [
+  "activity",
   "api",
   "art",
   "asks",
@@ -23,6 +24,7 @@ export const APP_ROUTE_SEGMENTS: readonly string[] = [
   "money",
   "overlay",
   "pocket",
+  "purchases",
   "r",
   "settle",
   "shop_orders",

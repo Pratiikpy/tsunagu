@@ -73,6 +73,9 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
   // Below the floor the bridge's fee would be most of the treat: Lightning steps aside for this amount.
   const lightningTooSmall = lightning && amount > 0n && belowLightningFloor(amount, lightningMin);
   const [note, setNote] = useState("");
+  // A fan may keep the note between them and the creator, and may send without their name (ADR-165).
+  const [privateNote, setPrivateNote] = useState(false);
+  const [anonymous, setAnonymous] = useState(false);
   const [state, setState] = useState<State>({ kind: "idle" });
   /** Lightning chosen up front (`?pay=lightning`) and the creator can take it: the pocket option steps back. */
   const [onlyLightning, setOnlyLightning] = useState(lightningFirst && lightning);
@@ -111,7 +114,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
       const have = open ? ((await pocket.balance(asset))?.spendable ?? 0n) : 0n;
       if (have < amount) { setState({ kind: "not-enough", have }); return; }
       setState({ kind: "working", step: `Sending to ${name}…` });
-      const { id, paymentHash, status } = await tip(pocket, handle, jar.id, amount, jar.messages ? note : "", asset);
+      const { id, paymentHash, status } = await tip(pocket, handle, jar.id, amount, jar.messages ? note : "", asset, { private: privateNote, anonymous });
       if (status === "Failed") { setState({ kind: "returned", pocketNow: await pocketNow(pocket, asset) }); return; }
       setState({ kind: "working", step: "Confirming…" });
       await followUntilFinal(pocket, id, paymentHash, asset);
@@ -234,7 +237,13 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <label htmlFor="treat-note" style={{ fontSize: 13, fontWeight: 900, paddingLeft: 4 }}>Say something nice (optional)</label>
           <textarea id="treat-note" className="note" rows={2} maxLength={280} value={note} disabled={busy} onChange={(e) => setNote(e.target.value)} />
+          <label className="check-row" style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, fontWeight: 700 }}>
+            <input type="checkbox" checked={privateNote} disabled={busy} onChange={(e) => setPrivateNote(e.target.checked)} data-testid="treat-private" />Only {name} sees my note</label>
         </div>
+      )}
+      {!onlyLightning && (
+        <label className="check-row" style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, fontWeight: 700 }}>
+          <input type="checkbox" checked={anonymous} disabled={busy} onChange={(e) => setAnonymous(e.target.checked)} data-testid="treat-anonymous" />Send without my name on the wall and receipt</label>
       )}
       {onlyLightning ? (
         // Over Lightning the treat is paid in sats at today's rate and the creator gets all of it;

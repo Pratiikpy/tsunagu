@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
 import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { cchPayerStatus, isFinal, nextCampaignState, nextPaymentRequestState, splitAmounts, type CampaignState, type HubObservation, type PaymentRequestState } from "@tsunagu/core";
-import { auditLog, campaignParticipants, campaigns, paymentRequests, pockets, receipts, splitPayouts, splitRules, users, type schema } from "@tsunagu/db";
+import { auditLog, campaignParticipants, campaigns, paymentRequests, pockets, receipts, splitPayouts, splitRules, tipPrivacy, users, type schema } from "@tsunagu/db";
 import type { Gateway } from "@tsunagu/gateway";
 import type { TokenCipher } from "./tokens.js";
 import { onRefundMove } from "./refunds.js";
@@ -252,9 +252,11 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     }
     const [payeeUser] = await tx.select({ handle: users.handle }).from(users).where(eq(users.id, req.payeeUserId));
     const [payerUser] = req.payerUserId ? await tx.select({ handle: users.handle, displayName: users.displayName }).from(users).where(eq(users.id, req.payerUserId)) : [];
+    // A tip sent without a name keeps it off its public receipt too (ADR-165).
+    const [hidden] = await tx.select({ anonymous: tipPrivacy.anonymous }).from(tipPrivacy).where(eq(tipPrivacy.paymentRequestId, req.id));
     await tx.insert(receipts).values({
       paymentRequestId: req.id, publicSlug: randomBytes(9).toString("base64url"),
-      payerLabel: payerUser?.handle ?? payerUser?.displayName ?? "Someone", payeeHandle: payeeUser?.handle ?? "",
+      payerLabel: hidden?.anonymous ? "Someone" : payerUser?.handle ?? payerUser?.displayName ?? "Someone", payeeHandle: payeeUser?.handle ?? "",
       summary: { amount: req.assetAmount.toString(), fee: req.platformFee.toString(), asset: req.assetId, purpose: req.purpose, paidAt: new Date().toISOString() },
     }).onConflictDoNothing();
   }

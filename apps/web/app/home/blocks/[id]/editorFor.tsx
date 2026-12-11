@@ -20,6 +20,8 @@ import { ApiEditor } from "./ApiEditor";
 import { blockShortRef } from "@/lib/short-ref";
 import { TipEditor } from "./TipEditor";
 import { BlockShareProvider, type BlockShareLinks } from "./BlockShare";
+import { ClubManage } from "./ClubManage";
+import { memberList, postsFor } from "@/lib/club-posts";
 
 interface Owner { id: string; handle: string | null; displayName: string }
 
@@ -47,7 +49,8 @@ export async function editorFor(user: Owner, id: string): Promise<ReactNode | nu
   }
   const club = (await listMembershipBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
   if (club) {
-    return withShare(await shareLinks(user, club, "club"), <ClubEditor version={version} assetLocked={await assetLockReason(club.id, club.asset)} local={club.local ?? null} asset={club.asset} rusdAvailable={Boolean(pocketSettings.rusd)} id={club.id} status={club.status} title={club.title} price={club.config.price.toString()} perks={[...club.config.perks]} description={club.config.description} members={await memberCount(club.id)} />);
+    const tools = <ClubManage blockId={club.id} posts={await postsFor(club.id, { read: true, as: "creator", until: null }, 50)} members={await memberList(club.id)} />;
+    return withShare(await shareLinks(user, club, "club"), <ClubEditor version={version} assetLocked={await assetLockReason(club.id, club.asset)} local={club.local ?? null} asset={club.asset} rusdAvailable={Boolean(pocketSettings.rusd)} id={club.id} status={club.status} title={club.title} price={club.config.price.toString()} perks={[...club.config.perks]} description={club.config.description} members={await memberCount(club.id)} />, tools);
   }
   const shop = (await listShopBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
   if (shop) {
@@ -98,6 +101,6 @@ async function shareLinks(user: Owner, block: { id: string; title: string; statu
   };
 }
 
-function withShare(links: BlockShareLinks | null, editor: ReactNode): ReactNode {
-  return <BlockShareProvider links={links}>{editor}</BlockShareProvider>;
+function withShare(links: BlockShareLinks | null, editor: ReactNode, extra: ReactNode = null): ReactNode {
+  return <BlockShareProvider links={links} extra={extra}>{editor}</BlockShareProvider>;
 }

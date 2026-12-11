@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { MAX_HOLD_DAYS } from "@tsunagu/core";
+import { MAX_HOLD_DAYS, MAX_TLC_EXPIRY_LIMIT_MS } from "@tsunagu/core";
 import { HowItWorksArt, KeepsakeArt } from "../_landing/art/heroes";
 import { siteFacts } from "../_landing/facts";
 import { SiteCards, SitePage, SiteSection, SiteSteps } from "../_landing/SiteChrome";
@@ -13,6 +13,7 @@ export const metadata: Metadata = {
 /** How it works: every sentence here describes what the product does today (README, ADR-3, 4, 14, 50). */
 export default function HowItWorks() {
   const { receiveLimit } = siteFacts();
+  const lockDays = MAX_TLC_EXPIRY_LIMIT_MS / 86_400_000;
   return (
     <SitePage current="/how-it-works" kicker="How it works" tate="しくみ" art={<HowItWorksArt />}
       title="Nobody holds your money on the way"
@@ -44,7 +45,7 @@ export default function HowItWorks() {
         <SiteSteps steps={[
           { title: "The payer's money is held, not sent", body: "It stays locked in the payer's own pocket, tied to this one deal. Neither you nor Tsunagu can spend it while it waits." },
           { title: "The deal happens: you're paid", body: "An order fills, a goal is reached, an answer is delivered. Then the held money becomes yours." },
-          { title: "It doesn't: the money stays with the payer", body: `An order that doesn't fill, a goal that isn't reached, a question nobody answers in time: the money never left the payer's own pocket, and it is free again there. Nobody has to ask for a refund. If the payer is away, their pocket finishes freeing it the next time they open it. Nothing waits more than ${MAX_HOLD_DAYS} days.` },
+          { title: "It doesn't: the money stays with the payer", body: `An order that doesn't fill, a goal that isn't reached, a question nobody answers in time: the money is released back to the payer, as soon as the organizer opens Tsunagu, or when the hold's own time runs out at the latest. The payer's pocket takes it in the next time they open Tsunagu. Nobody has to ask for a refund. A deal's deadline is at most ${MAX_HOLD_DAYS} days away, and no hold lasts more than ${lockDays} days.` },
         ]} />
         <p className="site-note">Want to see one? Read about <Link href="/for/group-orders">group orders and goals</Link> or <Link href="/for/replies">questions, commissions and bookings</Link>.</p>
       </SiteSection>
@@ -71,7 +72,7 @@ export default function HowItWorks() {
 
       <SiteSection id="honest" title="What's real today" tate="ほんと">
         <div className="site-prose">
-          <p>Tsunagu runs on Fiber&apos;s public test network while Fiber prepares its main network, so the CKB on it is test money. Every flow on this site has been run end to end there or on a local network, and the results are written down in the project&apos;s test records.</p>
+          <p>Tsunagu is built for Fiber&apos;s public test network while Fiber prepares its main network, so the CKB on it is test money. Pockets, payments, group orders and the other flows on this site have run end to end there; Bitcoin Lightning and keepsakes have so far run only on a local test network. The results are written down in the project&apos;s test records.</p>
           {receiveLimit && <p data-testid="receive-limit">{receiveLimit}</p>}
         </div>
       </SiteSection>

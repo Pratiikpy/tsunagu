@@ -88,7 +88,7 @@ export function RefundPanel({ view, role, settings, rpId }: Props) {
     <div className="card" style={{ gap: 8 }} data-testid="refund-panel">
       <strong>Refund {view.payerName} in full</strong>
       <span className="sub" data-testid="refund-breakdown">
-        {view.payerName} gets back everything they paid: {fmt(view.toPayer)}. Your pocket sends {fmt(view.fromCreator)}: that plus the network&apos;s 1% fee on the way back ({fmt(view.returnFee)}).
+        {view.payerName} gets back everything they paid: {fmt(view.toPayer)}. Your pocket sends {fmt(view.fromCreator)}: that plus the 1% routing fee on the way back ({fmt(view.returnFee)}).
         Tsunagu&apos;s 1% on the original sale is not returned, so refunding costs you {fmt(view.creatorCost)} more than you received. It leaves your earnings, and this can&apos;t be undone.
       </span>
       {(view.purpose === "unlock" || view.purpose === "metered") && (

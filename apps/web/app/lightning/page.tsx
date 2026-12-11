@@ -25,7 +25,7 @@ export default function Lightning() {
       lede="Coming to the public test network. No CKB, no Tsunagu pocket and no sign-up for the person paying: they scan a QR code with the Lightning wallet they already have, and the payment reaches your pocket in seconds. It works end to end on our local test network today.">
 
       <SiteSection id="status" title="Where it runs today" tate="いま">
-        <p className="site-note" data-testid="lightning-status"><strong>Coming to the public test network.</strong> Lightning payments are built and work end to end on our local test network, including refunds. They come to Fiber&apos;s public test network once its Bitcoin bridge is set up there; until then the option doesn&apos;t appear on pages.</p>
+        <p className="site-note" data-testid="lightning-status"><strong>Coming to the public test network.</strong> Lightning payments are built and work end to end on our local test network, including the money going back to the fan&apos;s wallet when a payment expires. They come to Fiber&apos;s public test network once its Bitcoin bridge is set up there; until then the option doesn&apos;t appear on pages.</p>
       </SiteSection>
 
       <SiteSection id="what" title="What fans can pay for with Lightning"

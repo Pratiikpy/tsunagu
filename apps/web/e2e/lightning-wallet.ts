@@ -4,14 +4,15 @@ import { env } from "./helpers";
 
 /**
  * The dev chain's Lightning payer for the Lightning specs: the regtest LND node "fan" from the CCH
- * spike (research/cch-spike, under ~/cch-spike in WSL), and the CCH node's own LND "ingrid", driven
+ * spike (the CCH spike's regtest setup), and the CCH node's own LND "ingrid", driven
  * over their REST APIs on localhost. It used to shell into WSL for every call (`lightning-payer.sh`),
  * and `wsl.exe` stops answering under memory pressure (Wsl/Service/0x8007274c) while the nodes keep
  * running; one HTTPS call per step doesn't depend on it.
  *
- * The macaroons are read once from the spike's folders (LND_MACAROON_DIR, else the WSL share).
+ * The macaroons are read once from the folder named by LND_MACAROON_DIR, which holds one
+ * `<node>/data/chain/bitcoin/regtest/admin.macaroon` per node.
  */
-const MACAROONS = env.LND_MACAROON_DIR ?? "//wsl.localhost/Ubuntu-22.04/home/user/cch-spike/ln";
+const MACAROONS = env.LND_MACAROON_DIR;
 const PORT = { fan: 8281, ingrid: 8280 } as const;
 type Node = keyof typeof PORT;
 
@@ -19,6 +20,7 @@ const macaroons = new Map<Node, string>();
 function macaroon(node: Node): string {
   let m = macaroons.get(node);
   if (!m) {
+    if (!MACAROONS) throw new Error("Set LND_MACAROON_DIR to the regtest LND nodes' folder to run the Lightning specs");
     m = readFileSync(`${MACAROONS}/${node}/data/chain/bitcoin/regtest/admin.macaroon`).toString("hex");
     macaroons.set(node, m);
   }

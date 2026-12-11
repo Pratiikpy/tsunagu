@@ -68,12 +68,18 @@ test("the subpages claim only what is true: held money is released, the hub's po
   await expect(page.getByText(/^Soon\./)).toBeVisible();
   await page.getByText("Can Tsunagu take my money?").click();
   await expect(page.getByText(/can close a pocket's channel/)).toBeVisible();
+  // Held money is released when the organizer opens Tsunagu or when the hold's own time runs out (ADR-202).
+  await page.getByText("How long can money wait?").click();
+  await expect(page.getByText(/never more than 14 days after the payer joined/)).toBeVisible();
   await page.goto("/for/group-orders");
   await expect(page.getByTestId("use-note")).toContainText("It doesn't cover delivery");
   await page.goto("/developers");
   await expect(page.getByText(/isn't a secret only you hold/)).toBeVisible();
+  for (const code of ["401", "409", "502"]) await expect(page.locator("table.site-table th code", { hasText: code })).toBeVisible();
   await page.goto("/how-it-works");
   await expect(page.getByText(/before it expires, an hour for most payments/)).toBeVisible();
+  await expect(page.locator("#waits")).toContainText("as soon as the organizer opens Tsunagu");
+  await expect(page.locator("#honest")).toContainText("have so far run only on a local test network");
   // The receive limit on the test network is said where limits are discussed (ADR-185).
   await expect(page.getByTestId("receive-limit")).toContainText("On the test network, a pocket can receive");
 });

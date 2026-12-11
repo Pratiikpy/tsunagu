@@ -114,7 +114,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ hand
       // What paying buys, counted now: the answer is read at the moment of the paid call.
       returns: { description: apiReturnsSentence(block.config, preview), counts: apiCounts(preview) },
       maxFeeRate: `0x${feeRatePerThousand(pocketSettings.platformFeeBasisPoints).toString(16)}`,
-      how: "Pay the invoice from your Fiber node with send_payment, setting max_fee_amount to maxFeeAmount and max_fee_rate to maxFeeRate (Tsunagu's 1% fee, charged as routing); the total is at most price. Then repeat this request with the header Authorization: Payment <payment preimage>. Each payment buys one request.",
+      how: `Pay the invoice from your Fiber node with send_payment, setting max_fee_amount to maxFeeAmount and max_fee_rate to maxFeeRate (Tsunagu's ${pocketSettings.platformFeeBasisPoints / 100}% fee, collected by its hub as routing); the total is at most price. Then repeat this request with the header Authorization: Payment <payment preimage>. Each payment buys one request.`,
     }, { status: 402, headers: { "www-authenticate": `Payment realm="tsunagu", invoice="${req.invoiceAddress}", hash="${req.paymentHash}"`, "cache-control": "no-store" } });
   } catch (e) {
     if (e instanceof QuoteLimitError) return Response.json({ error: e.message }, { status: 429, headers: { "retry-after": "120" } });

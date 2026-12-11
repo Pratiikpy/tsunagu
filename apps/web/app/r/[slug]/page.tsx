@@ -40,7 +40,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
   if (!/^[A-Za-z0-9_-]{6,40}$/.test(slug)) notFound();
   const [r] = await db.select().from(receipts).where(eq(receipts.publicSlug, slug));
   if (!r) notFound();
-  const [note] = await db.select({ body: messages.body, public: messages.public, reply: messages.reply }).from(messages).where(eq(messages.paymentRequestId, r.paymentRequestId));
+  const [note] = await db.select({ body: messages.body, public: messages.public, hiddenAt: messages.hiddenAt, reply: messages.reply }).from(messages).where(eq(messages.paymentRequestId, r.paymentRequestId));
   const s = r.summary as { amount: string; fee: string; paidAt: string; purpose?: string };
   const payouts = await payoutsFor(r.paymentRequestId);
   // What CKB was worth when this payment was asked for: shown in the reader's own money.
@@ -130,7 +130,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
         </div>
         <div className="ticket-tear" aria-hidden="true"><span /><span /><i /></div>
         <ReceiptCheck {...(order?.attestation ? { kind: "order" as const, campaignId: order.campaignId, paymentHash: q?.paymentHash ?? "" } : { kind: "record" as const })} />
-        {note?.public && (
+        {note?.public && !note.hiddenAt && (
           <>
             <div className="ticket-tear" aria-hidden="true"><span /><span /><i /></div>
             <div className="ticket-note"><span className="ticket-kicker">Their note</span><p>{note.body}</p>{note.reply && <p className="wall-reply" data-testid="receipt-reply"><span className="who">{payeeName} replied</span>{note.reply}</p>}</div>

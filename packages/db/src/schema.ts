@@ -301,7 +301,10 @@ export const messages = pgTable("messages", {
   id: id(),
   paymentRequestId: uuid("payment_request_id").notNull().references(() => paymentRequests.id, { onDelete: "cascade" }),
   body: text("body").notNull(),
+  /** The fan's choice: a private note is never shown publicly, whoever asks (audit 06 follow-up, N4). */
   public: boolean("public").notNull().default(true),
+  /** Set when the creator takes a public note off her wall; cleared when she shows it again. */
+  hiddenAt: timestamp("hidden_at", { withTimezone: true }),
   shownAt: timestamp("shown_at", { withTimezone: true }),
   /** The creator's public reply, shown under the note on the wall and the receipt. */
   reply: text("reply"),

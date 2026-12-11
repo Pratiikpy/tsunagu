@@ -35,6 +35,20 @@ describe("schema (applied to a real PostgreSQL)", () => {
     expect(back!.assetAmount).toBe(big);
   });
 
+  test("a creator's hide is its own mark, apart from the fan's private choice (audit 06 follow-up, N4)", async () => {
+    const [u] = await db.insert(s.users).values({ handle: "note_keeper" }).returning();
+    const [r] = await db.insert(s.paymentRequests).values({
+      payeeUserId: u!.id, purpose: "tip", paymentHash: "0x0a", invoiceAddress: "fibd1", assetId: "ckb", assetAmount: 1n,
+      kind: "instant", expiresAt: new Date(Date.now() + 3600_000), platformFee: 0n, idempotencyKey: "note-k1",
+    }).returning();
+    const [m] = await db.insert(s.messages).values({ paymentRequestId: r!.id, body: "just for you", public: false }).returning();
+    expect(m!.hiddenAt).toBeNull();
+    await db.update(s.messages).set({ hiddenAt: new Date() }).where(eq(s.messages.id, m!.id));
+    await db.update(s.messages).set({ hiddenAt: null }).where(eq(s.messages.id, m!.id));
+    const [back] = await db.select().from(s.messages).where(eq(s.messages.id, m!.id));
+    expect(back!.public).toBe(false);
+  });
+
   test("the database rejects a malformed handle", async () => {
     await expect(db.insert(s.users).values({ handle: "Bad Handle" })).rejects.toThrow();
   });

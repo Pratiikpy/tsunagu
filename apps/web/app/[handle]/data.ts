@@ -19,7 +19,7 @@ export async function findCreator(handle: string): Promise<Creator | null> {
 
 /** The newest public note from a paid payment, and how many public notes there are. */
 export async function wallTeaser(creatorId: string): Promise<{ latest: WallNote | null; total: number }> {
-  const paidPublic = and(eq(paymentRequests.payeeUserId, creatorId), eq(paymentRequests.status, "paid"), eq(messages.public, true));
+  const paidPublic = and(eq(paymentRequests.payeeUserId, creatorId), eq(paymentRequests.status, "paid"), eq(messages.public, true), isNull(messages.hiddenAt));
   const [latest] = await db.select({ body: messages.body, from: receipts.payerLabel })
     .from(messages)
     .innerJoin(paymentRequests, eq(messages.paymentRequestId, paymentRequests.id))
@@ -42,7 +42,7 @@ export async function wallPage(creatorId: string, before: Date | null): Promise<
     .innerJoin(paymentRequests, eq(messages.paymentRequestId, paymentRequests.id))
     .leftJoin(receipts, eq(receipts.paymentRequestId, paymentRequests.id))
     .leftJoin(tipPrivacy, eq(tipPrivacy.paymentRequestId, paymentRequests.id))
-    .where(and(eq(paymentRequests.payeeUserId, creatorId), eq(paymentRequests.status, "paid"), eq(messages.public, true),
+    .where(and(eq(paymentRequests.payeeUserId, creatorId), eq(paymentRequests.status, "paid"), eq(messages.public, true), isNull(messages.hiddenAt),
       before ? lt(paymentRequests.updatedAt, before) : undefined))
     .orderBy(desc(paymentRequests.updatedAt)).limit(WALL_PAGE);
   return rows.map((r) => ({ id: r.id, from: r.from ?? "Someone", body: r.body, purpose: r.purpose, paid: r.amount + r.fee, asset: assetOf(r.asset), at: r.at, payerId: r.anonymous ? null : r.payerId, reply: r.reply }));
@@ -57,7 +57,7 @@ export async function wallSince(creatorId: string, after: Date, limit = 10): Pro
     .innerJoin(paymentRequests, eq(messages.paymentRequestId, paymentRequests.id))
     .leftJoin(receipts, eq(receipts.paymentRequestId, paymentRequests.id))
     .leftJoin(tipPrivacy, eq(tipPrivacy.paymentRequestId, paymentRequests.id))
-    .where(and(eq(paymentRequests.payeeUserId, creatorId), eq(paymentRequests.status, "paid"), eq(messages.public, true), gt(paymentRequests.updatedAt, after)))
+    .where(and(eq(paymentRequests.payeeUserId, creatorId), eq(paymentRequests.status, "paid"), eq(messages.public, true), isNull(messages.hiddenAt), gt(paymentRequests.updatedAt, after)))
     .orderBy(asc(paymentRequests.updatedAt)).limit(limit);
   return rows.map((r) => ({ id: r.id, from: r.from ?? "Someone", body: r.body, purpose: r.purpose, paid: r.amount + r.fee, asset: assetOf(r.asset), at: r.at, payerId: r.anonymous ? null : r.payerId, reply: r.reply }));
 }
@@ -95,7 +95,7 @@ export async function publicSupporters(creatorId: string): Promise<Supporter[]> 
     .leftJoin(receipts, eq(receipts.paymentRequestId, paymentRequests.id))
     .leftJoin(tipPrivacy, eq(tipPrivacy.paymentRequestId, paymentRequests.id))
     // A tip sent without a name never shows on a public level (ADR-195).
-    .where(and(eq(paymentRequests.payeeUserId, creatorId), eq(paymentRequests.status, "paid"), eq(messages.public, true), isNotNull(paymentRequests.payerUserId), isNull(tipPrivacy.paymentRequestId)));
+    .where(and(eq(paymentRequests.payeeUserId, creatorId), eq(paymentRequests.status, "paid"), eq(messages.public, true), isNull(messages.hiddenAt), isNotNull(paymentRequests.payerUserId), isNull(tipPrivacy.paymentRequestId)));
   const byPayer = new Map<string, { name: string | null; notes: number; payments: SupporterPayment[] }>();
   for (const r of rows) {
     const key = r.payerId as string;

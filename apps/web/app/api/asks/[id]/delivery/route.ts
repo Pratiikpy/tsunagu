@@ -4,6 +4,7 @@ import { asks, mediaAssets } from "@tsunagu/db";
 import { askView } from "@/lib/asks";
 import { deleteCiphertext, dropReplacedAsset, getCiphertext, headerText, safeMime, storeUpload, UploadRefused } from "@/lib/media-store";
 import { db, jsonError, requireUser } from "@/lib/server";
+import { crossSiteRefusal } from "@/lib/upload-guard";
 
 /** Ciphertext overhead: a 16-byte header and a 16-byte tag per 1 MiB chunk. */
 const OVERHEAD = 16 + 16 * (Math.ceil(UNLOCK_MAX_BYTES / (1 << 20)) + 1);
@@ -14,6 +15,9 @@ const OVERHEAD = 16 + 16 * (Math.ceil(UNLOCK_MAX_BYTES / (1 << 20)) + 1);
  * file or its key. The key reaches the asker wrapped under their hold secret, once paid (delivery-key).
  */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  // This route skips proxy.ts (its body is streamed, not copied), so it checks the origin itself.
+  const crossSite = crossSiteRefusal(request);
+  if (crossSite) return crossSite;
   const { user, error } = await requireUser();
   if (!user) return error;
   const view = await askView((await params).id);

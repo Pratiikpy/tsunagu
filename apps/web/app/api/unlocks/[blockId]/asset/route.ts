@@ -3,6 +3,7 @@ import { UNLOCK_MAX_BYTES, unlockConfigToJson, unlockKindOf } from "@tsunagu/cor
 import { blocks, mediaAssets, paymentRequests } from "@tsunagu/db";
 import { deleteCiphertext, dropReplacedAsset, headerText, safeMime, storeUpload, UploadRefused } from "@/lib/media-store";
 import { db, jsonError, requireUser } from "@/lib/server";
+import { crossSiteRefusal } from "@/lib/upload-guard";
 import { keptLocal, storedBlockVersion } from "@/lib/block-version";
 import { unlockBlock } from "@/lib/unlocks";
 
@@ -14,6 +15,9 @@ const OVERHEAD = 16 + 16 * (Math.ceil(UNLOCK_MAX_BYTES / (1 << 20)) + 1);
  * arrives only sealed under her own key (x-creator-wrap), which the server cannot open.
  */
 export async function POST(request: Request, { params }: { params: Promise<{ blockId: string }> }) {
+  // This route skips proxy.ts (its body is streamed, not copied), so it checks the origin itself.
+  const crossSite = crossSiteRefusal(request);
+  if (crossSite) return crossSite;
   const { user, error } = await requireUser();
   if (!user) return error;
   const block = await unlockBlock((await params).blockId);

@@ -15,6 +15,7 @@ export * from "./csv.js";
 export * from "./local-price.js";
 export * from "./notify-prefs.js";
 export * from "./client-address.js";
+export * from "./same-origin.js";
 export * from "./recovery.js";
 export * from "./return-to.js";
 export * from "./calendar.js";

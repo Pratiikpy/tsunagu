@@ -1,11 +1,11 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { createWriteStream } from "node:fs";
-import { mkdir, open, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { mediaAssets } from "@tsunagu/db";
 import { db } from "./server";
+import { streamToFile, UploadRefused } from "./upload-stream";
 
 /**
  * Where encrypted unlock files live. It only ever holds ciphertext (LLD §6.5), so a leak of this
@@ -27,6 +27,7 @@ export async function getCiphertext(key: string): Promise<Uint8Array> {
 
 /** Remove a stored ciphertext (a replaced or abandoned file). A file already gone is fine. */
 export async function deleteCiphertext(key: string): Promise<void> {
+  for (const mine of pendingUploads.values()) mine.delete(key);
   await rm(pathOf(key), { force: true });
 }
 
@@ -55,10 +56,7 @@ export function safeMime(raw: string | null): string {
   return "application/octet-stream";
 }
 
-/** An upload refused before or while it was read; nothing of it is kept. */
-export class UploadRefused extends Error {
-  constructor(public readonly status: number, message: string) { super(message); }
-}
+export { UploadRefused } from "./upload-stream";
 
 /**
  * How much encrypted media one creator may keep (MEDIA_QUOTA_BYTES, 2 GiB unless set): the sum of
@@ -76,51 +74,89 @@ export async function mediaBytesOf(userId: string): Promise<number> {
 }
 
 /**
+ * Uploads accepted but not yet recorded, per creator: counted against her quota, so several
+ * uploads sent at once can't each pass the check and together overshoot it (audit 06 follow-up, N2).
+ * An entry leaves when its record exists (it is then counted from the table) or after
+ * PENDING_UPLOAD_MS, whichever is first. One server process; several share the table only.
+ */
+const pendingUploads = new Map<string, Map<string, { bytes: number; at: number }>>();
+const PENDING_UPLOAD_MS = 10 * 60_000;
+/** Uploads one creator may be sending at the same moment. */
+export const MAX_CONCURRENT_UPLOADS = 2;
+const streaming = new Map<string, number>();
+const queues = new Map<string, Promise<unknown>>();
+
+/** Run `work` after every earlier call for the same creator has finished (one process). */
+function perCreator<T>(userId: string, work: () => Promise<T>): Promise<T> {
+  const before = queues.get(userId) ?? Promise.resolve();
+  const run = before.catch(() => undefined).then(work);
+  const tail = run.catch(() => undefined);
+  queues.set(userId, tail);
+  void tail.then(() => { if (queues.get(userId) === tail) queues.delete(userId); });
+  return run;
+}
+
+/** Bytes of her uploads accepted here and not yet recorded. */
+async function pendingBytesOf(userId: string, now: number): Promise<number> {
+  const mine = pendingUploads.get(userId);
+  if (!mine) return 0;
+  for (const [key, p] of mine) if (now - p.at > PENDING_UPLOAD_MS) mine.delete(key);
+  const keys = [...mine.keys()];
+  if (keys.length === 0) return 0;
+  const recorded = new Set((await db.select({ key: mediaAssets.storageKey }).from(mediaAssets).where(inArray(mediaAssets.storageKey, keys))).map((r) => r.key));
+  let total = 0;
+  for (const [key, p] of mine) {
+    if (recorded.has(key)) mine.delete(key);
+    else total += p.bytes;
+  }
+  return total;
+}
+
+/**
  * Store an encrypted upload from the request body (audit 06, M4). The declared length is checked
  * before anything is read, the body is streamed to disk with a hard cap (never held whole in
- * memory), and the creator's quota is checked first. Returns the storage key, the stored length and
- * the first bytes (the format header) for the caller's check; the caller deletes the file when it
- * refuses it after all.
+ * memory), and the creator's quota is checked first, counting her uploads still on their way. A body
+ * shorter than it declared is refused, never stored cut short (N1). Returns the storage key, the
+ * stored length and the first bytes (the format header) for the caller's check; the caller deletes
+ * the file when it refuses it after all.
  */
 export async function storeUpload(request: Request, o: { userId: string; maxBytes: number; plainBytes: number }): Promise<{ key: string; length: number; head: string }> {
   const declared = Number(request.headers.get("content-length"));
   if (!Number.isFinite(declared) || declared <= 0) throw new UploadRefused(411, "Say how big the file is");
   if (declared > o.maxBytes) throw new UploadRefused(413, "That file is too big");
-  if ((await mediaBytesOf(o.userId)) + o.plainBytes > mediaQuotaBytes()) {
-    throw new UploadRefused(413, "Your files have used all the space Tsunagu keeps for you. Remove one you no longer sell, then try again.");
-  }
   if (!request.body) throw new UploadRefused(400, "Missing file");
-  await mkdir(ROOT, { recursive: true });
   const key = randomUUID();
-  const tmp = `${pathOf(key)}.part`;
-  const out = createWriteStream(tmp, { flags: "wx" });
-  let length = 0;
-  try {
-    const reader = request.body.getReader();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      length += value.byteLength;
-      if (length > o.maxBytes) {
-        await reader.cancel().catch(() => undefined);
-        throw new UploadRefused(413, "That file is too big");
-      }
-      if (!out.write(value)) await new Promise<void>((res) => out.once("drain", () => res()));
+  // The count and the reservation run one creator at a time, so two uploads can't pass on one reading.
+  const mine = await perCreator(o.userId, async () => {
+    if ((streaming.get(o.userId) ?? 0) >= MAX_CONCURRENT_UPLOADS) throw new UploadRefused(429, "Another file of yours is still uploading. Wait for it to finish, then try again.");
+    const now = Date.now();
+    if ((await mediaBytesOf(o.userId)) + (await pendingBytesOf(o.userId, now)) + o.plainBytes > mediaQuotaBytes()) {
+      throw new UploadRefused(413, "Your files have used all the space Tsunagu keeps for you. Remove one you no longer sell, then try again.");
     }
-    await new Promise<void>((res, rej) => out.end((e?: Error | null) => (e ? rej(e) : res())));
-    await rename(tmp, pathOf(key));
-  } catch (e) {
-    out.destroy();
-    await rm(tmp, { force: true });
-    throw e;
-  }
-  const fh = await open(pathOf(key), "r");
+    const reserved = pendingUploads.get(o.userId) ?? new Map<string, { bytes: number; at: number }>();
+    reserved.set(key, { bytes: o.plainBytes, at: now });
+    pendingUploads.set(o.userId, reserved);
+    streaming.set(o.userId, (streaming.get(o.userId) ?? 0) + 1);
+    return reserved;
+  });
   try {
-    const buf = Buffer.alloc(4);
-    await fh.read(buf, 0, 4, 0);
-    return { key, length, head: buf.toString("latin1") };
+    await mkdir(ROOT, { recursive: true });
+    const length = await streamToFile(request.body, pathOf(key), { declared, maxBytes: o.maxBytes });
+    const fh = await open(pathOf(key), "r");
+    try {
+      const buf = Buffer.alloc(4);
+      await fh.read(buf, 0, 4, 0);
+      return { key, length, head: buf.toString("latin1") };
+    } finally {
+      await fh.close();
+    }
+  } catch (e) {
+    mine.delete(key);
+    throw e;
   } finally {
-    await fh.close();
+    const n = (streaming.get(o.userId) ?? 1) - 1;
+    if (n > 0) streaming.set(o.userId, n);
+    else streaming.delete(o.userId);
   }
 }
 

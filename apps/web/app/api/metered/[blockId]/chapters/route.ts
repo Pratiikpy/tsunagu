@@ -4,6 +4,7 @@ import { blocks, mediaAssets } from "@tsunagu/db";
 import { deleteCiphertext, headerText, storeUpload, UploadRefused } from "@/lib/media-store";
 import { meteredBlock } from "@/lib/metered";
 import { db, jsonError, requireUser } from "@/lib/server";
+import { crossSiteRefusal } from "@/lib/upload-guard";
 import { keptLocal, storedBlockVersion } from "@/lib/block-version";
 
 const CHAPTER_MAX_BYTES = 40 * 1024 * 1024;
@@ -13,6 +14,9 @@ const CHAPTER_MAX_BYTES = 40 * 1024 * 1024;
  * for her. The first chapter may be marked free; then its key is stored openly so anyone can play it.
  */
 export async function POST(request: Request, { params }: { params: Promise<{ blockId: string }> }) {
+  // This route skips proxy.ts (its body is streamed, not copied), so it checks the origin itself.
+  const crossSite = crossSiteRefusal(request);
+  if (crossSite) return crossSite;
   const { user, error } = await requireUser();
   if (!user) return error;
   const block = await meteredBlock((await params).blockId);

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { clientAddressFrom } from "@tsunagu/core";
+import { clientAddressFrom, CROSS_SITE_REFUSAL, isCrossSiteMutation } from "@tsunagu/core";
 
 /**
  * Every request passes here first (Next.js proxy). It applies three protections from
@@ -68,15 +68,10 @@ function canonicalHandlePath(pathname: string): string | null {
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const method = request.method.toUpperCase();
-  const mutating = method !== "GET" && method !== "HEAD" && method !== "OPTIONS";
 
   if (pathname.startsWith("/api/")) {
-    if (mutating) {
-      const origin = request.headers.get("origin");
-      const site = request.headers.get("sec-fetch-site");
-      if ((origin && origin !== request.nextUrl.origin) || site === "cross-site") {
-        return NextResponse.json({ error: "Requests that change something must come from Tsunagu itself" }, { status: 403 });
-      }
+    if (isCrossSiteMutation({ method, origin: request.headers.get("origin"), secFetchSite: request.headers.get("sec-fetch-site"), selfOrigin: request.nextUrl.origin })) {
+      return NextResponse.json({ error: CROSS_SITE_REFUSAL }, { status: 403 });
     }
     const rule = LIMITS.find((l) => pathname.startsWith(l.prefix));
     if (rule && limited(`${rule.prefix}|${clientAddress(request)}`, rule.perMinute, Date.now())) {
@@ -132,5 +127,9 @@ export const config = {
   // Pages and API routes; not Next's static files, images or fonts.
   // The pocket's WASM files are static and skip the proxy; the pocket's pages (/pocket/add, /out,
   // /held) do not: they are where keys are used, so they get the same headers as every page.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|art/|pocket/tsunagu_pocket_wasm).*)"],
+  // The three encrypted-file uploads skip it too: Next.js copies a proxied request body in memory
+  // and cuts it at `proxyClientMaxBodySize` (10 MB), which silently truncated larger files. Those
+  // routes check the origin themselves (lib/upload-guard.ts) and stream the body under their own cap.
+  // A literal, as Next.js reads it at build time; test/proxy-matcher.test.ts checks which paths it sends through.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|art/|pocket/tsunagu_pocket_wasm|api/unlocks/[^/]+/asset$|api/metered/[^/]+/chapters$|api/asks/[^/]+/delivery$).*)"],
 };

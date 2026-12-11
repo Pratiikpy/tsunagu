@@ -1,6 +1,7 @@
 import { count, eq } from "drizzle-orm";
 import { images } from "@tsunagu/db";
 import { putImage } from "@/lib/media-store";
+import { readCapped } from "@/lib/upload-stream";
 import { db, jsonError, requireUser } from "@/lib/server";
 
 /** The browser shrinks pictures to 1200 px before sending; this leaves room for a detailed one. */
@@ -19,9 +20,10 @@ export async function POST(request: Request) {
   const { user, error } = await requireUser();
   if (!user) return error;
   if (Number(request.headers.get("content-length") ?? 0) > IMAGE_MAX_BYTES) return jsonError(413, "That picture is too big. Pick a smaller one");
-  const bytes = new Uint8Array(await request.arrayBuffer().catch(() => new ArrayBuffer(0)));
+  // Read under the cap, never whole: a body with no declared length is held to it too (audit 06 follow-up, N3).
+  const bytes = await readCapped(request.body, IMAGE_MAX_BYTES).catch(() => new Uint8Array(0));
+  if (bytes === null) return jsonError(413, "That picture is too big. Pick a smaller one");
   if (bytes.length === 0) return jsonError(400, "No picture was sent");
-  if (bytes.length > IMAGE_MAX_BYTES) return jsonError(413, "That picture is too big. Pick a smaller one");
   const mime = sniff(bytes);
   if (!mime) return jsonError(415, "Use a photo (JPEG or WebP)");
   const [mine] = await db.select({ n: count() }).from(images).where(eq(images.userId, user.id));

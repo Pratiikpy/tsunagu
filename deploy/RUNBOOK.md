@@ -176,5 +176,5 @@ Run a drill after every change to this deploy and at least monthly; record the d
 
 | Date | Drill | Result |
 |---|---|---|
-| 11 Dec 2026 | Hub, from the dev machine's testnet hub checkpoint, isolated (no network; CKB reads only through a bridge that refused writes) | See `audit/FIX-ops.md` |
+| 11 Dec 2026 | Hub: the dev testnet hub's newest checkpoint (2 min settled), tar.gz and checksum round trip, `fnn --restore` into a scratch folder, `--check-validate`, then started in `unshare -rn` with CKB reads through a bridge that refused every write | Pass: `db validate success`; the node answered with the live hub's node id; `list_channels` 136 (115 Stale, 21 Closed); `lsp_list_tenants` 146, matching the 146 tenant keys in the checkpoint. Scratch copies deleted afterwards |
 | | Database and media on a scratch VM | Not yet run |

@@ -791,9 +791,12 @@ input[type="file"]::file-selector-button { height: 40px; margin-right: 10px; pad
 }
 /* A secondary way to fill the pocket: a quiet link under the main button. */
 .link-btn.quiet-switch { align-self: center; margin-top: -4px; }
-/* One line per payment: a long name is cut with an ellipsis instead of breaking mid-word. */
-.activity .row-title { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Who and what, readable on a phone (creator audit P2-15): the title may take two lines (never broken
+   mid-word), the detail one, and the amount sits above its stamp so neither squeezes the words. */
+.activity .row-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; overflow-wrap: normal; word-break: normal; }
 .activity li .grow > .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.activity li .act-right { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex: none; }
+.activity li .act-right .stamp { font-size: 11px; }
 
 /* ---- Order detail (visual audit P2 #15, #16) ---- */
 /* Joins still being made, beside the count of held ones. */

@@ -244,7 +244,7 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel, lastK
                 <span className="dot"><Svg svg={POCKET[1]} /></span>
                 <span className="grow">
                   {balance.held > 0n && <strong data-testid="pocket-held">{HELD_LABEL}: {formatBalance(balance.held, "ckb")}</strong>}
-                  {balance.held > 0n && <span className="sub">Fans&apos; money for your orders and questions. It reaches you once each is done.</span>}
+                  {balance.held > 0n && <span className="sub">Fans&apos; money for your orders and questions, on top of the {formatBalance(balance.spendable, "ckb")} above. It becomes yours as each one finishes.</span>}
                   {balance.onTheWay > 0n && <span className="sub">On its way: {formatBalance(balance.onTheWay, "ckb")}</span>}
                 </span>
               </div>
@@ -336,7 +336,8 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel, lastK
             {(lastTokens.length > 0 || lastHeld > 0n) && (
               <p className="sub" style={{ margin: "-4px 0 0" }} data-testid="last-known-more">
                 {lastTokens.length > 0 && <>Also {lastTokens.join(" and ")}. </>}
-                {lastHeld > 0n && <>{HELD_LABEL}: {formatBalance(lastHeld, "ckb")}.</>}
+                {/* In a sentence, so nobody wonders whether held money is inside the balance (creator audit P2-14). */}
+                {lastHeld > 0n && <>{formatBalance(lastHeld, "ckb")} more is held for your orders and questions, on top of this: it becomes yours as each one finishes.</>}
               </p>
             )}
           </>
@@ -397,8 +398,10 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel, lastK
                     {a.receipt ? <Link href={`/r/${a.receipt}`} className="row-title">{a.title}</Link> : <span className="row-title">{a.title}</span>}
                     <span className="sub">{a.detail} · <LocalTime iso={new Date(a.at).toISOString()} style="date" /></span>
                   </span>
-                  <span className="display act-amount">{signed(a.amount, a.asset, a.status)}</span>
-                  <span className={`stamp ${a.status}`}>{STAMP[a.status]}</span>
+                  <span className="act-right">
+                    <span className="display act-amount">{signed(a.amount, a.asset, a.status)}</span>
+                    <span className={`stamp ${a.status}`}>{STAMP[a.status]}</span>
+                  </span>
                 </li>
               ))}
             </ul>

@@ -87,7 +87,7 @@ export function TipEditor({ id, version, status, initial, local, asset: initialA
             {/* As the treat sheet shows them: today's amount in the block's asset, rounded as fans
                 read it, with her own prices beside them (QA area B: a peso jar showed stale pills). */}
             <div className="ways" data-testid="tip-preview-amounts">
-              {(amounts ?? []).map((a, i) => <span key={i} className="pill">{formatPrice(BigInt(a), asset)} <LocalPrice shannons={a} asset={asset} /></span>)}
+              {(amounts ?? []).map((a, i) => <span key={i} className="tip-preview-amount"><span className="pill">{formatPrice(BigInt(a), asset)}</span><LocalPrice shannons={a} asset={asset} /></span>)}
               {anyAmount && <span className="pill">Your own amount</span>}
             </div>
             {localPrices && <span className="sub" data-testid="tip-preview-local">You price these at {localPrices}; fans pay that in {ASSET_INFO[asset].symbol} at the rate of the moment.</span>}

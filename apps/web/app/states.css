@@ -232,3 +232,4 @@
 .first-payment .paid-knot { width: 220px; height: auto; }
 .first-payment h2 { margin: 0; font-size: 20px; font-weight: 400; }
 .first-payment-actions { display: flex; gap: 10px; }
+.tip-preview-amount { display: inline-flex; align-items: center; gap: 4px; } .tip-preview-amount .local-price { font-size: 12px; color: var(--sub); font-weight: 700; }

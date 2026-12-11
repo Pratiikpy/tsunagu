@@ -92,8 +92,8 @@ test.describe("get started (PLAN 10.2)", () => {
     expect(await events(handle)).toEqual(expect.arrayContaining(["started:reached", "wallet:reached", "wallet:done", "money:done", "pocket:reached", "pocket:done"]));
 
     // The pocket screen agrees: 400 CKB to spend (500 funded, 100 set aside).
+    // It opens straight away: the guide's passkey check a moment ago is reused (ADR-159), no second prompt.
     await page.getByRole("link", { name: "Go to my pocket" }).click();
-    await page.getByRole("button", { name: "Open my pocket" }).click();
     const balance = page.getByTestId("balance");
     await expect(balance).toContainText("400 CKB", { timeout: 120_000 });
     // Source of truth: the hub's own record of the channel. Its remote side is the pocket: 400 CKB to spend.

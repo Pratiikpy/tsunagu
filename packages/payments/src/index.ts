@@ -251,7 +251,8 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     const [payerUser] = req.payerUserId ? await tx.select({ handle: users.handle, displayName: users.displayName }).from(users).where(eq(users.id, req.payerUserId)) : [];
     await tx.insert(receipts).values({
       paymentRequestId: req.id, publicSlug: randomBytes(9).toString("base64url"),
-      payerLabel: payerUser?.handle ?? payerUser?.displayName ?? "Someone", payeeHandle: payeeUser?.handle ?? "",
+      // The name the payer chose (a fan has no handle, ADR-170), or "Anonymous" when they asked not to be named (ADR-176).
+      payerLabel: req.payerAnonymous ? "Anonymous" : payerUser?.displayName || payerUser?.handle || "Someone", payeeHandle: payeeUser?.handle ?? "",
       summary: { amount: req.assetAmount.toString(), fee: req.platformFee.toString(), asset: req.assetId, purpose: req.purpose, paidAt: new Date().toISOString() },
     }).onConflictDoNothing();
   }

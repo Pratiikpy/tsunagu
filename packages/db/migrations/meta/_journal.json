@@ -260,6 +260,13 @@
       "when": 1796821823762,
       "tag": "0036_keepsakes",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796948266683,
+      "tag": "0060_payer_anonymous",
+      "breakpoints": true
     }
   ]
 }

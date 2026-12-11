@@ -2,6 +2,7 @@ import { desc, eq } from "drizzle-orm";
 import { apiAccessConfigToJson, defaultApiAccessConfig, defaultBlockTitle, defaultMeteredConfig, meteredConfigToJson, defaultMembershipConfig, membershipConfigToJson, askConfigToJson, defaultAskConfig, defaultShopConfig, defaultTipConfig, defaultUnlockConfig, shopConfigToJson, tipConfigToJson, unlockConfigToJson } from "@tsunagu/core";
 import { blocks } from "@tsunagu/db";
 import { listBlocks } from "@/lib/blocks";
+import { defaultTipJar } from "@/lib/tip-defaults";
 import { db, jsonError, requireUser } from "@/lib/server";
 
 const MAX_BLOCKS = 30;
@@ -28,7 +29,7 @@ export async function POST(request: Request) {
     : type === "api_access" ? { title: "Access for apps", config: apiAccessConfigToJson(defaultApiAccessConfig()) }
     : type === "metered" ? { title: "A story in chapters", config: meteredConfigToJson(defaultMeteredConfig()) }
     : type === "membership" ? { title: defaultBlockTitle("membership", name), config: membershipConfigToJson(defaultMembershipConfig()) }
-    : { title: defaultBlockTitle("tip", name), config: tipConfigToJson(defaultTipConfig()) };
+    : { title: defaultBlockTitle("tip", name), config: await defaultTipJar() };
   const [created] = await db.insert(blocks).values({
     userId: user.id, type, position: (last?.position ?? -1) + 1, status: "draft", title: draft.title.slice(0, 60), config: draft.config,
   }).returning({ id: blocks.id });

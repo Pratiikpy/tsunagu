@@ -57,8 +57,9 @@ export function LocalPrice({ shannons, prefix = "≈ ", suffix = "", rates, asse
       const money = format((value / SHANNONS) * rate, c);
       // Under the smallest coin: "< $0.01" beside an amount, "Worth less than $0.01" in a sentence.
       const tiny = money.startsWith("< ");
-      // Beside an amount, "< $0.01" read as broken on bills (visual audit P3 #36): nothing is shown.
-      if (tiny && prefix === "≈ ") { setText(null); return; }
+      // Beside an amount a figure is always shown (ADR-172): "≈ under $0.01" reads as an amount, where
+      // "< $0.01" read as broken (visual audit P3 #36) and nothing at all left the fan guessing (fan audit F-5).
+      if (tiny && prefix === "≈ ") { setText(`≈ under ${money.slice(2)}${suffix}`); return; }
       setText(`${tiny ? `${prefix}less than ${money.slice(2)}` : `${prefix}${money}`}${suffix}`);
     });
     update();

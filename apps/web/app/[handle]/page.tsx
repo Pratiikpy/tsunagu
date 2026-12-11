@@ -20,6 +20,8 @@ import { Svg } from "../_ui/Svg";
 import { BLOCK_ICON } from "../_ui/kindIcons";
 import { findCreator, wallPage, wallTeaser } from "./data";
 import { ShareButton } from "./ShareButton";
+import { PriceTag } from "../_ui/PriceTag";
+import { LocalPrice } from "../_ui/LocalPrice";
 
 type Props = { params: Promise<{ handle: string }> };
 
@@ -127,7 +129,7 @@ export default async function CreatorPage({ params }: Props) {
                   </div>
                   <h2>{o.title}</h2>
                   <AmountBar held={held} target={goal} />
-                  <div className="kv" style={{ fontSize: 13.5 }}><strong>{formatCkb(held)} of {formatAmount(goal, o.assetId)}</strong><span className="sub">{o.joined} supporter{o.joined === 1 ? "" : "s"}</span></div>
+                  <div className="kv" style={{ fontSize: 13.5 }}><strong>{formatCkb(held)} of {formatAmount(goal, o.assetId)}<LocalPrice shannons={goal} asset={o.assetId} /></strong><span className="sub">{o.joined} supporter{o.joined === 1 ? "" : "s"}</span></div>
                   {isFull(o) ? <>
                     <span className="cta done" data-testid="goal-reached">Reached · thank you!</span>
                     <span className="sub" style={{ textAlign: "center" }}>{c.name} is confirming it; it takes no more supporters.</span>
@@ -146,10 +148,10 @@ export default async function CreatorPage({ params }: Props) {
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                   <h2>{o.title}</h2>
-                  <span className="display" style={{ fontSize: 17, whiteSpace: "nowrap" }}>{formatAmount(BigInt(o.unitPrice), o.assetId)}</span>
+                  <PriceTag shannons={o.unitPrice} asset={o.assetId} size={17} />
                 </div>
                 <Thread joined={o.joined} target={o.target} />
-                <div className="kv" style={{ fontSize: 13.5 }}><strong>{o.joined} of {o.target} linked</strong><span className="sub">{isFull(o) ? "It's happening" : `${Math.max(0, o.target - o.joined)} more and it happens`}</span></div>
+                <div className="kv" style={{ fontSize: 13.5 }}><strong>{o.joined} of {o.target} joined</strong><span className="sub">{isFull(o) ? "It's happening" : `${Math.max(0, o.target - o.joined)} more and it happens`}</span></div>
                 {isFull(o) ? <>
                   <span className="cta done" data-testid="order-full-card">Full · no places left</span>
                   <span className="sub" style={{ textAlign: "center" }}>{c.name} is confirming it now.</span>
@@ -164,14 +166,14 @@ export default async function CreatorPage({ params }: Props) {
             <Link key={b.id} href={`/${c.handle}/listen?b=${b.id}`} className="block-row press" data-testid="story-block" data-block-id={b.id}>
               <span className="tile" style={{ background: "var(--sakura-light)" }}><Svg svg={BLOCK_ICON.metered} /></span>
               <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.chapters.length} chapters{b.config.firstFree ? " · first one free" : ""} · stop any time</span></span>
-              <span className="display" style={{ fontSize: 14 }}>{formatAmount(b.config.pricePerChapter, b.asset)}/ch</span>
+              <PriceTag shannons={b.config.pricePerChapter} asset={b.asset} suffix="/ch" />
             </Link>
           ) })),
           ...clubs.map((b): Placed => ({ id: b.id, node: (
             <Link key={b.id} href={`/${c.handle}/club?b=${b.id}`} className="block-row press" data-testid="club-block" data-block-id={b.id}>
               <span className="tile" style={{ background: "var(--fuji-light)" }}><Svg svg={BLOCK_ICON.membership} /></span>
               <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.perks[0]}</span></span>
-              <span className="display" style={{ fontSize: 14 }}>{formatAmount(b.config.price, b.asset)}/mo</span>
+              <PriceTag shannons={b.config.price} asset={b.asset} suffix="/mo" />
             </Link>
           ) })),
           ...shop.map((b): Placed => ({ id: b.id, node: (
@@ -180,7 +182,7 @@ export default async function CreatorPage({ params }: Props) {
                 ? <img className="tile photo" src={`/api/images/${b.config.photo}`} alt="" width={40} height={40} />
                 : <span className="tile" style={{ background: "var(--yuzu-light)" }}><Svg svg={BLOCK_ICON.shop_item} /></span>}
               <span className="grow">{b.title}{b.config.description && <span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.description}</span>}</span>
-              <span className="display" style={{ fontSize: 14 }}>{formatAmount(b.config.price, b.asset)}</span>
+              <PriceTag shannons={b.config.price} asset={b.asset} />
             </Link>
           ) })),
           ...unlocks.map((b): Placed => ({ id: b.id, node: (
@@ -189,7 +191,7 @@ export default async function CreatorPage({ params }: Props) {
                 ? <img className="tile photo" src={`/api/images/${b.config.cover}`} alt="" width={40} height={40} />
                 : <span className="tile" style={{ background: "var(--sakura-light)" }}><Svg svg={BLOCK_ICON.unlock} /></span>}
               <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.kind === "video" ? "Video" : b.config.kind === "audio" ? "Audio" : b.config.kind === "image" ? "Photo" : "File"} · opens the moment it&apos;s paid</span></span>
-              <span className="display" style={{ fontSize: 14 }}>{formatAmount(b.config.price, b.asset)}</span>
+              <PriceTag shannons={b.config.price} asset={b.asset} />
             </Link>
           ) })),
           ...askBlocks.map((b): Placed => ({ id: b.id, node: (
@@ -198,7 +200,7 @@ export default async function CreatorPage({ params }: Props) {
               <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.kind === "booking"
                 ? "Book a time · paid once it happens"
                 : `${b.config.kind === "commission" ? "Delivered" : "Answered"} in ${b.config.daysToAnswer} day${b.config.daysToAnswer === 1 ? "" : "s"} or your money back`}</span></span>
-              <span className="display" style={{ fontSize: 14 }}>{formatAmount(b.config.price, b.asset)}</span>
+              <PriceTag shannons={b.config.price} asset={b.asset} />
             </Link>
           ) })),
           ...blocks.map((b): Placed => {
@@ -207,7 +209,7 @@ export default async function CreatorPage({ params }: Props) {
               <Link key={b.id} href={`/${c.handle}/treat?b=${b.id}`} className="block-row press" data-block-id={b.id}>
                 <span className="tile" style={{ background: "var(--sakura-light)" }}><Svg svg={BLOCK_ICON.tip} /></span>
                 <span className="grow">{b.title}</span>
-                <span className="display" style={{ fontSize: 14 }}>{from !== undefined ? `from ${formatAmount(from, b.asset)}` : "any amount"}</span>
+                {from !== undefined ? <PriceTag shannons={from} asset={b.asset} prefix="from " /> : <span className="display" style={{ fontSize: 14 }}>any amount</span>}
               </Link>
             ) };
           }),

@@ -13,6 +13,9 @@ import { LightningCheckout } from "../../_ui/LightningCheckout";
 import { PaidKnot } from "../../_ui/PaidKnot";
 import { belowLightningFloor, lightningFloorLine } from "../../_ui/lightningFloor";
 import { friendlyError } from "@/lib/person-error";
+import { isNoPocket, NoPocketError } from "@/lib/no-pocket";
+import { SetUpPocket } from "../../_ui/SetUpPocket";
+import { useDraft } from "../../_ui/useDraft";
 
 type State =
   | { kind: "idle" }
@@ -21,7 +24,7 @@ type State =
   | { kind: "paid"; receipt: string | null }
   | { kind: "returned"; pocketNow: bigint | null }
   | { kind: "not-enough"; have: bigint }
-  | { kind: "error"; message: string; needsPocket: boolean }
+  | { kind: "error"; message: string }
   /** Paying with Bitcoin Lightning instead of a pocket (PLAN 10.1). */
   | { kind: "lightning" };
 
@@ -36,6 +39,8 @@ export interface TipJar { id: string; title: string; amounts: string[]; anyAmoun
 type Props = { handle: string; name: string; jar: TipJar; settings: PocketSettings; rpId: string; closeIcon: string; heartIcon: string;
   /** A visitor who isn't signed in is shown how to get a pocket, as the shop and audio pages do (QA area C, finding 2). */
   signedIn: boolean;
+  /** Signed in with a pocket somewhere: without one, setting it up is the sheet's main action (F-3). */
+  hasPocket?: boolean;
   /** The creator can receive Lightning payments now: anyone may pay from a Lightning wallet, no sign-up. */
   lightning?: boolean;
   /**
@@ -57,7 +62,7 @@ function typedAmount(text: string): bigint | null {
 }
 
 /** Choose an amount, add a note, pay from the visitor's own pocket, then confirm with the server. */
-export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heartIcon, signedIn, lightning = false, lightningFirst = false, lightningMin = null }: Props) {
+export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heartIcon, signedIn, hasPocket = true, lightning = false, lightningFirst = false, lightningMin = null }: Props) {
   const fmt = (v: bigint): string => formatAmount(v, jar.asset);
   const sym = ASSET_INFO[jar.asset].symbol;
   const offered = jar.amounts.map((a) => BigInt(a));
@@ -66,13 +71,21 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
   const localPrices = local ? local.minor.map((m) => formatLocalMoney(Number(formatLocalMinor(BigInt(m), local.currency)), local.currency, "en-US")).join(" · ") : null;
   // Opened to pay with Lightning: the smallest offered amount Lightning is offered for, when the jar has one.
   const firstLightning = lightningFirst && lightning ? offered.find((a) => !belowLightningFloor(a, lightningMin)) : undefined;
-  const [picked, setPicked] = useState<bigint | "own">(firstLightning ?? offered[Math.min(1, offered.length - 1)] ?? "own");
-  const [own, setOwn] = useState("");
+  const back = `/${handle}/treat?b=${jar.id}`;
+  // What the fan picked and typed, kept while they sign up or open a pocket and come back (ADR-171).
+  const fallbackPick = firstLightning ?? offered[Math.min(1, offered.length - 1)];
+  const [draft, setDraft, clearDraft] = useDraft(`treat:${jar.id}`, { picked: fallbackPick === undefined ? "own" : fallbackPick.toString(), own: "", note: "", anonymous: "" });
+  const picked: bigint | "own" = draft.picked === "own" ? "own" : offered.find((a) => a.toString() === draft.picked) ?? fallbackPick ?? "own";
+  const setPicked = (p: bigint | "own") => setDraft({ picked: p === "own" ? "own" : p.toString() });
+  const own = draft.own;
+  const setOwn = (v: string) => setDraft({ own: v });
+  const note = draft.note;
+  const setNote = (v: string) => setDraft({ note: v });
+  const anonymous = draft.anonymous === "yes";
   const ownAmount = typedAmount(own);
   const amount = picked === "own" ? (ownAmount ?? 0n) : picked;
   // Below the floor the bridge's fee would be most of the treat: Lightning steps aside for this amount.
   const lightningTooSmall = lightning && amount > 0n && belowLightningFloor(amount, lightningMin);
-  const [note, setNote] = useState("");
   const [state, setState] = useState<State>({ kind: "idle" });
   /** Lightning chosen up front (`?pay=lightning`) and the creator can take it: the pocket option steps back. */
   const [onlyLightning, setOnlyLightning] = useState(lightningFirst && lightning);
@@ -89,7 +102,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
   async function followUntilFinal(pocket: Pocket, id: string, paymentHash: string, asset: AssetChoice) {
     while (alive.current) {
       const s = await requestStatus(id).catch(() => null);
-      if (s?.status === "paid") { setState({ kind: "paid", receipt: s.receipt }); return; }
+      if (s?.status === "paid") { clearDraft(); setState({ kind: "paid", receipt: s.receipt }); return; }
       if (s?.status === "refunded" || s?.status === "failed" || s?.status === "expired") { setState({ kind: "returned", pocketNow: await pocketNow(pocket, asset) }); return; }
       if (s?.status === "waiting") setState({ kind: "waiting", returnsAt: s.returnsAt });
       await pocket.follow(paymentHash, POLL_MS).catch(() => undefined);
@@ -101,23 +114,19 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
     try {
       setState({ kind: "working", step: "Unlocking your pocket…" });
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
-      if (!pocket?.channelId || (await pocket.isClosed())) {
-        setState({ kind: "error", message: "Set up your pocket first, then come back to send this.", needsPocket: true });
-        return;
-      }
+      if (!pocket?.channelId || (await pocket.isClosed())) throw new NoPocketError();
       // A RUSD jar is paid from the pocket's RUSD, and its balance is what counts.
       const asset = assetChoice(settings, jar.asset);
       const open = asset === "ckb" || (await pocket.channel(asset))?.state?.state_name === "ChannelReady";
       const have = open ? ((await pocket.balance(asset))?.spendable ?? 0n) : 0n;
       if (have < amount) { setState({ kind: "not-enough", have }); return; }
       setState({ kind: "working", step: `Sending to ${name}…` });
-      const { id, paymentHash, status } = await tip(pocket, handle, jar.id, amount, jar.messages ? note : "", asset);
+      const { id, paymentHash, status } = await tip(pocket, handle, jar.id, amount, jar.messages ? note : "", asset, anonymous);
       if (status === "Failed") { setState({ kind: "returned", pocketNow: await pocketNow(pocket, asset) }); return; }
       setState({ kind: "working", step: "Confirming…" });
       await followUntilFinal(pocket, id, paymentHash, asset);
     } catch (e) {
-      const message = friendlyError(e);
-      setState({ kind: "error", message, needsPocket: /sign in/i.test(message) });
+      setState({ kind: "error", message: friendlyError(e) });
     }
   }
 
@@ -151,7 +160,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
         </div>
         <div className="card">
           <div className="kv"><span>If not accepted by</span><strong>{state.returnsAt ? <LocalTime iso={new Date(state.returnsAt).toISOString()} /> : "its time limit"}</strong></div>
-          <p className="lead" style={{ color: "var(--sub)" }}>It comes back to your pocket by itself. Nothing is lost. Keep this page open and it turns Paid the moment {name} accepts.</p>
+          <p className="lead" style={{ color: "var(--sub)" }}>It comes back to your pocket by itself if {name} doesn&apos;t come online in time. Nothing is lost. It turns Paid here the moment {name} accepts, and you can follow it under Held and on its way on your Home.</p>
         </div>
         <Link href={`/${handle}`} className="btn second">Back to {name}&apos;s page</Link>
       </>
@@ -188,7 +197,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
         <div className="sheet-title" data-testid="tip-paid">
           <PaidKnot label={`Paid: your treat is tied to ${name}`} />
           <h1 className="display">Treat sent!</h1>
-          <p>{fmt(amount)} went straight to {name}.</p>
+          <p>{fmt(amount)} reached {name}.</p>
           {jar.thankYou && <p className="thank-you" data-testid="thank-you">&ldquo;{jar.thankYou}&rdquo; <span>— {name}</span></p>}
         </div>
         {state.receipt
@@ -204,13 +213,13 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
       {close}
       <div className="sheet-title">
         <h1 className="display">{jar.title}</h1>
-        <p>Goes straight to {name}, right away.</p>
+        <p>Usually reaches {name} in seconds.</p>
       </div>
       {offered.length > 0 && (
         <div role="group" aria-label="Treat amount" className="amount-grid" style={{ gridTemplateColumns: `repeat(${offered.length}, minmax(0, 1fr))` }}>
           {offered.map((a) => (
             <button key={a.toString()} type="button" aria-pressed={picked === a} className="amount press stacked" disabled={busy} data-amount={a.toString()}
-              onClick={() => { setPicked(a); setOwn(""); }}><span className="amount-figure">{formatPriceUnits(a).text}</span> <span className="amount-unit">{sym}</span></button>
+              onClick={() => { setPicked(a); setOwn(""); }}><span className="amount-figure">{formatPriceUnits(a).text}</span> <span className="amount-unit">{sym}</span><LocalPrice shannons={a} asset={jar.asset} /></button>
           ))}
         </div>
       )}
@@ -252,19 +261,19 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
       </div>
       )}
       {state.kind === "working" && <p className="hint" role="status" aria-live="polite">{state.step}</p>}
-      {state.kind === "error" && (
-        <div className="alert" role="alert">
-          {state.message} {state.needsPocket && <Link href="/pocket">Set up my pocket</Link>}
-        </div>
-      )}
+      {state.kind === "error" && (isNoPocket(state.message)
+        ? <SetUpPocket back={back} label="Set up my pocket" />
+        : <div className="alert" role="alert">{state.message}</div>)}
       {lightningFirst && !lightning && (
         <div className="alert" role="alert" data-testid="ln-unavailable">{name} can&apos;t take Lightning payments right now. Nothing was taken. You can send a treat from a Tsunagu pocket instead.</div>
       )}
-      {onlyLightning ? null : signedIn ? (
+      {onlyLightning ? null : signedIn && !hasPocket ? (
+        <SetUpPocket asButton back={back} label={amount > 0n ? `Set up my pocket to send ${formatPrice(amount, jar.asset)}` : "Set up my pocket"} />
+      ) : signedIn ? (
         <button type="button" className="btn" onClick={handleSend} disabled={busy || amount === 0n}>
           <Svg svg={heartIcon} />{amount > 0n ? `Send ${formatPrice(amount, jar.asset)} treat` : "Choose an amount"}
         </button>
-      ) : !lightning ? <Link href={`/start?next=${encodeURIComponent(`/${handle}/treat?b=${jar.id}`)}`} className="btn"><Svg svg={heartIcon} />Get a pocket to send a treat</Link> : null}
+      ) : !lightning ? <Link href={`/start?next=${encodeURIComponent(back)}`} className="btn"><Svg svg={heartIcon} />Get a pocket to send a treat</Link> : null}
       {lightning && (
         <>
           {signedIn && !onlyLightning && <span className="ln-or" aria-hidden="true">or</span>}
@@ -275,10 +284,16 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
           <p className="hint" style={{ marginTop: -2 }}>From any Bitcoin Lightning wallet: no sign-up, no pocket.
             {onlyLightning
               ? <> <button type="button" className="link-button" data-testid="pay-from-pocket" onClick={() => setOnlyLightning(false)}>Pay from a Tsunagu pocket instead</button></>
-              : !signedIn && <> Or <Link href={`/start?next=${encodeURIComponent(`/${handle}/treat?b=${jar.id}`)}`}>get a pocket</Link> to pay in {sym}.</>}</p>
+              : !signedIn && <> Or <Link href={`/start?next=${encodeURIComponent(back)}`}>get a pocket</Link> to pay in {sym}.</>}</p>
         </>
       )}
-      {jar.messages && <p className="hint" style={{ marginTop: -2 }}>Your note goes on {name}&apos;s thank-you wall.</p>}
+      {signedIn && !onlyLightning && (
+        <label className="check-row fine" data-testid="treat-anonymous">
+          <input type="checkbox" checked={anonymous} disabled={busy} onChange={(e) => setDraft({ anonymous: e.target.checked ? "yes" : "" })} />
+          <span>Send anonymously: {name} still sees it&apos;s from you, the public wall and receipt don&apos;t.</span>
+        </label>
+      )}
+      {jar.messages && <p className="hint" style={{ marginTop: -2 }}>{anonymous ? `Your note goes on ${name}'s thank-you wall as Anonymous.` : signedIn ? `Your name, amount and note go on ${name}'s thank-you wall.` : `Your note goes on ${name}'s thank-you wall.`}</p>}
     </>
   );
 }

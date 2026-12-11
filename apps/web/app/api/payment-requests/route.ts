@@ -16,7 +16,7 @@ export async function POST(request: Request) {
   const [already] = await db.select().from(paymentRequests).where(and(eq(paymentRequests.payerUserId, user.id), eq(paymentRequests.idempotencyKey, idem)));
   if (already) return Response.json({ id: already.id, invoice: already.invoiceAddress, paymentHash: already.paymentHash, price: (already.assetAmount + already.platformFee).toString(), payAsset: already.assetId });
 
-  const body = (await request.json().catch(() => null)) as { handle?: unknown; blockId?: unknown; price?: unknown; message?: unknown; asset?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { handle?: unknown; blockId?: unknown; price?: unknown; message?: unknown; asset?: unknown; anonymous?: unknown } | null;
   if (typeof body?.handle !== "string" || typeof body.blockId !== "string") return jsonError(400, "Missing creator or tip jar");
   if (typeof body.price !== "string" || !/^\d{1,30}$/.test(body.price)) return jsonError(400, "The amount must be a whole number of the smallest unit, above zero. Nothing was taken.");
   const price = BigInt(body.price);
@@ -62,6 +62,8 @@ export async function POST(request: Request) {
         description: `Tip for ${payee.handle}`, idempotencyKey: idem, asset: block.asset,
       });
       if (req && message) await tx.insert(messages).values({ paymentRequestId: req.id, body: message, public: true });
+      // Not named on the wall or the receipt (ADR-176); the creator's own supporter list still knows who.
+      if (req && body.anonymous === true) await tx.update(paymentRequests).set({ payerAnonymous: true }).where(eq(paymentRequests.id, req.id));
       return req;
     });
     if (!created) return jsonError(409, `${payee.displayName || payee.handle} needs to open Tsunagu before this can be bought`);

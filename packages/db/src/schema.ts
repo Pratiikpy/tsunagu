@@ -215,6 +215,8 @@ export const paymentRequests = pgTable("payment_requests", {
    */
   heldAt: timestamp("held_at", { withTimezone: true }),
   lockExpiresAt: timestamp("lock_expires_at", { withTimezone: true }),
+  /** The payer asked not to be named on public surfaces (the wall, the receipt): "Anonymous" there instead. */
+  payerAnonymous: boolean("payer_anonymous").notNull().default(false),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   platformFee: amount("platform_fee").notNull(),
   idempotencyKey: text("idempotency_key").notNull(),

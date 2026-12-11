@@ -4,7 +4,7 @@ import { localOf, todayPrices } from "./local-pricing";
 import { and, asc, desc, eq, gt, inArray, ne, or, sql } from "drizzle-orm";
 import { assetOf, shopConfigFromJson, type AssetId, type ShopConfig } from "@tsunagu/core";
 import { blocks, paymentRequests, shopOrders, users } from "@tsunagu/db";
-import { db, payments } from "./server";
+import { db, log, payments } from "./server";
 
 export interface ShopBlockView { id: string; title: string; status: "draft" | "live" | "hidden"; config: ShopConfig; local?: LocalPricing | null; userId: string;
   /** What buyers pay in: CKB, or RUSD when the creator chose it. */
@@ -49,7 +49,7 @@ export async function releaseStaleCheckouts(blockId: string): Promise<void> {
     .where(and(eq(shopOrders.blockId, blockId), eq(paymentRequests.status, "open"), gt(paymentRequests.expiresAt, new Date()),
       sql`${paymentRequests.createdAt} < ${new Date(Date.now() - CHECKOUT_HOLD_MS)}`))
     .limit(20);
-  for (const r of stale) await payments.abandonUnpaid(r.id).catch(() => undefined);
+  for (const r of stale) await payments.abandonUnpaid(r.id).catch(log.failed("stale_checkout_release_failed", { requestId: r.id }));
 }
 
 /** Units in checkouts that are not paid yet: what "Sold out" would hide. */

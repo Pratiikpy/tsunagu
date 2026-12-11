@@ -243,7 +243,7 @@ export async function startLightning(s: LightningStart): Promise<LightningCreate
     return { id: issued.id, key };
   } catch (e) {
     // Nothing is offered to the fan: the request is given up, its hub invoice cancelled if it was made.
-    await abandonRecorded(recorded, "the Lightning checkout could not be completed").catch(() => undefined);
+    await abandonRecorded(recorded, "the Lightning checkout could not be completed").catch(log.failed("lightning_checkout_abandon_failed"));
     throw e;
   }
 }

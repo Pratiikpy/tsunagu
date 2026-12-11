@@ -36,7 +36,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     } catch (e) {
       log.error("oracle_sign_failed", { campaign: c.id, error: String(e) });
       // Nothing was signed: the order goes back to filled, so its deadline still returns the holds.
-      if (settlement.outcome === "started" && settlement.confirmedAt) await payments.undoSettlement(c.id, settlement.confirmedAt).catch(() => undefined);
+      if (settlement.outcome === "started" && settlement.confirmedAt) await payments.undoSettlement(c.id, settlement.confirmedAt).catch(log.failed("settlement_undo_failed", { campaign: c.id }));
       return jsonError(502, "The confirmation could not be signed. Nothing was taken; try again.");
     }
     await payments.reconcileCampaign(c.id);

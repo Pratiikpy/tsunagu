@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, count, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { assetOf, type AssetId, type CampaignState, statementTarget } from "@tsunagu/core";
 import { auditLog, blocks, campaignParticipants, campaigns, paymentRequests, users } from "@tsunagu/db";
-import { db, payments } from "./server";
+import { db, log, payments } from "./server";
 
 /** Everything a fan needs to see a group order and to build their pledge (ADR-5). */
 export interface CampaignView {
@@ -169,7 +169,7 @@ export async function releaseDeadJoins(where: { campaignId: string } | { payerUs
       sql`${paymentRequests.createdAt} < ${new Date(Date.now() - DEAD_JOIN_MS)}`,
     ))
     .limit(20);
-  for (const r of rows) await payments.abandonUnpaid(r.id).catch(() => undefined);
+  for (const r of rows) await payments.abandonUnpaid(r.id).catch(log.failed("dead_join_release_failed", { requestId: r.id }));
 }
 
 export async function heldForFan(userId: string) {

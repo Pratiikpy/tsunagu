@@ -159,6 +159,13 @@ export const log = {
     process.stderr.write(`${JSON.stringify({ level: "error", event, at: new Date().toISOString(), ...detail })}
 `);
   },
+  /**
+   * A `.catch` for best-effort work that must not fail its caller but must not vanish either
+   * (audit 05, P3: swallowed errors): the failure is logged under `event` with `detail`.
+   */
+  failed(event: string, detail: Record<string, unknown> = {}): (e: unknown) => void {
+    return (e) => log.error(event, { ...detail, error: e instanceof Error ? e.message : String(e) });
+  },
 };
 
 /** Payment bookkeeping shared with the worker (packages/payments). */

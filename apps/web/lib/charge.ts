@@ -219,7 +219,7 @@ export async function retireLapsedAttempt(requestId: string | null | undefined):
   if (!requestId) return;
   const [prev] = await db.select({ status: paymentRequests.status, expiresAt: paymentRequests.expiresAt }).from(paymentRequests).where(eq(paymentRequests.id, requestId));
   if (!prev || prev.status !== "open" || prev.expiresAt > new Date()) return;
-  await payments.abandonUnpaid(requestId).catch(() => undefined);
+  await payments.abandonUnpaid(requestId).catch(log.failed("lapsed_attempt_retire_failed", { requestId }));
 }
 
 /**

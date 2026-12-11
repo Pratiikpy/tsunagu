@@ -5,7 +5,7 @@ import { asks, campaignParticipants, campaigns, paymentRequests } from "@tsunagu
 import { assertHoldRoom, assertPayerCap, HoldLimitError } from "@tsunagu/payments";
 import { campaignView, releaseDeadJoins } from "@/lib/campaigns";
 import { activePocket } from "@/lib/payments";
-import { db, jsonError, payments, pocketSettings, requireUser } from "@/lib/server";
+import { db, jsonError, log, payments, pocketSettings, requireUser } from "@/lib/server";
 import { chargeContext, chargeErrorResponse, ensureInvoice, HOLD_ROOM_WINDOW_MS, isDuplicate, reserveRoom, sleepIfAway, SlotRetiredError } from "@/lib/charge";
 
 const hex64 = /^[0-9a-f]{64}$/;
@@ -74,7 +74,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   // fan's own unsent join was given up, which frees its place; the locked insert below checks again.
   // Someone else's join cut off before it paid holds a place no money is coming for: give it up
   // first, so a newcomer isn't told every place is taken (QA area D, D-2).
-  if (c.kind === "group_order") await releaseDeadJoins({ campaignId: c.id }).catch(() => undefined);
+  if (c.kind === "group_order") await releaseDeadJoins({ campaignId: c.id }).catch(log.failed("dead_joins_release_failed", { campaignId: c.id }));
   const fresh = mine.length ? await campaignView(c.id) : c;
   if (c.kind === "group_order" && (!fresh || fresh.status === "filled" || fresh.joined >= fresh.target)) return jsonError(409, ORDER_FULL);
   // A question's hold is for the person who asked it, and no one else.

@@ -580,6 +580,8 @@ export const ledgerEntries = pgTable("ledger_entries", {
   amount: amount("amount").notNull(),
   /** Member user ids sharing it equally. */
   sharedBy: jsonb("shared_by").$type<string[]>().notNull(),
+  /** Exact shares in `sharedBy`'s order, as shannon strings adding up to `amount`; null when shared equally (ADR-225). */
+  shares: jsonb("shares").$type<string[]>(),
   ...stamps,
 }, (t) => [index("ledger_entries_ledger_idx").on(t.ledgerId), check("ledger_entries_amount_positive", sql`${t.amount} > 0`)]);
 

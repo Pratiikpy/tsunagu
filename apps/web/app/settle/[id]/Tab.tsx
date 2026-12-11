@@ -1,6 +1,6 @@
 "use client";
 
-import { expenseChangeRefusal, formatCkb, parseCkb } from "@tsunagu/core";
+import { expenseChangeRefusal, formatCkb, parseCkb, sharesRefusal } from "@tsunagu/core";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { LedgerView } from "@/lib/ledgers";
@@ -23,6 +23,9 @@ export function Tab({ view, me, fits, inviteUrl, settings, rpId }: { view: Ledge
   const [amount, setAmount] = useState("");
   const [paidBy, setPaidBy] = useState(me);
   const [sharedBy, setSharedBy] = useState<Set<string>>(everyone);
+  // Equal shares, or an exact amount per person (ADR-225).
+  const [exact, setExact] = useState(false);
+  const [shareText, setShareText] = useState<Record<string, string>>({});
   /** The expense being corrected, or null when the form adds a new one. */
   const [editing, setEditing] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
@@ -50,22 +53,28 @@ export function Tab({ view, me, fits, inviteUrl, settings, rpId }: { view: Ledge
   const myDebts = view.plan.filter((p) => p.from === me);
   const others = view.plan.filter((p) => p.from !== me);
   const parsed = ((): bigint | null => { try { return parseCkb(amount); } catch { return null; } })();
+  const ordered = view.members.map((m) => m.id).filter((id) => sharedBy.has(id));
+  const exactShares = ordered.map((id) => { try { return parseCkb(shareText[id] ?? ""); } catch { return null; } });
+  const exactTotal = exactShares.reduce<bigint>((a, s) => a + (s ?? 0n), 0n);
+  const exactProblem = !exact || parsed === null ? null
+    : exactShares.some((s) => s === null) ? "Type each share as a number of CKB, like 12 or 0" : sharesRefusal(parsed, ordered, exactShares as bigint[]);
   const moments = view.settlements.map((s) => ({ at: new Date(s.at), status: s.status }));
   const canChange = (e: Entry) => expenseChangeRefusal({ createdBy: e.createdBy, createdAt: new Date(e.at) }, me, moments) === null;
 
   function resetForm() {
-    setEditing(null); setDescription(""); setAmount(""); setPaidBy(me); setSharedBy(everyone());
+    setEditing(null); setDescription(""); setAmount(""); setPaidBy(me); setSharedBy(everyone()); setExact(false); setShareText({});
   }
 
   function startEdit(e: Entry) {
     setError(null); setRemoving(null);
     setEditing(e.id); setDescription(e.description); setAmount(formatCkb(BigInt(e.amount)).replace(/,/g, "")); setPaidBy(e.paidBy); setSharedBy(new Set(e.sharedBy));
+    setExact(Boolean(e.shares)); setShareText(e.shares ? Object.fromEntries(e.sharedBy.map((id, i) => [id, formatCkb(BigInt(e.shares?.[i] ?? "0")).replace(/,/g, "")])) : {});
   }
 
   async function saveExpense() {
     setError(null); setStep(editing ? "Saving…" : "Adding…");
     const url = editing ? `/api/ledgers/${view.id}/entries/${editing}` : `/api/ledgers/${view.id}/entries`;
-    const r = await send(url, { method: editing ? "PATCH" : "POST", json: { description, amount, paidBy, sharedBy: [...sharedBy] }, fallback: "That didn't save. Try again." });
+    const r = await send(url, { method: editing ? "PATCH" : "POST", json: { description, amount, paidBy, sharedBy: ordered, ...(exact ? { shares: ordered.map((id) => shareText[id] ?? "") } : {}) }, fallback: "That didn't save. Try again." });
     setStep(null);
     if (!r.ok) { setError(r.error); return; }
     resetForm();
@@ -133,13 +142,27 @@ export function Tab({ view, me, fits, inviteUrl, settings, rpId }: { view: Ledge
           <select value={paidBy} onChange={(e) => setPaidBy(e.target.value)}>{view.members.map((m) => <option key={m.id} value={m.id}>{name(m.id)}</option>)}</select></label>
         <fieldset className="form-field" style={{ gap: 4 }}>
           <legend>Shared by</legend>
+          <div role="radiogroup" aria-label="How it is shared" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 4 }}>
+            <button type="button" role="radio" aria-checked={!exact} className="choice press" onClick={() => setExact(false)} data-testid="share-equal"><strong>Equally</strong></button>
+            <button type="button" role="radio" aria-checked={exact} className="choice press" onClick={() => setExact(true)} data-testid="share-exact"><strong>Exact amounts</strong></button>
+          </div>
           {view.members.map((m) => (
-            <label key={m.id} className="check-row">
-              <input type="checkbox" checked={sharedBy.has(m.id)} onChange={(e) => { const n = new Set(sharedBy); if (e.target.checked) n.add(m.id); else n.delete(m.id); setSharedBy(n); }} />{name(m.id)}
-            </label>
+            <div key={m.id} style={{ display: "grid", gridTemplateColumns: exact ? "minmax(0, 1fr) 120px" : "1fr", gap: 8, alignItems: "center" }}>
+              <label className="check-row">
+                <input type="checkbox" checked={sharedBy.has(m.id)} onChange={(e) => { const n = new Set(sharedBy); if (e.target.checked) n.add(m.id); else n.delete(m.id); setSharedBy(n); }} />{name(m.id)}
+              </label>
+              {exact && sharedBy.has(m.id) && (
+                <input inputMode="decimal" aria-label={`${name(m.id)}'s share (CKB)`} value={shareText[m.id] ?? ""} placeholder="0" data-testid="share-amount"
+                  onChange={(e) => setShareText({ ...shareText, [m.id]: e.target.value })} style={{ height: 44, border: "var(--outline)", borderRadius: 12, padding: "0 10px", font: "inherit" }} />
+              )}
+            </div>
           ))}
+          {exact && parsed !== null && (
+            <span className="sub" data-testid="share-left">{exactTotal === parsed ? "The shares add up to the amount." : exactTotal < parsed ? `${formatCkb(parsed - exactTotal)} CKB still to share out` : `${formatCkb(exactTotal - parsed)} CKB more than the amount`}</span>
+          )}
         </fieldset>
-        <button type="button" className="btn second plain" disabled={Boolean(step) || !description.trim() || parsed === null || parsed <= 0n || sharedBy.size === 0} onClick={saveExpense}>{editing ? "Save changes" : "Add expense"}</button>
+        {exactProblem && exactTotal > 0n && <p className="hint" style={{ margin: 0 }}>{exactProblem}</p>}
+        <button type="button" className="btn second plain" disabled={Boolean(step) || !description.trim() || parsed === null || parsed <= 0n || sharedBy.size === 0 || exactProblem !== null} onClick={saveExpense}>{editing ? "Save changes" : "Add expense"}</button>
         {editing && <button type="button" className="btn second plain small" onClick={resetForm}>Cancel</button>}
       </section>
       {view.entries.length > 0 && (
@@ -147,7 +170,8 @@ export function Tab({ view, me, fits, inviteUrl, settings, rpId }: { view: Ledge
           <strong style={{ fontSize: 14 }}>Expenses</strong>
           {view.entries.map((e) => (
             <div key={e.id} style={{ display: "grid", gap: 4 }} data-testid="expense">
-              <div className="kv sub"><span>{e.description} · {name(e.paidBy)} paid</span><span>{formatCkb(BigInt(e.amount))} CKB</span></div>
+              <div className="kv sub"><span>{e.description} · {name(e.paidBy)} paid{e.shares ? " · exact shares" : ""}</span><span>{formatCkb(BigInt(e.amount))} CKB</span></div>
+              {e.shares && <span className="sub" data-testid="expense-shares" style={{ fontSize: 12 }}>{e.sharedBy.map((id, i) => `${name(id)} ${formatCkb(BigInt(e.shares?.[i] ?? "0"))}`).join(" · ")}</span>}
               {canChange(e) && (removing === e.id ? (
                 <span style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                   <span className="sub">Remove it for everyone?</span>

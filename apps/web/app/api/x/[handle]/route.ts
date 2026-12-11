@@ -5,7 +5,7 @@ import { ASSET_INFO, clientAddressFrom, formatCkb } from "@tsunagu/core";
 import { paymentRequests, users } from "@tsunagu/db";
 import { isConnected } from "@tsunagu/payments";
 import { apiCounts, apiPayload, apiReturnsSentence, apiServesNothing, listApiBlocks } from "@/lib/api-access";
-import { PayeeBusyError, ReceiveLimitError, createInstantCharge, receivingPocket } from "@/lib/charge";
+import { chargeContext, createInstantCharge, ensureInvoice, PayeeBusyError, ReceiveLimitError, receivingPocket, retryOnRetiredSlot } from "@/lib/charge";
 import { db, jsonError, log, payments, pocketSettings } from "@/lib/server";
 import { priced, RatesUnavailableError } from "@/lib/local-pricing";
 
@@ -82,19 +82,23 @@ export async function GET(request: Request, { params }: { params: Promise<{ hand
   // so simultaneous asks can't all pass the count.
   const requester = requesterKey(request);
   try {
-    const req = await db.transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`app-quotes:${creator.id}`}))`);
-      const openQuotes = and(eq(paymentRequests.payeeUserId, creator.id), eq(paymentRequests.purpose, "api_call"), eq(paymentRequests.status, "open"), gt(paymentRequests.expiresAt, new Date()));
-      const [all] = await tx.select({ n: count() }).from(paymentRequests).where(openQuotes);
-      if ((all?.n ?? 0) >= MAX_OPEN_APP_QUOTES) throw new QuoteLimitError("Too many unpaid requests are open for this creator. Pay one you already have, or try again in a few minutes.");
-      const [mine] = await tx.select({ n: count() }).from(paymentRequests).where(and(openQuotes, eq(paymentRequests.requesterKey, requester)));
-      if ((mine?.n ?? 0) >= MAX_OPEN_APP_QUOTES_PER_CLIENT) throw new QuoteLimitError(`You have ${MAX_OPEN_APP_QUOTES_PER_CLIENT} unpaid requests open for this creator already. Pay one of them, or wait until they expire (10 minutes).`);
-      const r = await createInstantCharge(tx, {
-        payeeUserId: creator.id, payeePocket: pocket, payerUserId: null, blockId: block.id, purpose: "api_call", price: config.pricePerRequest,
-        description: `${block.title}: one request`, idempotencyKey: `api:${crypto.randomUUID()}`, ttlMs: APP_QUOTE_TTL_MS, asset: block.asset,
+    const req = await retryOnRetiredSlot(async () => {
+      const context = await chargeContext(pocket, block.asset);
+      const recorded = await db.transaction(async (tx) => {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`app-quotes:${creator.id}`}))`);
+        const openQuotes = and(eq(paymentRequests.payeeUserId, creator.id), eq(paymentRequests.purpose, "api_call"), eq(paymentRequests.status, "open"), gt(paymentRequests.expiresAt, new Date()));
+        const [all] = await tx.select({ n: count() }).from(paymentRequests).where(openQuotes);
+        if ((all?.n ?? 0) >= MAX_OPEN_APP_QUOTES) throw new QuoteLimitError("Too many unpaid requests are open for this creator. Pay one you already have, or try again in a few minutes.");
+        const [mine] = await tx.select({ n: count() }).from(paymentRequests).where(and(openQuotes, eq(paymentRequests.requesterKey, requester)));
+        if ((mine?.n ?? 0) >= MAX_OPEN_APP_QUOTES_PER_CLIENT) throw new QuoteLimitError(`You have ${MAX_OPEN_APP_QUOTES_PER_CLIENT} unpaid requests open for this creator already. Pay one of them, or wait until they expire (10 minutes).`);
+        const r = await createInstantCharge(tx, {
+          payeeUserId: creator.id, payeePocket: pocket, payerUserId: null, blockId: block.id, purpose: "api_call", price: config.pricePerRequest,
+          idempotencyKey: `api:${crypto.randomUUID()}`, ttlMs: APP_QUOTE_TTL_MS, asset: block.asset, context,
+        });
+        if (r) await tx.update(paymentRequests).set({ requesterKey: requester }).where(eq(paymentRequests.id, r.id));
+        return r;
       });
-      if (r) await tx.update(paymentRequests).set({ requesterKey: requester }).where(eq(paymentRequests.id, r.id));
-      return r;
+      return recorded && ensureInvoice(recorded, `${block.title}: one request`);
     });
     if (!req) return Response.json({ error: "No payment slot is free right now. Try again in a minute." }, { status: 503, headers: { "retry-after": "60" } });
     // The asset the creator prices in: CKB (priceCkb kept for apps written before RUSD) or RUSD.

@@ -6,12 +6,13 @@
 import { randomBytes } from "node:crypto";
 import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import { cchPayerStatus, isFinal, nextCampaignState, nextPaymentRequestState, splitAmounts, type CampaignState, type HubObservation, type PaymentRequestState } from "@tsunagu/core";
-import { auditLog, campaignParticipants, campaigns, paymentRequests, pockets, receipts, splitPayouts, splitRules, users, type schema } from "@tsunagu/db";
+import { cchPayerStatus, isFinal, nextCampaignState, nextPaymentRequestState, nextPeriodEnd, splitAmounts, type CampaignState, type HubObservation, type PaymentRequestState } from "@tsunagu/core";
+import { auditLog, campaignParticipants, campaigns, invoices, memberships, paymentRequests, pockets, receipts, splitPayouts, splitRules, users, type schema } from "@tsunagu/db";
 import type { Gateway } from "@tsunagu/gateway";
 import type { TokenCipher } from "./tokens.js";
 
 export * from "./tokens.js";
+export * from "./charge.js";
 
 type Db = NodePgDatabase<typeof schema>;
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -38,6 +39,18 @@ export const AWAY_PAYER_READ_MS = 15 * 60_000;
 /** Open requests older than this are left to the hourly sweep instead of the 30-second loop. */
 const RECENT_MS = 24 * 60 * 60_000;
 const OPEN_STATES: PaymentRequestState[] = ["open", "waiting", "held"];
+
+/** What a payment attempt pays for (payment_requests.subject). */
+export interface Subject { kind: "invoice" | "membership" | "split_payout"; id: string }
+
+export function parseSubject(raw: string | null | undefined): Subject | null {
+  const m = /^(invoice|membership|split_payout):([0-9a-f-]{36})$/.exec(raw ?? "");
+  return m ? { kind: m[1] as Subject["kind"], id: m[2] as string } : null;
+}
+
+export function subjectOf(kind: Subject["kind"], id: string): string {
+  return `${kind}:${id}`;
+}
 
 /** The hub's `buffer_deadline` (ms since the epoch, hex or number) as a date, or null when absent or not a time. */
 export function hubDeadline(raw: string | number | undefined): Date | null {
@@ -227,15 +240,18 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     // the share waits to be sent again (LLD §6.6). While it is on its way (waiting for an away
     // collaborator, or held) the share stays tied to it: releasing it then let the owner's pocket
     // pay the same share again every half minute (final audit, 7 Dec).
-    if (req.purpose === "split_payout") {
+    if (req.purpose === "split_payout" && !req.subject) {
+      // A share started before attempts named their subject: it follows its pointer, as before.
       if (next === "paid") {
         await tx.update(splitPayouts).set({ status: "paid" })
           .where(and(eq(splitPayouts.paymentRequestId, req.id), eq(splitPayouts.status, "pending")));
-      } else if (next === "failed" || next === "refunded" || next === "expired") {
+      } else if (isFinal(next)) {
         await tx.update(splitPayouts).set({ status: "pending", paymentRequestId: null, paymentHash: null })
           .where(and(eq(splitPayouts.paymentRequestId, req.id), eq(splitPayouts.status, "pending")));
       }
     }
+    const paidAt = new Date();
+    if (req.subject) await applyToSubject(tx, req, next, paidAt);
     if (next !== "paid") return;
     // A sale on a block with a split: record each collaborator's share of what reached the owner.
     if (req.blockId && req.purpose !== "split_payout") {
@@ -252,8 +268,62 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     await tx.insert(receipts).values({
       paymentRequestId: req.id, publicSlug: randomBytes(9).toString("base64url"),
       payerLabel: payerUser?.handle ?? payerUser?.displayName ?? "Someone", payeeHandle: payeeUser?.handle ?? "",
-      summary: { amount: req.assetAmount.toString(), fee: req.platformFee.toString(), asset: req.assetId, purpose: req.purpose, paidAt: new Date().toISOString() },
+      summary: { amount: req.assetAmount.toString(), fee: req.platformFee.toString(), asset: req.assetId, purpose: req.purpose, paidAt: paidAt.toISOString() },
     }).onConflictDoNothing();
+  }
+
+  /**
+   * Apply one payment attempt to what it pays for (payment_requests.subject), in the transaction that
+   * moved it, so it happens exactly once whoever saw it move. A paid attempt counts even when the
+   * subject now points at a later attempt, or was voided meanwhile: that money was really paid, so
+   * it is applied, or recorded for the owner when it paid for something already paid. A final unpaid
+   * attempt only releases the subject's pointer, if the pointer is still this attempt.
+   */
+  async function applyToSubject(tx: Tx, req: RequestRow, next: PaymentRequestState, paidAt: Date): Promise<void> {
+    const subject = parseSubject(req.subject);
+    if (!subject) return;
+    if (next === "paid") {
+      const applied = await applyPaid(tx, subject, req, paidAt);
+      if (!applied) {
+        await tx.insert(auditLog).values({ actor: "reconciler", action: "paid_twice", subject: `${subject.kind}:${subject.id}`,
+          before: null, after: { paymentRequestId: req.id, amount: req.assetAmount.toString(), asset: req.assetId }, hubEvidence: null });
+        log("subject_paid_twice", { subject: req.subject, requestId: req.id });
+      }
+      return;
+    }
+    if (!isFinal(next)) return;
+    if (subject.kind === "invoice") {
+      await tx.update(invoices).set({ paymentRequestId: null }).where(and(eq(invoices.id, subject.id), eq(invoices.paymentRequestId, req.id)));
+    } else if (subject.kind === "membership") {
+      await tx.update(memberships).set({ renewalRequestId: null }).where(and(eq(memberships.id, subject.id), eq(memberships.renewalRequestId, req.id)));
+    } else {
+      await tx.update(splitPayouts).set({ paymentRequestId: null, paymentHash: null })
+        .where(and(eq(splitPayouts.id, subject.id), eq(splitPayouts.paymentRequestId, req.id), eq(splitPayouts.status, "pending")));
+    }
+  }
+
+  /** Apply a landed payment to its subject; false when the subject was already paid by another attempt. */
+  async function applyPaid(tx: Tx, subject: Subject, req: RequestRow, paidAt: Date): Promise<boolean> {
+    if (subject.kind === "invoice") {
+      // A bill paid after it was voided is still paid: the issuer has the money (audit 05, P1-5).
+      const done = await tx.update(invoices).set({ status: "paid", paidAt, payerUserId: req.payerUserId, paymentRequestId: req.id })
+        .where(and(eq(invoices.id, subject.id), inArray(invoices.status, ["open", "void"]))).returning({ id: invoices.id });
+      return done.length > 0;
+    }
+    if (subject.kind === "membership") {
+      // The month is added from when it was paid (the receipt's time), as the keepsake replays it.
+      const [m] = await tx.select().from(memberships).where(eq(memberships.id, subject.id)).for("update");
+      if (!m) return false;
+      const end = nextPeriodEnd(m.currentPeriodEnd?.getTime() ?? null, paidAt.getTime());
+      await tx.update(memberships).set({
+        currentPeriodEnd: new Date(end), monthsPaid: m.monthsPaid + 1, status: "active",
+        ...(m.renewalRequestId === req.id ? { renewalRequestId: null } : {}),
+      }).where(eq(memberships.id, m.id));
+      return true;
+    }
+    const done = await tx.update(splitPayouts).set({ status: "paid", paymentRequestId: req.id, paymentHash: req.paymentHash })
+      .where(and(eq(splitPayouts.id, subject.id), eq(splitPayouts.status, "pending"))).returning({ id: splitPayouts.id });
+    return done.length > 0;
   }
 
   /** Worker job `request.reconcile`: every open request, recent ones each run, all of them when `all`. */
@@ -322,11 +392,12 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
       .from(campaignParticipants).innerJoin(paymentRequests, eq(campaignParticipants.paymentRequestId, paymentRequests.id))
       .where(eq(campaignParticipants.campaignId, campaignId));
     const states: PaymentRequestState[] = [];
+    const mirrors: Array<{ pid: string; from: typeof rows[number]["pstatus"]; to: typeof rows[number]["pstatus"] }> = [];
     for (const r of rows) {
       const next = isFinal(r.rstatus) ? r.rstatus : ((await reconcile(r.rid).catch(() => r.rstatus)) ?? r.rstatus);
       states.push(next);
       const p = next === "held" ? "held" : next === "paid" ? "paid" : next === "refunded" || next === "expired" ? "refunded" : next === "failed" ? "failed" : "joining";
-      if (p !== r.pstatus) await db.update(campaignParticipants).set({ status: p }).where(eq(campaignParticipants.id, r.pid));
+      if (p !== r.pstatus) mirrors.push({ pid: r.pid, from: r.pstatus, to: p });
     }
     // Whose money was ever committed to this order, read after reconciling (the move to held or
     // paid stamps it). A join that never got that far (its payment failed, or it waited for an away
@@ -354,14 +425,61 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
       holdsPaid: count("paid"),
       holdsSettling: count("held"),
       holdsFailedToSettle: failedToSettle,
+      holdsReturned: rows.filter((r, i) => committed.has(r.rid) && (states[i] === "refunded" || states[i] === "failed" || states[i] === "expired")).length,
       holdsOpen: count("held") + count("waiting") + count("open"),
     };
     const next = nextCampaignState(c.status, facts);
-    if (next !== c.status) {
-      await db.update(campaigns).set({ status: next }).where(and(eq(campaigns.id, c.id), eq(campaigns.status, c.status)));
-      await db.insert(auditLog).values({ actor: "reconciler", action: "campaign_status", subject: `campaign:${c.id}`, before: { status: c.status }, after: { status: next }, hubEvidence: { states } });
+    // The participants' mirrors, the order's move and its audit row land together, and the audit row
+    // only when the move actually happened (audit 05, P2-17): another reader may have moved it first.
+    if (!mirrors.length && next === c.status) return next;
+    return db.transaction(async (tx) => {
+      for (const m of mirrors) {
+        await tx.update(campaignParticipants).set({ status: m.to }).where(and(eq(campaignParticipants.id, m.pid), eq(campaignParticipants.status, m.from)));
+      }
+      if (next === c.status) return next;
+      const moved = await tx.update(campaigns).set({ status: next }).where(and(eq(campaigns.id, c.id), eq(campaigns.status, c.status))).returning({ id: campaigns.id });
+      if (!moved.length) return (await tx.select({ s: campaigns.status }).from(campaigns).where(eq(campaigns.id, c.id)))[0]?.s ?? c.status;
+      await tx.insert(auditLog).values({ actor: "reconciler", action: "campaign_status", subject: `campaign:${c.id}`, before: { status: c.status }, after: { status: next }, hubEvidence: { states } });
+      return next;
+    });
+  }
+
+  /**
+   * The creator confirms a filled order (audit 05, P1-4). The order is moved to `settling` by one
+   * conditional update, decided by the database's own clock, before any signature exists: only a
+   * `filled` order still before its deadline and not closed can move, so a confirm that races the
+   * deadline (the worker moving it to `closing`) either wins entirely or is refused, and the oracle
+   * never signs for an order that is closing. "already": it was confirmed before (the signature,
+   * if made, is returned again); "refused": it is not filled any more.
+   */
+  async function beginSettlement(campaignId: string): Promise<{ outcome: "started" | "already" | "refused"; confirmedAt: Date | null }> {
+    const [started] = await db.update(campaigns).set({ status: "settling", confirmedAt: new Date() })
+      .where(and(eq(campaigns.id, campaignId), eq(campaigns.status, "filled"), isNull(campaigns.closedReason), sql`${campaigns.deadlineAt} > now()`))
+      .returning({ confirmedAt: campaigns.confirmedAt });
+    if (started) {
+      await db.insert(auditLog).values({ actor: "creator", action: "campaign_status", subject: `campaign:${campaignId}`, before: { status: "filled" }, after: { status: "settling" }, hubEvidence: null });
+      return { outcome: "started", confirmedAt: started.confirmedAt };
     }
-    return next;
+    const [c] = await db.select({ status: campaigns.status, confirmedAt: campaigns.confirmedAt }).from(campaigns).where(eq(campaigns.id, campaignId));
+    if (c && c.confirmedAt && (c.status === "settling" || c.status === "partial" || c.status === "complete")) return { outcome: "already", confirmedAt: c.confirmedAt };
+    return { outcome: "refused", confirmedAt: null };
+  }
+
+  /** Keep the oracle's signature, once, for an order this confirm moved to settling. */
+  async function recordAttestation(campaignId: string, attestation: unknown): Promise<unknown> {
+    const [kept] = await db.update(campaigns).set({ attestation: attestation as object })
+      .where(and(eq(campaigns.id, campaignId), isNull(campaigns.attestation), inArray(campaigns.status, ["settling", "partial"]))).returning({ attestation: campaigns.attestation });
+    if (kept) return kept.attestation;
+    return (await db.select({ a: campaigns.attestation }).from(campaigns).where(eq(campaigns.id, campaignId)))[0]?.a ?? null;
+  }
+
+  /**
+   * The signature could not be made: put the order back to `filled` (if nothing was signed), so its
+   * deadline still closes it and its holds go back, instead of it waiting in `settling` for ever.
+   */
+  async function undoSettlement(campaignId: string, confirmedAt: Date): Promise<void> {
+    await db.update(campaigns).set({ status: "filled", confirmedAt: null })
+      .where(and(eq(campaigns.id, campaignId), eq(campaigns.status, "settling"), isNull(campaigns.attestation), eq(campaigns.confirmedAt, confirmedAt)));
   }
 
   /** Worker job: every campaign that is not finished. */
@@ -412,6 +530,12 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
       return now;
     }
     if (now !== "open") return now;
+    // Recorded, but its invoice was never made, and its time is up: nothing can ever pay it
+    // (issueInvoice refuses to make an invoice this late).
+    if (!req.invoiceAddress && req.expiresAt.getTime() <= Date.now()) {
+      await db.transaction((tx) => moveRequest(tx, req, "expired", { actor: "reconciler", evidence: { invoice: null, reason: "no invoice was made before it expired" } }));
+      return "expired";
+    }
     const payer = await activePocket(payerUserIdOf);
     const payment = payer?.tokenCiphertext
       ? ((await gateway.tenant("get_payment", [{ payment_hash: req.paymentHash }], tokens.decrypt(payer.tokenCiphertext)).catch(() => null)) as { status?: string } | null)
@@ -445,7 +569,8 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     return (await db.select({ s: paymentRequests.status }).from(paymentRequests).where(eq(paymentRequests.id, req.id)))[0]?.s ?? now;
   }
 
-  return { activePocket, pocketById, touchPocket, reconcile, servePaidCall, reconcileOpen, sweepIdleTenants, markEvicted, reconcileCampaign, reconcileCampaigns, abandonJoin, abandonUnpaid };
+  return { activePocket, pocketById, touchPocket, reconcile, servePaidCall, reconcileOpen, sweepIdleTenants, markEvicted, reconcileCampaign, reconcileCampaigns, abandonJoin, abandonUnpaid,
+    beginSettlement, recordAttestation, undoSettlement };
 }
 
 export type Payments = ReturnType<typeof createPayments>;

@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { isConnected } from "@tsunagu/payments";
 import { isMember, ledgerView } from "@/lib/ledgers";
 import { receivingPocket, roomLeft } from "@/lib/charge";
-import { currentUser, db, pocketSettings, rp } from "@/lib/server";
+import { currentUser, pocketSettings, rp } from "@/lib/server";
 import { Tab } from "./Tab";
 
 export const metadata: Metadata = { title: "Settle up" };
@@ -23,7 +23,7 @@ export default async function TabPage({ params }: { params: Promise<{ id: string
     const pocket = await receivingPocket(debt.to);
     // Only a pocket that is online is asked: reading an away one would wake its hub runtime (T-16).
     // An away receiver's limit is still checked when Pay is pressed, and named then.
-    const room = pocket?.tokenCiphertext && isConnected(pocket) ? await roomLeft(db, debt.to, pocket).catch(() => null) : null;
+    const room = pocket?.tokenCiphertext && isConnected(pocket) ? await roomLeft(debt.to, pocket).catch(() => null) : null;
     fits[debt.to] = room === null ? null : room.toString();
   }
   return <div className="phone"><Tab view={view} me={user.id} fits={fits} inviteUrl={`${rp.origin}/settle/join/${view.inviteSlug}`} settings={pocketSettings} rpId={rp.id} /></div>;

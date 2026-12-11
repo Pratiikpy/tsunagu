@@ -202,7 +202,8 @@ export const paymentRequests = pgTable("payment_requests", {
   paymentHash: text("payment_hash").notNull(),
   /** `ckb_hash` for pool secrets; `sha256` for group-order holds, whose secret the fan made. */
   hashAlgorithm: text("hash_algorithm").notNull().default("ckb_hash"),
-  invoiceAddress: text("invoice_address").notNull(),
+  /** Null between recording the request and the hub making its invoice (two-phase charge, audit 05 P1-1). */
+  invoiceAddress: text("invoice_address"),
   assetId: text("asset_id").notNull(),
   assetAmount: amount("asset_amount").notNull(),
   quote: jsonb("quote"),
@@ -218,9 +219,18 @@ export const paymentRequests = pgTable("payment_requests", {
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   platformFee: amount("platform_fee").notNull(),
   idempotencyKey: text("idempotency_key").notNull(),
+  /**
+   * What this payment attempt pays for, when one thing can be paid by several attempts in turn: a bill
+   * (`invoice:<id>`), a club month (`membership:<id>`) or a split share (`split_payout:<id>`). Each
+   * attempt is applied to its subject when it lands, whichever attempt the subject points at now
+   * (audit 05, P1-3), so a payment that lands late is never lost.
+   */
+  subject: text("subject"),
   ...stamps,
 }, (t) => [
   uniqueIndex("payment_requests_hash_key").on(t.paymentHash),
+  index("payment_requests_subject_idx").on(t.subject).where(sql`${t.subject} IS NOT NULL`),
+  check("payment_requests_subject_format", sql`${t.subject} IS NULL OR ${t.subject} ~ '^(invoice|membership|split_payout):[0-9a-f-]{36}$'`),
   uniqueIndex("payment_requests_idempotency_key").on(t.payerUserId, t.idempotencyKey),
   index("payment_requests_payee_status_idx").on(t.payeeUserId, t.status),
   check("payment_requests_amount_positive", sql`${t.assetAmount} > 0`),

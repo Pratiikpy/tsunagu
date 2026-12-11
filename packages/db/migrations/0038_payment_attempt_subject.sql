@@ -1,0 +1,3 @@
+ALTER TABLE "payment_requests" ADD COLUMN "subject" text;--> statement-breakpoint
+CREATE INDEX "payment_requests_subject_idx" ON "payment_requests" USING btree ("subject") WHERE "payment_requests"."subject" IS NOT NULL;--> statement-breakpoint
+ALTER TABLE "payment_requests" ADD CONSTRAINT "payment_requests_subject_format" CHECK ("payment_requests"."subject" IS NULL OR "payment_requests"."subject" ~ '^(invoice|membership|split_payout):[0-9a-f-]{36}$');

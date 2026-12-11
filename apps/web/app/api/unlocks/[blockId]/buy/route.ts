@@ -1,8 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { paymentRequests, users } from "@tsunagu/db";
-import { HubError } from "@tsunagu/gateway";
-import { ChargeLimitError, createInstantCharge, liveOrPaid, lockPurchase, PayeeBusyError, ReceiveLimitError, receivingPocket, sleepIfAway } from "@/lib/charge";
-import { db, jsonError, log, requireUser } from "@/lib/server";
+import { chargeContext, chargeErrorResponse, createInstantCharge, ensureInvoice, liveOrPaid, lockPurchase, receivingPocket, retryOnRetiredSlot, sleepIfAway } from "@/lib/charge";
+import { db, jsonError, requireUser } from "@/lib/server";
 import { paidUnlock, unlockBlock } from "@/lib/unlocks";
 import { priced, RatesUnavailableError } from "@/lib/local-pricing";
 
@@ -16,7 +15,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
   const idem = request.headers.get("idempotency-key");
   if (!idem || idem.length > 100) return jsonError(400, "Missing Idempotency-Key");
   const [already] = await db.select().from(paymentRequests).where(and(eq(paymentRequests.payerUserId, user.id), eq(paymentRequests.idempotencyKey, idem)));
-  if (already) return Response.json({ id: already.id, invoice: already.invoiceAddress, paymentHash: already.paymentHash, price: (already.assetAmount + already.platformFee).toString(), payAsset: already.assetId });
+  if (already) {
+    try {
+      const issued = await ensureInvoice(already, "Unlock");
+      return Response.json({ id: issued.id, invoice: issued.invoiceAddress, paymentHash: issued.paymentHash, price: (issued.assetAmount + issued.platformFee).toString(), payAsset: issued.assetId });
+    } catch (e) {
+      const answer = chargeErrorResponse(e, "unlock_hub_error");
+      if (answer) return answer;
+      throw e;
+    }
+  }
 
   const block = await unlockBlock((await params).blockId);
   if (!block || block.status !== "live" || !block.config.assetId) return jsonError(404, "This isn't for sale right now");
@@ -33,19 +41,25 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
   }
   const price = config.price;
   const assetId = block.config.assetId;
+  const description = `${block.title} (unlock)`;
   try {
-    const out = await db.transaction(async (tx) => {
-      // One buyer, one unlock: a second buy sent at the same moment waits here, then sees the first.
-      await lockPurchase(tx, user.id, `unlock:${block.id}`);
-      const [prior] = await tx.select().from(paymentRequests)
-        .where(and(eq(paymentRequests.payerUserId, user.id), eq(paymentRequests.blockId, block.id), eq(paymentRequests.purpose, "unlock"), liveOrPaid()));
-      if (prior?.status === "open") return { req: prior }; // Still payable: pay that one, not a second.
-      if (prior) return { refuse: prior.status === "paid" ? "You already have this. Open it from the page" : "Your payment for this is on its way" } as const;
-      const req = await createInstantCharge(tx, {
-        payeeUserId: block.userId, payeePocket: creatorPocket, payerUserId: user.id, blockId: block.id, purpose: "unlock", price,
-        description: `${block.title} (unlock)`, idempotencyKey: idem, requireWrapFor: assetId, asset: block.asset,
+    const out = await retryOnRetiredSlot(async () => {
+      const context = await chargeContext(creatorPocket, block.asset);
+      const recorded = await db.transaction(async (tx) => {
+        // One buyer, one unlock: a second buy sent at the same moment waits here, then sees the first.
+        await lockPurchase(tx, user.id, `unlock:${block.id}`);
+        const [prior] = await tx.select().from(paymentRequests)
+          .where(and(eq(paymentRequests.payerUserId, user.id), eq(paymentRequests.blockId, block.id), eq(paymentRequests.purpose, "unlock"), liveOrPaid()));
+        if (prior?.status === "open") return { req: prior }; // Still payable: pay that one, not a second.
+        if (prior) return { refuse: prior.status === "paid" ? "You already have this. Open it from the page" : "Your payment for this is on its way" } as const;
+        const req = await createInstantCharge(tx, {
+          payeeUserId: block.userId, payeePocket: creatorPocket, payerUserId: user.id, blockId: block.id, purpose: "unlock", price,
+          idempotencyKey: idem, requireWrapFor: assetId, asset: block.asset, context,
+        });
+        return { req };
       });
-      return { req };
+      if ("refuse" in recorded || !recorded.req) return recorded;
+      return { req: await ensureInvoice(recorded.req, description) };
     });
     if ("refuse" in out) return jsonError(409, out.refuse ?? "You already have this");
     const created = out.req;
@@ -53,10 +67,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
     await sleepIfAway(creatorPocket);
     return Response.json({ id: created.id, invoice: created.invoiceAddress, paymentHash: created.paymentHash, price: (created.assetAmount + created.platformFee).toString(), payAsset: created.assetId });
   } catch (e) {
-    if (e instanceof ChargeLimitError) return jsonError(429, e.message);
-    if (e instanceof ReceiveLimitError) return jsonError(409, e.message);
-    if (e instanceof PayeeBusyError) return jsonError(503, e.message);
-    if (e instanceof HubError) { log.error("unlock_hub_error", { error: e.message }); return jsonError(502, "The network couldn't create this payment. Nothing was charged. Please try again."); }
+    const answer = chargeErrorResponse(e, "unlock_hub_error");
+    if (answer) return answer;
     throw e;
   }
 }

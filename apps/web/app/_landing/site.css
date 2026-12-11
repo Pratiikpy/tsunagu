@@ -127,11 +127,6 @@
   /* Four cards read two by two rather than three and a hole (P3 #43). */
   .site-cards:has(> li:nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-/* The footer's note gets a line of its own instead of a 200 px column (P3 #44). */
-@media (min-width: 900px) {
-  .ld-foot { flex-wrap: wrap; padding-top: 32px; padding-bottom: 32px; }
-  .ld-foot-note { width: 100%; max-width: 760px; }
-}
 /* The pause button under the illustration it controls (visual audit P3 #42). */
 .site-hero-side { display: flex; flex-direction: column; align-items: flex-start; align-self: center; width: 100%; max-width: 480px; }
 .site-hero-side > .site-hero-art { align-self: stretch; }

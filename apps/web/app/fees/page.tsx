@@ -6,7 +6,7 @@ import { FeesArt } from "../_landing/art/heroes";
 import { SitePage, SiteSection } from "../_landing/SiteChrome";
 
 export const metadata: Metadata = {
-  title: "Tsunagu fees",
+  title: "Fees",
   description: "What it costs to get paid on Tsunagu: one small fee on each payment, no monthly fee, and the network costs of opening and closing a pocket.",
 };
 
@@ -28,7 +28,7 @@ export default function Fees() {
           <tbody>
             <tr><th scope="row">Tsunagu fee</th><td>{pct}% of each payment, taken out of it. A 100 CKB sale reaches you as {example} CKB.</td></tr>
             <tr><th scope="row">Who pays it</th><td>It comes out of the price. Fans pay exactly the price they see.</td></tr>
-            <tr><th scope="row">Money that waits</th><td>The fee is taken only if the deal happens. If held money goes back, it goes back in full.</td></tr>
+            <tr><th scope="row">Money that waits</th><td>The fee is taken only if the deal happens. If held money is released, the payer keeps all of it.</td></tr>
             <tr><th scope="row">Prices in your own currency</th><td>Converted at that moment&apos;s rate when someone pays. No currency fee on top.</td></tr>
             <tr><th scope="row">Split shares</th><td>Your collaborator&apos;s share comes out of what reached you, worked out to the smallest unit.</td></tr>
           </tbody>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { MotionButton } from "./art/MotionFigure";
+import { siteFacts } from "./facts";
 import "./landing.css";
 import "./site.css";
 
@@ -48,18 +49,40 @@ export function SiteHeader({ current }: { current?: string }) {
   );
 }
 
-/** The footer shared by the landing page and its subpages. */
+/** The network line under every call to sign up and in the footer: test money is never passed off as real (ADR-181). */
+export function SiteStatus({ status, tone = "light" }: { status: string | null; tone?: "light" | "dark" }) {
+  if (!status) return null;
+  return <p className={`ld-status ${tone}`} data-testid="site-status"><span className="ld-status-dot" aria-hidden="true" />{status}</p>;
+}
+
+const FOOTER_GROUPS = [
+  { title: "Product", links: [{ href: "/how-it-works", label: "How it works" }, { href: "/for", label: "Ways to use it" }, { href: "/fees", label: "Fees" }, { href: "/lightning", label: "Lightning" }] },
+  { title: "Help", links: [{ href: "/help", label: "Help" }, { href: "/developers", label: "For developers" }, { href: "/start", label: "Claim your link" }, { href: "/signin", label: "Sign in" }] },
+] as const;
+
+/** The footer shared by the landing page and its subpages: what it is, where it runs, and every page. */
 export function SiteFooter() {
+  const { status } = siteFacts();
   return (
     <footer className="ld-foot">
       <div className="ld-foot-brand">
-        <span className="ld-brand"><span lang="ja" className="ld-pill light">つなぐ</span><span className="display ld-word">Tsunagu</span></span>
-        <span>One link. Every way to get paid. Payments run on the Fiber Network, on CKB.</span>
+        <Link href="/" className="ld-brand"><span lang="ja" className="ld-pill light">つなぐ</span><span className="display ld-word">Tsunagu</span></Link>
+        <span>Group orders, goals and every other way to get paid, from one link. Nobody holds your money on the way.</span>
+        <SiteStatus status={status} tone="dark" />
       </div>
       <nav aria-label="Footer" className="ld-foot-links">
-        <Link href="/">Home</Link>
-        {SITE_PAGES.map((p) => <Link key={p.href} href={p.href}>{p.label}</Link>)}
-        <Link href="/start">Claim your link</Link>
+        {FOOTER_GROUPS.map((g) => (
+          <div key={g.title} className="ld-foot-group">
+            <span className="ld-foot-title">{g.title}</span>
+            {g.links.map((l) => <Link key={l.href} href={l.href}>{l.label}</Link>)}
+          </div>
+        ))}
+        <div className="ld-foot-group">
+          <span className="ld-foot-title">Built on</span>
+          <a href="https://www.fiber.world/">Fiber Network</a>
+          <a href="https://www.nervos.org/">CKB blockchain</a>
+          <a href="https://www.fiber.world/docs">Fiber docs</a>
+        </div>
       </nav>
       <span className="ld-foot-note">Names and amounts on these pages are examples.</span>
     </footer>
@@ -95,7 +118,8 @@ export function SitePage({ current, kicker, title, lede, tate, bg = "var(--washi
           <div className="ld-wrap site-final-row">
             <div>
               <h2 id="site-final-title" className="display">Ready to tie your first knot?</h2>
-              <p>Claim your link, add a block and share it today. It takes a minute.</p>
+              <p>Claim your link, start a group order or add any block, and share it today.</p>
+              <SiteStatus status={siteFacts().status} />
             </div>
             <Link href="/start" className="ld-cta-small press site-final-cta">Claim your link</Link>
           </div>

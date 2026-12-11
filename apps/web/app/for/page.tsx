@@ -4,7 +4,7 @@ import { SitePage, SiteSection } from "../_landing/SiteChrome";
 import { UseLinks } from "./uses";
 
 export const metadata: Metadata = {
-  title: "Ways to use Tsunagu",
+  title: "Ways to use it",
   description: "Selling, group orders and goals, paid questions and commissions, tips and memberships, and settling up with friends: what each one does on Tsunagu.",
 };
 

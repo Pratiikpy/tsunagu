@@ -187,6 +187,27 @@ Every variable the code reads is listed here, grouped by who sets it. `docker co
 | `BACKUP_INTERVAL_S` | 3600 | How often `backup` takes a set |
 | `BACKUP_KEEP` | 48 | Backup sets kept on the server |
 
+### Limits, in `deploy/.env`
+
+Each falls back to its default when empty or not a whole number.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `HUB_CONTRIBUTIONS_PER_DAY` | 40 | Pocket channels the hub funds per day, across everyone (ADR-121). A crowd of new accounts can use up a day's budget; new pockets then open without receiving room until the next day |
+| `KEEPSAKE_CLUSTERS_PER_DAY` | 20 | New creator clusters the keepsake issuer makes per day off the dev chain (ADR-215) |
+| `MEDIA_QUOTA_BYTES` | 2 GiB | Encrypted media one creator may keep (ADR-126) |
+| `DB_POOL_MAX` | 10 | Database connections per process (ADR-200) |
+| `DB_STATEMENT_TIMEOUT_MS` | 30000 | A statement running longer is cancelled; waiting on a lock counts |
+| `DB_IDLE_IN_TRANSACTION_MS` | 60000 | A transaction left idle longer is ended by Postgres |
+| `DB_CONNECT_TIMEOUT_MS` | 10000 | Waiting longer for a connection fails instead of hanging |
+
+### Email, in `deploy/.env` (off unless both are set)
+
+| Setting | Meaning |
+|---|---|
+| `SMTP_URL` | `smtp://user:pass@host:587` (STARTTLS, required unless the URL ends `?tls=off`) or `smtps://user:pass@host:465`. People can then add an email address, proven by a 6-digit code, and receive money notices by email (ADR-196) |
+| `EMAIL_FROM` | The sender, e.g. `Tsunagu <hello@example.com>` |
+
 ### Lightning, wBTC and keepsakes (off in this deploy)
 
 `docker-compose.yml` passes these on but runs no CCH or LND node and sets no issuer key, so Lightning, wBTC pockets and keepsakes stay off on testnet by design (ADR-104, ADR-106). To turn Lightning on, run a Fiber node with the `cch` service next to LND and set `CCH_RPC_URL`.
@@ -229,12 +250,15 @@ The web app exits with `settings_missing` naming each missing required setting (
 |---|---|
 | `DEV_CHAIN`, `DEV_FIXTURE_RPC_URL`, `DEV_FIXTURE_FUNDING_KEY` | The dev chain's funder, used to fill pockets and test wallets without a faucet |
 | `DEV_KEEPSAKE_FUNDER_KEY` | Tops up the keepsake issuer on the dev chain |
+| `EMAIL_TRANSPORT=dev` | Writes every email to the `email_outbox` table instead of sending it; ignored on an https origin (ADR-214) |
 | `CONTRACTS_DIR` | Fiber's deployed contract binaries, served to the pocket on a dev chain |
 | `RUSD_TYPE_SCRIPT` | The dev chain's own test token as JSON, used as RUSD. The web app reads it only when `DEV_CHAIN=true`; the worker reads it whatever `DEV_CHAIN` is |
 | `NEXT_DIST_DIR` | A second Next.js build folder, so a QA copy runs while another is rebuilt |
 | `HUB_FUNDING_KEY` | Read by `apps/web/scripts/hub-split-cells.mjs` (a command-line tool) |
 | `TSUNAGU_BASE_URL`, `TSUNAGU_TESTNET`, `TSUNAGU_LOAD`, `TSUNAGU_SCALE`, `TSUNAGU_T45`, `TSUNAGU_OPERATOR_ID`, `RUN_LONG`, `AGENT_RPC_URL`, `T45_RESULTS` | Switches for the end-to-end specs in `apps/web/e2e` |
 | `TSUNAGU_LIVE_DEV`, `TSUNAGU_WASM_DIR` | Switch on the pocket's live dev-chain tests |
+| `TSUNAGU_LIVE_TESTNET`, `OUTSIDE_NODE_RPC`, `QA_WALLET_INDEX` | The pocket's live public-network test (`test/live/public-network.live.test.ts`) |
+| `LND_MACAROON_DIR`, `FEATURES_WORKER` | The Lightning specs' regtest LND macaroons; run the activity checks where the worker of the same build runs |
 
 The development template is `apps/web/.env.example`. Build the oracle with `cargo build --release --locked -p tsunagu-holds --bin tsunagu-oracle` in `packages/pocket/rust`.
 

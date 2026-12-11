@@ -47,6 +47,17 @@ x-app-env: &app-env
   QA_TEST_WALLETS_PUBLIC: ${QA_TEST_WALLETS_PUBLIC:-}
   # User ids allowed to open /home/operator (Tsunagu-wide numbers); everyone else gets a 404.
   OPERATOR_USER_IDS: ${OPERATOR_USER_IDS:-}
+  # Limits, each with a default in the code when empty (deploy/README "Limits").
+  HUB_CONTRIBUTIONS_PER_DAY: ${HUB_CONTRIBUTIONS_PER_DAY:-}
+  KEEPSAKE_CLUSTERS_PER_DAY: ${KEEPSAKE_CLUSTERS_PER_DAY:-}
+  MEDIA_QUOTA_BYTES: ${MEDIA_QUOTA_BYTES:-}
+  DB_POOL_MAX: ${DB_POOL_MAX:-}
+  DB_STATEMENT_TIMEOUT_MS: ${DB_STATEMENT_TIMEOUT_MS:-}
+  DB_IDLE_IN_TRANSACTION_MS: ${DB_IDLE_IN_TRANSACTION_MS:-}
+  DB_CONNECT_TIMEOUT_MS: ${DB_CONNECT_TIMEOUT_MS:-}
+  # Email codes and notices: off unless both are set (ADR-196).
+  SMTP_URL: ${SMTP_URL:-}
+  EMAIL_FROM: ${EMAIL_FROM:-}
   # Operations: the worker's heartbeat (read by /api/ready and the worker healthcheck), and where
   # error events are sent besides stderr. Both destinations are off when empty.
   WORKER_HEARTBEAT_FILE: /data/run/worker-heartbeat.json

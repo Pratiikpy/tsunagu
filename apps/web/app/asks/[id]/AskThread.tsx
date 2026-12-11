@@ -160,7 +160,7 @@ export function AskThread({ view, role, hasTreat, settings, rpId }: { view: AskV
       onRetry={() => { void handleHoldAgain(); }} progress={step} error={error} testId="ask-failed" />;
   }
 
-  const badge = view.state === "answered" ? ["Paid", "支払済", "ok"] : view.state === "refunded" ? ["Refunded", "返金済", ""] : view.state === "held" ? ["Held", "預かり", ""] : ["On its way", "送金中", ""];
+  const badge = view.state === "answered" ? ["Paid", "支払済", "ok"] : view.state === "refunded" && view.returning ? ["Coming back", "返金中", ""] : view.state === "refunded" ? ["Refunded", "返金済", ""] : view.state === "held" ? ["Held", "預かり", ""] : ["On its way", "送金中", ""];
   const heading = view.state === "answered" ? (role === "creator" ? `You ${w.delivered}` : `${view.creatorName} ${w.delivered}`)
     : view.state === "refunded" && view.returning ? (view.declined ? (role === "creator" ? "You declined, so it goes back" : `${view.creatorName} couldn't do it, so your money is coming back`) : "The money is going back")
     : view.state === "refunded" ? (view.declined ? (role === "creator" ? "You declined, so it went back" : `${view.creatorName} couldn't do it, so your money is back`) : "The money went back")

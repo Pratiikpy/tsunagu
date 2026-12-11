@@ -94,7 +94,7 @@ export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpI
         </div>
         <div className="note-row" style={{ background: "var(--fuji-light)", alignItems: "flex-start" }}>
           <Svg svg={NEW[2]} />
-          <p>Joiners&apos; money is held, not sent. When it fills, you confirm with one tap and everyone is charged together. If it doesn&apos;t, everyone gets it back by itself.</p>
+          <p>Joiners&apos; money is held, not sent. When it fills, you confirm with one tap and everyone is charged together. If it doesn&apos;t, everyone&apos;s money is released back to them; each pocket takes it in the next time its owner opens Tsunagu.</p>
         </div>
         {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
         {error && <div className="alert" role="alert">{error}</div>}

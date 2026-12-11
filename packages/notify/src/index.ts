@@ -1,5 +1,5 @@
 import { addDaysKey, assetOf, dayKeyIn, formatAmount, goesBackSoon, HOLD_SOON_MS, notifyDecision, notifyPrefsFromJson, RENEW_OPENS_MS, savedTimeZone, WAITING_SOON_MS } from "@tsunagu/core";
-import { asks, blocks, campaigns, invoices, memberships, messages, notificationLog, paymentRequests, pushSubscriptions, receipts, users, type schema } from "@tsunagu/db";
+import { asks, blocks, campaigns, invoices, memberships, messages, notificationLog, paymentRequests, pockets, pushSubscriptions, receipts, users, type schema } from "@tsunagu/db";
 import { aliasedTable, and, between, eq, gt, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { generateRequestDetails } from "web-push";
@@ -29,7 +29,7 @@ export interface PushMessage {
 }
 
 export type NotificationKind = "payment.waiting" | "payment.expiring" | "sale.new" | "request.new" | "request.closing" | "request.delivered" | "membership.renew"
-  | "order.filled" | "order.closing" | "supporters.daily" | "test";
+  | "order.filled" | "order.closing" | "supporters.daily" | "pocket.signin" | "test";
 
 export interface Due {
   readonly userId: string;
@@ -77,6 +77,9 @@ export function webPushSender(vapid: { subject: string; publicKey: string; priva
 
 /** Events older than this are never notified (a new deployment does not replay history). */
 // 9 hours: long enough that a push held through quiet hours (up to 8 h) is still found in the morning.
+/** A pocket whose sign-in lapses within this is reminded to open (the pocket itself renews a week ahead). */
+export const SIGNIN_RENEW_AHEAD_MS = 7 * 24 * 3_600_000;
+
 export const NOTIFY_LOOKBACK_MS = 9 * 3_600_000;
 const KIND_WORD: Record<string, string> = { question: "question", commission: "commission", booking: "booking" };
 
@@ -278,6 +281,23 @@ export async function dueNotifications(db: Db, now: Date): Promise<Due[]> {
     out.push({
       userId: q.creatorId, kind: "request.closing", subject: `${q.id}:closing`,
       message: { title: `${nameOf(q)}'s ${KIND_WORD[q.kind] ?? "request"} closes ${inAbout(q.deadline.getTime() - now.getTime())}`, body: `${verb} before then, or the money goes back.`, url: `/asks/${q.id}`, tag: `ask-${q.id}` },
+    });
+  }
+
+  // A pocket's sign-in to the hub (its tenant token, 30 days) lapses within a week. Only the pocket
+  // can renew it, with a fresh proof from its own key, and it does so whenever it is opened; a
+  // pocket nobody opens is reminded once per token, while there is still time (audit 09 P1-6).
+  const lapsing = await db.select({ id: pockets.id, userId: pockets.userId, role: pockets.role, expiresAt: pockets.tokenExpiresAt })
+    .from(pockets).where(and(eq(pockets.status, "active"), between(pockets.tokenExpiresAt, now, new Date(now.getTime() + SIGNIN_RENEW_AHEAD_MS))));
+  for (const p of lapsing) {
+    const expiresAt = p.expiresAt as Date;
+    out.push({
+      userId: p.userId, kind: "pocket.signin", subject: `${p.id}:${expiresAt.toISOString()}`,
+      message: {
+        title: p.role === "helper" ? "Open your Tsunagu helper to keep it signed in" : "Open your pocket to keep it signed in",
+        body: `Its sign-in to the network renews when you open it, and lapses ${inAbout(expiresAt.getTime() - now.getTime())} otherwise. Your money is safe either way.`,
+        url: p.role === "helper" ? "/helper" : "/pocket", tag: `signin-${p.id}`,
+      },
     });
   }
 

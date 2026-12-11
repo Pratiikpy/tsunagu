@@ -1,6 +1,6 @@
 import "server-only";
 import { and, eq, gt, inArray, or, sql, type SQL } from "drizzle-orm";
-import { assetOf, type AssetId } from "@tsunagu/core";
+import { assetOf, hubSendRoom, type AssetId } from "@tsunagu/core";
 import { paymentRequests, type pockets } from "@tsunagu/db";
 import { HubError } from "@tsunagu/gateway";
 import { ChargeLimitError, createCharges, isConnected, PayeeBusyError, ReceiveLimitError, recordInstantCharge, roomLeftOf, type ChargeRequest } from "@tsunagu/payments";
@@ -68,8 +68,10 @@ export async function receivable(p: PocketRow, asset: AssetId = "ckb"): Promise<
   const script = udtScriptFor(asset);
   try {
     const { channels } = (await gateway.tenant("list_channels", [{}], decryptToken(p.tokenCiphertext))) as
-      { channels: Array<{ state: { state_name: string }; remote_balance: string; funding_udt_type_script?: ChainScript | null }> };
-    const ready = channels.filter((c) => c.state.state_name === "ChannelReady" && sameScript(c.funding_udt_type_script, script)).map((c) => BigInt(c.remote_balance));
+      { channels: Array<{ state: { state_name: string }; remote_balance: string; received_tlc_balance?: string; funding_udt_type_script?: ChainScript | null }> };
+    // Payments the hub has sent but the pocket not yet taken (held shares) are still inside the
+    // hub's balance, yet the hub can't send them again: count only what is free (hubSendRoom).
+    const ready = channels.filter((c) => c.state.state_name === "ChannelReady" && sameScript(c.funding_udt_type_script, script)).map((c) => hubSendRoom(c));
     return ready.length ? ready.reduce((a, b) => (a > b ? a : b)) : asset === "ckb" ? null : 0n;
   } catch {
     return null; // The hub couldn't say: let the payment try, as before.

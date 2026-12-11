@@ -117,13 +117,15 @@ Monthly cost, at list prices (NOT VERIFIED today): a 4 vCPU / 8 GB VM is roughly
 
 ## Hub liquidity
 
-Liquidity, not CPU, is what runs out first. Every open pocket holds `HUB_AUTO_ACCEPT_SHANNONS` (1,000 CKB) of the hub's CKB, and opening one needs a separate coin of that plus 10 CKB, so 100 pockets need about 101,000 CKB and several people opening at once need that many coins. The knobs:
+Liquidity, not CPU, is what runs out first. The hub's auto-accept is off (`HUB_AUTO_ACCEPT_SHANNONS=0`); the app accepts each pocket's opening with a contribution that fits the pocket (ADR-156): a creator's pocket or helper gets twice its funding, at most `HUB_POCKET_CREATOR_MAX_CKB` (1,000 CKB), a fan's pocket at most its own funding, at most `HUB_POCKET_FAN_MAX_CKB` (200 CKB). Opening one needs a separate coin of that plus 10 CKB, so 100 creator pockets need about 101,000 CKB and several people opening at once need that many coins. The knobs:
 
 | Setting | Effect |
 |---|---|
-| `HUB_AUTO_ACCEPT_SHANNONS` | What the hub adds to each new pocket: the most a new pocket can receive in one payment. Lower it to serve more pockets from the same funds (then set `HUB_POCKET_CONTRIBUTION_CKB` to match) |
+| `HUB_ACCEPTS_CKB_OPENINGS`, `HUB_POCKET_CREATOR_MAX_CKB`, `HUB_POCKET_FAN_MAX_CKB` | The app accepts CKB openings by role, up to these amounts (ADR-156). Lower them to serve more pockets from the same funds |
+| `HUB_AUTO_ACCEPT_SHANNONS` | 0 keeps the hub's own auto-accept off so the app decides. A non-zero value makes the hub put that fixed amount into every opening instead (set `HUB_ACCEPTS_CKB_OPENINGS=false` then) |
 | `HUB_POCKET_TOKEN_CONTRIBUTION`, `HUB_POCKET_WBTC_CONTRIBUTION` | The same for RUSD and wBTC channels |
 | `HUB_MIN_FUNDS_CKB`, `HUB_MIN_COINS`, `HUB_MIN_TOKEN_POCKETS` | When the worker raises `hub.funds` / `hub.token-funds` |
+| `lsp.max_watch_channels`, `lsp.max_watch_preimages` (`hub/config.testnet.yml`, or `LSP_MAX_WATCH_CHANNELS` / `LSP_MAX_WATCH_PREIMAGES`) | How many pocket channels and held-payment secrets the hub's watchtower may keep for all tenants: 200,000 and 800,000 here. Entries leave only when a channel closes, so this is the hub's ceiling on pockets ever opened, not on pockets open now; rc2's defaults (4,096 / 16,384) refuse every new pocket once reached. Per tenant: 64 channels and 256 secrets (rc2 defaults) |
 | `TENANT_IDLE_MS` | How soon an idle pocket's runtime is put to sleep (memory, not funds) |
 | `hub-split-cells.mjs` | Splits the hub's balance into coins of the right size |
 
@@ -156,8 +158,11 @@ Every variable the code reads is listed here, grouped by who sets it. `docker co
 | `CKB_RPC_URL` | `https://testnet.ckbapp.dev/` | CKB node the app, the worker and the hub read the chain from (see "CKB node") |
 | `HUB_CKB_RPC_URL` | `CKB_RPC_URL` | A different CKB node for the hub only |
 | `PLATFORM_FEE_BP` | 100 | Platform fee in basis points (1%), shown to payers and quoted to apps. Tsunagu collects it as the hub's routing fee |
-| `HUB_AUTO_ACCEPT_SHANNONS` | 100000000000 | What the hub adds to each new pocket (1,000 CKB): the most a new pocket can receive in one payment. Read by the hub, and by the worker to size its coin alert |
-| `HUB_POCKET_CONTRIBUTION_CKB` | follows `HUB_AUTO_ACCEPT_SHANNONS` | What the worker assumes the hub adds to each pocket, in CKB, to size a usable coin (this plus 10 CKB). Set it only if it should differ |
+| `HUB_AUTO_ACCEPT_SHANNONS` | 0 | The hub's own auto-accept amount; 0 turns it off so the app accepts each opening by role (ADR-156). Read by the hub, and by the worker to size its coin alert (at 0 it uses the creator maximum) |
+| `HUB_ACCEPTS_CKB_OPENINGS` | true | The app accepts each pocket's CKB opening with `accept_channel` and a contribution by role (`apps/web/lib/ckb-accept.ts`). Read by the web app |
+| `HUB_POCKET_CREATOR_MAX_CKB` | 1000 | The most the hub adds to a creator's pocket or helper (twice its funding, up to this). Read by the web app and the worker |
+| `HUB_POCKET_FAN_MAX_CKB` | 200 | The most the hub adds to a fan's pocket (its own funding, up to this). Read by the web app |
+| `HUB_POCKET_CONTRIBUTION_CKB` | follows `HUB_AUTO_ACCEPT_SHANNONS`, else the creator maximum | What the worker assumes the hub adds to each pocket, in CKB, to size a usable coin (this plus 10 CKB). Set it only if it should differ |
 | `HUB_POCKET_TOKEN_CONTRIBUTION` | 10000000000 | RUSD base units (8 decimals) the hub adds to each pocket's RUSD channel (100 RUSD): what a pocket can receive in RUSD. The hub's wallet must hold RUSD for this; if it runs out, new RUSD pockets open send-only and the app logs `token_opening_contribution_failed`. Fiber auto-accepts token channels with nothing on the hub's side, so `hub/config.testnet.yml` turns RUSD auto-accept off and the app accepts each opening itself (ADR-24). Read by the web app (to accept) and the worker (to alert) |
 | `HUB_MIN_FUNDS_CKB` | 10000 | The worker logs `hub.funds` when the hub's spendable CKB falls under this |
 | `HUB_MIN_COINS` | 5 | ...or when fewer coins than this are big enough to fund a pocket |

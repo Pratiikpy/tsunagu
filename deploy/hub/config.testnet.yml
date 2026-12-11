@@ -52,6 +52,13 @@ lsp:
   max_buffer_duration_ms: 604800000
   max_pending_deliveries: 1024
   max_pending_deliveries_per_tenant: 64
+  # The hub watches every pocket channel and every held payment's secret for its tenants, and frees an
+  # entry only when its channel closes. rc2's defaults (4,096 channels and 16,384 secrets in all) cap
+  # the whole hub at about 4,000 pockets ever opened; the dev hub hit it on 11 Dec and refused every
+  # new pocket ("global watchtower channel quota exceeded"). Per tenant the defaults stay (64 channels,
+  # 256 secrets: well above a pocket's CKB, RUSD and wBTC channels and the 60 open holds a creator may have).
+  max_watch_channels: 200000
+  max_watch_preimages: 800000
 ckb:
   # The default CKB node. Compose overrides it with CKB_NODE_RPC_URL (from CKB_RPC_URL in .env), so
   # the hub, the app and the worker read the same chain; see deploy/README.md, "CKB node".

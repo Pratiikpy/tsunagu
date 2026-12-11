@@ -5,3 +5,5 @@ export * from "./runtime.js";
 export * from "./host.js";
 export * from "./recovery.js";
 export * from "./assets.js";
+export * from "./network.js";
+export * from "./closure.js";

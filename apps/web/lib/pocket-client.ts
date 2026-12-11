@@ -2,7 +2,7 @@
 
 import { POCKET_INTEGRITY } from "./pocket-integrity";
 import type { FundingSource, WalletNetwork } from "./wallet";
-import { devTokenAsset, installHost, KIT_PRF_SALT, kitKeyFromPrf, openSignerStore, Pocket, sameScript, TESTNET_RUSD, type AssetChoice, type PayOutcome, type PocketApi, type PocketAsset, type RequestTerms, type Script, type WasmModule } from "@tsunagu/pocket";
+import { crossCheckedCkb, devTokenAsset, installHost, KIT_PRF_SALT, kitKeyFromPrf, networkProfile, openSignerStore, Pocket, sameScript, TenantTokenExpired, TESTNET_RUSD, type AssetChoice, type PayOutcome, type PocketApi, type PocketAsset, type RequestTerms, type Script, type WasmModule } from "@tsunagu/pocket";
 import { formatAmount, pocketFundingRefusal, type AssetId } from "@tsunagu/core";
 import { PersonError } from "./person-error";
 
@@ -58,19 +58,27 @@ async function call(path: string, body: unknown, token: string | undefined, role
     headers: { "content-type": "application/json", "x-pocket-role": role, ...(token ? { authorization: `Bearer ${token}` } : {}), ...extraHeaders },
     body: JSON.stringify(body),
   });
-  const j = (await r.json().catch(() => ({}))) as { result?: unknown; error?: string };
+  const j = (await r.json().catch(() => ({}))) as { result?: unknown; error?: string; code?: string };
+  // The hub refused this pocket's tenant token: the pocket renews it and asks again (P1-6).
+  if (r.status === 401 && j.code === "token_expired") throw new TenantTokenExpired(j.error);
   if (!r.ok) throw r.status === 502 || r.status === 403 || !j.error ? new Error(j.error ?? `Request failed (${r.status})`) : new PersonError(j.error);
   return "result" in j ? j.result : j;
 }
+
+/** A public CKB node on this network that neither Tsunagu nor the hub's operator runs (none on the dev chain). */
+let independentRpc: string | null = null;
 
 /** The pocket's server calls, tagged with which of the user's pockets is making them. */
 function makeApi(role: PocketRole): PocketApi {
   const headers = { "content-type": "application/json", "x-pocket-role": role };
   return {
     tenant: (method, params, token) => call("/api/hub/tenant", { method, params }, token, role),
-    ckb: (method, params) => call("/api/hub/ckb", { method, params }, undefined, role),
+    // Chain reads the signer's checks rely on are cross-checked against a public CKB node Tsunagu
+    // doesn't run (network.ts); everything else goes through Tsunagu's read-only proxy.
+    ckb: crossCheckedCkb((method, params) => call("/api/hub/ckb", { method, params }, undefined, role), independentRpc),
     // Attaching a pocket and saving its backup carry this page's passkey check (audit 06, M1 and M2).
     register: (request) => call("/api/pocket/register", { request }, undefined, role, stepUpHeader()),
+    renewToken: (request) => call("/api/pocket/token", { request }, undefined, role),
     async saveKit(sealed) {
       const r = await fetch("/api/pocket/kit", { method: "PUT", headers: { ...headers, ...stepUpHeader() }, body: JSON.stringify(sealed) });
       if (r.status === 403) throw new PersonError("Confirm with your passkey again to keep your backup up to date. Nothing was signed.");
@@ -90,7 +98,7 @@ function makeApi(role: PocketRole): PocketApi {
     },
     async contracts() {
       const get = async (n: string) => new Uint8Array(await (await fetch(`/api/pocket/contracts/${n}`)).arrayBuffer());
-      return { fundingLock: await get("funding-lock"), commitmentLock: await get("commitment-lock") };
+      return { fundingLock: await get("funding-lock"), commitmentLock: await get("commitment-lock"), auth: await get("auth") };
     },
     sendTransaction: async (tx) => (await call("/api/hub/send-transaction", { tx }, undefined, role)) as string,
     async hubChannelState(channelId) {
@@ -260,12 +268,18 @@ export async function getPocket(settings: PocketSettings, kitKey: CryptoKey, cre
   await notServedElsewhere(role);
   const prefix = role === "helper" ? "tsunagu-helper" : "tsunagu-pocket";
   const [signer, meta] = await Promise.all([openSignerStore(prefix), openSignerStore(`${prefix}-meta`)]);
+  // The pocket trusts the network the page names, with that network's own pinned scripts and
+  // currency; a mainnet page never runs a pocket on testnet's (P2-4).
+  const chain = settings.network;
+  independentRpc = networkProfile(chain).deployment?.independentCkbRpc ?? null;
   const api = makeApi(role);
   installHost(api, signer);
   const wasm = await loadWasm();
-  const config = { lspNodeId: settings.lspNodeId, platformFeeBasisPoints: settings.platformFeeBasisPoints, kitKey, chain: settings.network === "dev" ? "dev" as const : "testnet" as const,
+  const config = { lspNodeId: settings.lspNodeId, platformFeeBasisPoints: settings.platformFeeBasisPoints, kitKey, chain,
     lightningAsset: wbtcAsset(settings)?.typeScript ?? null };
   const existing = await Pocket.open(wasm, api, meta, config);
+  // A sign-in close to lapsing is renewed on every open, a week ahead (the hub issues 30-day tokens).
+  if (existing) await existing.renewTokenIfDue().catch(() => undefined);
   if (existing || !create) return existing;
   return Pocket.create(wasm, api, meta, config);
 }

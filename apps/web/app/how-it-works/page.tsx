@@ -24,7 +24,7 @@ export default function HowItWorks() {
           { title: "Opened with your face or fingerprint", mark: "鍵", bg: "var(--sakura-light)",
             body: "Your pocket opens with a passkey, the same screen lock you already use. There is no seed phrase to write down and no password to forget." },
           { title: "The keys stay on your device", mark: "守", bg: "var(--matcha-light)",
-            body: "The part that signs payments runs inside your browser, so Tsunagu can't spend your money. Its server shows your page and keeps receipts. Its hub passes payments along, and can close a pocket's channel, which sends the money in it back on chain after a delay." },
+            body: "The part that signs payments runs inside your browser, so Tsunagu can't spend your money. Its server shows your page and keeps receipts. Its hub passes payments along, and can close a pocket's channel; the money in it then waits on chain for a safety delay until your pocket signs it home." },
           { title: "Take it out any time", mark: "出", bg: "var(--yuzu-light)",
             body: <p>Everything in your pocket can go back to your own CKB wallet whenever you like, from <Link href="/pocket/out">Take money out</Link>.</p> },
         ]} />

@@ -45,6 +45,13 @@ export interface HubConfig {
   readonly devFixtureRpcUrl?: string;
   /** Development chain only: the fixture node's published test funding key (Fiber's e2e env). */
   readonly devFixtureFundingKey?: string;
+  /**
+   * Called when the hub refuses to put a tenant's runtime to sleep (it has unfinished hosted
+   * deliveries). An away payee's runtime then stays awake, and a delivery dispatched to it while its
+   * signer is offline waits for the payee or the payer's lock time instead of its buffer deadline
+   * (ADR-99, ADR-157). Callers swallow the error; this makes every such case visible.
+   */
+  readonly onEvictRefused?: (tenantId: string, message: string) => void;
 }
 
 export class HubError extends Error {
@@ -63,7 +70,11 @@ export class HubError extends Error {
   }
 }
 
-const TRANSIENT = /timed out/i;
+/**
+ * The one hub refusal that is safe to resend: Biscuit authorization timed out before the call ran
+ * (fiber-lib rpc/middleware.rs). Matched exactly, so a timeout after a write executed is never replayed.
+ */
+const TRANSIENT = /Biscuit authorization timed out/i;
 /** Tenant methods that only read: a network failure or a garbled answer is safe to retry. */
 const TENANT_READS: ReadonlySet<string> = new Set(["list_channels", "get_invoice", "get_channel_signing_status", "get_watchtower_signing_status", "list_payments", "get_payment"]);
 const READ_RETRIES = 3;
@@ -82,6 +93,15 @@ const OPENING_RESUME_BUDGET_MS = 60_000;
  */
 const SLOW_WRITES: ReadonlySet<string> = new Set(["open_channel_with_external_funding", "submit_signed_funding_tx", "shutdown_channel"]);
 export const SLOW_WRITE_TIMEOUT_MS = 120_000;
+
+/**
+ * The hub refused the caller's tenant token itself (expired, revoked or malformed), as opposed to
+ * a Biscuit check that ran out of time or limits (fiber-lib rpc/middleware.rs: those carry a reason
+ * after "Unauthorized:"). Only a refused token is cured by renewing it.
+ */
+export function isTokenRefusal(message: string): boolean {
+  return /unauthori[sz]ed/i.test(message) && !/timed out|too many facts|iteration limit|unexpected query results/i.test(message);
+}
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function createGateway(config: HubConfig) {
@@ -175,7 +195,10 @@ export function createGateway(config: HubConfig) {
     // ---- Operator functions: named, server-only, never a passthrough. ----
     registerTenant: (request: unknown) => rpc(config.hubRpcUrl, "lsp_register_tenant", [request], config.operatorToken),
     ensureTenant: (tenantId: string) => rpc(config.hubRpcUrl, "lsp_ensure_tenant", [{ tenant_id: tenantId }], config.operatorToken),
-    evictTenant: (tenantId: string) => rpc(config.hubRpcUrl, "lsp_evict_tenant", [{ tenant_id: tenantId }], config.operatorToken),
+    evictTenant: (tenantId: string) => rpc(config.hubRpcUrl, "lsp_evict_tenant", [{ tenant_id: tenantId }], config.operatorToken).catch((e: unknown) => {
+      if (e instanceof HubError && /unfinished hosted payment deliveries/i.test(e.message)) config.onEvictRefused?.(tenantId, e.message);
+      throw e;
+    }),
     paymentDelivery: (paymentHash: string) => rpc(config.hubRpcUrl, "lsp_get_payment_delivery", [{ payment_hash: paymentHash }], config.operatorToken),
     hubStatus: () => rpc(config.hubRpcUrl, "lsp_get_status", [], config.operatorToken),
     /**

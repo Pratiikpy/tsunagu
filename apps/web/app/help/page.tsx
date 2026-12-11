@@ -46,7 +46,7 @@ export default function Help() {
       { q: "Does a keepsake cost anything?", a: <p>It sets aside about 300 CKB from your wallet while you keep it, and all of it comes back if you melt it. The exact amount shows before you sign.</p> },
     ]},
     { id: "safety", title: "Your money and your phone", items: [
-      { q: "Can Tsunagu take my money?", a: <p>No. The keys that sign payments stay on your device, so Tsunagu can&apos;t spend your money. Its hub passes payments along and can close a pocket&apos;s channel, which sends the money in it back on chain after a delay.</p> },
+      { q: "Can Tsunagu take or freeze my money?", a: <p>Tsunagu can&apos;t spend your money: the keys that sign payments stay on your device. It can pause your pocket, though: its hub can close your pocket on the network without you, and then your money waits on chain for a safety wait of about 4 hours before your pocket, the next time you open it, signs it back to your wallet. Three more things to know: the hub sees each payment&apos;s secret once that payment completes; while your pocket is closed for days, it relies on the hub being honest; and Tsunagu&apos;s server carries your pocket&apos;s messages to the hub. Non-custodial, not trustless.</p> },
       { q: "What if I lose my phone?", a: <p>Sign in on a new phone with the same passkey and choose &quot;I lost that phone&quot;. Your pocket is closed on the CKB blockchain and its money goes back to your own wallet.</p> },
       { q: "How do I take money out?", a: <p>From your pocket, choose Take money out. It goes back to your own CKB wallet.</p> },
     ]},

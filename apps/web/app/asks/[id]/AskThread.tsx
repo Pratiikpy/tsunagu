@@ -195,7 +195,7 @@ export function AskThread({ view, role, hasTreat, settings, rpId }: { view: AskV
           : <button type="button" className="btn" disabled={Boolean(step)} onClick={handleOpenPiece}>Open your piece</button>
       )}
       {view.state === "held" && role === "asker" && view.deliveredUnpaid && (
-        <p className="hint" data-testid="ask-delivered-unpaid">{view.creatorName} {w.delivered}. You can read it as soon as your {price} finishes reaching {view.creatorName}. If it hasn&apos;t by {when(view.deadline)}, your {price} comes back by itself.</p>
+        <p className="hint" data-testid="ask-delivered-unpaid">{view.creatorName} {w.delivered}. You can read it as soon as your {price} finishes reaching {view.creatorName}. If it hasn&apos;t by {when(view.deadline)}, your {price} is released back to you; your pocket takes it in the next time you open Tsunagu.</p>
       )}
       {view.state === "held" && role === "asker" && (
         <>
@@ -203,13 +203,13 @@ export function AskThread({ view, role, hasTreat, settings, rpId }: { view: AskV
           <div className="how-list">
             <ol>
               <li><span className="dot-icon matcha"><Svg svg={HOW.paid} /></span><span>{view.kind === "booking" ? `The session happens: your ${price} is paid to ${view.creatorName}.` : `${view.creatorName} ${w.delivered}: your ${price} is paid.`}</span></li>
-              <li><span className="dot-icon fuji"><Svg svg={HOW.back} /></span><span>Nothing by {when(view.deadline)}: it comes back by itself.</span></li>
+              <li><span className="dot-icon fuji"><Svg svg={HOW.back} /></span><span>Nothing by {when(view.deadline)}: it is released back to you, and your pocket takes it in the next time you open Tsunagu.</span></li>
             </ol>
           </div>
         </>
       )}
-      {view.state === "waiting" && role === "asker" && <p className="hint" data-testid="ask-on-its-way">Your {price} is set aside and on its way to {view.creatorName}. It is held for {view.creatorName} as soon as {view.creatorName} next opens Tsunagu. Nothing by {when(view.deadline)}: it comes back by itself.</p>}
-      {view.state === "refunded" && role === "asker" && <div className="info-row dashed" data-testid="ask-refunded"><span className="dot-icon matcha"><Svg svg={HOW.back} /></span><p><strong className="display" style={{ fontWeight: 400, fontSize: 16 }}>{price} back in your pocket</strong><br /><span className="sub">It came back by itself. Nothing to claim.</span></p></div>}
+      {view.state === "waiting" && role === "asker" && <p className="hint" data-testid="ask-on-its-way">Your {price} is set aside and on its way to {view.creatorName}. It is held for {view.creatorName} once {view.creatorName} opens Tsunagu, within a day at most; if not, it goes back. Nothing by {when(view.deadline)}: it is released back to you, and your pocket takes it in the next time you open Tsunagu.</p>}
+      {view.state === "refunded" && role === "asker" && <div className="info-row dashed" data-testid="ask-refunded"><span className="dot-icon matcha"><Svg svg={HOW.back} /></span><p><strong className="display" style={{ fontWeight: 400, fontSize: 16 }}>{price} back in your pocket</strong><br /><span className="sub">Your pocket took it back in. Nothing to claim.</span></p></div>}
       {view.state === "refunded" && role === "creator" && <p className="hint" data-testid="ask-refunded">{view.declined ? `${other}'s ${price} went back.` : <>Not {w.delivered} by <LocalTime iso={view.deadline} style="date" />, so {other}&apos;s {price} went back.</>}</p>}
       {view.state === "failed" && role === "creator" && <p className="hint" data-testid="ask-not-held">{other}&apos;s money didn&apos;t reach you, so nothing is held and there is nothing to answer yet. If {other} holds it again, it shows on your home.</p>}
       {view.state === "answered" && <p className="hint" data-testid="ask-paid">{role === "creator" ? `${received} paid to you on delivery (${price} less Tsunagu's ${settings.platformFeeBasisPoints / 100}% fee).` : `${price} paid to ${view.creatorName} on delivery.`}</p>}
@@ -225,7 +225,7 @@ export function AskThread({ view, role, hasTreat, settings, rpId }: { view: AskV
               <textarea rows={view.kind === "booking" ? 3 : 5} maxLength={ANSWER_MAX} value={answer} onChange={(e) => setAnswer(e.target.value)} /></label>
           )}
           {view.kind === "booking" && !sessionStarted && <p className="hint" data-testid="ask-not-yet">You can mark it done once the session starts.</p>}
-          <p className="hint">Nothing by {when(view.deadline)}? {other} gets {price} back by itself.</p>
+          <p className="hint">Nothing by {when(view.deadline)}? {price} is released back to {other}, whose pocket takes it in the next time they open Tsunagu.</p>
           {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
           {error && <div className="alert" role="alert">{error}</div>}
           <button type="button" className="btn" disabled={Boolean(step) || (!view.answer && !check.ok) || !sessionStarted} onClick={handleDeliver}>

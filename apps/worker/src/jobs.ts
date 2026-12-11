@@ -24,8 +24,9 @@ export const MAX_TIP_AGE_MS = 10 * MINUTE;
  */
 export function hubPocketContribution(env: NodeJS.ProcessEnv = process.env): bigint {
   if (env.HUB_POCKET_CONTRIBUTION_CKB) return BigInt(env.HUB_POCKET_CONTRIBUTION_CKB) * 100_000_000n;
-  if (env.HUB_AUTO_ACCEPT_SHANNONS) return BigInt(env.HUB_AUTO_ACCEPT_SHANNONS);
-  return 1000n * 100_000_000n;
+  if (env.HUB_AUTO_ACCEPT_SHANNONS && env.HUB_AUTO_ACCEPT_SHANNONS !== "0") return BigInt(env.HUB_AUTO_ACCEPT_SHANNONS);
+  // Auto-accept off: the app accepts openings by role (ADR-156), at most a creator's maximum.
+  return BigInt(/^\d+$/.test(env.HUB_POCKET_CREATOR_MAX_CKB ?? "") ? (env.HUB_POCKET_CREATOR_MAX_CKB as string) : "1000") * 100_000_000n;
 }
 export const HUB_POCKET_CONTRIBUTION_SHANNONS = hubPocketContribution();
 export const HUB_MIN_FUNDS_SHANNONS = BigInt(process.env.HUB_MIN_FUNDS_CKB ?? "10000") * 100_000_000n;

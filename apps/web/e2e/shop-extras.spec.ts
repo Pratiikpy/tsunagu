@@ -136,7 +136,8 @@ test("a shop item with sizes and discount codes charges exactly the discounted t
   await fan.page.getByTestId("code-input").fill("ONCE");
   await fan.page.getByTestId("code-apply").click();
   await expect(fan.page.getByTestId("code-error")).toContainText("used up");
-  const quote = await fan.page.request.post(`/api/shop/${block.id}/buy`, { headers: { "idempotency-key": crypto.randomUUID() }, data: { quantity: 1, deliveryId: "meetup", variantId: "s" } });
+  const sId = (await dbRow<{ id: string }>("select v->>'id' as id from blocks b, jsonb_array_elements(b.config->'variants') v where b.id = $1 and v->>'label' = 'S'", [block.id]))!.id;
+  const quote = await fan.page.request.post(`/api/shop/${block.id}/buy`, { headers: { "idempotency-key": crypto.randomUUID() }, data: { quantity: 1, deliveryId: "meetup", variantId: sId } });
   expect(quote.status()).toBe(409);
   expect((await quote.json() as { error: string }).error).toContain("S is sold out");
   const noChoice = await fan.page.request.post(`/api/shop/${block.id}/quote`, { data: { quantity: 1, deliveryId: "meetup" } });

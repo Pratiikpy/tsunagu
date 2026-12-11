@@ -91,7 +91,40 @@ export function hubDeadline(raw: string | number | undefined): Date | null {
   }
 }
 
-export function isConnected(p: { lastSeenAt: Date | null }, now = Date.now()): boolean {
+/**
+ * Presence is written and judged on the database's clock (audit 05, P3-7): `last_seen_at` is set with
+ * the database's `now()`, and each process keeps its offset from the database so "seen in the last
+ * 25 s" means the same on a web host and a worker host whose clocks differ.
+ */
+let dbClockOffsetMs = 0;
+let dbClockSyncedAt = 0;
+const DB_CLOCK_SYNC_MS = 60_000;
+
+/** Now, on the database's clock, as this process best knows it. */
+export function dbNow(): number {
+  return Date.now() + dbClockOffsetMs;
+}
+
+/** Measure this process's offset from the database's clock; returns it (ms, database minus local). */
+export async function syncDbClock(db: Db): Promise<number> {
+  const before = Date.now();
+  const r = await db.execute<{ ms: string | number }>(sql`select extract(epoch from clock_timestamp()) * 1000 as ms`);
+  const after = Date.now();
+  const ms = Number(r.rows[0]?.ms);
+  if (Number.isFinite(ms)) {
+    dbClockOffsetMs = Math.round(ms - (before + after) / 2);
+    dbClockSyncedAt = after;
+  }
+  return dbClockOffsetMs;
+}
+
+/** For tests: pretend this host's clock is off from the database's by `ms` (database minus local). */
+export function setDbClockOffsetForTest(ms: number): void {
+  dbClockOffsetMs = ms;
+  dbClockSyncedAt = Date.now();
+}
+
+export function isConnected(p: { lastSeenAt: Date | null }, now = dbNow()): boolean {
   return p.lastSeenAt !== null && now - p.lastSeenAt.getTime() < CONNECTED_MS;
 }
 
@@ -154,18 +187,27 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
 
   /** A user's working pocket of one role: "main" (their phone) or "helper" (an always-on computer). */
   async function activePocket(userId: string, role: PocketRole = "main") {
+    await freshClock();
     const [p] = await db.select().from(pockets).where(and(eq(pockets.userId, userId), eq(pockets.status, "active"), eq(pockets.role, role)));
     return p ?? null;
   }
 
+  /** Keep this process's view of the database's clock fresh (at most once a minute; a failure keeps the last offset). */
+  async function freshClock(): Promise<void> {
+    if (Date.now() - dbClockSyncedAt < DB_CLOCK_SYNC_MS) return;
+    dbClockSyncedAt = Date.now();
+    await syncDbClock(db).catch((e: unknown) => log("db_clock_sync_failed", { error: String(e) }));
+  }
+
   async function pocketById(id: string) {
+    await freshClock();
     const [p] = await db.select().from(pockets).where(eq(pockets.id, id));
     return p ?? null;
   }
 
   /** Record that one of the user's pockets talked to the hub through us (at most every 10 s). */
   async function touchPocket(userId: string, role: PocketRole = "main"): Promise<void> {
-    await db.update(pockets).set({ lastSeenAt: new Date(), tenantEvictedAt: null })
+    await db.update(pockets).set({ lastSeenAt: sql`now()`, tenantEvictedAt: null })
       .where(and(eq(pockets.userId, userId), eq(pockets.status, "active"), eq(pockets.role, role),
         sql`(${pockets.lastSeenAt} IS NULL OR ${pockets.lastSeenAt} < now() - interval '10 seconds' OR ${pockets.tenantEvictedAt} IS NOT NULL)`));
   }

@@ -5,7 +5,7 @@
 import { sql } from "drizzle-orm";
 import { boolean, check, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { v7 as uuidv7 } from "uuid";
-import { amount, blocks, shopOrders, users } from "./schema.js";
+import { amount, blocks, mediaAssets, shopOrders, users } from "./schema.js";
 
 const id = () => uuid("id").primaryKey().$defaultFn(() => uuidv7());
 const stamps = {
@@ -62,3 +62,15 @@ export const shopOrderDetails = pgTable("shop_order_details", {
   check("shop_order_details_discount", sql`(${t.discountCode} IS NULL AND ${t.discountAmount} IS NULL) OR (${t.discountCode} IS NOT NULL AND ${t.discountAmount} > 0)`),
   check("shop_order_details_variant", sql`(${t.variantId} IS NULL) = (${t.variantLabel} IS NULL)`),
 ]);
+
+/**
+ * The content key of a file attached to a club post (ADR-224), sealed with the server's token key.
+ * The file is encrypted on the creator's device; members' browsers get this key only while they may
+ * read the club's posts, and decrypt the file themselves. Unlike an unlock, Tsunagu could open it.
+ */
+export const clubPostKeys = pgTable("club_post_keys", {
+  mediaAssetId: uuid("media_asset_id").primaryKey().references(() => mediaAssets.id, { onDelete: "cascade" }),
+  blockId: uuid("block_id").notNull().references(() => blocks.id, { onDelete: "cascade" }),
+  sealedKey: text("sealed_key").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("club_post_keys_block_idx").on(t.blockId)]);

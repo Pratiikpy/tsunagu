@@ -139,9 +139,9 @@ test("a club's posts reach members only; she sees her members; a refunded month 
   await expect.poll(async () => (await query<{ months: number }>(
     `select m.months_paid as months from memberships m join users u on u.id = m.member_user_id where u.handle = $1`, [fan.handle]))[0]?.months, { timeout: 300_000 }).toBe(1);
 
-  // She posts; the composer says plainly that files can't be attached yet.
+  // She posts; the composer says plainly that Tsunagu could open an attached file (ADR-224).
   await creator.page.goto(editor);
-  await expect(creator.page.getByTestId("club-post-limit")).toContainText("Text and pictures only for now");
+  await expect(creator.page.getByTestId("club-post-limit")).toContainText("Tsunagu itself could open it");
   await creator.page.getByTestId("club-post-body").fill("This month's sketch: a fox in the snow.");
   await creator.page.getByTestId("club-post-send").click();
   await expect(creator.page.getByTestId("club-post")).toHaveCount(1);
@@ -216,6 +216,74 @@ test("a seller refunds a shop order; the buyer's order and list say Refunded, an
   // The one unit is free again: another buyer could pay for it.
   await fan.page.goto(`/${creator.handle}/shop`);
   await expect(fan.page.getByRole("button", { name: "Pay 4 CKB" })).toBeEnabled();
+  await stopMining();
+  expect(errors).toEqual([]);
+});
+
+/**
+ * A file on a club post (ADR-224): encrypted in the creator's browser, opened byte for byte in a
+ * member's browser, refused to a stranger (key and ciphertext), and removed with its post.
+ */
+test("a club post's file opens byte for byte for a member only, and goes with its post", async ({ browser }, info) => {
+  test.skip(onTestnet, "Dev chain: a club member's pocket");
+  test.skip(info.project.name !== "phone", "one run per suite");
+  test.setTimeout(900_000);
+  const errors: string[] = [];
+  const stopMining = startMining();
+  const creator = await person(await browser.newContext(info.project.use), "cx", errors);
+  const fan = await person(await browser.newContext(info.project.use), "cy", errors);
+  await creator.page.goto("/home/add");
+  await creator.page.getByRole("button", { name: /^Membership/ }).click();
+  await expect(creator.page).toHaveURL(/\/home\/blocks\/[0-9a-f-]{36}$/, { timeout: 60_000 });
+  const editor = creator.page.url();
+  const blockId = editor.split("/").pop()!;
+  await creator.page.getByLabel("Club name").fill("Pattern club");
+  await creator.page.getByLabel("Monthly price (CKB)").fill("2");
+  await creator.page.getByRole("button", { name: "Save and put it on my page" }).click();
+  await openPocket(creator.page);
+  await fan.page.goto(`/${creator.handle}/club`);
+  await fan.page.getByRole("button", { name: "Join for 2 CKB" }).click();
+  await expect.poll(async () => (await query<{ months: number }>(
+    `select m.months_paid as months from memberships m join users u on u.id = m.member_user_id where u.handle = $1`, [fan.handle]))[0]?.months, { timeout: 300_000 }).toBe(1);
+
+  const plain = Buffer.from(`PATTERN-FILE-MARKER\n${"a knitting pattern, row by row\n".repeat(3000)}`);
+  await creator.page.goto(editor);
+  await creator.page.getByTestId("club-post-body").fill("December's pattern is attached.");
+  await creator.page.getByLabel("File for members (optional)").setInputFiles({ name: "pattern.txt", mimeType: "text/plain", buffer: plain });
+  await expect(creator.page.getByTestId("club-post-file-detail")).toContainText("Encrypted on this device");
+  await creator.page.getByTestId("club-post-send").click();
+  await expect(creator.page.getByTestId("club-post")).toContainText("with pattern.txt", { timeout: 60_000 });
+  await creator.page.screenshot({ path: `e2e-shots/${info.project.name}-x10-club-post-file.png`, fullPage: true });
+
+  // What the server stored is ciphertext, with the key sealed apart from it.
+  const [stored] = await query<{ id: string; sealed: string }>(`select a.id, k.sealed_key as sealed from club_posts p join media_assets a on a.id = p.media_asset_id
+    join club_post_keys k on k.media_asset_id = a.id where p.block_id = $1`, [blockId]);
+  expect(stored).toBeTruthy();
+  const cipher = await creator.page.request.get(`/api/clubs/${blockId}/files/${stored!.id}`);
+  expect(cipher.status()).toBe(200);
+  expect((await cipher.body()).includes(Buffer.from("PATTERN-FILE-MARKER"))).toBe(false);
+
+  // The member opens it in their browser, byte for byte.
+  await fan.page.goto(`/${creator.handle}/club`);
+  await fan.page.getByTestId("post-file-open").click();
+  const href = (await fan.page.getByTestId("post-file-save").getAttribute("href", { timeout: 60_000 }))!;
+  const opened = Buffer.from(await fan.page.evaluate(async (u) => Array.from(new Uint8Array(await (await fetch(u)).arrayBuffer())), href));
+  expect(opened.equals(plain)).toBe(true);
+  await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-x11-club-file-member.png`, fullPage: true });
+
+  // A stranger gets neither the key nor the file.
+  const stranger = await person(await browser.newContext(info.project.use), "cz", errors);
+  expect((await stranger.page.request.get(`/api/clubs/${blockId}/files/${stored!.id}/key`)).status()).toBe(403);
+  expect((await stranger.page.request.get(`/api/clubs/${blockId}/files/${stored!.id}`)).status()).toBe(403);
+  // A file can't be attached to a second post, or by someone else.
+  const reuse = await creator.page.request.post(`/api/clubs/${blockId}/posts`, { data: { body: "again", fileId: stored!.id } });
+  expect(reuse.status()).toBe(400);
+
+  // Removing the post removes its file.
+  await creator.page.goto(editor);
+  await creator.page.getByTestId("club-post").getByRole("button", { name: "Remove" }).click();
+  await expect(creator.page.getByTestId("club-post")).toHaveCount(0);
+  expect(await query("select 1 from media_assets where id = $1", [stored!.id])).toHaveLength(0);
   await stopMining();
   expect(errors).toEqual([]);
 });

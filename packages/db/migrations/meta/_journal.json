@@ -330,6 +330,13 @@
       "when": 1797000000300,
       "tag": "0090_shop_extras",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1797000000301,
+      "tag": "0091_club_post_files",
+      "breakpoints": true
     }
   ]
 }

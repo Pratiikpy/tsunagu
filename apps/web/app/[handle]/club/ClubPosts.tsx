@@ -1,12 +1,13 @@
 import type { PostAccess, PostView } from "@/lib/club-posts";
 import { LocalTime } from "../../_ui/LocalTime";
+import { PostFileButton } from "./PostFileButton";
 
 /**
  * The club's members-only posts (ADR-195): the posts themselves for a member, the creator or a
  * proven pass holder; for anyone else, how many there are and what opens them. Nothing of a post's
  * text reaches a reader who may not read it.
  */
-export function ClubPosts({ posts, access, count, creatorName }: { posts: PostView[]; access: PostAccess; count: number; creatorName: string }) {
+export function ClubPosts({ blockId, posts, access, count, creatorName }: { blockId: string; posts: PostView[]; access: PostAccess; count: number; creatorName: string }) {
   if (!access.read) {
     if (count === 0) return null;
     return (
@@ -28,6 +29,7 @@ export function ClubPosts({ posts, access, count, creatorName }: { posts: PostVi
             <li key={p.id} className="card" style={{ gap: 8 }} data-testid="club-post">
               {p.imageId && <img src={`/api/images/${p.imageId}`} alt="" width={360} height={240} style={{ width: "100%", height: "auto", borderRadius: 12 }} />}
               <p style={{ margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{p.body}</p>
+              {p.file && <PostFileButton blockId={blockId} file={p.file} />}
               <span className="sub"><LocalTime iso={p.at} style="date" /></span>
             </li>
           ))}

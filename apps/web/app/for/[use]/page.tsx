@@ -10,7 +10,7 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: { params: Promise<{ use: string }> }): Promise<Metadata> {
   const u = useBySlug((await params).use);
-  return u ? { title: `${u.name} on Tsunagu`, description: u.lede } : { title: "Not found" };
+  return u ? { title: u.name, description: `${u.who}: ${u.lede}` } : { title: "Not found" };
 }
 
 export default async function UsePage({ params }: { params: Promise<{ use: string }> }) {
@@ -29,6 +29,7 @@ export default async function UsePage({ params }: { params: Promise<{ use: strin
         <ul className="ld-facts">
           {u.good.map((g) => <li key={g}><span className="ld-fact-icon" aria-hidden="true">✓</span><div><strong>{g}</strong></div></li>)}
         </ul>
+        {u.note && <p className="site-note" data-testid="use-note">{u.note}</p>}
       </SiteSection>
       <SiteSection id="more" title="Other ways to use it">
         <UseLinks except={u.slug} />

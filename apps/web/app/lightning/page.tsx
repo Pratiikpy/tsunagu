@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DEFAULT_LIGHTNING_TTL_S, MAX_HOLD_DAYS } from "@tsunagu/core";
+import { pocketSettings } from "@/lib/server";
 import { LightningArt } from "../_landing/art/heroes";
 import { SiteCards, SitePage, SiteSection, SiteSteps } from "../_landing/SiteChrome";
 
 export const metadata: Metadata = {
-  title: "Pay with Bitcoin Lightning on Tsunagu",
+  title: "Pay with Bitcoin Lightning (coming soon)",
   description: "Coming to the public test network: fans will tip, buy, unlock and pay bills from any Bitcoin Lightning wallet, with no CKB and no sign-up. What it does, what it costs, and where it runs today.",
 };
 
@@ -17,6 +18,7 @@ export const metadata: Metadata = {
  */
 export default function Lightning() {
   const hours = DEFAULT_LIGHTNING_TTL_S / 3600;
+  const pct = pocketSettings.platformFeeBasisPoints / 100;
   return (
     <SitePage current="/lightning" kicker="Pay with Bitcoin" tate="いなずま" bg="var(--yuzu-light)" art={<LightningArt />}
       title="Soon, fans can pay you from any Bitcoin Lightning wallet"
@@ -49,7 +51,7 @@ export default function Lightning() {
         <SiteCards items={[
           { title: "Turn it on once", mark: "始", bg: "var(--yuzu-light)", body: "In your pocket, turn on Lightning payments. Your pocket opens a Bitcoin side with 1,000 sats of wBTC from your wallet, and Tsunagu's hub adds room for you to receive. It comes back when you take it out." },
           { title: "Take it out to Lightning", mark: "出", bg: "var(--matcha-light)", body: "Send your sats to an invoice from your own Lightning wallet. The bridge and network fees are shown before you send, and if the bridge can't pay, your wBTC comes back." },
-          { title: "No 1% fee", mark: "零", bg: "var(--sakura-light)", body: <p>Tsunagu&apos;s usual fee doesn&apos;t apply to Lightning payments, and you receive the full price. The fan pays the bridge&apos;s fee for the swap, shown at checkout. <Link href="/fees#lightning">See fees</Link>.</p> },
+          { title: `No ${pct}% fee`, mark: "零", bg: "var(--sakura-light)", body: <p>Tsunagu&apos;s usual fee doesn&apos;t apply to Lightning payments, and you receive the full price. The fan pays the bridge&apos;s fee for the swap, shown at checkout. <Link href="/fees#lightning">See fees</Link>.</p> },
         ]} />
       </SiteSection>
     </SitePage>

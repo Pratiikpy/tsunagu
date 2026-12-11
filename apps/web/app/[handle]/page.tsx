@@ -47,7 +47,7 @@ const SCENE: Record<Theme, string[]> = {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const c = await findCreator((await params).handle);
-  return c ? { title: `${c.name} on Tsunagu`, description: c.bio || `Support ${c.name} on Tsunagu.` } : { title: "Not found" };
+  return c ? { title: c.name, description: c.bio || `Support ${c.name} on Tsunagu.` } : { title: "Not found" };
 }
 
 /** A creator's public page: their live blocks in their order, in the look they chose. */

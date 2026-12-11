@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 
 /** The public site's subpages: each answers its question, links to the rest, and fits any width. */
 const PAGES = [
-  ["/how-it-works", /straight to you/i],
+  ["/how-it-works", /nobody holds your money on the way/i],
   ["/for", /many ways to get paid/i],
   ["/lightning", /any Bitcoin Lightning wallet/i],
   ["/for/selling", /Sell things/i],
@@ -49,6 +49,33 @@ test("the fees page states this deployment's real fee and minimum pocket", async
   await page.goto("/fees");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("1%");
   await expect(page.getByText(/at least 200 CKB/)).toBeVisible();
+});
+
+/** The truth pass of the site audit (08) and the Fiber audit (09): what each page must and must not claim. */
+test("the subpages claim only what is true: held money is released, the hub's powers are named, titles say Tsunagu once", async ({ page }) => {
+  for (const [path] of PAGES) {
+    await page.goto(path);
+    const text = await page.locator("main").innerText();
+    for (const claim of [/by itself/i, /nothing to claim/i, /in the middle/i, /nobody holds it in between/i, /freeze/i, /for nobody else/i, /only the payer can know/i])
+      expect(text, `${path} ${claim}`).not.toMatch(claim);
+    expect((await page.title()).match(/Tsunagu/g)?.length ?? 0, `${path} title`).toBe(1);
+    await expect(page.getByTestId("site-status").first(), path).toContainText("test CKB");
+  }
+  await page.goto("/help");
+  await page.getByText("What does a Lightning payment cost?").click();
+  await expect(page.getByText(/at most a fifth of what the fan pays/)).toBeVisible();
+  await page.getByText("Can fans pay with Bitcoin?").click();
+  await expect(page.getByText(/^Soon\./)).toBeVisible();
+  await page.getByText("Can Tsunagu take my money?").click();
+  await expect(page.getByText(/can close a pocket's channel/)).toBeVisible();
+  await page.goto("/for/group-orders");
+  await expect(page.getByTestId("use-note")).toContainText("It doesn't cover delivery");
+  await page.goto("/developers");
+  await expect(page.getByText(/isn't a secret only you hold/)).toBeVisible();
+  await page.goto("/how-it-works");
+  await expect(page.getByText(/before it expires, an hour for most payments/)).toBeVisible();
+  // The receive limit on the test network is said where limits are discussed (ADR-185).
+  await expect(page.getByTestId("receive-limit")).toContainText("On the test network, a pocket can receive");
 });
 
 test("every subpage shows its own picture, named for screen readers, at 320, 390 and 1440 with no sideways scroll", async ({ page }) => {

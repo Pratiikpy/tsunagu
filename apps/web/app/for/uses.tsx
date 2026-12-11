@@ -12,6 +12,8 @@ export interface Use {
   blocks: ReadonlyArray<{ title: string; body: ReactNode; /** Its own kanji on the card. */ mark?: string }>;
   steps: ReadonlyArray<{ title: string; body: ReactNode }>;
   good: ReadonlyArray<string>;
+  /** A plain limit of what the block promises, shown under "Why it works". */
+  note?: ReactNode;
 }
 
 export const USES: ReadonlyArray<Use> = [
@@ -22,7 +24,7 @@ export const USES: ReadonlyArray<Use> = [
     lede: "Physical items with stock, digital files that open the moment they're paid, stories sold a chapter at a time, and invoices for clients.",
     blocks: [
       { title: "Shop items", mark: "店", body: "Set a price and stock. Buyers choose meet-up or courier, the stock counts itself down, and a unit someone walks away from is released after two minutes." },
-      { title: "Unlocks", mark: "開", body: "Files, photos, audio and video, encrypted in your browser before they're uploaded. They open for the buyer the moment the payment lands, and for nobody else." },
+      { title: "Unlocks", mark: "開", body: "Files, photos, audio and video, encrypted in your browser before they're uploaded. They open for the buyer the moment the payment lands." },
       { title: "Chapters", mark: "章", body: "Audio or video sold one chapter at a time. Listeners set a spend cap and can stop whenever they like; stopping costs at most one chapter. The first chapter can be free for anyone, even without a pocket." },
       { title: "Invoices", mark: "請", body: "Send a client a bill with its own link. It shows paid, overdue or cancelled, and can be paid only once." },
     ],
@@ -37,7 +39,7 @@ export const USES: ReadonlyArray<Use> = [
     slug: "group-orders", tate: "みんなで", bg: "var(--yuzu-light)", mark: "集", name: "Group orders and goals",
     who: "Organizers of group buys, events and drops",
     title: "Charge only if enough people join",
-    lede: "Everyone's money is held while the order fills. If it fills, everyone is charged together. If it doesn't, everyone's money stays in their own pocket, free again.",
+    lede: "Everyone's money is held in their own pocket while the order fills. If it fills, everyone is charged together. If it doesn't, each joiner's money is released back when the order closes.",
     blocks: [
       { title: "Group orders", mark: "集", body: "Set how many people you need, a price each and a deadline. Nobody can join past the number you set, and two people racing for the last place can't both get it." },
       { title: "Goals", mark: "標", body: `Raise towards an amount. Supporters can give more than the minimum and the goal keeps taking support until you confirm it. Nothing waits more than ${MAX_HOLD_DAYS} days.` },
@@ -45,19 +47,20 @@ export const USES: ReadonlyArray<Use> = [
     steps: [
       { title: "Publish the order", body: "Name it, set the price, the number of people and the deadline." },
       { title: "People join and their money is held", body: "Their faces link up on the order as they join. The money stays in their own pockets, locked to this order." },
-      { title: "Confirm when it fills", body: "Press Confirm and everyone is charged at once. Miss the deadline and it all goes back." },
+      { title: "Confirm when it fills", body: "Press Confirm and everyone is charged at once. Miss the deadline and everyone's money is released back." },
     ],
-    good: ["No refunds to chase, ever", "The deadline is shown before anyone pays", "Works for strangers: nobody has to trust the organizer with their money", "Changed your mind before it fills? Close it early and every joiner's money goes back"],
+    good: ["No refunds to chase: money from an order that doesn't fill is released back", "The deadline is shown before anyone pays", "Nobody can spend a joiner's money while the order fills, not the organizer and not Tsunagu", "Changed your mind before it fills? Close it early and every joiner's money is released back"],
+    note: <><strong>What the hold promises:</strong> the order fills, or everyone&apos;s money is released. It doesn&apos;t cover delivery: once an order fills, the organizer is paid and sending what was ordered is up to them, as with any pre-order. Joiners should know who they&apos;re buying from.</>,
   },
   {
     slug: "replies", tate: "こたえる", bg: "var(--matcha-light)", mark: "答", name: "Questions, commissions and bookings",
     who: "Experts, artists and coaches",
     title: "Get paid when you deliver, on time",
-    lede: "Someone pays to ask a question, order a commission or book a session. Their money is held until you deliver, and goes back if you don't.",
+    lede: "Someone pays to ask a question, order a commission or book a session. Their money is held until you deliver, and is released back if you don't.",
     blocks: [
       { title: "Questions", mark: "問", body: "A fan asks and holds the price. You answer before the deadline and you're paid; they read the answer once the payment has gone through." },
-      { title: "Commissions", mark: "描", body: "Deliver a file. The buyer can open it once it's paid, and only they can." },
-      { title: "Bookings", mark: "約", body: "Offer times. Once the session is over, mark it done and you're paid. Can't make it? Decline, and the money goes back straight away." },
+      { title: "Commissions", mark: "描", body: "Deliver a file. The buyer can open it once it's paid." },
+      { title: "Bookings", mark: "約", body: "Offer times. Once the session is over, mark it done and you're paid. Can't make it? Decline, and the hold is cancelled at once, so the money is released back." },
     ],
     steps: [
       { title: "Add the block", body: "Choose Questions, Commission or Booking, set the price and how long you take." },
@@ -74,7 +77,7 @@ export const USES: ReadonlyArray<Use> = [
     blocks: [
       { title: "Tip jar", mark: "礼", body: "Fans pick an amount or type their own and can leave a note. Notes can appear on your thank-you wall." },
       { title: "Memberships", mark: "会", body: "A monthly price for members. A member who stops renewing keeps the month they paid for and isn't charged again for it." },
-      { title: "Splits", mark: "分", body: "Give a collaborator a share of any block, even access for apps. Their share is sent to them when the sale lands, and waits for them if they're away." },
+      { title: "Splits", mark: "分", body: "Give a collaborator a share of any block, even access for apps. Their share is sent to them when the sale lands." },
       { title: "Stream overlay", mark: "映", body: "Show new treats on your stream with a browser source." },
     ],
     steps: [

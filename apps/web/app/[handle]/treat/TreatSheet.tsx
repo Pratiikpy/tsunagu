@@ -1,6 +1,6 @@
 "use client";
 
-import { ASSET_INFO, formatAmount, formatLocalMinor, formatLocalMoney, formatPrice, formatPriceUnits, parseCkb, platformFee, TIP_MAX, TIP_MIN, type AssetId } from "@tsunagu/core";
+import { ASSET_INFO, formatAmount, formatBalance, roundUpToCent, formatLocalMinor, formatLocalMoney, formatPrice, formatPriceUnits, parseCkb, platformFee, TIP_MAX, TIP_MIN, type AssetId } from "@tsunagu/core";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { AssetChoice, Pocket } from "@tsunagu/pocket";
@@ -181,8 +181,8 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
         {close}
         <div className="sheet-title" data-testid="tip-not-enough">
           <span lang="ja" className="pill no">あと少し</span>
-          <h1 className="display">You need {fmt(amount - state.have)} more</h1>
-          <p>Your pocket has {fmt(state.have)} ready to spend. Nothing was sent.</p>
+          <h1 className="display">You need {formatBalance(ASSET_INFO[jar.asset].decimals === 8 ? roundUpToCent(amount - state.have) : amount - state.have, jar.asset)} more</h1>
+          <p>Your pocket has {formatBalance(state.have, jar.asset)} ready to spend. Nothing was sent.</p>
         </div>
         <Link href={jar.asset === "ckb" ? "/pocket/add" : "/pocket"} className="btn">{jar.asset === "ckb" ? "Add money to my pocket" : `Add ${sym} to my pocket`}</Link>
         <button type="button" className="btn second" onClick={() => setState({ kind: "idle" })}>Choose a smaller treat</button>

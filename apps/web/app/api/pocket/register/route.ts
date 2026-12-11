@@ -1,5 +1,8 @@
 import { and, eq } from "drizzle-orm";
+import { STEP_UP_FRESH_MS } from "@tsunagu/auth";
 import { pockets } from "@tsunagu/db";
+import { pushTo } from "@/lib/push";
+import { hasStepUp, STEP_UP_NEEDED } from "@/lib/step-up";
 import { HubError } from "@tsunagu/gateway";
 import { pocketRole } from "@/lib/payments";
 import { db, encryptToken, gateway, jsonError, requireUser } from "@/lib/server";
@@ -15,6 +18,9 @@ export async function POST(request: Request) {
   const reg = body?.request;
   if (!reg || typeof reg.root_signer_pubkey !== "string") return jsonError(400, "Missing registration request");
   const role = pocketRole(request);
+  // A pocket that receives the person's sales is attached only after a fresh passkey check with user
+  // verification: a session cookie alone can't add a helper or replace a closed pocket (audit 06, M1).
+  if (!(await hasStepUp(request, user.id, STEP_UP_FRESH_MS))) return jsonError(403, STEP_UP_NEEDED);
   const [existing] = await db.select({ id: pockets.id }).from(pockets).where(and(eq(pockets.userId, user.id), eq(pockets.status, "active"), eq(pockets.role, role)));
   if (existing) return jsonError(409, role === "helper" ? "You already have a helper" : "You already have a pocket");
   if (role === "helper") {
@@ -28,6 +34,13 @@ export async function POST(request: Request) {
       userId: user.id, role, rootSignerPubkey: reg.root_signer_pubkey, tenantId: result.tenant.tenant_id,
       tokenCiphertext: encryptToken(result.access_token), tokenExpiresAt: new Date(Number(BigInt(result.expires_at_ms))),
     });
+    // Tell the person on every device they get notifications on: a pocket they didn't attach is
+    // noticed at once (audit 06, M1).
+    await pushTo(user.id, {
+      title: role === "helper" ? "A helper was added to your pocket" : "A new pocket was set up",
+      body: role === "helper" ? "It takes your sales while your phone is away. If this wasn't you, open Tsunagu now and check your pocket." : "Your payments now go to this new pocket. If this wasn't you, open Tsunagu now and check your pocket.",
+      url: "/pocket", tag: `pocket-attached-${role}`,
+    }).catch(() => 0);
     return Response.json(result);
   } catch (e) {
     if (e instanceof HubError) {

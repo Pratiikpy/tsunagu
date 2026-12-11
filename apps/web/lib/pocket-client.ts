@@ -52,10 +52,10 @@ export function assetChoice(settings: PocketSettings, asset: AssetId): AssetChoi
 
 export type PocketRole = "main" | "helper";
 
-async function call(path: string, body: unknown, token: string | undefined, role: PocketRole): Promise<unknown> {
+async function call(path: string, body: unknown, token: string | undefined, role: PocketRole, extraHeaders: Record<string, string> = {}): Promise<unknown> {
   const r = await fetch(path, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-pocket-role": role, ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    headers: { "content-type": "application/json", "x-pocket-role": role, ...(token ? { authorization: `Bearer ${token}` } : {}), ...extraHeaders },
     body: JSON.stringify(body),
   });
   const j = (await r.json().catch(() => ({}))) as { result?: unknown; error?: string };
@@ -69,9 +69,11 @@ function makeApi(role: PocketRole): PocketApi {
   return {
     tenant: (method, params, token) => call("/api/hub/tenant", { method, params }, token, role),
     ckb: (method, params) => call("/api/hub/ckb", { method, params }, undefined, role),
-    register: (request) => call("/api/pocket/register", { request }, undefined, role),
+    // Attaching a pocket and saving its backup carry this page's passkey check (audit 06, M1 and M2).
+    register: (request) => call("/api/pocket/register", { request }, undefined, role, stepUpHeader()),
     async saveKit(sealed) {
-      const r = await fetch("/api/pocket/kit", { method: "PUT", headers, body: JSON.stringify(sealed) });
+      const r = await fetch("/api/pocket/kit", { method: "PUT", headers: { ...headers, ...stepUpHeader() }, body: JSON.stringify(sealed) });
+      if (r.status === 403) throw new PersonError("Confirm with your passkey again to keep your backup up to date. Nothing was signed.");
       if (!r.ok) throw new PersonError("Your backup could not be saved, so nothing was signed. Please try again.");
     },
     async uploadHashes(hashes, algorithm) {
@@ -107,8 +109,13 @@ const PASSKEY_WAIT_MS = 90_000;
 const PASSKEY_NO_ANSWER = "The passkey prompt didn't answer, so nothing changed. If Tsunagu is open in another tab or window, finish or close it there, then try again here.";
 
 export async function unlockKitKey(rpId: string): Promise<CryptoKey> {
+  // The same passkey prompt is also the server's step-up check (audit 06, M1 and M2): its challenge
+  // comes from the server, and the signed answer (never the PRF output) goes back for a grant that
+  // lets this page attach a pocket and save its backup. If the server can't be asked, the backup key
+  // is still unlocked locally, and those two actions are refused until the next unlock.
+  const server = await stepUpOptions();
   // Name the person's own passkeys: browsers that can't pick one on their own still find it.
-  const allowCredentials = await myPasskeys();
+  const allowCredentials = server?.allowCredentials.length ? server.allowCredentials : await myPasskeys();
   // A prompt that never answers (another window holds the browser's passkey sheet, or none could
   // open) ends with a sentence and a way forward instead of "Unlocking your pocket…" for ever.
   const timeout = new AbortController();
@@ -116,7 +123,7 @@ export async function unlockKitKey(rpId: string): Promise<CryptoKey> {
   const cred = (await navigator.credentials.get({
     signal: timeout.signal,
     publicKey: {
-      challenge: crypto.getRandomValues(new Uint8Array(32)),
+      challenge: server?.challenge ?? crypto.getRandomValues(new Uint8Array(32)),
       rpId,
       userVerification: "required",
       ...(allowCredentials.length ? { allowCredentials } : {}),
@@ -128,7 +135,46 @@ export async function unlockKitKey(rpId: string): Promise<CryptoKey> {
   }).finally(() => clearTimeout(timer))) as PublicKeyCredential | null;
   const prf = (cred?.getClientExtensionResults() as { prf?: { results?: { first?: ArrayBuffer } } } | undefined)?.prf?.results?.first;
   if (!prf) throw new PersonError("This passkey can't protect a backup on this device. Try a different browser or device.");
+  if (server && cred) await finishStepUp(cred);
   return kitKeyFromPrf(new Uint8Array(prf));
+}
+
+/** This page's step-up grant, from its last passkey unlock: kept in memory only, never stored. */
+let stepUpGrant: string | null = null;
+
+/** The header that carries this page's step-up grant, when it has one. */
+function stepUpHeader(): Record<string, string> {
+  return stepUpGrant ? { "x-step-up": stepUpGrant } : {};
+}
+
+const fromB64url = (s: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+const toB64url = (b: ArrayBuffer): string => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+/** The server's challenge for a passkey check of the signed-in person, or null when it can't be asked. */
+async function stepUpOptions(): Promise<{ challenge: Uint8Array<ArrayBuffer>; allowCredentials: PublicKeyCredentialDescriptor[] } | null> {
+  const r = await fetch("/api/auth/step-up/options", { method: "POST" }).catch(() => null);
+  if (!r?.ok) return null;
+  const j = (await r.json().catch(() => null)) as { challenge?: string; allowCredentials?: Array<{ id: string; transports?: string[] }> } | null;
+  if (!j?.challenge) return null;
+  return {
+    challenge: fromB64url(j.challenge),
+    allowCredentials: (j.allowCredentials ?? []).map((c) => ({ type: "public-key" as const, id: fromB64url(c.id), ...(c.transports?.length ? { transports: c.transports as AuthenticatorTransport[] } : {}) })),
+  };
+}
+
+/** Send the signed answer (and nothing of the PRF output) for this page's step-up grant. */
+async function finishStepUp(cred: PublicKeyCredential): Promise<void> {
+  const a = cred.response as AuthenticatorAssertionResponse;
+  const response = {
+    id: cred.id, rawId: toB64url(cred.rawId), type: "public-key", clientExtensionResults: {},
+    response: {
+      clientDataJSON: toB64url(a.clientDataJSON), authenticatorData: toB64url(a.authenticatorData), signature: toB64url(a.signature),
+      ...(a.userHandle ? { userHandle: toB64url(a.userHandle) } : {}),
+    },
+  };
+  const r = await fetch("/api/auth/step-up/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ response }) }).catch(() => null);
+  const j = r?.ok ? ((await r.json().catch(() => null)) as { grant?: string } | null) : null;
+  stepUpGrant = j?.grant ?? stepUpGrant;
 }
 
 /** The signed-in person's passkeys, as WebAuthn wants them named; none if they can't be read. */

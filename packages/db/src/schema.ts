@@ -92,7 +92,22 @@ export const webauthnChallenges = pgTable("webauthn_challenges", {
   userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   ...stamps,
-}, (t) => [uniqueIndex("webauthn_challenges_challenge_key").on(t.challenge), check("webauthn_challenges_purpose", sql`${t.purpose} IN ('register', 'login')`)]);
+}, (t) => [uniqueIndex("webauthn_challenges_challenge_key").on(t.challenge), check("webauthn_challenges_purpose", sql`${t.purpose} IN ('register', 'login', 'step_up')`)]);
+
+/**
+ * A signed-in person's recent passkey check with user verification (audit 06, M1 and M2). Attaching a
+ * pocket and saving a recovery kit need one; a session cookie alone never does. Only the token's
+ * SHA-256 is stored.
+ */
+export const stepUpGrants = pgTable("step_up_grants", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  /** The session it was made in: signing out (or the session ending) ends the grant with it. */
+  sessionId: uuid("session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  ...stamps,
+}, (t) => [uniqueIndex("step_up_grants_token_key").on(t.tokenHash), index("step_up_grants_user_idx").on(t.userId), index("step_up_grants_session_idx").on(t.sessionId)]);
 
 export const pocketRole = pgEnum("pocket_role", ["main", "helper"]);
 export const pocketStatus = pgEnum("pocket_status", ["active", "closing", "closed"]);

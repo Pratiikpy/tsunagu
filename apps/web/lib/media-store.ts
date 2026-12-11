@@ -42,6 +42,19 @@ export function headerText(raw: string | null): string | null {
   }
 }
 
+/**
+ * The file type a fan's browser is given for a decrypted file (audit 06, L8): pictures (not SVG),
+ * audio, video, PDF and zip keep theirs; anything else, HTML and SVG included, becomes a plain
+ * download (`application/octet-stream`), so it can never render as a page on Tsunagu's origin.
+ */
+export function safeMime(raw: string | null): string {
+  const m = (raw ?? "").trim().toLowerCase().slice(0, 100);
+  if (/^image\/(jpeg|png|webp|gif|avif)$/.test(m)) return m;
+  if (/^(audio|video)\/[a-z0-9.+-]+$/.test(m)) return m;
+  if (m === "application/pdf" || m === "application/zip") return m;
+  return "application/octet-stream";
+}
+
 /** An upload refused before or while it was read; nothing of it is kept. */
 export class UploadRefused extends Error {
   constructor(public readonly status: number, message: string) { super(message); }

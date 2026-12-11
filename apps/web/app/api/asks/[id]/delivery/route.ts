@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { UNLOCK_MAX_BYTES } from "@tsunagu/core";
 import { asks, mediaAssets } from "@tsunagu/db";
 import { askView } from "@/lib/asks";
-import { deleteCiphertext, dropReplacedAsset, getCiphertext, headerText, storeUpload, UploadRefused } from "@/lib/media-store";
+import { deleteCiphertext, dropReplacedAsset, getCiphertext, headerText, safeMime, storeUpload, UploadRefused } from "@/lib/media-store";
 import { db, jsonError, requireUser } from "@/lib/server";
 
 /** Ciphertext overhead: a 16-byte header and a 16-byte tag per 1 MiB chunk. */
@@ -22,7 +22,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const wrap = request.headers.get("x-creator-wrap") ?? "";
   const name = headerText(request.headers.get("x-file-name"))?.slice(0, 200) ?? null;
   if (name === null) return jsonError(400, "The file's name couldn't be read");
-  const mime = (request.headers.get("x-file-type") ?? "application/octet-stream").slice(0, 100);
+  // Only types that are safe to hand to a fan's browser are kept (audit 06, L8).
+  const mime = safeMime(request.headers.get("x-file-type"));
   const plainBytes = Number(request.headers.get("x-plain-bytes"));
   if (!/^[A-Za-z0-9_-]{60,80}$/.test(wrap) || !name || !Number.isInteger(plainBytes) || plainBytes < 1 || plainBytes > UNLOCK_MAX_BYTES) {
     return jsonError(400, "Missing file details (files up to 100 MB)");

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { INSTANT_WAIT_WORDS } from "@/lib/away-copy";
 import { redirect } from "next/navigation";
 import { and, desc, eq, inArray } from "drizzle-orm";
-import { avatarOf, formatTotals, isZeroTotals, savedTimeZone, sumByAsset, themeOf } from "@tsunagu/core";
+import { assetOf, avatarOf, formatAmount, formatTotals, isZeroTotals, savedTimeZone, sumByAsset, themeOf } from "@tsunagu/core";
 import { TotalsLocal, TotalsText } from "../_ui/TotalsText";
 import { blocks, campaigns, paymentRequests, users } from "@tsunagu/db";
 import { earningsBetween } from "@/lib/money";
@@ -37,6 +37,8 @@ import { SignOut } from "./SignOut";
 import { needsYou } from "@/lib/needs-you";
 import { NeedsYou } from "./NeedsYou";
 import { LocalTime } from "../_ui/LocalTime";
+import { FirstPayment } from "./FirstPayment";
+import { purposeLabel } from "@/lib/purposes";
 
 export const metadata: Metadata = { title: "Your page" };
 
@@ -92,6 +94,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const [shopOrders, questions] = await Promise.all([ordersToSend(user.id), openAsksFor(user.id)]);
   const toSend = shopOrders.filter((o) => o.status === "new").length;
   const hasShop = deskBlocks.some((b) => b.type === "shop_item");
+  // Her first earning, celebrated for its first week (creator audit P2-22).
+  const firstEarning = earnedRows.length > 0 ? earnedRows.reduce((a, b) => (a.at <= b.at ? a : b)) : null;
+  const firstToCelebrate = firstEarning && Date.now() - firstEarning.at.getTime() < 7 * 86_400_000 ? firstEarning : null;
   const needs = needsYou({ asks: questions, orders, ordersToSend: toSend, now: Date.now() });
   // Group orders and goals that finished leave the page and the builder; they stay findable here (creator audit P2-16).
   const finished = await db.select({ id: campaigns.id, kind: campaigns.kind, status: campaigns.status, title: blocks.title, at: campaigns.updatedAt })
@@ -161,6 +166,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         )}
         {/* Money waiting for her (C_Accept), or going back soon (C_Expiring), then what only she can do. */}
         <div className="phone-needs">{needsBlock}</div>
+        {firstToCelebrate && <FirstPayment handle={user.handle} amount={formatAmount(firstToCelebrate.amount, assetOf(firstToCelebrate.assetId))} what={purposeLabel(firstToCelebrate.purpose)} />}
         <div className="earned">
           <span className="dot"><Svg svg={HOME[1]} /></span>
           <span className="grow"><strong>Earned so far</strong><span className="sub" data-testid="earned-note">{earnedNote}</span></span>
@@ -199,7 +205,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <CopyLink handle={user.handle} icon={HOME[4]} />
         </nav>
         <NotifyCard />
-        <OverlayLink handle={user.handle} />
+        {/* The stream overlay shows treats: offered once there is a tip jar, not on day one (creator audit P2-23). */}
+        {deskBlocks.some((b) => b.type === "tip") && <OverlayLink handle={user.handle} />}
         <div className="note-row" style={{ background: "var(--fuji-light)", alignItems: "flex-start" }}>
           <Svg svg={HOME[8]} />
           <p data-testid="away-note">A treat, sale or club month paid while Tsunagu is closed waits {INSTANT_WAIT_WORDS} for you to open it, then goes back to the fan. Turn on notifications, or <Link href="/helper">set up a helper</Link> to take them while you&apos;re away.</p>

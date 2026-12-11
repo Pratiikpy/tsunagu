@@ -40,6 +40,9 @@
   .creator-frame .pocket-body.dash { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; }
   .creator-frame .pocket-body.dash > :is(h1, h2, .see-all, a.btn, button.btn, nav, p, .alert, .note-row, [role="status"], div:has(> h1), section:has(.week-chart), section:has(.activity), .activity, .home-title) { grid-column: 1 / -1; }
   .creator-frame .pocket-body.dash > .see-all { justify-self: start; }
+  /* Day one: the three first steps in a row across the page, and the cards that are about her as a whole full width (creator audit P2-23). */
+  .creator-frame .pocket-body.dash > :is(.steps, .phone-needs, .first-payment, .finished-orders, .earned, .share-page-panel) { grid-column: 1 / -1; }
+  .creator-frame .pocket-body.dash > .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 
   /* Header bands: the pattern tile across the whole band, the drawing at its own size on the right. */
   .creator-frame :is(.edit-scene, .add-scene, .home-scene, .settings-head, .pocket-scene, .scene-head) {

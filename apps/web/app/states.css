@@ -226,3 +226,9 @@
 .finished-orders { gap: 6px; }
 .finished-orders summary { cursor: pointer; font-size: 14px; }
 .finished-orders ul { margin: 6px 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
+
+/* A creator's first payment, once (creator audit P2-22). */
+.first-payment { align-items: center; text-align: center; gap: 6px; background: var(--sakura-light); }
+.first-payment .paid-knot { width: 220px; height: auto; }
+.first-payment h2 { margin: 0; font-size: 20px; font-weight: 400; }
+.first-payment-actions { display: flex; gap: 10px; }

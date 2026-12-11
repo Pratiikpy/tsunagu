@@ -132,7 +132,7 @@ export default async function StatsPage() {
           <section className="card" style={{ gap: 4 }} data-testid="stats-refunded">
             <span className="label">Came back to fans</span>
             <strong className="display" style={{ fontSize: 22 }}>{formatTotals(back)}</strong>
-            <span className="sub">{people > 0 ? `Back to ${people} ${people === 1 ? "person" : "people"} by itself. The promise works.` : "Nothing needed returning."}</span>
+            <span className="sub">{people > 0 ? `Released back to ${people} ${people === 1 ? "person" : "people"}. The promise works.` : "Nothing needed returning."}</span>
           </section>
         </div>
 

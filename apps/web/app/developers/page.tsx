@@ -21,7 +21,7 @@ export default function Developers() {
         <SiteSteps steps={[
           { title: "Ask without paying", body: <p>Send <code>GET /api/x/&lt;handle&gt;</code>. The answer is <code>402 Payment Required</code>, with a Fiber invoice for one request, the price, the most it can cost you, and what the paid answer will contain.</p> },
           { title: "Pay the invoice from your Fiber node", body: <p>Call <code>send_payment</code> with the invoice, setting <code>max_fee_amount</code> to the quote&apos;s <code>maxFeeAmount</code> and <code>max_fee_rate</code> to its <code>maxFeeRate</code>. Tsunagu&apos;s {pct}% is charged as routing, so the total is never more than the price.</p> },
-          { title: "Ask again with the proof", body: <p>Repeat the request with <code>Authorization: Payment &lt;payment preimage&gt;</code>. Only the payer can know the preimage once the creator&apos;s pocket has settled, so it proves the payment. Each payment buys exactly one answer.</p> },
+          { title: "Ask again with the proof", body: <p>Repeat the request with <code>Authorization: Payment &lt;payment preimage&gt;</code>. The preimage is revealed only by paying, so it proves the payment; treat it like a bearer ticket. Like any Lightning-style preimage it is also known to the nodes that routed it, Tsunagu&apos;s hub included. Each payment buys exactly one answer.</p> },
         ]} />
       </SiteSection>
 

@@ -36,7 +36,7 @@ export function SamplePage({ look }: { look: Theme }) {
           <Thread joined={23} target={30} />
           <div className="kv" style={{ fontSize: 13.5 }}><strong>23 of 30 linked</strong><span className="sub">7 more and it happens</span></div>
           <span className="cta">Join for 35 CKB</span>
-          <span className="sub" style={{ textAlign: "center" }}>Held, not sent. Not enough people? It comes back by itself.</span>
+          <span className="sub" style={{ textAlign: "center" }}>Held, not sent. Not enough people? It is released back to you.</span>
         </div>
         <div className="block-row"><span className="tile" style={{ background: "var(--sakura-light)" }}><Svg svg={LD[5]} /></span><span className="grow">Send Hana a treat</span><span className="display" style={{ fontSize: 14 }}>from 5 CKB</span></div>
         <div className="block-row"><span className="tile" style={{ background: "var(--fuji-light)" }}><Svg svg={LD[6]} /></span><span className="grow">Unlock: packing day vlog</span><span className="display" style={{ fontSize: 14 }}>3 CKB</span></div>

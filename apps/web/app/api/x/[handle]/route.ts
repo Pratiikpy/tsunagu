@@ -28,8 +28,9 @@ class QuoteLimitError extends Error {}
  *
  * 1. Call without payment: the answer is 402 with a Fiber invoice for one request.
  * 2. Pay that invoice from your own Fiber node.
- * 3. Call again with `Authorization: Payment <preimage>`. Only the payer can know the preimage once
- *    the creator's pocket settled, so it proves payment. Each payment buys exactly one call.
+ * 3. Call again with `Authorization: Payment <preimage>`. The preimage is revealed only by paying,
+ *    so it proves payment (a bearer proof: the routing nodes, Tsunagu's hub included, learn it too).
+ *    Each payment buys exactly one call.
  */
 /** The fee rate per thousand that lets a payer's budget cover the platform fee (rounded up). */
 function feeRatePerThousand(basisPoints: number): bigint {

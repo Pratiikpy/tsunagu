@@ -38,10 +38,10 @@ export default async function HeldPage() {
             <div className="kv"><strong style={{ textAlign: "left" }}>{h.title}</strong><span className="display">{formatAmount(BigInt(h.paid), h.assetId)}</span></div>
             <span className="stamp" style={{ alignSelf: "flex-start" }}>{h.status === "held" ? "Held" : "On its way"}</span>
             <span className="sub">{h.kind === "goal" ? `${h.joined} supporter${h.joined === 1 ? "" : "s"} · waits for the goal to be reached` : h.kind === "ask" ? "Waits for an answer" : `${h.joined} of ${h.target} joined · waits for ${h.target} people to join`}</span>
-            <span className="sub">Else back by itself <LocalTime iso={new Date(Date.parse(h.deadline)).toISOString()} /></span>
+            <span className="sub">Else released back <LocalTime iso={new Date(Date.parse(h.deadline)).toISOString()} /></span>
           </Link>
         ))}
-        <p className="hint">Every deadline is at most {MAX_HOLD_DAYS} days away. Money not used by its deadline comes back by itself.</p>
+        <p className="hint">Every deadline is at most {MAX_HOLD_DAYS} days away. Money not used by its deadline is released back to whoever paid.</p>
       </main>
     </div>
   );

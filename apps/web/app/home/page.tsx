@@ -194,7 +194,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <OverlayLink handle={user.handle} />
         <div className="note-row" style={{ background: "var(--fuji-light)", alignItems: "flex-start" }}>
           <Svg svg={HOME[8]} />
-          <p>When someone pays while your app is closed, it waits for you. Open the app within its time limit to accept it, or it goes back to them by itself.</p>
+          <p>When someone pays while your app is closed, it waits for you. Open the app within its time limit to accept it, or it is released back to them.</p>
         </div>
         <div className="home-foot"><SignOut /></div>
       </main>

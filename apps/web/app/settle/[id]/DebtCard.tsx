@@ -55,7 +55,7 @@ export function DebtCard({ ledgerId, to, toName, owed, fits: fitsAtLoad, myPayin
     if (amount === null || refusal || !gross) return;
     setError(null); setShort(null);
     try {
-      setStep("Unlocking your pocket…");
+      setStep("Unlocking your pocket: approve with your face, fingerprint or screen lock…");
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
       if (!pocket?.channelId || (await pocket.isClosed())) throw new NoPocketError();
       // Checked before the payment is asked for: "not enough" never reaches the hub or the tab.

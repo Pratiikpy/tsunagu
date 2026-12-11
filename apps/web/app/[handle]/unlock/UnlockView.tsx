@@ -124,7 +124,7 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
   async function handleBuy() {
     setError(null);
     try {
-      setStep("Unlocking your pocket…");
+      setStep("Unlocking your pocket: approve with your face, fingerprint or screen lock…");
       const pocket = await pocketLoader();
       if (!pocket?.channelId || (await pocket.isClosed())) throw new NoPocketError();
       const have = await spendable(pocket, asset);
@@ -236,11 +236,11 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
             <a href={opened.url} download={opened.fileName} className="btn second plain" data-testid="unlock-download">Save {opened.fileName}</a>
             <p className="hint">{lnPurchase && !kept
               ? "This browser can't keep it (a private window?), so save the file now. The receipt below proves you paid."
-              : "Yours to open again any time on this device."}</p>
+              : "Yours to open again here any time: it opens with the pocket you paid from, on this device. Save a copy to keep it anywhere else."}</p>
           </>
         ) : (
           <ul className="unlock-points">
-            <li><span className="dot-icon fuji"><Svg svg={PLAY_SMALL} /></span>{paid ? "You've unlocked this. Open it any time on this device." : kind === "video" || kind === "audio" ? "Opens the moment you pay. Plays right here." : "Opens the moment you pay, right here."}</li>
+            <li><span className="dot-icon fuji"><Svg svg={PLAY_SMALL} /></span>{paid ? "You've unlocked this. It opens with the pocket you paid from, on this device." : kind === "video" || kind === "audio" ? "Opens the moment you pay. Plays right here." : "Opens the moment you pay, right here."}</li>
             <li><span className="dot-icon sakura"><Svg svg={HEART} /></span>Every unlock supports {name} directly</li>
             {!paid && <li><span className="dot-icon yuzu"><Svg svg={FILE_SMALL} /></span>{fileName}</li>}
           </ul>

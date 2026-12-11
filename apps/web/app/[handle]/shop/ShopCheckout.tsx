@@ -76,7 +76,7 @@ export function ShopCheckout({ asset, handle, name, blockId, title, description,
     if (needsAddress && note.trim().length === 0) { setError("Where should it be sent? Add the address."); return; }
     setError(null);
     try {
-      setStep("Unlocking your pocket…");
+      setStep("Unlocking your pocket: approve with your face, fingerprint or screen lock…");
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
       if (!pocket?.channelId || (await pocket.isClosed())) throw new NoPocketError();
       const have = await spendable(pocket, asset);

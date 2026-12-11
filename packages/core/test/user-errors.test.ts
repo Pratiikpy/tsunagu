@@ -32,6 +32,10 @@ describe("outside failures become plain sentences with a next step", () => {
     expect(explainOutsideError("InvalidStateError", "The source image could not be decoded.")).toBeNull();
     expect(explainOutsideError("InvalidStateError", "")).toBeNull();
   });
+  test("the payment network behind Tsunagu being down is named (fan audit F-25)", () => {
+    expect(explainOutsideError("Error", "Error get_channel_signing_status: hub unreachable")).toMatch(/couldn't reach the payment network/);
+    expect(explainOutsideError("Error", "Request failed: 502 Bad Gateway")).toMatch(/couldn't reach the payment network/);
+  });
   test("anything unknown is left to the caller's fallback", () => {
     expect(explainOutsideError("Error", "Unexpected token < in JSON at position 0")).toBeNull();
     expect(explainOutsideError("", "")).toBeNull();

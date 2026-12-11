@@ -112,7 +112,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
 
   async function handleSend() {
     try {
-      setState({ kind: "working", step: "Unlocking your pocket…" });
+      setState({ kind: "working", step: "Unlocking your pocket: approve with your face, fingerprint or screen lock…" });
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
       if (!pocket?.channelId || (await pocket.isClosed())) throw new NoPocketError();
       // A RUSD jar is paid from the pocket's RUSD, and its balance is what counts.

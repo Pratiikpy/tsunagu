@@ -97,7 +97,7 @@ export function Player({ asset, handle, name, blockId, title, kind, price, first
     try {
       // A visitor without a pocket plays the free first chapter as it is; nothing is paid.
       if (!pocket.current && !(owned[startAt] && !signedIn)) {
-        setStep("Unlocking your pocket…");
+        setStep("Unlocking your pocket: approve with your face, fingerprint or screen lock…");
         pocket.current = await getPocket(settings, await unlockKitKey(rpId), false);
         if (!pocket.current?.channelId) throw new NoPocketError();
       }
@@ -199,11 +199,21 @@ export function Player({ asset, handle, name, blockId, title, kind, price, first
       </div>
       {kind === "video"
         ? <video ref={media} controls playsInline onTimeUpdate={() => void handleTime()} onEnded={() => void handleEnded()} style={{ width: "100%", borderRadius: 14 }} />
-        : <audio ref={media} controls onTimeUpdate={() => void handleTime()} onEnded={() => void handleEnded()} style={{ width: "100%" }} />}
+        // The browser's grey bar didn't belong on the page (fan audit F-24): the chapter's progress is drawn here instead.
+        : <>
+          <audio ref={media} onTimeUpdate={() => void handleTime()} onEnded={() => void handleEnded()} hidden />
+          <div className="player-bar" data-testid="player-bar" aria-hidden="true">
+            <span className="player-chapter">{chapters[current]?.title ?? ""}</span>
+            <span className="player-track"><span className="player-fill" style={{ width: `${Math.min(100, (position * 100000) / Math.max(1, chapters[current]?.durationMs ?? 1))}%` }} /></span>
+            <span className="player-time">{clock(position)} / {clock((chapters[current]?.durationMs ?? 0) / 1000)}</span>
+          </div>
+        </>}
       <div className="card" style={{ gap: 6 }}>
         <div className="kv"><strong>{fmt(unit)} per chapter<LocalPrice shannons={unit} asset={asset} /></strong><strong data-testid="player-spent">{fmt(spent)} so far</strong></div>
-        <label className="kv"><span>Stop paying at</span><span style={{ display: "flex", alignItems: "center", gap: 6 }}><input aria-label={`Spend cap (${asset === "ckb" ? "CKB" : "RUSD"})`} inputMode="decimal" value={cap} onChange={(e) => setCap(e.target.value)} style={{ width: 90, height: 40, borderRadius: 12, border: "var(--outline)", padding: "0 10px", font: "inherit", fontWeight: 700 }} /> {asset === "ckb" ? "CKB" : "RUSD"}</span></label>
-        <span className="sub">Then it pauses itself. Stopping costs at most one chapter.</span>
+        <label className="kv"><span>Spend at most</span><span style={{ display: "flex", alignItems: "center", gap: 6 }}><input aria-label={`Spend cap (${asset === "ckb" ? "CKB" : "RUSD"})`} inputMode="decimal" value={cap} onChange={(e) => setCap(e.target.value)} style={{ width: 90, height: 40, borderRadius: 12, border: "var(--outline)", padding: "0 10px", font: "inherit", fontWeight: 700 }} /> {asset === "ckb" ? "CKB" : "RUSD"}</span></label>
+        <span className="sub">{unit > 0n && capValue >= unit
+          ? `That's ${capValue / unit} paid chapter${capValue / unit === 1n ? "" : "s"}, then it pauses itself. Each chapter is paid just before it starts, so stopping early costs at most that one.`
+          : "It pauses itself there. Each chapter is paid just before it starts, so stopping early costs at most that one."}</span>
       </div>
       <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 6 }}>
         {chapters.map((c, i) => (

@@ -88,7 +88,7 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, hasPocket =
   async function handleJoin(honest = true) {
     setError(null);
     try {
-      setStep("Unlocking your pocket…");
+      setStep("Unlocking your pocket: approve with your face, fingerprint or screen lock…");
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
       if (!pocket?.channelId || (await pocket.isClosed())) throw new NoPocketError();
       // Held from the channel in the order's asset: RUSD from the pocket's RUSD.
@@ -258,7 +258,7 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, hasPocket =
             {shares.map((a) => <button key={a.toString()} type="button" className="amount press" aria-pressed={share === a} onClick={() => setShare(a)}>{fmt(a)}<LocalPrice shannons={a} asset={view.assetId} /></button>)}
           </div>
           {feedback}
-          <div className="status-actions">
+          <div className="status-actions pay-bar">
             {payingFrom}
             {action}
             <p className="hint">{view.creatorName} is paid only if the goal is reached.</p>

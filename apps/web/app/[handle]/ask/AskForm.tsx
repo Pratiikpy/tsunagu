@@ -66,7 +66,7 @@ export function AskForm({ handle, name, blockId, title, price, asset, days, kind
     setError(null);
     setFailed(null);
     try {
-      setStep("Unlocking your pocket…");
+      setStep("Unlocking your pocket: approve with your face, fingerprint or screen lock…");
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
       if (!pocket?.channelId || (await pocket.isClosed())) throw new NoPocketError();
       // Held from the pocket's channel in the block's asset, which must have enough in it.

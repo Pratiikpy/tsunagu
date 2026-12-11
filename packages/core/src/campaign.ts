@@ -67,3 +67,14 @@ function reached(f: CampaignFacts): boolean {
   if (f.targetAmount !== undefined) return (f.heldAmount ?? 0n) >= f.targetAmount;
   return f.heldCount >= f.targetCount;
 }
+
+/**
+ * An order's target as its oracle statement carries it: a JSON number (audit 05, P3-6). A goal's
+ * target is in base units, capped at GOAL_TARGET_MAX (10^14), well inside what a number holds
+ * exactly; anything past Number.MAX_SAFE_INTEGER is refused rather than signed rounded.
+ */
+export function statementTarget(target: bigint | number): number {
+  const n = typeof target === "bigint" ? target : BigInt(target);
+  if (n < 0n || n > BigInt(Number.MAX_SAFE_INTEGER)) throw new RangeError(`An order's target must be a whole number up to ${Number.MAX_SAFE_INTEGER}`);
+  return Number(n);
+}

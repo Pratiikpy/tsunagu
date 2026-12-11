@@ -1,6 +1,6 @@
 import "server-only";
 import { and, asc, count, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
-import { assetOf, type AssetId, type CampaignState } from "@tsunagu/core";
+import { assetOf, type AssetId, type CampaignState, statementTarget } from "@tsunagu/core";
 import { auditLog, blocks, campaignParticipants, campaigns, paymentRequests, users } from "@tsunagu/db";
 import { db, payments } from "./server";
 
@@ -58,7 +58,7 @@ export async function campaignView(id: string): Promise<CampaignView | null> {
     title: c.b.title, description: config.description ?? "", assetId, unitPrice: c.c.unitPriceMinor.toString(), target: c.c.kind === "ask" ? 1 : c.c.targetCount ?? 0,
     joined: n?.n ?? 0, everHeld: Math.max(n?.n ?? 0, ever?.n ?? 0), deadline: c.c.deadlineAt.toISOString(), status: c.c.status,
     terms: {
-      statement: { campaign_id: c.c.id, target: Number(target), deadline_ms: c.c.deadlineAt.getTime() },
+      statement: { campaign_id: c.c.id, target: statementTarget(target), deadline_ms: c.c.deadlineAt.getTime() },
       oracle_pubkey: c.c.oraclePubkey, oracle_nonce: c.c.oracleNonce, creator_pubkey: c.c.creatorPledgeKey,
     },
   };

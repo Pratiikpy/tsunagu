@@ -587,7 +587,7 @@ export const ledgerSettlements = pgTable("ledger_settlements", {
   ledgerId: uuid("ledger_id").notNull().references(() => ledgers.id, { onDelete: "cascade" }),
   fromUserId: uuid("from_user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
   toUserId: uuid("to_user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
-  /** What clears the tab: the amount the receiver gets plus the network fee the payer covers. */
+  /** What clears the tab: the debt part asked for (the receiver may get a shannon more from rounding; core settledAmount). */
   amount: amount("amount").notNull(),
   paymentRequestId: uuid("payment_request_id").notNull().references(() => paymentRequests.id, { onDelete: "restrict" }),
   ...stamps,

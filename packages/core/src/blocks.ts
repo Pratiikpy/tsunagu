@@ -162,12 +162,15 @@ export interface GoalDraft {
   readonly deadlineMs: number;
 }
 
+/** The largest goal (1,000,000 in base units of 10^8): its oracle statement carries it as a JSON number. */
+export const GOAL_TARGET_MAX = 1_000_000n * SHANNONS_PER_CKB;
+
 export function validateGoalDraft(d: GoalDraft, nowMs: number, symbol = "CKB"): Check {
   const title = validateBlockTitle(d.title);
   if (!title.ok) return title;
   if (d.description.length > GROUP_ORDER_DESCRIPTION_MAX) return fail("description", `Keep the description under ${GROUP_ORDER_DESCRIPTION_MAX + 1} characters`);
   if (d.target < 10n * SHANNONS_PER_CKB) return fail("target", `Aim for at least 10 ${symbol}`);
-  if (d.target > 1_000_000n * SHANNONS_PER_CKB) return fail("target", `Aim for at most 1,000,000 ${symbol}`);
+  if (d.target > GOAL_TARGET_MAX) return fail("target", `Aim for at most 1,000,000 ${symbol}`);
   if (d.minShare < TIP_MIN || d.minShare > d.target) return fail("minShare", `The smallest share is at least 1 ${symbol} and at most the target`);
   const ahead = d.deadlineMs - nowMs;
   if (ahead < HOUR_MS) return fail("deadline", "The deadline must be at least an hour away");

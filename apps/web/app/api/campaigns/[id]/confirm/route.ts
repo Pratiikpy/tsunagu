@@ -1,3 +1,4 @@
+import { statementTarget } from "@tsunagu/core";
 import { eq } from "drizzle-orm";
 import { asks } from "@tsunagu/db";
 import { ownedCampaign } from "@/lib/campaign-owner";
@@ -30,7 +31,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     const target = c.kind === "goal" ? c.targetAmount : c.kind === "ask" ? 1n : c.targetCount;
     if (!c.oracleNonce || target === null) return jsonError(500, "This order is missing its oracle commitment");
     try {
-      const signed = await oracle.sign({ campaign_id: c.id, target: Number(target), deadline_ms: c.deadlineAt.getTime() }, c.oracleNonce);
+      const signed = await oracle.sign({ campaign_id: c.id, target: statementTarget(target), deadline_ms: c.deadlineAt.getTime() }, c.oracleNonce);
       attestation = (await payments.recordAttestation(c.id, signed)) as typeof attestation;
     } catch (e) {
       log.error("oracle_sign_failed", { campaign: c.id, error: String(e) });

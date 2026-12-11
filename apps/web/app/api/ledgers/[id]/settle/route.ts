@@ -1,5 +1,5 @@
 import { eq, sql } from "drizzle-orm";
-import { formatCkb, grossForNet, settleAmountRefusal } from "@tsunagu/core";
+import { formatCkb, grossForNet, settleAmountRefusal, settledAmount } from "@tsunagu/core";
 import { ledgerSettlements, users } from "@tsunagu/db";
 import { isMember, ledgerView } from "@/lib/ledgers";
 import { chargeContext, chargeErrorResponse, createInstantCharge, ensureInvoice, ReceiveLimitError, receivingPocket, retryOnRetiredSlot, sleepIfAway } from "@/lib/charge";
@@ -76,7 +76,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           throw e;
         }
         if (!req) throw new SettleRefused(`${name} needs to open Tsunagu before you can pay them`);
-        await tx.insert(ledgerSettlements).values({ ledgerId, fromUserId: user.id, toUserId: to, amount: req.assetAmount, paymentRequestId: req.id });
+        await tx.insert(ledgerSettlements).values({ ledgerId, fromUserId: user.id, toUserId: to, amount: settledAmount(amount, req.assetAmount), paymentRequestId: req.id });
         return { req, gross, title: view.title };
       });
       return { ...recorded, req: await ensureInvoice(recorded.req, `Settle up: ${recorded.title}`) };

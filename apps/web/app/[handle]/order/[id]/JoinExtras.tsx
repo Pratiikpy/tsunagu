@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react";
 import { send } from "@/lib/send";
 import { LocalTime } from "../../../_ui/LocalTime";
 
-/** What the organizer asks each joiner before they hold (ADR-162): how many, which choice, and her question. */
+/** What the organizer asks each joiner before they hold (ADR-172): how many, which choice, and her question. */
 export function JoinQuestions({ ask, left, quantity, setQuantity, option, setOption, contact, setContact }: {
   ask: JoinSetup; left: number; quantity: number; setQuantity: (n: number) => void;
   option: string; setOption: (o: string) => void; contact: string; setContact: (c: string) => void;
@@ -43,7 +43,7 @@ export function JoinQuestions({ ask, left, quantity, setQuantity, option, setOpt
 }
 
 /**
- * What the hold covers, said before anyone commits (ADR-162, journeys §1.1): it promises the order
+ * What the hold covers, said before anyone commits (ADR-172, journeys §1.1): it promises the order
  * fills or the money is yours again, it does not promise delivery, and a joiner can't leave alone.
  */
 export function HoldCovers({ creatorName, closes, record }: { creatorName: string; closes: ReactNode; record: string | null }) {
@@ -58,7 +58,7 @@ export function HoldCovers({ creatorName, closes, record }: { creatorName: strin
   );
 }
 
-/** A charged joiner's delivery: what the organizer said when she sent it, and "I got it" (ADR-162). */
+/** A charged joiner's delivery: what the organizer said when she sent it, and "I got it" (ADR-172). */
 export function DeliveryStep({ campaignId, delivery, creatorName }: {
   campaignId: string; creatorName: string;
   delivery: { participantId: string; shippedAt: string | null; shipNote: string | null; receivedAt: string | null; option: string | null; quantity: number };

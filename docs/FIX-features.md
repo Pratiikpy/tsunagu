@@ -1,0 +1,51 @@
+# FIX-features: product features from the audits of 11 Dec
+
+Branch `worktree-agent-a8d5763c22bc42296` from master 627aa37. This file is meant for `audit/FIX-features.md`; the ADR text at the end is meant for `docs/DECISIONS.md` (this agent can only write inside its worktree). ADR-160 to 169 were already used by other work, so these are ADR-170 to 177.
+
+**State of proof.** Code stage only: no `next build`, server or Playwright has run (waiting for "builds ok"). What has run: `tsc --noEmit` on apps/web (clean), eslint on every changed file (clean), and unit plus real-PostgreSQL integration tests listed per feature. Every UI claim below is **NOT VERIFIED** until the e2e specs and screenshots at 390 and 1440 are done.
+
+Migration `0050_features.sql` (journal idx 50) adds `refunds`, `join_details`, `activity`, `club_posts`, `tip_privacy`, `email_addresses`, `email_outbox`. It applies on PostgreSQL: the notify, payments and db test suites migrate a fresh database with it (19, 37 and 9 tests passing). No drizzle snapshot was generated for 0050 (hand-written SQL, as `drizzle-kit generate` needs the 0037 to 0049 snapshots other agents are writing).
+
+## 1. Refunds by the creator: code done, PENDING e2e
+
+- `POST /api/refunds` (owner only, advisory lock per sale, 20/min): a `refund` payment request from creator to payer for `grossForNet(paid)`; the payer gets everything they paid, her pocket covers the return hop's 1% (fee policy in ADR-170). `RefundPanel` on the receipt and the shop order: breakdown, optional note, "not enough" state, refusals in words (Lightning or outside payer, no pocket, not landed, older than 180 days, already refunded).
+- Landing: `onRefundMove` in `packages/payments` (one call in `moveRequest`) marks the refund paid and the sale `refunded`; failed or expired lets go for a retry; a club month ends the membership. Pending split shares of a refunded sale are no longer sent. Money/Home/Stats: refunds out of earnings and incoming (ADR-38). Shop list gains a Refunded group; stock returns by itself.
+- Help line "final once they land" replaced.
+- Proof: `packages/core/test/refunds.test.ts` (7), `packages/payments/test/features.test.ts` (refund lands, refund fails, club month ends; real DB). e2e: `apps/web/e2e/features.spec.ts` test 1 (not run).
+
+## 2. Group-order organizer tools: code done, PENDING e2e
+
+- Organizer sets choices, a question and "most one person can take" when creating (`NewOrderForm`, stored in `blocks.config.join`). Join screen: quantity stepper, choice, answer, and the "what the hold promises / doesn't promise / you can't leave alone" card with her track record.
+- Places counted in units in `reconcileCampaign`, `campaignView` and the join lock (one-line changes in files other agents own: `lib/campaigns.ts`, the join route, `packages/payments`).
+- Organizer tools under the joiners on `/home/orders/[id]`: details, "Let them go" (server marks it, her pocket cancels the hold), "Mark sent" with a note, CSV download. Joiner "I got it" after sent; `order.shipped` push. Track record on her public page.
+- Proof: `packages/core/test/join-options.test.ts` (8), units-fill integration test. Not done: an e2e spec for this flow (cut for time; PENDING).
+
+## 3. Share tools everywhere: code done, PENDING e2e
+Share card (link with short ref, QR, embed) on tip jar, unlock, chapters, club and request editors through `EditorShell`; embed page renders every kind (`lib/block-card.ts`). e2e test 2.
+
+## 4. Link previews: code done, PENDING e2e
+`lib/preview.ts`, `lib/page-previews.ts`, `/api/og` (Node runtime, 60/min), metadata on landing, creator, six block pages, order, bill, receipt; root `metadataBase` from RP_ORIGIN; `robots.ts`, `sitemap.ts`, `favicon.ico` route, `apple-icon.tsx`, JSON-LD on creator pages. Proof: `apps/web/test/preview.test.ts`. Not verified: Japanese names in preview pictures (bundled Latin font).
+
+## 5. Fans hear about their money: code done, PENDING e2e
+Kinds `order.charged`, `order.returned`, `order.shipped`, `request.declined`, `shop.sent`, `membership.ended`, `refund.arrived` (group "yours"); every due notification is also written to `activity`. Pages `/activity` and `/purchases`; receipts link to My purchases. **Handed over:** a link to both from the pocket screen (owned by the account-split agent). Proof: notify `due.test.ts` passes with `fanDue` running on a real DB; `fan.test.ts`.
+
+## 6. Clubs made real: code done, PENDING e2e
+Members-only posts (text + picture) with gating by membership or a proven keepsake pass; push and activity to members; member list in the club editor. Tips: "Only she sees my note", "Send without my name" (receipt label "Someone", off wall/overlay/levels), "Hide from wall". **Cut:** encrypted files in posts (pictures only; stated in the editor and ADR-175).
+
+## 7. Email: code done, unit-tested, PENDING e2e
+To turn it on: set `SMTP_URL=smtps://USER:PASS@HOST:465` (or `smtp://...:587` with STARTTLS) and `EMAIL_FROM="Tsunagu <hello@your.domain>"` for both the web app and the worker, and `RP_ORIGIN` on the worker for links. For development and the e2e spec: `EMAIL_TRANSPORT=dev` (writes to `email_outbox`). Proof: `packages/notify/test/email.test.ts` (6, including SMTP against a local server).
+
+## 8. Discount codes, variants, link block: NOT STARTED (no time left in this stage).
+
+## Still to do after "builds ok"
+Merge master, build, run `features.spec.ts` plus tip, shop, group-order, membership, notify, settings, unlock specs; screenshots of every new screen at 390 and 1440; write the group-order and club e2e specs; zero console errors.
+
+## ADR text for docs/DECISIONS.md
+
+- **ADR-170: Group orders are the front door; creators refund a sale in full.** Fee stays 1%. A creator refunds a tip, shop order, unlock, chapter, club month, bill or answered request in full from her pocket. The payer gets back everything they paid; her pocket also covers the return hop's 1%, so a refund costs her about 2% (Tsunagu's 1% on the sale is not returned, as with Ko-fi, Gumroad, Stripe). The landed refund marks the sale `refunded` (out of earnings, ADR-38), stops unsent split shares, ends a refunded club month, returns shop stock. Lightning-paid sales can't be returned from Tsunagu and say so. Offered for 180 days.
+- **ADR-172: Organizer tools.** Up to 10 places per joiner, 2 to 12 choices and one question; places counted in units; join screen states what the hold covers and not (delivery) and that only the organizer can release early; release one held joiner while open; mark sent per joiner, joiner confirms after sent; public record from rows only; CSV with formulas defused.
+- **ADR-173: Share card on every live block** (short reference, QR, embed for every kind).
+- **ADR-174: Payers' own-money notifications** (7 kinds, group "yours"), an activity list written for every notification, and `/purchases`.
+- **ADR-175: Club posts and private tips.** Readers: creator, members with a running month, proven keepsake-pass holders (24 h after proof, posts up to the pass's month end). Pictures are unlisted, not encrypted; files in posts not built. Member list for the creator. Private note, nameless tip ("Someone" in public), hide a note.
+- **ADR-176: Optional email** proven by a 6-digit code; off and hidden unless `SMTP_URL` + `EMAIL_FROM` (or `EMAIL_TRANSPORT=dev`); own SMTP client, STARTTLS required except `?tls=off`.
+- **ADR-177: Link previews**, generated pictures on the Node runtime, per-request `metadataBase`, robots, sitemap, favicon.ico, Apple icon, JSON-LD.

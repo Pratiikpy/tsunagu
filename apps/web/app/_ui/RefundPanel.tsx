@@ -21,7 +21,7 @@ class NotEnough extends Error {
 }
 
 /**
- * A sale's refund (ADR-160). The creator sees what it costs her and sends it from her pocket; the
+ * A sale's refund (ADR-170). The creator sees what it costs her and sends it from her pocket; the
  * payer sees that money is coming back, and the returning payment's hash once it is on its way.
  */
 export function RefundPanel({ view, role, settings, rpId }: Props) {

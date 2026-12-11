@@ -65,9 +65,9 @@ export default async function CreatorPage({ params }: Props) {
   // Each question is its own one-person hold; those are private, not cards on the page.
   const orders = (await Promise.all(orderIds.map((id) => campaignView(id)))).filter((o): o is NonNullable<typeof o> => o !== null && o.kind !== "ask");
   const empty = blocks.length === 0 && orders.length === 0 && askBlocks.length === 0 && unlocks.length === 0 && shop.length === 0 && clubs.length === 0 && stories.length === 0;
-  // Her record as an organizer, from real rows only (ADR-162); nothing for someone who never ran one.
+  // Her record as an organizer, from real rows only (ADR-172); nothing for someone who never ran one.
   const record = trackRecordLine(await trackRecord(c.id));
-  // Structured data: whose page this is, so search engines show the person (ADR-167).
+  // Structured data: whose page this is, so search engines show the person (ADR-177).
   const structured = jsonLd({ "@type": "ProfilePage", url: `${siteOrigin()}/${c.handle}`, mainEntity: { "@type": "Person", name: c.name, alternateName: c.handle, ...(c.bio ? { description: c.bio } : {}), url: `${siteOrigin()}/${c.handle}` } });
   return (
     <div className={`phone public-page theme-${c.theme}`} data-theme={c.theme}>

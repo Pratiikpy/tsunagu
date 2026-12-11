@@ -140,7 +140,7 @@ async function cardFor(q: URLSearchParams): Promise<Card | null> {
 }
 
 /**
- * The preview picture for a public page (ADR-167), built from the same rows the page reads. A link
+ * The preview picture for a public page (ADR-177), built from the same rows the page reads. A link
  * that names nothing gets the site's own card, never an error image.
  */
 export async function GET(request: Request) {

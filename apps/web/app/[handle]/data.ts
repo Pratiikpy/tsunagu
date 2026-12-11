@@ -94,7 +94,7 @@ export async function publicSupporters(creatorId: string): Promise<Supporter[]> 
     .innerJoin(paymentRequests, eq(messages.paymentRequestId, paymentRequests.id))
     .leftJoin(receipts, eq(receipts.paymentRequestId, paymentRequests.id))
     .leftJoin(tipPrivacy, eq(tipPrivacy.paymentRequestId, paymentRequests.id))
-    // A tip sent without a name never shows on a public level (ADR-165).
+    // A tip sent without a name never shows on a public level (ADR-175).
     .where(and(eq(paymentRequests.payeeUserId, creatorId), eq(paymentRequests.status, "paid"), eq(messages.public, true), isNotNull(paymentRequests.payerUserId), isNull(tipPrivacy.paymentRequestId)));
   const byPayer = new Map<string, { name: string | null; notes: number; payments: SupporterPayment[] }>();
   for (const r of rows) {

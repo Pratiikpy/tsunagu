@@ -29,7 +29,7 @@ export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpI
   const [target, setTarget] = useState("10");
   const [days, setDays] = useState(5);
   const [asset, setAsset] = useState<AssetId>("ckb");
-  // What she asks each joiner (ADR-162).
+  // What she asks each joiner (ADR-172).
   const [optionLabel, setOptionLabel] = useState("Size");
   const [optionsText, setOptionsText] = useState("");
   const [contactPrompt, setContactPrompt] = useState("");

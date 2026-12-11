@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 /**
- * Link previews (ADR-167): every public page says what it is when its link is pasted into a chat
+ * Link previews (ADR-177): every public page says what it is when its link is pasted into a chat
  * or a post, with a picture made from its own data by /api/og. Only what the page itself shows
  * publicly goes into a preview.
  */

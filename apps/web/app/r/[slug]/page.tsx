@@ -21,7 +21,7 @@ import { refundView } from "@/lib/refunds";
 import { RefundPanel } from "../../_ui/RefundPanel";
 import { rp } from "@/lib/server";
 
-/** A receipt previews in the chat it is shared in, and is never indexed (ADR-167). */
+/** A receipt previews in the chat it is shared in, and is never indexed (ADR-177). */
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   if (!/^[A-Za-z0-9_-]{6,40}$/.test(slug)) return { title: "Receipt", robots: { index: false } };
@@ -59,7 +59,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
   const viewer = await currentUser();
   const keepsake = await keepsakeView(slug, viewer?.id ?? null).catch((e: unknown) => { log.error("keepsake_view_failed", { error: String(e) }); return null; });
   const walletKinds = pocketSettings.network === "dev" ? ["dev" as const] : pocketSettings.network === "mainnet" ? ["joyid" as const] : ["joyid" as const, ...(pocketSettings.testWallet ? ["test-key" as const] : [])];
-  // A sale its creator refunded in full (ADR-160): the receipt says so, and the two people in it see the refund.
+  // A sale its creator refunded in full (ADR-170): the receipt says so, and the two people in it see the refund.
   const refunded = q?.status === "refunded";
   const refund = viewer && s.purpose !== "refund" ? await refundView(r.paymentRequestId, viewer.id) : null;
   const refundRole = refund && viewer ? (viewer.handle === r.payeeHandle ? "creator" as const : "payer" as const) : null;

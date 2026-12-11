@@ -10,7 +10,7 @@ import { LocalTime } from "../../../_ui/LocalTime";
 const STATE: Record<string, string> = { active: "Member", renew_due: "Renewal open", grace: "Renewal overdue", lapsed: "Ended", cancelled: "Stopped" };
 
 /**
- * A club's own tools for its creator (ADR-165): posts only members can read, and the list of who
+ * A club's own tools for its creator (ADR-175): posts only members can read, and the list of who
  * her members are, since when and paid through when, so perks she gives by hand reach the right people.
  */
 export function ClubManage({ blockId, posts, members }: { blockId: string; posts: PostView[]; members: MemberRow[] }) {

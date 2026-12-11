@@ -4,7 +4,7 @@ import { hasPerks, membershipState } from "@tsunagu/core";
 import { blocks, clubPosts, keepsakeEvents, keepsakes, memberships, paymentRequests, users } from "@tsunagu/db";
 import { db } from "./server";
 
-/** How long a proven keepsake pass keeps posts open after the holder signs (ADR-165). */
+/** How long a proven keepsake pass keeps posts open after the holder signs (ADR-175). */
 export const PASS_PROOF_MS = 24 * 3_600_000;
 
 export type PostAccess =
@@ -12,7 +12,7 @@ export type PostAccess =
   | { read: false; reason: "signed-out" | "not-member" | "lapsed" };
 
 /**
- * Who may read a club's members-only posts (ADR-165): the creator; a member whose paid month is
+ * Who may read a club's members-only posts (ADR-175): the creator; a member whose paid month is
  * running; and whoever proved, within the last day, that their wallet holds a keepsake pass of this
  * club, for the posts made up to the end of the month that pass paid for.
  */
@@ -53,7 +53,7 @@ export async function postCount(blockId: string): Promise<number> {
 
 export interface MemberRow { handle: string | null; name: string; since: string; paidThrough: string | null; months: number; state: string }
 
-/** The creator's member list (ADR-165): who, since when, paid through, and their state now. */
+/** The creator's member list (ADR-175): who, since when, paid through, and their state now. */
 export async function memberList(blockId: string): Promise<MemberRow[]> {
   const rows = await db.select({ m: memberships, handle: users.handle, name: users.displayName }).from(memberships)
     .innerJoin(users, eq(users.id, memberships.memberUserId))

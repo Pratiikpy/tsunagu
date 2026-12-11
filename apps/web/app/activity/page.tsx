@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 const inside = (url: string) => url.startsWith("/") && !url.startsWith("//");
 
 /**
- * Everything Tsunagu told this person, kept whether or not a phone took the push (ADR-164): orders
+ * Everything Tsunagu told this person, kept whether or not a phone took the push (ADR-174): orders
  * they joined filling or giving money back, requests answered or declined, parcels sent, club
  * months, refunds, and, for creators, sales and money waiting. Opening the list marks it read.
  */

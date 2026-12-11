@@ -19,7 +19,7 @@ const SECTIONS: ReadonlyArray<{ id: PurchaseSection; title: string; jp: string; 
   { id: "other", title: "Treats and bills", jp: "支払", hint: "Everything else you paid, with its receipt." },
 ];
 
-/** Everything this person paid for, in one place (ADR-164): reachable from the pocket and each receipt. */
+/** Everything this person paid for, in one place (ADR-174): reachable from the pocket and each receipt. */
 export default async function PurchasesPage() {
   const user = await currentUser();
   if (!user) redirect(await signInPath());

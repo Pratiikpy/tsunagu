@@ -61,7 +61,7 @@ export async function POST(request: Request) {
         payeeUserId: payee.id, payeePocket, payerUserId: user.id, blockId: block.id, purpose: "tip", price,
         description: `Tip for ${payee.handle}`, idempotencyKey: idem, asset: block.asset,
       });
-      // A note kept between fan and creator stays off the wall; a tip without a name keeps it off public places (ADR-165).
+      // A note kept between fan and creator stays off the wall; a tip without a name keeps it off public places (ADR-175).
       if (req && message) await tx.insert(messages).values({ paymentRequestId: req.id, body: message, public: body.private !== true });
       if (req && body.anonymous === true) await tx.insert(tipPrivacy).values({ paymentRequestId: req.id, anonymous: true });
       return req;

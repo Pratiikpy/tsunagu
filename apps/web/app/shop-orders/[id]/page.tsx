@@ -16,7 +16,7 @@ export default async function ShopOrderPage({ params }: { params: Promise<{ id: 
   const view = await shopOrderView((await params).id);
   if (!view || (user.id !== view.buyerId && user.id !== view.creatorId)) notFound();
   const role = user.id === view.creatorId ? "seller" : "buyer";
-  // A paid or refunded order can be refunded by the seller and shows its refund to the buyer (ADR-160).
+  // A paid or refunded order can be refunded by the seller and shows its refund to the buyer (ADR-170).
   const refund = view.paid === "paid" || view.paid === "refunded" ? await refundView(view.requestId, user.id) : null;
   return (
     <div className="phone">

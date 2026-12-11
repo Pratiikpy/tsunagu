@@ -27,7 +27,7 @@ type Props = {
   view: CampaignView; avatar: Avatar; hasTreat: boolean; place: { status: string; position: number; amount: string | null } | null; signedIn: boolean; isCreator: boolean; settings: PocketSettings; rpId: string;
   /** Set once the order no longer takes joins: why and when it closed, and where to go next (F_Expired). */
   closed: ClosedOrderData | null;
-  /** What the organizer asks each joiner, and how many one person may take (ADR-162). */
+  /** What the organizer asks each joiner, and how many one person may take (ADR-172). */
   joinAsk?: JoinSetup;
   /** The organizer's record from real rows, or null for a first order. */
   record?: string | null;
@@ -91,7 +91,7 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
   async function handleJoin(honest = true) {
     setError(null);
     try {
-      // What the organizer asked is answered before the pocket is unlocked (ADR-162).
+      // What the organizer asked is answered before the pocket is unlocked (ADR-172).
       if (joinAsk.options.length && !option) throw new PersonError(`Pick a ${joinAsk.optionLabel.toLowerCase()} first.`);
       if (joinAsk.contactPrompt && !contact.trim()) throw new PersonError(`Answer "${joinAsk.contactPrompt}" first.`);
       setStep("Unlocking your pocket…");

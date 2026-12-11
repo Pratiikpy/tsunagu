@@ -8,7 +8,7 @@ import { emailAddresses, emailOutbox, type schema } from "@tsunagu/db";
 type Db = NodePgDatabase<typeof schema>;
 
 /**
- * Optional email (ADR-166). Off unless the operator sets it up:
+ * Optional email (ADR-176). Off unless the operator sets it up:
  * - SMTP_URL=smtp://user:pass@host:587 (STARTTLS) or smtps://user:pass@host:465 (TLS from the start)
  *   and EMAIL_FROM="Tsunagu <hello@example.com>" send real mail;
  * - EMAIL_TRANSPORT=dev writes every message to the email_outbox table only, for development and
@@ -142,7 +142,7 @@ export async function sendEmail(db: Db, t: EmailTransport, m: { userId: string |
   }
 }
 
-/** Kinds worth an email as well as a push: money waiting, money moved, a parcel on its way (ADR-166). */
+/** Kinds worth an email as well as a push: money waiting, money moved, a parcel on its way (ADR-176). */
 export const EMAIL_KINDS = new Set(["payment.waiting", "payment.expiring", "sale.new", "order.charged", "order.returned", "request.declined", "request.delivered",
   "shop.sent", "order.shipped", "membership.ended", "membership.renew", "refund.arrived", "order.filled"]);
 

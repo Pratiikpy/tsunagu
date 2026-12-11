@@ -9,7 +9,7 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 interface MovedRequest { readonly id: string; readonly purpose: string }
 
 /**
- * What a refund's returning payment moving means (ADR-160). When it lands, the refund is paid and
+ * What a refund's returning payment moving means (ADR-170). When it lands, the refund is paid and
  * the sale it returns reads "refunded" from then on (ADR-38: money that went back counts what the
  * payer put in, and is not earnings). A club month that went back ends the membership now. When
  * it can no longer land, the refund lets go of it so the creator can send it again.

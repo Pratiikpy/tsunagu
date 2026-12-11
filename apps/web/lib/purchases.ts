@@ -8,7 +8,7 @@ import { db } from "./server";
 
 export type PurchaseSection = "holds" | "shop" | "unlocks" | "clubs" | "other";
 
-/** One thing a person paid for, as their "My purchases" list shows it (ADR-164). */
+/** One thing a person paid for, as their "My purchases" list shows it (ADR-174). */
 export interface Purchase {
   id: string;
   section: PurchaseSection;

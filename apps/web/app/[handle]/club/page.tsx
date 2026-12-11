@@ -33,7 +33,7 @@ export default async function ClubPage({ params, searchParams }: Props) {
   if (!block || block.userId !== c.id || block.status !== "live") notFound();
   const user = await currentUser();
   const member = user ? await memberView(user.id, block.id) : null;
-  // Members-only posts (ADR-165), read on the server for whoever may read them.
+  // Members-only posts (ADR-175), read on the server for whoever may read them.
   const access = await postAccess(block.id, user?.id ?? null);
   return (
     <div className={`phone theme-${c.theme}`}>

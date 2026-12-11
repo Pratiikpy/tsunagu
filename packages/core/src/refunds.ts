@@ -1,7 +1,7 @@
 import { grossForNet } from "./money.js";
 
 /**
- * Refunds by the creator (ADR-160). A sale she can't or won't honour goes back in full: the payer
+ * Refunds by the creator (ADR-170). A sale she can't or won't honour goes back in full: the payer
  * receives every unit they paid, Tsunagu's fee included, and the creator's pocket sends it plus the
  * 1% fee the network takes on the way back. Holds (group orders, goals, questions) never need this:
  * their money returns on its own.

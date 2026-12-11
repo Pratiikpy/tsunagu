@@ -1,5 +1,5 @@
 /**
- * Group-order organizer tools (ADR-162): what an organizer asks each joiner (a choice such as a size
+ * Group-order organizer tools (ADR-172): what an organizer asks each joiner (a choice such as a size
  * or colour, and where to reach or deliver to them), how many units one person may hold, and the
  * organizer's public track record. Pure rules; the server stores and enforces them.
  */

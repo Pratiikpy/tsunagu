@@ -29,7 +29,7 @@ export default async function EmbedCard({ params }: Props) {
   const { handle, blockId } = await params;
   const c = await findCreator(handle);
   if (!c) notFound();
-  // Any live payable block: shop item, tip jar, unlock, chapters, club or request (ADR-163).
+  // Any live payable block: shop item, tip jar, unlock, chapters, club or request (ADR-173).
   const card = await blockCard(c.id, blockId);
   if (card) {
     return (

@@ -6,7 +6,7 @@ import { send } from "@/lib/send";
 type Props = { initial: { email: string | null; verified: boolean } };
 
 /**
- * Optional email (ADR-166): add an address, prove it with a six-digit code, and get receipts,
+ * Optional email (ADR-176): add an address, prove it with a six-digit code, and get receipts,
  * order updates and "money is waiting for you" by email as well as push. Shown only where the
  * operator set email up.
  */

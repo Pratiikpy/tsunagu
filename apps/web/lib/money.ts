@@ -67,7 +67,7 @@ export async function incomingPayments(userId: string, limit: number): Promise<I
     .leftJoin(messages, eq(messages.paymentRequestId, paymentRequests.id))
     .leftJoin(receipts, eq(receipts.paymentRequestId, paymentRequests.id))
     .leftJoin(shares, eq(shares.source, paymentRequests.id))
-    // A refund that reached her is her own money coming back, not a payment to her (ADR-160).
+    // A refund that reached her is her own money coming back, not a payment to her (ADR-170).
     .where(and(eq(paymentRequests.payeeUserId, userId), inArray(paymentRequests.status, [...INCOMING]), ne(paymentRequests.purpose, "refund")))
     .orderBy(desc(paymentRequests.updatedAt)).limit(limit);
   return rows.map((r) => {

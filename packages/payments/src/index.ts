@@ -237,7 +237,7 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
           .where(and(eq(splitPayouts.paymentRequestId, req.id), eq(splitPayouts.status, "pending")));
       }
     }
-    // A creator's refund: its landing marks the sale refunded (ADR-160).
+    // A creator's refund: its landing marks the sale refunded (ADR-170).
     await onRefundMove(tx, req, next);
     if (next !== "paid") return;
     // A sale on a block with a split: record each collaborator's share of what reached the owner.
@@ -252,7 +252,7 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     }
     const [payeeUser] = await tx.select({ handle: users.handle }).from(users).where(eq(users.id, req.payeeUserId));
     const [payerUser] = req.payerUserId ? await tx.select({ handle: users.handle, displayName: users.displayName }).from(users).where(eq(users.id, req.payerUserId)) : [];
-    // A tip sent without a name keeps it off its public receipt too (ADR-165).
+    // A tip sent without a name keeps it off its public receipt too (ADR-175).
     const [hidden] = await tx.select({ anonymous: tipPrivacy.anonymous }).from(tipPrivacy).where(eq(tipPrivacy.paymentRequestId, req.id));
     await tx.insert(receipts).values({
       paymentRequestId: req.id, publicSlug: randomBytes(9).toString("base64url"),
@@ -339,7 +339,7 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     // left an order "partial" forever after a fan simply joined again (final audit, 7 Dec).
     const committed = new Set(rows.length ? (await db.select({ id: paymentRequests.id }).from(paymentRequests)
       .where(and(inArray(paymentRequests.id, rows.map((r) => r.rid)), or(isNotNull(paymentRequests.heldAt), inArray(paymentRequests.status, ["held", "paid"]))))).map((r) => r.id) : []);
-    // Counted in units, not people: one joiner may hold several places (ADR-162).
+    // Counted in units, not people: one joiner may hold several places (ADR-172).
     const count = (s: PaymentRequestState) => rows.reduce((n, r, i) => (states[i] === s ? n + r.units : n), 0);
     const settling = c.status === "settling" || c.status === "partial";
     // Holds that could not be taken at settlement: money that was held, then not taken: a pledge

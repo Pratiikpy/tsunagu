@@ -17,7 +17,7 @@ type Props = {
 const STATE: Record<string, string> = { joining: "On its way", held: "Held", paid: "Charged", refunded: "Money back", failed: "Didn't go through" };
 
 /**
- * The organizer's own tools on one group order (ADR-162): each joiner's quantity, choice and
+ * The organizer's own tools on one group order (ADR-172): each joiner's quantity, choice and
  * answer; letting one person go while it fills; marking each charged joiner sent; and the whole
  * list as a spreadsheet.
  */

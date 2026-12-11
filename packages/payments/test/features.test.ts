@@ -1,5 +1,5 @@
 /**
- * Refunds (ADR-160) and multi-unit joins (ADR-162) against a real PostgreSQL, through the same
+ * Refunds (ADR-170) and multi-unit joins (ADR-172) against a real PostgreSQL, through the same
  * reconciler that moves every payment: a refund's returning payment landing marks the sale
  * refunded; a failed one lets go so it can be sent again; places are counted in units.
  */
@@ -58,7 +58,7 @@ async function request(payee: string, payer: string, purpose: string, status: "o
   return { id: r!.id, hash: h };
 }
 
-describe("a creator's refund (ADR-160)", () => {
+describe("a creator's refund (ADR-170)", () => {
   test("when the returning payment lands, the sale reads refunded and its pending split shares stop being owed", async () => {
     const h = hub();
     const payments = createPayments({ db, gateway: h.gateway, tokens });
@@ -117,7 +117,7 @@ describe("a creator's refund (ADR-160)", () => {
   });
 });
 
-describe("places are counted in units (ADR-162)", () => {
+describe("places are counted in units (ADR-172)", () => {
   test("one joiner holding 2 and another holding 1 fill a 3-place order", async () => {
     const h = hub();
     const payments = createPayments({ db, gateway: h.gateway, tokens });

@@ -2,7 +2,7 @@ import type { PostAccess, PostView } from "@/lib/club-posts";
 import { LocalTime } from "../../_ui/LocalTime";
 
 /**
- * The club's members-only posts (ADR-165): the posts themselves for a member, the creator or a
+ * The club's members-only posts (ADR-175): the posts themselves for a member, the creator or a
  * proven pass holder; for anyone else, how many there are and what opens them. Nothing of a post's
  * text reaches a reader who may not read it.
  */

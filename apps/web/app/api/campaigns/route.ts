@@ -31,7 +31,7 @@ export async function POST(request: Request) {
     ? validateGoalDraft({ title: draft.title, description, target: draft.targetAmount as bigint, minShare: draft.unitPrice, deadlineMs: draft.deadlineMs }, now, ASSET_INFO[asset].symbol)
     : validateGroupOrderDraft(draft, now, ASSET_INFO[asset].symbol);
   if (!check.ok) return jsonError(400, check.reason);
-  // What the organizer asks each joiner (ADR-162): a choice, a contact or delivery answer, and how many one person may hold.
+  // What the organizer asks each joiner (ADR-172): a choice, a contact or delivery answer, and how many one person may hold.
   const joinAsk = parseJoinSetup(body.join);
   if ("error" in joinAsk) return jsonError(400, joinAsk.error);
   const join = isGoal ? { ...joinAsk.setup, maxPerJoiner: 1 } : joinAsk.setup;

@@ -18,7 +18,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   await payments.reconcileCampaign(id).catch(() => null);
   const view = await campaignView(id);
   if (!view || view.creatorId !== user.id) notFound();
-  // The organizer's tools (ADR-162): quantities, choices, answers, letting one go, marking sent, the sheet.
+  // The organizer's tools (ADR-172): quantities, choices, answers, letting one go, marking sent, the sheet.
   const open = view.status === "open" && Date.parse(view.deadline) > Date.now();
   const tools = view.kind === "group_order"
     ? <OrganizerTools campaignId={view.id} status={view.status} open={open} joiners={await joinersWithDetails(id)} ask={await joinSetupOf(id)} settings={pocketSettings} rpId={rp.id} />

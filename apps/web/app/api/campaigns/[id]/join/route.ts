@@ -69,7 +69,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
 
   const body = (await request.json().catch(() => null)) as { pledge?: unknown; paymentHash?: unknown; amount?: unknown; quantity?: unknown; option?: unknown; contact?: unknown } | null;
-  // How many, which choice, and where to reach them, as the organizer asked (ADR-162). Checked before anything is held.
+  // How many, which choice, and where to reach them, as the organizer asked (ADR-172). Checked before anything is held.
   const joinAsk = await joinSetupOf(c.id);
   const asked = parseJoinInput(c.kind === "group_order" ? joinAsk : { ...joinAsk, maxPerJoiner: 1 }, body, c.kind === "group_order" ? Math.max(0, (fresh?.target ?? c.target) - (fresh?.joined ?? c.joined)) : null);
   if ("error" in asked) return jsonError(400, asked.error);

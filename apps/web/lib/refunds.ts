@@ -5,7 +5,7 @@ import { lightningOrders, paymentRequests, receipts, refunds, users } from "@tsu
 import { receivingPocket } from "./charge";
 import { db, payments, pocketSettings } from "./server";
 
-/** A sale's refund as its creator and its payer see it (ADR-160). */
+/** A sale's refund as its creator and its payer see it (ADR-170). */
 export interface RefundView {
   sourceRequestId: string;
   /** "none": not refunded; "sending": on its way to the payer; "paid": landed. */

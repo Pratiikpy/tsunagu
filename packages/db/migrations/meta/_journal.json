@@ -260,6 +260,13 @@
       "when": 1796821823762,
       "tag": "0036_keepsakes",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797000000000,
+      "tag": "0050_features",
+      "breakpoints": true
     }
   ]
 }

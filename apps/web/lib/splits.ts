@@ -41,7 +41,8 @@ export async function payoutsFor(sourceRequestId: string): Promise<PayoutView[]>
 export async function pendingPayouts(ownerId: string): Promise<string[]> {
   const rows = await db.select({ id: splitPayouts.id }).from(splitPayouts)
     .innerJoin(paymentRequests, eq(splitPayouts.sourceRequestId, paymentRequests.id))
-    .where(and(eq(paymentRequests.payeeUserId, ownerId), eq(splitPayouts.status, "pending")))
+    // A sale the creator refunded in full owes no shares any more (ADR-160).
+    .where(and(eq(paymentRequests.payeeUserId, ownerId), eq(paymentRequests.status, "paid"), eq(splitPayouts.status, "pending")))
     .orderBy(asc(splitPayouts.createdAt)).limit(20);
   return rows.map((r) => r.id);
 }

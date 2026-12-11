@@ -10,6 +10,7 @@ import { cchPayerStatus, isFinal, nextCampaignState, nextPaymentRequestState, sp
 import { auditLog, campaignParticipants, campaigns, paymentRequests, pockets, receipts, splitPayouts, splitRules, users, type schema } from "@tsunagu/db";
 import type { Gateway } from "@tsunagu/gateway";
 import type { TokenCipher } from "./tokens.js";
+import { onRefundMove } from "./refunds.js";
 
 export * from "./tokens.js";
 
@@ -236,9 +237,11 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
           .where(and(eq(splitPayouts.paymentRequestId, req.id), eq(splitPayouts.status, "pending")));
       }
     }
+    // A creator's refund: its landing marks the sale refunded (ADR-160).
+    await onRefundMove(tx, req, next);
     if (next !== "paid") return;
     // A sale on a block with a split: record each collaborator's share of what reached the owner.
-    if (req.blockId && req.purpose !== "split_payout") {
+    if (req.blockId && req.purpose !== "split_payout" && req.purpose !== "refund") {
       const [rule] = await tx.select({ recipients: splitRules.recipients }).from(splitRules).where(eq(splitRules.blockId, req.blockId));
       if (rule?.recipients.length) {
         const shares = rule.recipients.map((r) => ({ userId: r.user_id, basisPoints: r.basis_points }));

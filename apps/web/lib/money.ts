@@ -1,6 +1,6 @@
 import "server-only";
 import { alias } from "drizzle-orm/pg-core";
-import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
 import { asEarnings, assetOf, earnedFrom, earningKind, pendingMoney, returnedAmount, sumByAsset, type AssetId, type AssetTotals, type EarningKind, type PendingMoney } from "@tsunagu/core";
 import { avatarOf, type Avatar } from "@tsunagu/core";
 import { blocks, campaignParticipants, campaigns, messages, paymentRequests, receipts, splitPayouts, users } from "@tsunagu/db";
@@ -47,6 +47,7 @@ function sentence(purpose: string, who: string, block: string | null, status: In
     case "invoice": return `${who} paid a bill`;
     case "api_call": return "An app paid for a request";
     case "split_payout": return `${who} sent your split share`;
+    case "refund": return `${who} refunded you`;
     case "settle_up": return `${who} settled up`;
     default: return `${who} paid you`;
   }
@@ -66,7 +67,8 @@ export async function incomingPayments(userId: string, limit: number): Promise<I
     .leftJoin(messages, eq(messages.paymentRequestId, paymentRequests.id))
     .leftJoin(receipts, eq(receipts.paymentRequestId, paymentRequests.id))
     .leftJoin(shares, eq(shares.source, paymentRequests.id))
-    .where(and(eq(paymentRequests.payeeUserId, userId), inArray(paymentRequests.status, [...INCOMING])))
+    // A refund that reached her is her own money coming back, not a payment to her (ADR-160).
+    .where(and(eq(paymentRequests.payeeUserId, userId), inArray(paymentRequests.status, [...INCOMING]), ne(paymentRequests.purpose, "refund")))
     .orderBy(desc(paymentRequests.updatedAt)).limit(limit);
   return rows.map((r) => {
     const shared = r.shared && BigInt(r.shared) > 0n ? BigInt(r.shared) : 0n;
@@ -109,7 +111,7 @@ export async function earningsBetween(userId: string, from?: Date, to?: Date): P
   const rows = await db.select({ purpose: paymentRequests.purpose, assetId: paymentRequests.assetId, amount: paymentRequests.assetAmount, at: paymentRequests.updatedAt,
     sharedOut: sql<string>`coalesce(${shares.total}, 0)::text` })
     .from(paymentRequests).leftJoin(shares, eq(shares.source, paymentRequests.id))
-    .where(and(eq(paymentRequests.payeeUserId, userId), eq(paymentRequests.status, "paid"),
+    .where(and(eq(paymentRequests.payeeUserId, userId), eq(paymentRequests.status, "paid"), ne(paymentRequests.purpose, "refund"),
       from ? gte(paymentRequests.updatedAt, from) : undefined, to ? lt(paymentRequests.updatedAt, to) : undefined));
   return asEarnings(rows.map((r) => ({ purpose: r.purpose, assetId: r.assetId, amount: r.amount, at: r.at, sharedOut: BigInt(r.sharedOut) })));
 }

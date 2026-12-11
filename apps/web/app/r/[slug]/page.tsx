@@ -16,6 +16,9 @@ import { fillPattern, Svg } from "../../_ui/Svg";
 import { ReceiptCheck } from "./ReceiptCheck";
 import { LocalTime } from "../../_ui/LocalTime";
 import { itemBought } from "@/lib/receipt-item";
+import { refundView } from "@/lib/refunds";
+import { RefundPanel } from "../../_ui/RefundPanel";
+import { rp } from "@/lib/server";
 
 export const metadata: Metadata = { title: "Receipt" };
 
@@ -30,7 +33,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
   const s = r.summary as { amount: string; fee: string; paidAt: string; purpose?: string };
   const payouts = await payoutsFor(r.paymentRequestId);
   // What CKB was worth when this payment was asked for: shown in the reader's own money.
-  const [q] = await db.select({ quote: paymentRequests.quote, assetId: paymentRequests.assetId, paymentHash: paymentRequests.paymentHash, blockId: paymentRequests.blockId }).from(paymentRequests).where(eq(paymentRequests.id, r.paymentRequestId));
+  const [q] = await db.select({ quote: paymentRequests.quote, assetId: paymentRequests.assetId, paymentHash: paymentRequests.paymentHash, blockId: paymentRequests.blockId, status: paymentRequests.status }).from(paymentRequests).where(eq(paymentRequests.id, r.paymentRequestId));
   // A group order or goal share has a public fill proof; a question's hold is private (no proof).
   const [order] = await db.select({ campaignId: campaigns.id, attestation: campaigns.attestation }).from(campaignParticipants)
     .innerJoin(campaigns, eq(campaignParticipants.campaignId, campaigns.id))
@@ -45,6 +48,10 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
   const viewer = await currentUser();
   const keepsake = await keepsakeView(slug, viewer?.id ?? null).catch((e: unknown) => { log.error("keepsake_view_failed", { error: String(e) }); return null; });
   const walletKinds = pocketSettings.network === "dev" ? ["dev" as const] : pocketSettings.network === "mainnet" ? ["joyid" as const] : ["joyid" as const, ...(pocketSettings.testWallet ? ["test-key" as const] : [])];
+  // A sale its creator refunded in full (ADR-160): the receipt says so, and the two people in it see the refund.
+  const refunded = q?.status === "refunded";
+  const refund = viewer && s.purpose !== "refund" ? await refundView(r.paymentRequestId, viewer.id) : null;
+  const refundRole = refund && viewer ? (viewer.handle === r.payeeHandle ? "creator" as const : "payer" as const) : null;
   const item = await itemBought({ id: r.paymentRequestId, purpose: s.purpose ?? "tip", blockId: q?.blockId ?? null });
   // An app pays from its own Fiber node, and Tsunagu's 1% is charged there as routing: what it took
   // is up to the app's node's fee settings, capped at the fee budget the quote offered. Only the cap
@@ -82,7 +89,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
       <article className="ticket">
         <Svg svg={RECEIPT[2]} />
         <div className="ticket-body">
-          <div className="hanko" aria-label="Paid"><span className="display">Paid</span><span lang="ja">支払済</span></div>
+          {refunded ? <div className="hanko" aria-label="Refunded" data-testid="receipt-refunded"><span className="display">Refunded</span><span lang="ja">返金済</span></div> : <div className="hanko" aria-label="Paid"><span className="display">Paid</span><span lang="ja">支払済</span></div>}
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}><Svg svg={RECEIPT[3]} /><span className="ticket-kicker">Tsunagu receipt <span lang="ja">領収書</span></span></div>
           <p className="ticket-sub">{payeeName} received</p>
           <h1 className="display ticket-amount" data-testid="receipt-amount">{formatAmount(BigInt(s.amount), asset)}</h1>
@@ -120,6 +127,11 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
         )}
         <Svg svg={RECEIPT[5]} />
       </article>
+      {refund && refundRole && (refundRole === "creator" || refund.state !== "none") && (
+        <section className="receipt-refund" aria-label="Refund" style={{ display: "grid", gap: 8, padding: "0 16px" }}>
+          <RefundPanel view={refund} role={refundRole} {...(refundRole === "creator" ? { settings: pocketSettings, rpId: rp.id } : {})} />
+        </section>
+      )}
       {keepsake?.enabled && keepsake.kind && <Keepsake slug={slug} initial={keepsake} walletKinds={walletKinds} itemName={keepsakeItemTitle(keepsake.kind)} />}
       <img src="/art/boardv3receipt-1.svg" alt="" className="receipt-art" />
       <div className="receipt-actions">

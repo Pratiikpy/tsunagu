@@ -81,7 +81,7 @@ export function unitsLeft(config: ShopConfig, taken: number): number | null {
 export interface ShopOrderView {
   id: string; blockId: string; title: string; quantity: number; delivery: { kind: string; label: string; fee: string } | null; note: string | null;
   status: "new" | "sent" | "received"; sentNote: string | null; sentAt: string | null; receivedAt: string | null;
-  paid: "paid" | "waiting" | "failed"; paidAt: string | null; total: string; /** What `total` is in. */ assetId: AssetId;
+  paid: "paid" | "waiting" | "failed" | "refunded"; paidAt: string | null; total: string; /** What `total` is in. */ assetId: AssetId;
   /** The order's payment request, followed by the buyer's page while it is on its way. */
   requestId: string;
   buyerId: string | null; buyerName: string; creatorId: string; creatorHandle: string; creatorName: string;
@@ -100,7 +100,7 @@ export async function shopOrderView(id: string): Promise<ShopOrderView | null> {
     id: row.o.id, blockId: row.b.id, title: row.b.title, quantity: row.o.quantity, delivery: row.o.delivery as ShopOrderView["delivery"], note: row.o.deliveryNote,
     status: row.o.fulfilmentStatus as ShopOrderView["status"], sentNote: row.o.sentNote, sentAt: row.o.sentAt?.toISOString() ?? null, receivedAt: row.o.receivedAt?.toISOString() ?? null,
     requestId: row.r.id,
-    paid: status === "paid" ? "paid" : status === "failed" || status === "expired" || status === "refunded" ? "failed" : "waiting",
+    paid: status === "paid" ? "paid" : status === "refunded" && row.r.heldAt ? "refunded" : status === "failed" || status === "expired" || status === "refunded" ? "failed" : "waiting",
     paidAt: status === "paid" ? row.r.updatedAt.toISOString() : null, total: (row.r.assetAmount + row.r.platformFee).toString(), assetId: assetOf(row.r.assetId),
     buyerId: row.o.buyerUserId, buyerName: buyer?.name || buyer?.handle || "Someone",
     creatorId: row.b.userId, creatorHandle: creator?.handle ?? "", creatorName: creator?.name || creator?.handle || "",
@@ -111,8 +111,8 @@ export async function shopOrderView(id: string): Promise<ShopOrderView | null> {
 export async function ordersToSend(creatorId: string): Promise<ShopOrderView[]> {
   const rows = await db.select({ id: shopOrders.id }).from(shopOrders).innerJoin(blocks, eq(shopOrders.blockId, blocks.id))
     .innerJoin(paymentRequests, eq(shopOrders.paymentRequestId, paymentRequests.id))
-    .where(and(eq(blocks.userId, creatorId), inArray(paymentRequests.status, ["paid", "open", "waiting"])))
+    .where(and(eq(blocks.userId, creatorId), inArray(paymentRequests.status, ["paid", "open", "waiting", "refunded"])))
     .orderBy(desc(shopOrders.createdAt)).limit(100);
   const views = await Promise.all(rows.map((r) => shopOrderView(r.id)));
-  return views.filter((v): v is ShopOrderView => v !== null && v.paid === "paid");
+  return views.filter((v): v is ShopOrderView => v !== null && (v.paid === "paid" || v.paid === "refunded"));
 }

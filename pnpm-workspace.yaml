@@ -1,3 +1,8 @@
 packages:
   - "apps/*"
   - "packages/*"
+
+# ethers (through @ckb-ccc/core) pins ws 8.21.0, which GHSA-37g9-w4hg-h9qr covers (memory exhaustion
+# through unbounded automatic pong replies). The patched 8.23 is API-compatible (audit 06, L12).
+overrides:
+  "ws@>=8.0.0 <8.23.0": "8.23.1"

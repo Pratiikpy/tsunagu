@@ -1,7 +1,8 @@
 import "server-only";
-import { and, count, eq, gt, sql } from "drizzle-orm";
-import { hubContributions, pockets } from "@tsunagu/db";
-import { DEFAULT_HUB_CONTRIBUTIONS_PER_DAY, HUB_CONTRIBUTION_WINDOW_MS, hubContributionAllowed, pocketFundingRefusal } from "@tsunagu/core";
+import { and, eq, sql } from "drizzle-orm";
+import { pockets } from "@tsunagu/db";
+import { pocketFundingRefusal } from "@tsunagu/core";
+import { contributionAllowed, recordContribution } from "./hub-contribution";
 import { db, gateway, log, pocketSettings, type ChainScript } from "./server";
 
 /**
@@ -168,9 +169,7 @@ export async function acceptTokenOpening(userId: string, role: "main" | "helper"
         const given = contribution > 0n && (await contributionAllowed(tx, userId, token)) ? contribution : 0n;
         if (contribution > 0n && given === 0n) log.error("token_contribution_capped", { token, userId, temporaryChannelId: opening.channel_id });
         const put = await acceptWithContribution(opening.channel_id, given);
-        if (put > 0n) {
-          await tx.insert(hubContributions).values({ userId, pocketId: await pocketIdOf(userId, role), token, temporaryChannelId: opening.channel_id, amount: put }).onConflictDoNothing();
-        }
+        await recordContribution(tx, { userId, role, asset: token, temporaryChannelId: opening.channel_id, amount: put });
         return true;
       });
       return accepted ? opening.channel_id : null;
@@ -202,32 +201,4 @@ async function acceptWithContribution(temporaryChannelId: string, contribution: 
     await gateway.acceptChannel(temporaryChannelId, 0n);
     return 0n;
   }
-}
-
-/** How many token channels the hub funds per day across everyone (HUB_CONTRIBUTIONS_PER_DAY; ADR-121). */
-function contributionsPerDay(): number {
-  const raw = process.env.HUB_CONTRIBUTIONS_PER_DAY?.trim();
-  return raw && /^\d+$/.test(raw) ? Number(raw) : DEFAULT_HUB_CONTRIBUTIONS_PER_DAY;
-}
-
-/**
- * Whether the hub may put its tokens into one more of this account's channels (audit 06, M3): at most
- * HUB_CONTRIBUTIONS_PER_ACCOUNT per token in a month, and the day's total under its cap. Counted
- * under one lock for every account, so a burst of new accounts can't all pass the daily count.
- */
-async function contributionAllowed(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], userId: string, token: PocketTokenId): Promise<boolean> {
-  // The local dev chain's hub is a throwaway funded by its own fixture, and its test suites open
-  // hundreds of pockets a day: the caps guard real networks only.
-  if (pocketSettings.devChain) return true;
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('hub-contribution'))`);
-  const now = Date.now();
-  const [mine] = await tx.select({ n: count() }).from(hubContributions)
-    .where(and(eq(hubContributions.userId, userId), eq(hubContributions.token, token), gt(hubContributions.createdAt, new Date(now - HUB_CONTRIBUTION_WINDOW_MS))));
-  const [day] = await tx.select({ n: count() }).from(hubContributions).where(gt(hubContributions.createdAt, new Date(now - 86_400_000)));
-  return hubContributionAllowed({ accountRecent: mine?.n ?? 0, lastDay: day?.n ?? 0, perDay: contributionsPerDay() });
-}
-
-async function pocketIdOf(userId: string, role: "main" | "helper"): Promise<string | null> {
-  const [p] = await db.select({ id: pockets.id }).from(pockets).where(and(eq(pockets.userId, userId), eq(pockets.role, role), eq(pockets.status, "active")));
-  return p?.id ?? null;
 }

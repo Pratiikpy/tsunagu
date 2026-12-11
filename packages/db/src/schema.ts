@@ -160,7 +160,7 @@ export const hubContributions = pgTable("hub_contributions", {
   index("hub_contributions_user_idx").on(t.userId, t.token, t.createdAt),
   index("hub_contributions_created_idx").on(t.createdAt),
   check("hub_contributions_amount_positive", sql`${t.amount} > 0`),
-  check("hub_contributions_token", sql`${t.token} IN ('rusd', 'wbtc')`),
+  check("hub_contributions_token", sql`${t.token} IN ('ckb', 'rusd', 'wbtc')`),
 ]);
 
 /** ADR-14: the newest encrypted recovery kit per pocket. Ciphertext only. */

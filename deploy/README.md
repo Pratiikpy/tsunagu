@@ -125,6 +125,7 @@ Liquidity, not CPU, is what runs out first. The hub's auto-accept is off (`HUB_A
 | `HUB_AUTO_ACCEPT_SHANNONS` | 0 keeps the hub's own auto-accept off so the app decides. A non-zero value makes the hub put that fixed amount into every opening instead (set `HUB_ACCEPTS_CKB_OPENINGS=false` then) |
 | `HUB_POCKET_TOKEN_CONTRIBUTION`, `HUB_POCKET_WBTC_CONTRIBUTION` | The same for RUSD and wBTC channels |
 | `HUB_MIN_FUNDS_CKB`, `HUB_MIN_COINS`, `HUB_MIN_TOKEN_POCKETS` | When the worker raises `hub.funds` / `hub.token-funds` |
+| `lsp.max_watch_channels`, `lsp.max_watch_preimages` (`hub/config.testnet.yml`, or `LSP_MAX_WATCH_CHANNELS` / `LSP_MAX_WATCH_PREIMAGES`) | How many pocket channels and held-payment secrets the hub's watchtower may keep for all tenants: 200,000 and 800,000 here. Entries leave only when a channel closes, so this is the hub's ceiling on pockets ever opened, not on pockets open now; rc2's defaults (4,096 / 16,384) refuse every new pocket once reached. Per tenant: 64 channels and 256 secrets (rc2 defaults) |
 | `TENANT_IDLE_MS` | How soon an idle pocket's runtime is put to sleep (memory, not funds) |
 | `hub-split-cells.mjs` | Splits the hub's balance into coins of the right size |
 

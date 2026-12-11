@@ -175,7 +175,7 @@ export const pocketKits = pgTable("pocket_kits", {
 // ---- 3.2 Pages and blocks ----
 
 export const blockType = pgEnum("block_type", [
-  "tip", "shop_item", "unlock", "metered", "membership", "group_order", "goal", "ask", "invoice", "api_access",
+  "tip", "shop_item", "unlock", "metered", "membership", "group_order", "goal", "ask", "invoice", "api_access", "link",
 ]);
 export const blockStatus = pgEnum("block_status", ["draft", "live", "hidden", "archived"]);
 

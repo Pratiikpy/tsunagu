@@ -2,8 +2,9 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import * as base from "./schema.js";
 import * as features from "./schema-features.js";
+import * as extras from "./schema-extras.js";
 
-const schema = { ...base, ...features };
+const schema = { ...base, ...features, ...extras };
 
 export * from "./schema.js";
 export * from "./schema-features.js";
@@ -26,3 +27,4 @@ export function connect(databaseUrl: string, onLostConnection: (e: Error) => voi
   pool.on("error", onLostConnection);
   return { db: drizzle(pool, { schema }), pool };
 }
+export * from "./schema-extras.js";

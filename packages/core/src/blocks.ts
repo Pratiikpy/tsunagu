@@ -365,7 +365,26 @@ export interface ShopConfig {
   readonly maxPerOrder: number;
   /** A photo of the item (an uploaded image's id), or null. */
   readonly photo: string | null;
+  /**
+   * Choices the buyer picks one of (a size, a colour), each with its own price and stock (ADR-220).
+   * Empty for an item with no choices; then `price` and `stock` apply. With choices, each choice's
+   * own price and stock apply and the item's `stock` is not used.
+   */
+  readonly variants: readonly ShopVariant[];
 }
+
+/** One choice of a shop item: "M", "Sakura pink". */
+export interface ShopVariant {
+  readonly id: string;
+  readonly label: string;
+  /** What one unit of this choice costs, in the block's asset. */
+  readonly price: bigint;
+  /** Units of this choice left to sell; null means no limit. */
+  readonly stock: number | null;
+}
+
+export const SHOP_MAX_VARIANTS = 12;
+export const SHOP_VARIANT_LABEL_MAX = 40;
 
 const IMAGE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** An uploaded image's id as stored in a block, or null for none or anything malformed. */
@@ -377,7 +396,7 @@ export const SHOP_MAX_PER_ORDER = 20;
 export const DELIVERY_NOTE_MAX = 300;
 
 export function defaultShopConfig(): ShopConfig {
-  return { price: 10n * SHANNONS_PER_CKB, stock: 10, description: "", delivery: [{ id: "meetup", kind: "meetup", label: "Meet-up", fee: 0n }], maxPerOrder: 5, photo: null };
+  return { price: 10n * SHANNONS_PER_CKB, stock: 10, description: "", delivery: [{ id: "meetup", kind: "meetup", label: "Meet-up", fee: 0n }], maxPerOrder: 5, photo: null, variants: [] };
 }
 
 export function validateShopConfig(c: ShopConfig, symbol = "CKB"): Check {
@@ -392,18 +411,59 @@ export function validateShopConfig(c: ShopConfig, symbol = "CKB"): Check {
     if (d.fee < 0n || d.fee > TIP_MAX || (d.kind === "meetup" && d.fee !== 0n)) return fail("delivery", `A meet-up is free; a courier fee is up to 100,000 ${symbol}`);
   }
   if (new Set(c.delivery.map((d) => d.id)).size !== c.delivery.length) return fail("delivery", "Each delivery option needs its own id");
+  if (c.variants.length > SHOP_MAX_VARIANTS) return fail("variants", `Offer at most ${SHOP_MAX_VARIANTS} choices`);
+  if (c.variants.length === 1) return fail("variants", "Add at least two choices, or none");
+  if (c.variants.length > 0 && c.stock !== null) return fail("stock", "With choices, set the stock for each choice");
+  for (const v of c.variants) {
+    if (!/^[a-z0-9-]{1,20}$/.test(v.id)) return fail("variants", "That choice can't be read");
+    if (v.label.trim().length === 0 || v.label.length > SHOP_VARIANT_LABEL_MAX) return fail("variants", `Name each choice in up to ${SHOP_VARIANT_LABEL_MAX} characters`);
+    if (v.price < TIP_MIN || v.price > TIP_MAX) return fail("variants", `Each choice costs between 1 and 100,000 ${symbol}`);
+    if (v.stock !== null && (!Number.isInteger(v.stock) || v.stock < 0 || v.stock > 100_000)) return fail("variants", "Each choice's stock is a whole number up to 100,000");
+  }
+  if (new Set(c.variants.map((v) => v.id)).size !== c.variants.length) return fail("variants", "Each choice needs its own id");
+  if (new Set(c.variants.map((v) => v.label.trim().toLowerCase())).size !== c.variants.length) return fail("variants", "Give each choice a different name");
   return { ok: true };
 }
 
-/** What one order costs: items times price, plus the chosen delivery's fee. */
-export function shopTotal(c: ShopConfig, quantity: number, deliveryId: string): bigint | null {
+/** The choice a buyer picked, or null when the item has choices and none (or an unknown one) was picked. */
+export function shopVariant(c: ShopConfig, variantId: string | null | undefined): ShopVariant | null {
+  return c.variants.find((v) => v.id === variantId) ?? null;
+}
+
+/** What one order is made of before any discount: units times the unit price, and the delivery fee. */
+export interface ShopLine { readonly unitPrice: bigint; readonly items: bigint; readonly deliveryFee: bigint; readonly variant: ShopVariant | null }
+
+/** The order's parts, or null if the quantity, delivery or choice isn't one this item offers. */
+export function shopLine(c: ShopConfig, quantity: number, deliveryId: string, variantId?: string | null): ShopLine | null {
   const d = c.delivery.find((x) => x.id === deliveryId);
   if (!d || !Number.isInteger(quantity) || quantity < 1 || quantity > c.maxPerOrder) return null;
-  return c.price * BigInt(quantity) + d.fee;
+  const variant = c.variants.length > 0 ? shopVariant(c, variantId) : null;
+  if (c.variants.length > 0 && !variant) return null;
+  if (c.variants.length === 0 && variantId) return null;
+  const unitPrice = variant ? variant.price : c.price;
+  return { unitPrice, items: unitPrice * BigInt(quantity), deliveryFee: d.fee, variant };
+}
+
+/** What one order costs before any discount: items times price, plus the chosen delivery's fee. */
+export function shopTotal(c: ShopConfig, quantity: number, deliveryId: string, variantId?: string | null): bigint | null {
+  const line = shopLine(c, quantity, deliveryId, variantId);
+  return line ? line.items + line.deliveryFee : null;
+}
+
+/** The lowest price a buyer can pay per unit: the item's, or its cheapest choice's. */
+export function shopFromPrice(c: ShopConfig): bigint {
+  return c.variants.reduce<bigint | null>((m, v) => (m === null || v.price < m ? v.price : m), null) ?? c.price;
+}
+
+/** Whether the item's choices cost different amounts (then the page says "from"). */
+export function shopPricesVary(c: ShopConfig): boolean {
+  const first = c.variants[0];
+  return first !== undefined && c.variants.some((v) => v.price !== first.price);
 }
 
 export function shopConfigToJson(c: ShopConfig): Record<string, unknown> {
-  return { price: c.price.toString(), stock: c.stock, description: c.description, maxPerOrder: c.maxPerOrder, photo: c.photo, delivery: c.delivery.map((d) => ({ id: d.id, kind: d.kind, label: d.label, fee: d.fee.toString() })) };
+  return { price: c.price.toString(), stock: c.stock, description: c.description, maxPerOrder: c.maxPerOrder, photo: c.photo, delivery: c.delivery.map((d) => ({ id: d.id, kind: d.kind, label: d.label, fee: d.fee.toString() })),
+    variants: c.variants.map((v) => ({ id: v.id, label: v.label, price: v.price.toString(), stock: v.stock })) };
 }
 
 export function shopConfigFromJson(raw: unknown): ShopConfig | null {
@@ -419,7 +479,17 @@ export function shopConfigFromJson(raw: unknown): ShopConfig | null {
     delivery.push({ id: d.id, kind: d.kind, label: d.label, fee });
   }
   if (r.photo !== undefined && r.photo !== null && imageIdOf(r.photo) === null) return null;
-  return { price, stock: r.stock as number | null, description: r.description, maxPerOrder: r.maxPerOrder, delivery, photo: imageIdOf(r.photo) };
+  // Items saved before choices existed have none.
+  const variants: ShopVariant[] = [];
+  if (r.variants !== undefined) {
+    if (!Array.isArray(r.variants)) return null;
+    for (const v of r.variants as Array<Record<string, unknown>>) {
+      const vPrice = amount(v?.price);
+      if (vPrice === null || typeof v.id !== "string" || typeof v.label !== "string" || !(v.stock === null || typeof v.stock === "number")) return null;
+      variants.push({ id: v.id, label: v.label, price: vPrice, stock: v.stock as number | null });
+    }
+  }
+  return { price, stock: r.stock as number | null, description: r.description, maxPerOrder: r.maxPerOrder, delivery, photo: imageIdOf(r.photo), variants };
 }
 
 /** A shop order's journey after payment (F_ShopPaid): the creator marks it sent, the buyer confirms. */

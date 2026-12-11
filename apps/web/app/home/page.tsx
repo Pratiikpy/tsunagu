@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { avatarOf, formatTotals, isZeroTotals, savedTimeZone, sumByAsset, themeOf } from "@tsunagu/core";
 import { TotalsLocal, TotalsText } from "../_ui/TotalsText";
-import { paymentRequests, users } from "@tsunagu/db";
+import { blocks, campaigns, paymentRequests, users } from "@tsunagu/db";
 import { earningsBetween } from "@/lib/money";
 import { openAsksFor } from "@/lib/asks";
 import { ordersToSend } from "@/lib/shop";
@@ -36,6 +36,7 @@ import { WaitingAlert } from "../_ui/WaitingAlert";
 import { SignOut } from "./SignOut";
 import { needsYou } from "@/lib/needs-you";
 import { NeedsYou } from "./NeedsYou";
+import { LocalTime } from "../_ui/LocalTime";
 
 export const metadata: Metadata = { title: "Your page" };
 
@@ -92,6 +93,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const toSend = shopOrders.filter((o) => o.status === "new").length;
   const hasShop = deskBlocks.some((b) => b.type === "shop_item");
   const needs = needsYou({ asks: questions, orders, ordersToSend: toSend, now: Date.now() });
+  // Group orders and goals that finished leave the page and the builder; they stay findable here (creator audit P2-16).
+  const finished = await db.select({ id: campaigns.id, kind: campaigns.kind, status: campaigns.status, title: blocks.title, at: campaigns.updatedAt })
+    .from(campaigns).innerJoin(blocks, eq(campaigns.blockId, blocks.id))
+    .where(and(eq(blocks.userId, user.id), inArray(campaigns.kind, ["group_order", "goal"]), inArray(campaigns.status, ["complete", "refunded"])))
+    .orderBy(desc(campaigns.updatedAt)).limit(5);
   // Shown at the top on a phone and under the builder's header on a desktop: never below the fold.
   const needsBlock = <><WaitingAlert userId={user.id} read={{ asks: questions, orders }} /><NeedsYou rows={needs} /></>;
   const hasBlocks = deskBlocks.length > 0;
@@ -174,6 +180,15 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </ol>
         )}
         {hasBlocks && <div className="home-blocks"><BlockList blocks={deskBlocks} /></div>}
+        {finished.length > 0 && (
+          <details className="card finished-orders" data-testid="finished-orders">
+            <summary><strong>Finished group orders and goals</strong> <span className="sub">· {finished.length === 5 ? "the latest 5" : finished.length}</span></summary>
+            <ul>{finished.map((f) => (
+              <li key={f.id}><Link href={`/home/orders/${f.id}`}>{f.title}</Link> <span className="sub">{f.kind === "goal" ? "Goal" : "Group order"} · {f.status === "complete" ? "everyone charged" : "refunded"} · <LocalTime iso={f.at.toISOString()} style="date" /></span></li>
+            ))}</ul>
+            <Link href="/money" className="see-all">All of them in Money</Link>
+          </details>
+        )}
         {/* Her tools, each with what it does in a line, like every other row here (visual audit P2 #7). */}
         <nav aria-label="Your tools" className="home-tools">
           {hasShop && <ToolRow href="/home/shop-orders" testId="orders-to-send" icon={BLOCK_ICON.shop_item} tint="var(--matcha-light)"

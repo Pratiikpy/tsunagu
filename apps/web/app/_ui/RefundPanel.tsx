@@ -91,6 +91,9 @@ export function RefundPanel({ view, role, settings, rpId }: Props) {
         {view.payerName} gets back everything they paid: {fmt(view.toPayer)}. Your pocket sends {fmt(view.fromCreator)}: that plus the network&apos;s 1% fee on the way back ({fmt(view.returnFee)}).
         Tsunagu&apos;s 1% on the original sale is not returned, so refunding costs you {fmt(view.creatorCost)} more than you received. It leaves your earnings, and this can&apos;t be undone.
       </span>
+      {(view.purpose === "unlock" || view.purpose === "metered") && (
+        <span className="sub" data-testid="refund-access">Once it lands, Tsunagu stops giving {view.payerName} the {view.purpose === "unlock" ? "file" : "chapter"}&apos;s key, so it won&apos;t open for them here again. A copy they already saved on their own device can&apos;t be taken back.</span>
+      )}
       <label className="form-field"><span>A note for {view.payerName} (optional)</span>
         <input value={reason} maxLength={REFUND_REASON_MAX} onChange={(e) => setReason(e.target.value)} placeholder="Sold out, sorry" data-testid="refund-reason" /></label>
       {short !== null && (

@@ -22,6 +22,8 @@ export interface RefundView {
   payerName: string;
   /** The returning payment's receipt, once it landed. */
   receiptSlug: string | null;
+  /** What the sale was for ("unlock", "metered", "shop_item"…), so the panel says what a refund changes. */
+  purpose: string;
 }
 
 /**
@@ -55,7 +57,7 @@ export async function refundView(sourceRequestId: string, viewerId: string): Pro
     state: fresh?.status === "paid" ? "paid" : moving ? "sending" : "none",
     toPayer: quote.toPayer.toString(), fromCreator: quote.fromCreator.toString(), returnFee: quote.returnFee.toString(), creatorCost: quote.creatorCost.toString(),
     assetId: assetOf(src.assetId), paymentHash: moving ? fresh?.paymentHash ?? null : null, paidAt: fresh?.paidAt?.toISOString() ?? null, reason: fresh?.reason ?? null,
-    refusal, payerName: payer?.name || payer?.handle || "the buyer", receiptSlug: receipt?.slug ?? null,
+    refusal, payerName: payer?.name || payer?.handle || "the buyer", receiptSlug: receipt?.slug ?? null, purpose: src.purpose,
   };
 }
 

@@ -174,12 +174,13 @@ test("an invite opened signed out survives sign-up and sign-in", async ({ browse
   await expect(friend.getByRole("link", { name: "I have Tsunagu: sign in to join" })).toHaveAttribute("href", `/signin?next=${encodeURIComponent(tab.invite)}`);
   await friend.screenshot({ path: `e2e-shots/${info.project.name}-61-invite-signed-out.png`, fullPage: true });
   await friend.getByRole("link", { name: "New here? Get Tsunagu to join" }).click();
-  const handle = `if${Date.now().toString(36)}`;
-  await friend.getByLabel("Claim your link").fill(handle);
-  await friend.getByRole("button", { name: `Claim tsunagu/${handle}` }).click();
-  await friend.getByRole("button", { name: "Make my key" }).click();
-  await expect(friend).toHaveURL(/\/look\?next=/, { timeout: 30_000 });
-  await friend.getByRole("button", { name: "Use Sticker" }).click();
+  // A friend who came to join is a fan (ADR-170): a name and a passkey, then the pocket guide, whose
+  // way back names the tab and returns to the invite (ADR-171).
+  await expect(friend.getByTestId("fan-start")).toBeVisible();
+  await friend.getByLabel("Your name").fill("Ina");
+  await friend.getByRole("button", { name: "Make my passkey" }).click();
+  await expect(friend).toHaveURL(/\/start\/pocket\?next=/, { timeout: 30_000 });
+  await friend.getByRole("link", { name: "Back to the shared tab" }).click();
   await expect(friend).toHaveURL(new RegExp(`${tab.invite}$`), { timeout: 30_000 });
   await friend.getByRole("button", { name: "Join Picnic" }).click();
   await expect(friend).toHaveURL(new RegExp(`${tab.url}$`));

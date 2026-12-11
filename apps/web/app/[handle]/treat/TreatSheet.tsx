@@ -218,7 +218,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
       {offered.length > 0 && (
         <div role="group" aria-label="Treat amount" className="amount-grid" style={{ gridTemplateColumns: `repeat(${offered.length}, minmax(0, 1fr))` }}>
           {offered.map((a) => (
-            <button key={a.toString()} type="button" aria-pressed={picked === a} className="amount press stacked" disabled={busy} data-amount={a.toString()}
+            <button key={a.toString()} type="button" aria-pressed={picked === a} className="amount press stacked" disabled={busy} data-amount={a.toString()} aria-label={`${formatPriceUnits(a).text} ${sym}`}
               onClick={() => { setPicked(a); setOwn(""); }}><span className="amount-figure">{formatPriceUnits(a).text}</span> <span className="amount-unit">{sym}</span><LocalPrice shannons={a} asset={jar.asset} /></button>
           ))}
         </div>

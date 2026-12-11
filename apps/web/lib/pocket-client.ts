@@ -152,7 +152,7 @@ const toB64url = (b: ArrayBuffer): string => btoa(String.fromCharCode(...new Uin
 
 /** The server's challenge for a passkey check of the signed-in person, or null when it can't be asked. */
 async function stepUpOptions(): Promise<{ challenge: Uint8Array<ArrayBuffer>; allowCredentials: PublicKeyCredentialDescriptor[] } | null> {
-  const r = await fetch("/api/auth/step-up/options", { method: "POST" }).catch(() => null);
+  const r = await fetch("/api/me/step-up/options", { method: "POST" }).catch(() => null);
   if (!r?.ok) return null;
   const j = (await r.json().catch(() => null)) as { challenge?: string; allowCredentials?: Array<{ id: string; transports?: string[] }> } | null;
   if (!j?.challenge) return null;
@@ -172,7 +172,7 @@ async function finishStepUp(cred: PublicKeyCredential): Promise<void> {
       ...(a.userHandle ? { userHandle: toB64url(a.userHandle) } : {}),
     },
   };
-  const r = await fetch("/api/auth/step-up/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ response }) }).catch(() => null);
+  const r = await fetch("/api/me/step-up/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ response }) }).catch(() => null);
   const j = r?.ok ? ((await r.json().catch(() => null)) as { grant?: string } | null) : null;
   stepUpGrant = j?.grant ?? stepUpGrant;
 }

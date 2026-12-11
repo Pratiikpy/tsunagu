@@ -76,7 +76,7 @@ async function builderEditor(user: { id: string; handle: string | null; displayN
 }
 
 /** The creator's home: a welcome with three steps (C_EmptyHome), then their blocks (V3Builder); on a desktop, the page builder (S_DeskBuilder). */
-export default async function HomePage({ searchParams }: { searchParams: Promise<{ block?: string }> }) {
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ block?: string; saved?: string }> }) {
   const user = await currentUser();
   if (!user) redirect(await signInPath());
   if (!user.handle) redirect("/start");
@@ -89,7 +89,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     builderBlocks(user.id),
     guideResumeNote(user.id),
   ]);
-  const desk = deskBlocks.length > 0 ? await builderEditor(user, deskBlocks, (await searchParams).block) : null;
+  const query = await searchParams;
+  const desk = deskBlocks.length > 0 ? await builderEditor(user, deskBlocks, query.block) : null;
   const orders = (await Promise.all((await liveCampaignIds(user.id)).map((id) => campaignView(id)))).filter((o): o is NonNullable<typeof o> => o !== null && o.kind !== "ask");
   const [shopOrders, questions] = await Promise.all([ordersToSend(user.id), openAsksFor(user.id)]);
   const toSend = shopOrders.filter((o) => o.status === "new").length;
@@ -126,7 +127,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     // If the hub can't say just now, the row stands in rather than asking someone with a pocket to set one up.
     { done: pocketState === "open" || (pocketState === "unknown" && Boolean(pocket)), title: "Set up your pocket", detail: resumeNote ?? "Where your money arrives, straight to you", href: "/start/pocket", icon: HOME[6] },
     // A page that shows a name and a line about her, not the raw link name (visual audit P2 #20, ADR-113).
-    { done: Boolean(profile?.bio) || (Boolean(user.displayName) && user.displayName !== user.handle), title: "Your name and picture", detail: "What fans see at the top of your page", href: "/home/settings/profile", icon: HOME[0] },
+    { done: Boolean(profile?.bio) || (Boolean(user.displayName) && user.displayName !== user.handle), title: "Your name and picture", detail: "What fans see at the top of your page", href: "/home/settings/profile?from=home", icon: HOME[0] },
   ];
   return (
     <div className={`phone wide${desk ? " has-builder" : ""}`}>
@@ -166,6 +167,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         )}
         {/* Money waiting for her (C_Accept), or going back soon (C_Expiring), then what only she can do. */}
         <div className="phone-needs">{needsBlock}</div>
+        {query.saved === "profile" && <p className="note-row ok saved-note" role="status" data-testid="profile-saved">Your name and picture are saved: fans see them at the top of your page.</p>}
         {firstToCelebrate && <FirstPayment handle={user.handle} amount={formatAmount(firstToCelebrate.amount, assetOf(firstToCelebrate.assetId))} what={purposeLabel(firstToCelebrate.purpose)} />}
         <div className="earned">
           <span className="dot"><Svg svg={HOME[1]} /></span>

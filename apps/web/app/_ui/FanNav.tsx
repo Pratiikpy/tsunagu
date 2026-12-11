@@ -12,8 +12,8 @@ export type FanTab = "home" | "purchases" | "pocket";
 export function FanNav({ current, deskOnly = false }: { current: FanTab | null; deskOnly?: boolean }) {
   const tabs: Array<{ id: FanTab; label: string; href: string; icon: string }> = [
     { id: "home", label: "Home", href: "/home", icon: NAV[9] as string },
-    // My purchases is built by the "features" work (agreed path /pocket/purchases).
-    { id: "purchases", label: "Purchases", href: "/pocket/purchases", icon: BLOCK_ICON.shop_item },
+    // My purchases is built by the "features" work, at /purchases.
+    { id: "purchases", label: "Purchases", href: "/purchases", icon: BLOCK_ICON.shop_item },
     { id: "pocket", label: "Pocket", href: "/pocket", icon: NAV[12] as string },
   ];
   return (

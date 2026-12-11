@@ -21,8 +21,8 @@ export function useShellHandle(): string | null {
 
 /** A fan's tab, by its address (ADR-170). */
 function fanTabOf(path: string): FanTab | null {
-  if (path.startsWith("/pocket/purchases") || path.startsWith("/shop-orders")) return "purchases";
-  if (/^\/(pocket|clubs|settle)(\/|$)/.test(path)) return "pocket";
+  if (/^\/(purchases|shop-orders)(\/|$)/.test(path)) return "purchases";
+  if (/^\/(pocket|activity|clubs|settle)(\/|$)/.test(path)) return "pocket";
   return path === "/home" ? "home" : null;
 }
 

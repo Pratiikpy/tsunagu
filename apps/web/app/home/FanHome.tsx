@@ -69,7 +69,8 @@ export async function FanHome({ user }: { user: { id: string; displayName: strin
           </section>
         )}
         <nav aria-label="Your things" className="home-tools">
-          <FanRow href="/pocket/purchases" testId="fan-purchases" icon={BLOCK_ICON.shop_item} tint="var(--yuzu-light)" title="My purchases" sub="Orders, unlocks, answers, chapters and bills" />
+          <FanRow href="/purchases" testId="fan-purchases" icon={BLOCK_ICON.shop_item} tint="var(--yuzu-light)" title="My purchases" sub="Orders, unlocks, answers, chapters and bills" />
+          <FanRow href="/activity" testId="fan-activity" icon={BLOCK_ICON.tip} tint="var(--white)" title="My activity" sub="Every payment you made, with its receipt" />
           <FanRow href="/pocket/held" testId="fan-held" icon={BLOCK_ICON.group_order} tint="var(--fuji-light)" title="Held and on its way"
             sub={pending ? `${formatTotals(heldTotal)} in ${pending} ${pending === 1 ? "thing" : "things"} · none of it sent yet` : "Nothing held right now"} />
           <FanRow href="/pocket" testId="fan-pocket" icon={HOME[6] as string} tint="var(--matcha-light)" title="My pocket" sub="Your balance, receipts and adding money" />

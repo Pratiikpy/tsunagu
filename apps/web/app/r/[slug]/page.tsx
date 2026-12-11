@@ -135,6 +135,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
         {live && <Link href={live.href} className="btn" data-testid="receipt-live-item">{live.label}</Link>}
         <ShareButton name={`Receipt for ${payeeName}`} icon={RECEIPT[6]} label="Share receipt" wide />
         <Link href={`/${r.payeeHandle}`} className="btn second">Done</Link>
+        {isPayer && <Link href="/purchases" className="see-all" style={{ alignSelf: "center" }} data-testid="receipt-purchases">All my purchases</Link>}
       </div>
     </div>
   );

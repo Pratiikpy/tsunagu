@@ -383,7 +383,7 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel, lastK
           </button>
         )}
         <section className="activity" aria-labelledby="activity-title">
-          <h2 id="activity-title">Recent activity</h2>
+          <div className="kv"><h2 id="activity-title">Recent activity</h2><Link href="/activity" className="see-all" data-testid="all-activity-link">See all</Link></div>
           {activity.length === 0 ? (
             <p className="sub">Payments you send and receive show up here.</p>
           ) : (
@@ -406,6 +406,11 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel, lastK
             </ul>
           )}
         </section>
+        {/* What was bought and every payment, whether or not the pocket is open on this device (built by the features work). */}
+        <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+          <Link href="/purchases" className="see-all" data-testid="purchases-link">My purchases</Link>
+          <Link href="/activity" className="see-all" data-testid="activity-link">All my activity</Link>
+        </div>
         {/* After the money and its activity: the rest of the pocket (visual audit P1 #5). */}
         {ready && (
           <>

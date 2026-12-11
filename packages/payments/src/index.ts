@@ -133,6 +133,21 @@ export function cchOrderStatusReader(env: NodeJS.ProcessEnv, fetchImpl: typeof f
   };
 }
 
+/**
+ * The routing fee in the payer's own record of a payment (`get_payment`'s `fee`, a u128 the hub sends
+ * as hex), from a move's evidence; null when there is none or it can't be read.
+ */
+export function routingFeeFrom(evidence: Record<string, unknown>): bigint | null {
+  const raw = (evidence.payment as { fee?: unknown } | null | undefined)?.fee;
+  if (typeof raw !== "string" && typeof raw !== "number") return null;
+  try {
+    const fee = BigInt(raw);
+    return fee >= 0n ? fee : null;
+  } catch {
+    return null;
+  }
+}
+
 export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCipher; log?: (event: string, detail: Record<string, unknown>) => void; lightningPayer?: LightningPayerReader | undefined }) {
   const { db, gateway, tokens } = deps;
   const log = deps.log ?? (() => undefined);
@@ -271,7 +286,10 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
    */
   async function moveRequest(tx: Tx, req: RequestRow, next: PaymentRequestState, why: { actor: string; evidence: Record<string, unknown> }): Promise<void> {
     const committed = next === "held" || next === "paid";
-    const updated = await tx.update(paymentRequests).set({ status: next, nextCheckAt: null, ...(committed && !req.heldAt ? { heldAt: new Date() } : {}) })
+    // The fee the payer really paid, from their own record of the payment, replaces the estimate made
+    // when the request was created (audit 05, P3-4): the hub's routing fee need not match it.
+    const fee = next === "paid" ? routingFeeFrom(why.evidence) ?? req.platformFee : req.platformFee;
+    const updated = await tx.update(paymentRequests).set({ status: next, nextCheckAt: null, ...(committed && !req.heldAt ? { heldAt: new Date() } : {}), ...(fee !== req.platformFee ? { platformFee: fee } : {}) })
       .where(and(eq(paymentRequests.id, req.id), eq(paymentRequests.status, req.status))).returning({ id: paymentRequests.id });
     if (!updated.length) return; // another reader already moved it
     await tx.insert(auditLog).values({ actor: why.actor, action: "payment_status", subject: `payment_request:${req.id}`,
@@ -312,7 +330,7 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     await tx.insert(receipts).values({
       paymentRequestId: req.id, publicSlug: randomBytes(9).toString("base64url"),
       payerLabel: hidden?.anonymous ? "Someone" : payerUser?.handle ?? payerUser?.displayName ?? "Someone", payeeHandle: payeeUser?.handle ?? "",
-      summary: { amount: req.assetAmount.toString(), fee: req.platformFee.toString(), asset: req.assetId, purpose: req.purpose, paidAt: paidAt.toISOString() },
+      summary: { amount: req.assetAmount.toString(), fee: fee.toString(), asset: req.assetId, purpose: req.purpose, paidAt: paidAt.toISOString() },
     }).onConflictDoNothing();
   }
 

@@ -1,4 +1,4 @@
-import { and, count, eq, gt, inArray, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, or, sql } from "drizzle-orm";
 import { formatAmount, holdFinalExpiryDelta, parseJoinInput, platformFee, TIP_MAX } from "@tsunagu/core";
 import { joinSetupOf, saveJoinDetails, unitsOf } from "@/lib/join-details";
 import { asks, campaignParticipants, campaigns, paymentRequests } from "@tsunagu/db";

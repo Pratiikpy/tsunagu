@@ -30,7 +30,7 @@ let seq = 0;
 const hash = () => `0x${(++seq).toString(16).padStart(64, "0")}`;
 
 /** What the hub reports, per payment hash: the payee's invoice, the payer's payment, the delivery. */
-interface HubState { invoice?: string; payment?: string; delivery?: string }
+interface HubState { invoice?: string; payment?: string; delivery?: string; fee?: string }
 function hub() {
   const state = new Map<string, HubState>();
   const cancelled: string[] = [];
@@ -38,7 +38,7 @@ function hub() {
     tenant: async (method: string, params: Array<{ payment_hash: string }>) => {
       const s = state.get(params[0]!.payment_hash);
       if (method === "get_invoice") return s?.invoice ? { status: s.invoice } : null;
-      if (method === "get_payment") return s?.payment ? { status: s.payment } : null;
+      if (method === "get_payment") return s?.payment ? { status: s.payment, ...(s.fee ? { fee: s.fee } : {}) } : null;
       if (method === "cancel_invoice") { cancelled.push(params[0]!.payment_hash); state.set(params[0]!.payment_hash, { ...s, invoice: "Cancelled" }); return null; }
       return null;
     },
@@ -454,5 +454,38 @@ describe("a join whose payment never left the fan's pocket can be given up (fina
     h.set(j.hash, { invoice: "Open" });
     expect(await payments.abandonJoin(j.requestId, other)).toBe("not_yours");
     expect(await place(j.requestId)).toBe("joining");
+  });
+});
+
+describe("what the payer really paid in fees (audit 05, P3-4)", () => {
+  test("a payment that lands records the routing fee the payer's own record shows, on the request and its receipt", async () => {
+    const maker = await person("fee_maker"), fan = await person("fee_fan");
+    const { gateway, set } = hub();
+    const payments = createPayments({ db, gateway, tokens });
+    const h = hash();
+    const [r] = await db.insert(paymentRequests).values({
+      payeeUserId: maker, payerUserId: fan, purpose: "tip", paymentHash: h, invoiceAddress: "fibd1test", assetId: "ckb", assetAmount: 990_000_000n,
+      kind: "instant", expiresAt: new Date(Date.now() + 3_600_000), platformFee: 10_000_000n, idempotencyKey: `fee-${h}`,
+    }).returning({ id: paymentRequests.id });
+    // The hub charged 9.9 CKB less a shannon, not the 10 CKB estimated when the request was made.
+    set(h, { invoice: "Paid", payment: "Success", fee: `0x${(9_999_999n).toString(16)}` });
+    expect(await payments.reconcile(r!.id)).toBe("paid");
+    const [row] = await db.select({ fee: paymentRequests.platformFee }).from(paymentRequests).where(eq(paymentRequests.id, r!.id));
+    expect(row!.fee).toBe(9_999_999n);
+    const [receipt] = await db.select({ summary: receipts.summary }).from(receipts).where(eq(receipts.paymentRequestId, r!.id));
+    expect((receipt!.summary as { fee: string }).fee).toBe("9999999");
+  });
+  test("with no fee in the payer's record, the estimate stays", async () => {
+    const maker = await person("fee_maker2"), fan = await person("fee_fan2");
+    const { gateway, set } = hub();
+    const payments = createPayments({ db, gateway, tokens });
+    const h = hash();
+    const [r] = await db.insert(paymentRequests).values({
+      payeeUserId: maker, payerUserId: fan, purpose: "tip", paymentHash: h, invoiceAddress: "fibd1test", assetId: "ckb", assetAmount: 990_000_000n,
+      kind: "instant", expiresAt: new Date(Date.now() + 3_600_000), platformFee: 10_000_000n, idempotencyKey: `fee-${h}`,
+    }).returning({ id: paymentRequests.id });
+    set(h, { invoice: "Paid", payment: "Success" });
+    expect(await payments.reconcile(r!.id)).toBe("paid");
+    expect((await db.select({ fee: paymentRequests.platformFee }).from(paymentRequests).where(eq(paymentRequests.id, r!.id)))[0]!.fee).toBe(10_000_000n);
   });
 });

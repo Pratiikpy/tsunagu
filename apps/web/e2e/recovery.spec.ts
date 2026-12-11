@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import pg from "pg";
+import { tokenCipher } from "@tsunagu/payments";
 import { addTipJar, env, hubChannel, onTestnet, person, rpc, startMining } from "./helpers";
 
 /**
@@ -73,6 +74,18 @@ test("a lost phone's pocket money comes back to the owner's wallet from a new de
   // The hub's view: its remote side is the pocket's own balance.
   const pocketBalance = BigInt((await hubChannel(channel))!.remote_balance);
 
+  // The lost phone's hub sign-in, as the server holds it: it works now.
+  const pocketToken = async () => {
+    const db = new pg.Client({ connectionString: env.DATABASE_URL });
+    await db.connect();
+    try {
+      const row = (await db.query("select p.token_ciphertext as t, p.root_signer_pubkey as root from pockets p join users u on u.id = p.user_id where u.handle = $1 and p.role = 'main' and p.status <> 'closed' order by p.created_at desc limit 1", [creator.handle])).rows[0] as { t: string; root: string };
+      return { token: tokenCipher(env.TOKEN_KEY!).decrypt(row.t), root: row.root };
+    } finally { await db.end(); }
+  };
+  const lost = await pocketToken();
+  await rpc(env.HUB_RPC_URL!, "list_channels", [{}], lost.token);
+
   // The phone is lost: this device keeps the passkey but no pocket. Its storage is kept aside, so
   // "the old phone" can come back at the end.
   await creator.page.goto("/home");
@@ -90,8 +103,17 @@ test("a lost phone's pocket money comes back to the owner's wallet from a new de
   await creator.page.getByRole("button", { name: "I lost that phone" }).click();
   await expect(creator.page.getByTestId("recover-pocket")).toContainText("Your old pocket will be closed for good");
   await creator.page.screenshot({ path: `e2e-shots/${info.project.name}-recover-2-confirm.png`, fullPage: true });
+  // Starting a recovery without the passkey check is refused before anything happens (ADR-212).
+  const bare = await creator.page.request.post("/api/pocket/recover", { headers: { "x-pocket-role": "main" }, data: {
+    registration: { root_signer_pubkey: lost.root }, channelId: channel,
+    destination: { code_hash: `0x${"11".repeat(32)}`, hash_type: "type", args: "0x" },
+  } });
+  expect(bare.status()).toBe(403);
   await creator.page.getByRole("button", { name: "Close it and bring my money back" }).click();
   await expect(creator.page.getByTestId("recover-waiting")).toBeVisible({ timeout: 120_000 });
+  // The lost phone's token was revoked; the recovering page's new one works (ADR-212).
+  await expect(rpc(env.HUB_RPC_URL!, "list_channels", [{}], lost.token)).rejects.toThrow(/nauthori|epoch|revoked|token/i);
+  await rpc(env.HUB_RPC_URL!, "list_channels", [{ include_closed: true }], (await pocketToken()).token);
   await creator.page.screenshot({ path: `e2e-shots/${info.project.name}-recover-3-waiting.png`, fullPage: true });
 
   // The safety wait: mine epochs on the dev chain until the watchtower asks and the kit signs.

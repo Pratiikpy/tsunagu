@@ -2,9 +2,10 @@ import "server-only";
 import { assetOf, type AssetId, type LocalPricing } from "@tsunagu/core";
 import { localOf, todayPrices } from "./local-pricing";
 import { and, asc, eq, ne } from "drizzle-orm";
-import { hasPerks, membershipConfigFromJson, membershipState, nextPeriodEnd, type MembershipConfig, type MembershipState } from "@tsunagu/core";
+import { hasPerks, membershipConfigFromJson, membershipState, type MembershipConfig, type MembershipState } from "@tsunagu/core";
 import { blocks, memberships, paymentRequests } from "@tsunagu/db";
 import { db, payments } from "./server";
+import { pendingPatch } from "./membership-pending";
 
 export interface MembershipBlockView { id: string; title: string; status: "draft" | "live" | "hidden"; config: MembershipConfig; local?: LocalPricing | null; userId: string;
   /** What buyers pay in: CKB, or RUSD when the creator chose it. */
@@ -44,13 +45,13 @@ async function applyPending(row: Row): Promise<{ row: Row; paying: boolean }> {
   if (!row.renewalRequestId) return { row, paying: false };
   const status = (await payments.reconcile(row.renewalRequestId).catch(() => null))
     ?? (await db.select({ s: paymentRequests.status }).from(paymentRequests).where(eq(paymentRequests.id, row.renewalRequestId)))[0]?.s;
-  if (status === "paid") {
-    const end = nextPeriodEnd(row.currentPeriodEnd?.getTime() ?? null, Date.now());
-    const [updated] = await db.update(memberships).set({ currentPeriodEnd: new Date(end), monthsPaid: row.monthsPaid + 1, renewalRequestId: null, status: "active" })
+  const patch = pendingPatch(row, status, Date.now());
+  if (patch?.kind === "month") {
+    const [updated] = await db.update(memberships).set({ currentPeriodEnd: patch.currentPeriodEnd, monthsPaid: patch.monthsPaid, renewalRequestId: null, status: "active" })
       .where(and(eq(memberships.id, row.id), eq(memberships.renewalRequestId, row.renewalRequestId))).returning();
     return { row: updated ?? (await db.select().from(memberships).where(eq(memberships.id, row.id)))[0] ?? row, paying: false };
   }
-  if (status === "failed" || status === "expired" || status === "refunded") {
+  if (patch?.kind === "clear") {
     await db.update(memberships).set({ renewalRequestId: null }).where(and(eq(memberships.id, row.id), eq(memberships.renewalRequestId, row.renewalRequestId)));
     return { row: { ...row, renewalRequestId: null }, paying: false };
   }
@@ -67,9 +68,13 @@ export async function memberView(userId: string, blockId: string): Promise<Membe
 
 /** Members who currently have their perks. */
 export async function memberCount(blockId: string): Promise<number> {
-  const rows = await db.select({ status: memberships.status, end: memberships.currentPeriodEnd, months: memberships.monthsPaid }).from(memberships).where(eq(memberships.blockId, blockId));
+  // A join or renewal is credited when it is read, not when the hub settles it, so a payment that
+  // landed while the member was away from the club would otherwise leave the creator counting 0.
+  // Apply each pending payment first, the same once-only way the member's own view does.
+  const found = await db.select().from(memberships).where(eq(memberships.blockId, blockId));
+  const rows = await Promise.all(found.map(async (r) => (r.renewalRequestId ? (await applyPending(r)).row : r)));
   const now = Date.now();
-  return rows.filter((r) => hasPerks(membershipState({ everPaid: r.months > 0, cancelled: r.status === "cancelled", periodEnd: r.end?.getTime() ?? 0, now }))).length;
+  return rows.filter((r) => hasPerks(membershipState({ everPaid: r.monthsPaid > 0, cancelled: r.status === "cancelled", periodEnd: r.currentPeriodEnd?.getTime() ?? 0, now }))).length;
 }
 
 /** Every club this person belongs to (or has a payment under way for), with its state. */

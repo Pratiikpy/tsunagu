@@ -4,7 +4,7 @@ import { SceneImg, tileVar } from "../../../_ui/SceneArt";
 import { formatAmount, formatCkb, platformFee } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { CampaignView } from "@/lib/campaigns";
 import { closeGroupOrder, confirmGroupOrder } from "@/lib/group-order-client";
 import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
@@ -17,7 +17,7 @@ import { friendlyError, PersonError } from "@/lib/person-error";
 import { send } from "@/lib/send";
 
 interface Joiner { name: string; status: string; at: string; blamed: boolean; amount: string | null; waiting?: boolean }
-type Props = { view: CampaignView; joiners: Joiner[]; settings: PocketSettings; rpId: string };
+type Props = { view: CampaignView; joiners: Joiner[]; settings: PocketSettings; rpId: string; /** The organizer's tools, shown under the joiners (ADR-192). */ tools?: ReactNode };
 
 /** The close-early sheet (C_CloseEarly): money back, no fee, link closed, final. */
 const CLOSE_ICONS = {
@@ -35,7 +35,7 @@ const people = (n: number) => `${n} supporter${n === 1 ? "" : "s"}`;
 
 const STAMP: Record<string, string> = { joining: "Joining", held: "Held", paid: "Paid", refunded: "Returned", failed: "Didn't go through" };
 
-export function OrderDetail({ view, joiners, settings, rpId }: Props) {
+export function OrderDetail({ view, joiners, settings, rpId, tools }: Props) {
   const fmt = (v: bigint) => formatAmount(v, view.assetId);
   const router = useRouter();
   const [step, setStep] = useState<string | null>(null);
@@ -190,6 +190,7 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
           <div className="info-row matcha"><p>The money is in your pocket. Each joiner has a receipt.</p></div>
         )}
         {s === "refunded" && <div className="card" data-testid="order-refunded"><strong>Closed. Everyone got their money back.</strong><span className="sub">Nobody was charged and you paid no fee.</span></div>}
+        {tools}
         <section className="activity" aria-labelledby="joiners-title">
           <h2 id="joiners-title">{isGoal ? "Supporters" : "Joiners"}{s === "open" || s === "filled" ? " · money held, not sent" : ""}</h2>
           {joiners.length === 0 ? <p className="sub">No one yet. Share it to {isGoal ? "gather supporters" : "fill it"}.</p> : (

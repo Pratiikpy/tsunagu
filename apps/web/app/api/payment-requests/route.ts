@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { formatAmount, TIP_MAX, TIP_MIN, tipAmountAllowed, validateMessage } from "@tsunagu/core";
-import { messages, paymentRequests, users } from "@tsunagu/db";
+import { messages, paymentRequests, tipPrivacy, users } from "@tsunagu/db";
 import { liveTipBlock } from "@/lib/blocks";
 import { chargeContext, chargeErrorResponse, createInstantCharge, ensureInvoice, isDuplicate, receivingPocket, retryOnRetiredSlot, sleepIfAway, type ChargeRequest } from "@/lib/charge";
 import { db, jsonError, requireUser } from "@/lib/server";
@@ -15,7 +15,7 @@ export async function POST(request: Request) {
   const [already] = await db.select().from(paymentRequests).where(and(eq(paymentRequests.payerUserId, user.id), eq(paymentRequests.idempotencyKey, idem)));
   if (already) return replay(already, already.purpose === "tip" ? "Tip" : "Payment");
 
-  const body = (await request.json().catch(() => null)) as { handle?: unknown; blockId?: unknown; price?: unknown; message?: unknown; asset?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { handle?: unknown; blockId?: unknown; price?: unknown; message?: unknown; asset?: unknown; private?: unknown; anonymous?: unknown } | null;
   if (typeof body?.handle !== "string" || typeof body.blockId !== "string") return jsonError(400, "Missing creator or tip jar");
   if (typeof body.price !== "string" || !/^\d{1,30}$/.test(body.price)) return jsonError(400, "The amount must be a whole number of the smallest unit, above zero. Nothing was taken.");
   const price = BigInt(body.price);
@@ -63,7 +63,9 @@ export async function POST(request: Request) {
         const r = await createInstantCharge(tx, {
           payeeUserId: payee.id, payeePocket, payerUserId: user.id, blockId: block.id, purpose: "tip", price, idempotencyKey: idem, asset: block.asset, context,
         });
-        if (r && message) await tx.insert(messages).values({ paymentRequestId: r.id, body: message, public: true });
+        // A note kept between fan and creator stays off the wall; a tip without a name keeps it off public places (ADR-195).
+        if (r && message) await tx.insert(messages).values({ paymentRequestId: r.id, body: message, public: body.private !== true });
+        if (r && body.anonymous === true) await tx.insert(tipPrivacy).values({ paymentRequestId: r.id, anonymous: true }).onConflictDoNothing();
         return r;
       });
       return req && ensureInvoice(req, description);

@@ -1,3 +1,4 @@
+import { blockMetadata } from "@/lib/page-previews";
 import type { Metadata } from "next";
 import { CreatorAvatar } from "../../_ui/CreatorAvatar";
 import { notFound } from "next/navigation";
@@ -12,9 +13,9 @@ import { acceptsLightning, lightningMinimum } from "@/lib/lightning";
 
 type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ b?: string; pay?: string }> };
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const c = await findCreator((await params).handle);
-  return { title: c ? `Send ${c.name} a treat` : "Not found" };
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+  const [{ handle }, { b: ref }] = await Promise.all([params, searchParams]);
+  return blockMetadata(handle, ref, "treat");
 }
 
 /** The treat sheet (design board V3Treat). */

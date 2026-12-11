@@ -1,6 +1,6 @@
 "use client";
 
-import { formatAmount, isFull, type Avatar } from "@tsunagu/core";
+import { formatAmount, isFull, NO_JOIN_SETUP, type Avatar, type JoinSetup } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -21,11 +21,18 @@ import { Thread } from "../../../_ui/Thread";
 import { LocalPrice } from "../../../_ui/LocalPrice";
 import { ShareButton } from "../../ShareButton";
 import { friendlyError, PersonError } from "@/lib/person-error";
+import { DeliveryStep, HoldCovers, JoinQuestions } from "./JoinExtras";
 
 type Props = {
   view: CampaignView; avatar: Avatar; hasTreat: boolean; place: { status: string; position: number; amount: string | null } | null; signedIn: boolean; isCreator: boolean; settings: PocketSettings; rpId: string;
   /** Set once the order no longer takes joins: why and when it closed, and where to go next (F_Expired). */
   closed: ClosedOrderData | null;
+  /** What the organizer asks each joiner, and how many one person may take (ADR-192). */
+  joinAsk?: JoinSetup;
+  /** The organizer's record from real rows, or null for a first order. */
+  record?: string | null;
+  /** This joiner's own delivery step once it filled. */
+  delivery?: { participantId: string; shippedAt: string | null; shipNote: string | null; receivedAt: string | null; option: string | null; quantity: number } | null;
 };
 const POLL_MS = 3000;
 
@@ -36,7 +43,7 @@ const AFTER = {
   back: { bg: "var(--fuji-light)", pattern: "/art/boardv3refund-bg.svg", art: "/art/boardv3refund-1.svg", height: 318, tate: "返金", seal: { en: "Refunded", ja: "返金済" } },
 } as const;
 
-export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, settings, rpId, closed }: Props) {
+export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, settings, rpId, closed, joinAsk = NO_JOIN_SETUP, record = null, delivery = null }: Props) {
   const router = useRouter();
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +56,12 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
   const minShare = BigInt(view.unitPrice);
   const shares = isGoal ? [1n, 2n, 5n, 10n].map((m) => minShare * m) : [minShare];
   const [share, setShare] = useState(shares[1] ?? minShare);
-  const price = isGoal ? share : minShare;
+  const left = Math.max(0, view.target - view.joined);
+  const [quantity, setQuantity] = useState(1);
+  const [option, setOption] = useState<string>("");
+  const [contact, setContact] = useState("");
+  const units = isGoal ? 1 : Math.min(quantity, Math.max(1, left));
+  const price = isGoal ? share : minShare * BigInt(units);
   const closes = <LocalTime iso={view.deadline} style="weekdayDateTime" />;
   const open = (view.status === "open" || view.status === "filled") && Date.parse(view.deadline) > Date.now();
   // A group order takes no one past its target (ADR-34); a goal keeps taking support until the
@@ -79,6 +91,9 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
   async function handleJoin(honest = true) {
     setError(null);
     try {
+      // What the organizer asked is answered before the pocket is unlocked (ADR-192).
+      if (joinAsk.options.length && !option) throw new PersonError(`Pick a ${joinAsk.optionLabel.toLowerCase()} first.`);
+      if (joinAsk.contactPrompt && !contact.trim()) throw new PersonError(`Answer "${joinAsk.contactPrompt}" first.`);
       setStep("Unlocking your pocket…");
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
       if (!pocket?.channelId || (await pocket.isClosed())) throw new PersonError("Set up your pocket first, then come back to join.");
@@ -88,7 +103,7 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
       const have = ready ? ((await pocket.balance(channel))?.spendable ?? 0n) : 0n;
       if (have < price) throw new PersonError(`Your pocket has ${fmt(have)}; this needs ${fmt(price)}. ${view.assetId === "ckb" ? "Add money" : "Add RUSD"} first.`);
       setStep("Holding your money…");
-      const joined = await joinGroupOrder(pocket, view.id, honest, isGoal ? share : undefined);
+      const joined = await joinGroupOrder(pocket, view.id, honest, isGoal ? share : undefined, { quantity: units, option: option || null, contact: contact.trim() || null });
       // The hub read the hold as failed: it is over, so nothing is held and a new try can't pay twice.
       if (joined.status === "failed" || joined.status === "refunded" || joined.status === "expired") {
         setJoinFailed({ pocketNow: await pocketNow(pocket, view.assetId) });
@@ -167,6 +182,7 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
           {kind === "held" && <p className="hint">{full
             ? `${isGoal ? "The goal is reached" : `All ${view.target} places are taken`}. When ${view.creatorName} confirms, everyone is charged together. If ${view.creatorName} doesn't, your ${fmt(yours)} is released back to you.`
             : `If ${isGoal ? "the goal is reached" : `${view.target} people join`}, everyone is charged together. If not, your ${fmt(yours)} is released back to you.`}</p>}
+          {kind === "paid" && delivery && view.kind === "group_order" && <DeliveryStep campaignId={view.id} delivery={delivery} creatorName={view.creatorName} />}
           {kind === "paid" && (
             <div className="breakdown">
               <div className="kv"><span>{view.title}</span><strong>1 × {fmt(yours)}</strong></div>
@@ -244,6 +260,8 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
           <div role="group" aria-label="Your share" className="amount-grid">
             {shares.map((a) => <button key={a.toString()} type="button" className="amount press" aria-pressed={share === a} onClick={() => setShare(a)}>{fmt(a)}</button>)}
           </div>
+          <JoinQuestions ask={{ ...joinAsk, maxPerJoiner: 1 }} left={1} quantity={1} setQuantity={() => undefined} option={option} setOption={setOption} contact={contact} setContact={setContact} />
+          <HoldCovers creatorName={view.creatorName} closes={closes} record={record} />
           {feedback}
           <div className="status-actions">
             {payingFrom}
@@ -279,16 +297,19 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
         <div className="item-row">
           <Svg svg={JOIN[4]} />
           <div className="grow"><strong>{view.title}</strong><span className="sub">Closes {closes}</span></div>
-          <span className="price">1 × {fmt(price)}<LocalPrice shannons={price} asset={view.assetId} /></span>
+          <span className="price">{units} × {fmt(minShare)}<LocalPrice shannons={price} asset={view.assetId} /></span>
         </div>
         {view.description && <p className="hint" style={{ textAlign: "left" }}>{view.description}</p>}
+        {!full && <JoinQuestions ask={joinAsk} left={left} quantity={units} setQuantity={setQuantity} option={option} setOption={setOption} contact={contact} setContact={setContact} />}
         {!full && howMoney}
         {payingFrom}
         {feedback}
         {action}
+        {/* Under the button so it stays on screen on a phone; read before the pocket asks to pay. */}
+        {!full && <HoldCovers creatorName={view.creatorName} closes={closes} record={record} />}
         {full
           ? <Link href={pageHref} className="btn second">See {view.creatorName}&apos;s page</Link>
-          : <p className="hint">Total 1 × {fmt(price)} = {fmt(price)}. {view.creatorName} is paid only if {view.target} people join.</p>}
+          : <p className="hint" data-testid="join-total">Total {units} × {fmt(minShare)} = {fmt(price)}. {view.creatorName} is paid only if all {view.target} places are taken.</p>}
       </section>
     </div>
   );

@@ -19,14 +19,16 @@ export default async function ShopOrdersPage() {
   if (!user.handle) redirect("/start");
   const orders = await ordersToSend(user.id);
   // Each order sits in the one group its state says: to send, sent (waiting for the buyer), received.
-  const toSend = orders.filter((o) => o.status === "new");
-  const sent = orders.filter((o) => o.status === "sent");
-  const received = orders.filter((o) => o.status === "received");
+  const live = orders.filter((o) => o.paid === "paid");
+  const refunded = orders.filter((o) => o.paid === "refunded");
+  const toSend = live.filter((o) => o.status === "new");
+  const sent = live.filter((o) => o.status === "sent");
+  const received = live.filter((o) => o.status === "received");
   const row = (o: (typeof orders)[number]) => (
-    <li key={o.id}><Link href={`/shop-orders/${o.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid={o.status === "new" ? "order-to-send" : "order-sent"}>
+    <li key={o.id}><Link href={`/shop-orders/${o.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid={o.paid === "refunded" ? "order-refunded" : o.status === "new" ? "order-to-send" : "order-sent"}>
       <span className="grow"><strong>{o.buyerName} · {o.title}{o.quantity > 1 ? ` × ${o.quantity}` : ""}</strong>
         <span className="sub">{o.delivery?.label ?? ""} · {formatAmount(BigInt(o.total), o.assetId)}{o.paidAt && <> · paid <LocalTime iso={o.paidAt} style="date" /></>}</span></span>
-      <span className="stamp">{o.status === "new" ? "Send" : o.status === "sent" ? "Sent" : "Received"}</span>
+      <span className="stamp">{o.paid === "refunded" ? "Refunded" : o.status === "new" ? "Send" : o.status === "sent" ? "Sent" : "Received"}</span>
     </Link></li>
   );
   return (
@@ -39,7 +41,8 @@ export default async function ShopOrdersPage() {
         {toSend.length > 0 && <section className="block-list" aria-label="To send"><span className="sub">To send · {toSend.length}</span><ol>{toSend.map(row)}</ol></section>}
         {sent.length > 0 && <section className="block-list" aria-label="Sent"><span className="sub">Sent, waiting for the buyer · {sent.length}</span><ol>{sent.map(row)}</ol></section>}
         {received.length > 0 && <section className="block-list" aria-label="Received"><span className="sub">Received · {received.length}</span><ol>{received.map(row)}</ol></section>}
-        {orders.length > 0 && <p className="hint">Buyers with a pocket see Sent, with your note, the moment you mark it. Someone who paid with Lightning has no account: reach them the way their note says, and mark it received once they have it.</p>}
+        {refunded.length > 0 && <section className="block-list" aria-label="Refunded"><span className="sub">Refunded · {refunded.length}</span><ol>{refunded.map(row)}</ol></section>}
+        {orders.length > 0 && <p className="hint">Can&apos;t send one? Open it and refund it in full from your pocket. Buyers with a pocket see Sent, with your note, the moment you mark it. Someone who paid with Lightning has no account: reach them the way their note says, and mark it received once they have it.</p>}
       </main>
       <CreatorNav current="home" handle={user.handle} />
     </div>

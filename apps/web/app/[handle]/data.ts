@@ -1,6 +1,6 @@
 import "server-only";
-import { and, asc, count, desc, eq, gt, isNotNull, lt } from "drizzle-orm";
-import { messages, paymentRequests, receipts, users } from "@tsunagu/db";
+import { and, asc, count, desc, eq, gt, isNotNull, isNull, lt } from "drizzle-orm";
+import { messages, paymentRequests, receipts, tipPrivacy, users } from "@tsunagu/db";
 import { assetOf, avatarOf, supporterTotal, sumByAsset, themeOf, usdPerCkbOf, type Avatar, type AssetId, type AssetTotals, type SupporterPayment, type Theme } from "@tsunagu/core";
 import { currentRates } from "@/lib/rates";
 import { db } from "@/lib/server";
@@ -37,27 +37,29 @@ export const WALL_PAGE = 30;
 export async function wallPage(creatorId: string, before: Date | null): Promise<WallEntry[]> {
   const rows = await db.select({
     id: messages.id, body: messages.body, reply: messages.reply, purpose: paymentRequests.purpose, from: receipts.payerLabel, payerId: paymentRequests.payerUserId,
-    asset: paymentRequests.assetId, amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee, at: paymentRequests.updatedAt,
+    asset: paymentRequests.assetId, amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee, at: paymentRequests.updatedAt, anonymous: tipPrivacy.anonymous,
   }).from(messages)
     .innerJoin(paymentRequests, eq(messages.paymentRequestId, paymentRequests.id))
     .leftJoin(receipts, eq(receipts.paymentRequestId, paymentRequests.id))
+    .leftJoin(tipPrivacy, eq(tipPrivacy.paymentRequestId, paymentRequests.id))
     .where(and(eq(paymentRequests.payeeUserId, creatorId), eq(paymentRequests.status, "paid"), eq(messages.public, true),
       before ? lt(paymentRequests.updatedAt, before) : undefined))
     .orderBy(desc(paymentRequests.updatedAt)).limit(WALL_PAGE);
-  return rows.map((r) => ({ id: r.id, from: r.from ?? "Someone", body: r.body, purpose: r.purpose, paid: r.amount + r.fee, asset: assetOf(r.asset), at: r.at, payerId: r.payerId, reply: r.reply }));
+  return rows.map((r) => ({ id: r.id, from: r.from ?? "Someone", body: r.body, purpose: r.purpose, paid: r.amount + r.fee, asset: assetOf(r.asset), at: r.at, payerId: r.anonymous ? null : r.payerId, reply: r.reply }));
 }
 
 /** Public notes on payments that became paid after `after`, oldest first (for the stream overlay). */
 export async function wallSince(creatorId: string, after: Date, limit = 10): Promise<WallEntry[]> {
   const rows = await db.select({
     id: messages.id, body: messages.body, reply: messages.reply, purpose: paymentRequests.purpose, from: receipts.payerLabel, payerId: paymentRequests.payerUserId,
-    asset: paymentRequests.assetId, amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee, at: paymentRequests.updatedAt,
+    asset: paymentRequests.assetId, amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee, at: paymentRequests.updatedAt, anonymous: tipPrivacy.anonymous,
   }).from(messages)
     .innerJoin(paymentRequests, eq(messages.paymentRequestId, paymentRequests.id))
     .leftJoin(receipts, eq(receipts.paymentRequestId, paymentRequests.id))
+    .leftJoin(tipPrivacy, eq(tipPrivacy.paymentRequestId, paymentRequests.id))
     .where(and(eq(paymentRequests.payeeUserId, creatorId), eq(paymentRequests.status, "paid"), eq(messages.public, true), gt(paymentRequests.updatedAt, after)))
     .orderBy(asc(paymentRequests.updatedAt)).limit(limit);
-  return rows.map((r) => ({ id: r.id, from: r.from ?? "Someone", body: r.body, purpose: r.purpose, paid: r.amount + r.fee, asset: assetOf(r.asset), at: r.at, payerId: r.payerId, reply: r.reply }));
+  return rows.map((r) => ({ id: r.id, from: r.from ?? "Someone", body: r.body, purpose: r.purpose, paid: r.amount + r.fee, asset: assetOf(r.asset), at: r.at, payerId: r.anonymous ? null : r.payerId, reply: r.reply }));
 }
 
 export interface Supporter {
@@ -91,7 +93,9 @@ export async function publicSupporters(creatorId: string): Promise<Supporter[]> 
   }).from(messages)
     .innerJoin(paymentRequests, eq(messages.paymentRequestId, paymentRequests.id))
     .leftJoin(receipts, eq(receipts.paymentRequestId, paymentRequests.id))
-    .where(and(eq(paymentRequests.payeeUserId, creatorId), eq(paymentRequests.status, "paid"), eq(messages.public, true), isNotNull(paymentRequests.payerUserId)));
+    .leftJoin(tipPrivacy, eq(tipPrivacy.paymentRequestId, paymentRequests.id))
+    // A tip sent without a name never shows on a public level (ADR-195).
+    .where(and(eq(paymentRequests.payeeUserId, creatorId), eq(paymentRequests.status, "paid"), eq(messages.public, true), isNotNull(paymentRequests.payerUserId), isNull(tipPrivacy.paymentRequestId)));
   const byPayer = new Map<string, { name: string | null; notes: number; payments: SupporterPayment[] }>();
   for (const r of rows) {
     const key = r.payerId as string;

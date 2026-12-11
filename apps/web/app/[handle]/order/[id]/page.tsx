@@ -1,3 +1,4 @@
+import { orderMetadata } from "@/lib/page-previews";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
@@ -9,6 +10,8 @@ import { findCreator } from "../../data";
 import { listAskBlocks, listBlocks } from "@/lib/blocks";
 import { FillProof } from "./FillProof";
 import { JoinOrder } from "./JoinOrder";
+import { joinSetupOf, myJoinDetails, trackRecord } from "@/lib/join-details";
+import { trackRecordLine } from "@tsunagu/core";
 import { resolveCampaignRef } from "@/lib/short-ref";
 import { refreshOrderForView } from "@/lib/order-refresh";
 import type { ClosedOrderData, NextStep } from "./ClosedOrder";
@@ -23,10 +26,7 @@ const OFFER: Record<string, string> = { tip: "treats", unlock: "unlocks", member
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { handle, id: ref } = await params;
-  const c = await findCreator(handle);
-  const id = c ? await resolveCampaignRef(c.id, ref) : null;
-  const v = id ? await campaignView(id) : null;
-  return { title: v ? `Join ${v.creatorName}'s group order` : "Not found" };
+  return orderMetadata(handle, ref);
 }
 
 /** "closes in 4 days": relative, so it reads right in any time zone. */
@@ -91,7 +91,8 @@ export default async function OrderPage({ params }: Props) {
   const closed = open || view.kind === "ask" ? null : await closedOrder(view);
   return (
     <div className={`phone theme-${c.theme}`}>
-      <JoinOrder view={view} avatar={c.avatar} hasTreat={hasTreat} place={place} signedIn={Boolean(user)} isCreator={user?.id === c.id} settings={pocketSettings} rpId={rp.id} closed={closed} />
+      <JoinOrder view={view} avatar={c.avatar} hasTreat={hasTreat} place={place} signedIn={Boolean(user)} isCreator={user?.id === c.id} settings={pocketSettings} rpId={rp.id} closed={closed}
+        joinAsk={await joinSetupOf(view.id)} record={trackRecordLine(await trackRecord(c.id))} delivery={user ? await myJoinDetails(view.id, user.id) : null} />
       {(view.status === "settling" || view.status === "partial" || view.status === "complete") && (
         <div style={{ padding: "0 16px 24px" }}><FillProof campaignId={view.id} asset={view.assetId} /></div>
       )}

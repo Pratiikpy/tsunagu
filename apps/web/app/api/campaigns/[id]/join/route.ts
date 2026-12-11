@@ -1,5 +1,6 @@
 import { and, count, eq, gt, inArray, or, sql } from "drizzle-orm";
-import { formatAmount, holdFinalExpiryDelta, platformFee, TIP_MAX } from "@tsunagu/core";
+import { formatAmount, holdFinalExpiryDelta, parseJoinInput, platformFee, TIP_MAX } from "@tsunagu/core";
+import { joinSetupOf, saveJoinDetails, unitsOf } from "@/lib/join-details";
 import { asks, campaignParticipants, campaigns, paymentRequests } from "@tsunagu/db";
 import { assertHoldRoom, assertPayerCap, HoldLimitError } from "@tsunagu/payments";
 import { campaignView, releaseDeadJoins } from "@/lib/campaigns";
@@ -82,7 +83,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!mineAsk) return jsonError(403, "This question belongs to someone else");
   }
 
-  const body = (await request.json().catch(() => null)) as { pledge?: unknown; paymentHash?: unknown; amount?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { pledge?: unknown; paymentHash?: unknown; amount?: unknown; quantity?: unknown; option?: unknown; contact?: unknown } | null;
+  // How many, which choice, and where to reach them, as the organizer asked (ADR-192). Checked before anything is held.
+  const joinAsk = await joinSetupOf(c.id);
+  const asked = parseJoinInput(c.kind === "group_order" ? joinAsk : { ...joinAsk, maxPerJoiner: 1 }, body, c.kind === "group_order" ? Math.max(0, (fresh?.target ?? c.target) - (fresh?.joined ?? c.joined)) : null);
+  if ("error" in asked) return jsonError(400, asked.error);
+  const units = asked.input.quantity;
   const pledge = body?.pledge as { context?: Record<string, unknown> } | undefined;
   const ctx = pledge?.context;
   const hash = typeof body?.paymentHash === "string" ? body.paymentHash.replace(/^0x/, "") : "";
@@ -97,7 +103,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   // A group order has one price; a goal takes any share from its minimum up to 100,000. Both are in
   // the order's own asset, and its held payments travel in that asset's channel.
   const asset = c.assetId;
-  let price = BigInt(c.unitPrice);
+  let price = BigInt(c.unitPrice) * BigInt(units);
   if (c.kind === "goal") {
     const share = typeof body?.amount === "string" && /^\d{1,30}$/.test(body.amount) ? BigInt(body.amount) : null;
     if (share === null || share < price) return jsonError(400, `Shares are at least ${formatAmount(price, asset)}`);
@@ -122,10 +128,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       // The places are counted and taken under one lock per order, so two fans can't both take the last one.
       if (c.kind === "group_order") {
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`campaign-join:${c.id}`}))`);
-        const [taken] = await tx.select({ n: count() }).from(campaignParticipants)
+        const [taken] = await tx.select({ n: unitsOf }).from(campaignParticipants)
           .innerJoin(paymentRequests, eq(campaignParticipants.paymentRequestId, paymentRequests.id))
           .where(and(eq(campaignParticipants.campaignId, c.id), placeTaken(new Date())));
-        if ((taken?.n ?? 0) >= c.target) throw new OrderFullError();
+        if ((taken?.n ?? 0) + units > c.target) throw new OrderFullError();
       }
       await assertPayerCap(tx, user.id);
       // Held money also has to fit what the creator's pocket can receive (with the holds already in
@@ -140,7 +146,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         expiresAt: new Date(deadline), platformFee: fee, idempotencyKey: idem, quote: context.quote,
       }).returning();
       if (!req) throw new Error("payment request insert returned nothing");
-      await tx.insert(campaignParticipants).values({ campaignId: c.id, payerUserId: user.id, paymentRequestId: req.id, status: "joining", pledge: pledge as object });
+      const [placed] = await tx.insert(campaignParticipants).values({ campaignId: c.id, payerUserId: user.id, paymentRequestId: req.id, status: "joining", pledge: pledge as object, quantity: units }).returning({ id: campaignParticipants.id });
+      if (placed) await saveJoinDetails(tx, placed.id, asked.input);
       // A question belongs to the person who asked it.
       if (c.kind === "ask") await tx.update(asks).set({ paymentRequestId: req.id }).where(and(eq(asks.campaignId, c.id), eq(asks.payerUserId, user.id)));
       return req;

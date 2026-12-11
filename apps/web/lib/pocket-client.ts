@@ -419,11 +419,11 @@ async function waitForChannel(pocket: Pocket, asset: AssetChoice): Promise<"read
 }
 
 /** Start a tip and pay it from this device's pocket, in the jar's asset. Returns the request id. */
-export async function tip(pocket: Pocket, handle: string, blockId: string, price: bigint, message: string, asset: AssetChoice = "ckb"): Promise<{ id: string; paymentHash: string; status: PayOutcome }> {
+export async function tip(pocket: Pocket, handle: string, blockId: string, price: bigint, message: string, asset: AssetChoice = "ckb", privacy: { private?: boolean; anonymous?: boolean } = {}): Promise<{ id: string; paymentHash: string; status: PayOutcome }> {
   const r = await fetch("/api/payment-requests", {
     method: "POST",
     headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
-    body: JSON.stringify({ handle, blockId, price: price.toString(), message, asset: asset === "ckb" ? "ckb" : "rusd" }),
+    body: JSON.stringify({ handle, blockId, price: price.toString(), message, asset: asset === "ckb" ? "ckb" : "rusd", private: Boolean(privacy.private), anonymous: Boolean(privacy.anonymous) }),
   });
   const j = (await r.json().catch(() => ({}))) as { id?: string; invoice?: string; paymentHash?: string; price?: string; payAsset?: string; error?: string };
   if (!r.ok || !j.id || !j.invoice || !j.paymentHash || !j.price) throw new PersonError(j.error ?? "Could not start the payment");

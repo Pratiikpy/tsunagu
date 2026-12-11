@@ -1,3 +1,6 @@
+import { postAccess, postCount, postsFor } from "@/lib/club-posts";
+import { ClubPosts } from "./ClubPosts";
+import { blockMetadata } from "@/lib/page-previews";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { memberCount, membershipBlock, memberView, listMembershipBlocks } from "@/lib/memberships";
@@ -9,10 +12,8 @@ import { ClubView } from "./ClubView";
 type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ b?: string }> };
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
-  const [c, { b: ref }] = await Promise.all([findCreator((await params).handle), searchParams]);
-  const b = c ? await resolveBlockRef(c.id, ref) : null;
-  const block = b ? await membershipBlock(b) : null;
-  return { title: c && block ? `Join ${block.title}` : "Not found" };
+  const [{ handle }, { b: ref }] = await Promise.all([params, searchParams]);
+  return blockMetadata(handle, ref, "club");
 }
 
 /** A club: join (F_Club), member (F_ClubJoined), or renew this month (F_ClubRenew). */
@@ -32,11 +33,14 @@ export default async function ClubPage({ params, searchParams }: Props) {
   if (!block || block.userId !== c.id || block.status !== "live") notFound();
   const user = await currentUser();
   const member = user ? await memberView(user.id, block.id) : null;
+  // Members-only posts (ADR-195), read on the server for whoever may read them.
+  const access = await postAccess(block.id, user?.id ?? null);
   return (
     <div className={`phone theme-${c.theme}`}>
       <ClubView asset={block.asset} handle={c.handle} name={c.name} blockId={block.id} title={block.title} price={block.config.price.toString()} perks={[...block.config.perks]}
         description={block.config.description} members={await memberCount(block.id)} member={member} signedIn={Boolean(user)} isCreator={user?.id === c.id}
         settings={pocketSettings} rpId={rp.id} />
+      <ClubPosts posts={await postsFor(block.id, access)} access={access} count={await postCount(block.id)} creatorName={c.name} />
     </div>
   );
 }

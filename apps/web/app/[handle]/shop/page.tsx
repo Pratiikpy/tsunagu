@@ -1,3 +1,4 @@
+import { blockMetadata } from "@/lib/page-previews";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { currentUser, pocketSettings, rp } from "@/lib/server";
@@ -10,10 +11,8 @@ import { acceptsLightning, lightningMinimum } from "@/lib/lightning";
 type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ b?: string }> };
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
-  const [c, { b: ref }] = await Promise.all([findCreator((await params).handle), searchParams]);
-  const b = c ? await resolveBlockRef(c.id, ref) : null;
-  const block = b ? await shopBlock(b) : null;
-  return c && block ? { title: `${block.title} from ${c.name}`, description: block.config.description || `Buy ${block.title} from ${c.name} on Tsunagu.` } : { title: "Not found" };
+  const [{ handle }, { b: ref }] = await Promise.all([params, searchParams]);
+  return blockMetadata(handle, ref, "shop");
 }
 
 /** Buy a shop item (F_Shop). This page is also the item's pay link and QR target. */

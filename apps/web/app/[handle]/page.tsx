@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { and, asc, eq } from "drizzle-orm";
-import { formatAmount, formatCkb, isFull, type Theme } from "@tsunagu/core";
+import { formatAmount, formatCkb, isFull, trackRecordLine, type Theme } from "@tsunagu/core";
 import { blocks as blockTable } from "@tsunagu/db";
 import { listAskBlocks, listBlocks } from "@/lib/blocks";
 import { listUnlockBlocks } from "@/lib/unlocks";
@@ -20,6 +20,9 @@ import { Svg } from "../_ui/Svg";
 import { BLOCK_ICON } from "../_ui/kindIcons";
 import { findCreator, wallPage, wallTeaser } from "./data";
 import { ShareButton } from "./ShareButton";
+import { creatorMetadata } from "@/lib/page-previews";
+import { jsonLd, siteOrigin } from "@/lib/preview";
+import { trackRecord } from "@/lib/join-details";
 
 type Props = { params: Promise<{ handle: string }> };
 
@@ -46,8 +49,7 @@ const SCENE: Record<Theme, string[]> = {
 };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const c = await findCreator((await params).handle);
-  return c ? { title: c.name, description: c.bio || `Support ${c.name} on Tsunagu.` } : { title: "Not found" };
+  return creatorMetadata((await params).handle);
 }
 
 /** A creator's public page: their live blocks in their order, in the look they chose. */
@@ -63,8 +65,13 @@ export default async function CreatorPage({ params }: Props) {
   // Each question is its own one-person hold; those are private, not cards on the page.
   const orders = (await Promise.all(orderIds.map((id) => campaignView(id)))).filter((o): o is NonNullable<typeof o> => o !== null && o.kind !== "ask");
   const empty = blocks.length === 0 && orders.length === 0 && askBlocks.length === 0 && unlocks.length === 0 && shop.length === 0 && clubs.length === 0 && stories.length === 0;
+  // Her record as an organizer, from real rows only (ADR-192); nothing for someone who never ran one.
+  const record = trackRecordLine(await trackRecord(c.id));
+  // Structured data: whose page this is, so search engines show the person (ADR-197).
+  const structured = jsonLd({ "@type": "ProfilePage", url: `${siteOrigin()}/${c.handle}`, mainEntity: { "@type": "Person", name: c.name, alternateName: c.handle, ...(c.bio ? { description: c.bio } : {}), url: `${siteOrigin()}/${c.handle}` } });
   return (
     <div className={`phone public-page theme-${c.theme}`} data-theme={c.theme}>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: structured }} />
       <header className="page-scene">
         {(empty ? ["/art/boardfempty-1.svg", "/art/boardfempty-2.svg"] : SCENE[c.theme]).map((src) => <img key={src} src={src} alt="" />)}
         <Link href="/" aria-label="つなぐ, Tsunagu home" className="home-pill press top-left"><span lang="ja">つなぐ</span></Link>
@@ -104,6 +111,7 @@ export default async function CreatorPage({ params }: Props) {
         </div>
         {c.name !== c.handle && <p className="page-link" data-testid="page-link">tsunagu/{c.handle}</p>}
         {c.bio && <p className="page-bio">{c.bio}</p>}
+        {record && <p className="page-record" data-testid="organizer-record"><span className="pill ok">Group orders</span> {record}</p>}
       </section>
       <main className="page-blocks">
         {empty ? (

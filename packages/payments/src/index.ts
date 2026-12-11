@@ -7,9 +7,10 @@ import { randomBytes } from "node:crypto";
 import { and, asc, eq, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { cchPayerStatus, isFinal, nextCampaignState, nextPaymentRequestState, nextPeriodEnd, splitAmounts, type CampaignState, type HubObservation, type PaymentRequestState } from "@tsunagu/core";
-import { auditLog, campaignParticipants, campaigns, invoices, memberships, paymentRequests, pockets, receipts, splitPayouts, splitRules, users, type schema } from "@tsunagu/db";
+import { auditLog, campaignParticipants, campaigns, invoices, memberships, paymentRequests, pockets, receipts, splitPayouts, splitRules, tipPrivacy, users, type schema } from "@tsunagu/db";
 import type { Gateway } from "@tsunagu/gateway";
 import type { TokenCipher } from "./tokens.js";
+import { onRefundMove } from "./refunds.js";
 
 export * from "./tokens.js";
 export * from "./charge.js";
@@ -282,9 +283,11 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     }
     const paidAt = new Date();
     if (req.subject) await applyToSubject(tx, req, next, paidAt);
+    // A creator's refund: its landing marks the sale refunded (ADR-190).
+    await onRefundMove(tx, req, next);
     if (next !== "paid") return;
     // A sale on a block with a split: record each collaborator's share of what reached the owner.
-    if (req.blockId && req.purpose !== "split_payout") {
+    if (req.blockId && req.purpose !== "split_payout" && req.purpose !== "refund") {
       const [rule] = await tx.select({ recipients: splitRules.recipients }).from(splitRules).where(eq(splitRules.blockId, req.blockId));
       if (rule?.recipients.length) {
         const shares = rule.recipients.map((r) => ({ userId: r.user_id, basisPoints: r.basis_points }));
@@ -295,9 +298,11 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     }
     const [payeeUser] = await tx.select({ handle: users.handle }).from(users).where(eq(users.id, req.payeeUserId));
     const [payerUser] = req.payerUserId ? await tx.select({ handle: users.handle, displayName: users.displayName }).from(users).where(eq(users.id, req.payerUserId)) : [];
+    // A tip sent without a name keeps it off its public receipt too (ADR-195).
+    const [hidden] = await tx.select({ anonymous: tipPrivacy.anonymous }).from(tipPrivacy).where(eq(tipPrivacy.paymentRequestId, req.id));
     await tx.insert(receipts).values({
       paymentRequestId: req.id, publicSlug: randomBytes(9).toString("base64url"),
-      payerLabel: payerUser?.handle ?? payerUser?.displayName ?? "Someone", payeeHandle: payeeUser?.handle ?? "",
+      payerLabel: hidden?.anonymous ? "Someone" : payerUser?.handle ?? payerUser?.displayName ?? "Someone", payeeHandle: payeeUser?.handle ?? "",
       summary: { amount: req.assetAmount.toString(), fee: req.platformFee.toString(), asset: req.assetId, purpose: req.purpose, paidAt: paidAt.toISOString() },
     }).onConflictDoNothing();
   }
@@ -432,7 +437,7 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     if (opts.maxAgeMs !== undefined && last !== undefined && Date.now() - last < opts.maxAgeMs) return c.status;
     campaignReads.set(campaignId, Date.now());
     if (campaignReads.size > 10_000) for (const [id, at] of campaignReads) if (Date.now() - at > 10 * 60_000) campaignReads.delete(id);
-    const rows = await db.select({ pid: campaignParticipants.id, pstatus: campaignParticipants.status, rid: paymentRequests.id, rstatus: paymentRequests.status, blamed: campaignParticipants.blame, gross: sql<string>`${paymentRequests.assetAmount} + ${paymentRequests.platformFee}` })
+    const rows = await db.select({ pid: campaignParticipants.id, pstatus: campaignParticipants.status, rid: paymentRequests.id, rstatus: paymentRequests.status, blamed: campaignParticipants.blame, units: campaignParticipants.quantity, gross: sql<string>`${paymentRequests.assetAmount} + ${paymentRequests.platformFee}` })
       .from(campaignParticipants).innerJoin(paymentRequests, eq(campaignParticipants.paymentRequestId, paymentRequests.id))
       .where(eq(campaignParticipants.campaignId, campaignId));
     const states: PaymentRequestState[] = [];
@@ -449,12 +454,13 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     // left an order "partial" forever after a fan simply joined again (final audit, 7 Dec).
     const committed = new Set(rows.length ? (await db.select({ id: paymentRequests.id }).from(paymentRequests)
       .where(and(inArray(paymentRequests.id, rows.map((r) => r.rid)), or(isNotNull(paymentRequests.heldAt), inArray(paymentRequests.status, ["held", "paid"]))))).map((r) => r.id) : []);
-    const count = (s: PaymentRequestState) => states.filter((x) => x === s).length;
+    // Counted in units, not people: one joiner may hold several places (ADR-192).
+    const count = (s: PaymentRequestState) => rows.reduce((n, r, i) => (states[i] === s ? n + r.units : n), 0);
     const settling = c.status === "settling" || c.status === "partial";
     // Holds that could not be taken at settlement: money that was held, then not taken: a pledge
     // that did not open (its blame proof), or, once the order is settling, a hold that ended returned
     // (the proof may land a moment later). They count toward what was held, so the order reads partial.
-    const failedToSettle = rows.filter((r, i) => committed.has(r.rid) && (r.blamed !== null || (settling && (states[i] === "refunded" || states[i] === "failed" || states[i] === "expired")))).length;
+    const failedToSettle = rows.filter((r, i) => committed.has(r.rid) && (r.blamed !== null || (settling && (states[i] === "refunded" || states[i] === "failed" || states[i] === "expired")))).reduce((n, r) => n + r.units, 0);
     // A goal fills on the amount supporters hold (what they pay, fee included), not on people.
     const heldAmount = rows.reduce((sum, r, i) => (states[i] === "held" || (settling && states[i] === "paid") ? sum + BigInt(r.gross) : sum), 0n);
     const facts = {

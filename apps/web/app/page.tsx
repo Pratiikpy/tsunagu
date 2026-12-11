@@ -3,11 +3,14 @@ import { redirect } from "next/navigation";
 import { currentUser } from "@/lib/server";
 import { siteFacts } from "./_landing/facts";
 import { Landing } from "./_landing/Landing";
+import { ogImagePath, previewMetadata } from "@/lib/preview";
 
-export const metadata: Metadata = {
+// The landing's own words; link-preview plumbing from ADR-197.
+export const metadata: Metadata = previewMetadata({
+  path: "/", image: ogImagePath("site"),
   title: "Tsunagu: group orders where nobody's charged until it fills",
   description: "Run a group order, pre-order or goal from one link. Everyone's money is held in their own pocket and moves only when the order fills; if it doesn't, it's released back. Tips, a shop and memberships on the same page.",
-};
+});
 
 /** Signed in: your page builder. Otherwise: what Tsunagu is. */
 export default async function Root() {

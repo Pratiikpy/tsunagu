@@ -1,8 +1,12 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
-import * as schema from "./schema.js";
+import * as base from "./schema.js";
+import * as features from "./schema-features.js";
+
+const schema = { ...base, ...features };
 
 export * from "./schema.js";
+export * from "./schema-features.js";
 export { schema };
 
 /** Where a lost idle connection is reported when the caller names nowhere else: one JSON line. */

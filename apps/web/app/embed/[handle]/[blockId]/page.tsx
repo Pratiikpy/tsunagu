@@ -5,7 +5,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { blocks, campaigns } from "@tsunagu/db";
 import { campaignView } from "@/lib/campaigns";
 import { db, rp } from "@/lib/server";
-import { shopBlock, unitsLeft, unitsTaken } from "@/lib/shop";
+import { blockCard } from "@/lib/block-card";
 import { findCreator } from "../../../[handle]/data";
 
 export const metadata: Metadata = { title: "Tsunagu", robots: { index: false } };
@@ -29,15 +29,15 @@ export default async function EmbedCard({ params }: Props) {
   const { handle, blockId } = await params;
   const c = await findCreator(handle);
   if (!c) notFound();
-  const block = await shopBlock(blockId);
-  if (block && block.userId === c.id && block.status === "live") {
-    const left = unitsLeft(block.config, await unitsTaken(block.id));
+  // Any live payable block: shop item, tip jar, unlock, chapters, club or request (ADR-193).
+  const card = await blockCard(c.id, blockId);
+  if (card) {
     return (
-      <main className={`embed-card theme-${c.theme}`}>
-        <span className="sub">tsunagu/{c.handle}</span>
-        <strong className="display" style={{ fontSize: 18 }}>{block.title}</strong>
-        <span className="sub">{formatAmount(block.config.price, block.asset)}{left !== null ? ` · ${left === 0 ? "sold out" : `${left} left`}` : ""}</span>
-        <a className="btn" href={`${rp.origin}/${c.handle}/shop?b=${block.id}`} target="_blank" rel="noopener noreferrer">{left === 0 ? "See item" : "Buy on Tsunagu"}</a>
+      <main className={`embed-card theme-${c.theme}`} data-kind={card.kind}>
+        <span className="sub">tsunagu/{c.handle} · {card.label.toLowerCase()}</span>
+        <strong className="display" style={{ fontSize: 18 }}>{card.title}</strong>
+        <span className="sub">{card.price}{card.detail ? ` · ${card.detail}` : ""}</span>
+        <a className="btn" href={`${rp.origin}/${c.handle}/${card.kind}?b=${card.id}`} target="_blank" rel="noopener noreferrer">{card.action}</a>
       </main>
     );
   }

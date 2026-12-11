@@ -5,6 +5,7 @@ import "./states.css";
 import "./shell.css";
 import { OfflineBanner } from "./OfflineBanner";
 import { NavigationLoading } from "./_ui/NavigationLoading";
+import { ogImagePath, siteOrigin } from "@/lib/preview";
 
 // Self-hosted subsets (scripts/jp-font-subset.py): Latin, currency signs and the Japanese the app
 // shows. Google's slices of these Japanese families made a cold landing load 5.3 MB in 266 requests.
@@ -16,10 +17,20 @@ const zen = localFont({
 });
 const klee = localFont({ src: "./fonts/klee-600.woff2", weight: "600", variable: "--font-klee", display: "swap", preload: false });
 
-export const metadata: Metadata = {
-  title: { default: "Tsunagu", template: "%s · Tsunagu" },
-  description: "One link. Every way to get paid. Straight to you.",
-};
+/**
+ * Read per request, so the public origin is the one this server answers on (RP_ORIGIN), never the
+ * one it was built with: previews and canonical links need absolute addresses (ADR-197).
+ */
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    metadataBase: new URL(siteOrigin()),
+    title: { default: "Tsunagu", template: "%s · Tsunagu" },
+    description: "One link. Every way to get paid. Straight to you.",
+    applicationName: "Tsunagu",
+    openGraph: { siteName: "Tsunagu", type: "website", images: [{ url: ogImagePath("site"), width: 1200, height: 630, alt: "Tsunagu" }] },
+    twitter: { card: "summary_large_image", images: [ogImagePath("site")] },
+  };
+}
 export const viewport: Viewport = { themeColor: "#FBF6EE", width: "device-width", initialScale: 1 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

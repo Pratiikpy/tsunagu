@@ -118,7 +118,7 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, hasPocket =
     <>
       <div className="kv"><span className="display" style={{ fontSize: 22 }}>{fmt(BigInt(view.heldAmount))}</span><span className="sub">of {fmt(BigInt(view.targetAmount as string))}</span></div>
       <AmountBar held={BigInt(view.heldAmount)} target={BigInt(view.targetAmount as string)} />
-      <div className="kv"><span className="sub">{view.joined} supporter{view.joined === 1 ? "" : "s"}</span><span className="sub">Ends {closes}</span></div>
+      <div className="kv"><span className="sub">{view.joined} supporter{view.joined === 1 ? "" : "s"}</span><span className="sub">{open ? <>Ends {closes}</> : "Closed"}</span></div>
     </>
   ) : null;
 
@@ -142,11 +142,11 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, hasPocket =
       : kind === "held" && onItsWay ? <>Almost in!<br />Your {fmt(yours)} is set aside.</>
       : kind === "held" && full ? <>{isGoal ? "It's reached!" : "It's full!"}<br />Your {fmt(yours)} is safe.</>
       : kind === "held" ? <>You&apos;re in!<br />Your {fmt(yours)} is safe.</>
-      : closed?.facts.reason === "closed_early" ? <>{view.creatorName} closed it early,<br />so your {fmt(yours)} {isBack}.</>
+      : closed?.facts.reason === "closed_early" ? <>{view.creatorName} closed it early, so your {fmt(yours)} {isBack}.</>
       : closed?.facts.reason === "filled" ? <>Your {fmt(yours)} couldn&apos;t<br />be taken, so it&apos;s back.</>
       : <>It didn&apos;t {isGoal ? "reach its goal" : "fill"},<br />so your {fmt(yours)} {isBack}.</>;
-    const heldLine = onItsWay ? `${view.joined} of ${view.target} linked · yours joins when ${view.creatorName} next opens Tsunagu`
-      : `${view.joined} of ${view.target} linked${onThread ? " · you're the red circle" : ""}`;
+    const heldLine = onItsWay ? `${view.joined} of ${view.target} joined · yours joins when ${view.creatorName} next opens Tsunagu`
+      : `${view.joined} of ${view.target} joined${onThread ? " · you're the red circle" : ""}`;
     return (
       <>
         <Scene {...s} back={backTo} seal={mine === "joining" || heldButClosed ? undefined : s.seal} />
@@ -161,7 +161,7 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, hasPocket =
               <Thread joined={view.joined} target={view.target} ending={kind === "paid" ? "tied" : kind === "back" ? "cut" : undefined}
                 {...(kind === "held" && onThread ? { you: place?.position } : {})} />
               <div className="kv" data-testid="order-held-line">
-                <span>{kind === "paid" ? `${view.joined} of ${view.target} linked · ${view.status === "partial" ? "charged together; anyone not charged got their money back" : "everyone was charged together"}`
+                <span>{kind === "paid" ? `${view.joined} of ${view.target} joined · ${view.status === "partial" ? "charged together; anyone not charged got their money back" : "everyone was charged together"}`
                   : kind === "back" ? `${view.everHeld} of ${view.target} when it closed`
                   : heldLine}</span>
                 {kind === "held" && <span className="sub">{full ? "Full" : `${Math.max(0, view.target - view.joined)} to go`}</span>}
@@ -283,7 +283,7 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, hasPocket =
         <div className="sheet-title">
           <h1 className="display">{full ? <>{view.creatorName}&apos;s group order is full</> : <>Join {view.creatorName}&apos;s group order</>}</h1>
           <div className="sheet-chips">
-            <span className={`pill ${view.joined > 0 ? "ok" : "wait"}`}>{view.joined > 0 && <Svg svg={JOIN[3]} />}{view.joined} of {view.target} linked</span>
+            <span className={`pill ${view.joined > 0 ? "ok" : "wait"}`}>{view.joined > 0 && <Svg svg={JOIN[3]} />}{view.joined} of {view.target} joined</span>
             <span className="pill wait">{full ? "Full" : `${Math.max(0, view.target - view.joined)} more and it happens`}</span>
           </div>
           {/* The faces link up as people join, here too (visual audit P3 #33). */}

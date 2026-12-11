@@ -164,7 +164,8 @@ export function AskThread({ view, role, hasTreat, settings, rpId }: { view: AskV
   const heading = view.state === "answered" ? (role === "creator" ? `You ${w.delivered}` : `${view.creatorName} ${w.delivered}`)
     : view.state === "refunded" ? (view.declined ? (role === "creator" ? "You declined, so it went back" : `${view.creatorName} couldn't do it, so your money is back`) : "The money went back")
     : role === "creator" ? `${other} ${w.asked} you`
-    : view.state === "waiting" ? `Your ${w.thing} is on its way` : `Your ${w.thing} is held`;
+    // The money is what is held, not the question (fan audit F-31).
+    : view.state === "waiting" ? `Your ${w.thing} is on its way` : `Sent! Your ${price} is held`;
   return (
     <>
     {role === "creator"

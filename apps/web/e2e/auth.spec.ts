@@ -29,7 +29,7 @@ test("claim a link, make a passkey, sign out and sign back in", async ({ page },
   await page.goto("/");
   await page.getByRole("link", { name: "Claim your link" }).first().click();
   await expect(page).toHaveURL(/\/start$/);
-  await expect(page.getByRole("heading", { name: "One link. Every way to get paid. Straight to you." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Nobody's charged until the order fills." })).toBeVisible();
   await page.screenshot({ path: `e2e-shots/${info.project.name}-1-claim-empty.png`, fullPage: true });
 
   await page.getByLabel("Claim your link").fill(handle);

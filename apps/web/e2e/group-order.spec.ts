@@ -65,7 +65,7 @@ test("a group order fills with three pockets and settles: the oracle signs, the 
   // The public page shows it full; the creator confirms and everyone is charged together.
   const anon = await (await browser.newContext(info.project.use)).newPage();
   await anon.goto(`/${creator.handle}`);
-  await expect(anon.getByTestId("order-card")).toContainText("3 of 3 linked");
+  await expect(anon.getByTestId("order-card")).toContainText("3 of 3 joined");
   // Full means full everywhere: the card offers no join, a joiner isn't told to share or "0 to go",
   // and someone opening the order sees it's full with nothing to press.
   await expect(anon.getByTestId("order-card")).toContainText("Full · no places left");

@@ -50,7 +50,7 @@ test.describe("RUSD beyond tip jars (dev chain)", () => {
 
     const anon = await (await browser.newContext(info.project.use)).newPage();
     await anon.goto(`/${creator.handle}`);
-    await expect(anon.getByTestId("order-card")).toContainText("2 of 2 linked");
+    await expect(anon.getByTestId("order-card")).toContainText("2 of 2 joined");
     // Full: the card names its price but offers no join.
     await expect(anon.getByTestId("order-card")).toContainText("2 RUSD");
     await expect(anon.getByTestId("order-card")).toContainText("Full · no places left");
@@ -71,7 +71,7 @@ test.describe("RUSD beyond tip jars (dev chain)", () => {
     }
     await fans[0]!.page.goto(`/${creator.handle}/order/${id}`);
     await expect(fans[0]!.page.getByTestId("order-paid")).toBeVisible({ timeout: 60_000 });
-    await expect(fans[0]!.page.locator(".card").filter({ hasText: "linked" })).toContainText("2 of 2 linked");
+    await expect(fans[0]!.page.locator(".card").filter({ hasText: "joined" })).toContainText("2 of 2 joined");
     await expect(fans[0]!.page.locator(".breakdown")).toContainText("1 × 2 RUSD");
     await expect(fans[0]!.page.locator(".breakdown")).not.toContainText("CKB");
     await fans[0]!.page.screenshot({ path: `e2e-shots/${info.project.name}-rusd-25-fan-paid.png`, fullPage: true });

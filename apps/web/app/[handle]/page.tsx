@@ -20,7 +20,7 @@ import { Svg } from "../_ui/Svg";
 import { BLOCK_ICON } from "../_ui/kindIcons";
 import { findCreator, wallPage, wallTeaser } from "./data";
 import { ShareButton } from "./ShareButton";
-import { PriceTag } from "../_ui/PriceTag";
+import { creatorPriceOf, PriceTag } from "../_ui/PriceTag";
 import { LocalPrice } from "../_ui/LocalPrice";
 
 type Props = { params: Promise<{ handle: string }> };
@@ -166,14 +166,14 @@ export default async function CreatorPage({ params }: Props) {
             <Link key={b.id} href={`/${c.handle}/listen?b=${b.id}`} className="block-row press" data-testid="story-block" data-block-id={b.id}>
               <span className="tile" style={{ background: "var(--sakura-light)" }}><Svg svg={BLOCK_ICON.metered} /></span>
               <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.chapters.length} chapters{b.config.firstFree ? " · first one free" : ""} · stop any time</span></span>
-              <PriceTag shannons={b.config.pricePerChapter} asset={b.asset} suffix="/ch" />
+              <PriceTag shannons={b.config.pricePerChapter} asset={b.asset} suffix="/ch" local={creatorPriceOf(b.local, "pricePerChapter")} />
             </Link>
           ) })),
           ...clubs.map((b): Placed => ({ id: b.id, node: (
             <Link key={b.id} href={`/${c.handle}/club?b=${b.id}`} className="block-row press" data-testid="club-block" data-block-id={b.id}>
               <span className="tile" style={{ background: "var(--fuji-light)" }}><Svg svg={BLOCK_ICON.membership} /></span>
               <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.perks[0]}</span></span>
-              <PriceTag shannons={b.config.price} asset={b.asset} suffix="/mo" />
+              <PriceTag shannons={b.config.price} asset={b.asset} suffix="/mo" local={creatorPriceOf(b.local, "price")} />
             </Link>
           ) })),
           ...shop.map((b): Placed => ({ id: b.id, node: (
@@ -182,7 +182,7 @@ export default async function CreatorPage({ params }: Props) {
                 ? <img className="tile photo" src={`/api/images/${b.config.photo}`} alt="" width={40} height={40} />
                 : <span className="tile" style={{ background: "var(--yuzu-light)" }}><Svg svg={BLOCK_ICON.shop_item} /></span>}
               <span className="grow">{b.title}{b.config.description && <span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.description}</span>}</span>
-              <PriceTag shannons={b.config.price} asset={b.asset} />
+              <PriceTag shannons={b.config.price} asset={b.asset} local={creatorPriceOf(b.local, "price")} />
             </Link>
           ) })),
           ...unlocks.map((b): Placed => ({ id: b.id, node: (
@@ -191,7 +191,7 @@ export default async function CreatorPage({ params }: Props) {
                 ? <img className="tile photo" src={`/api/images/${b.config.cover}`} alt="" width={40} height={40} />
                 : <span className="tile" style={{ background: "var(--sakura-light)" }}><Svg svg={BLOCK_ICON.unlock} /></span>}
               <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.kind === "video" ? "Video" : b.config.kind === "audio" ? "Audio" : b.config.kind === "image" ? "Photo" : "File"} · opens the moment it&apos;s paid</span></span>
-              <PriceTag shannons={b.config.price} asset={b.asset} />
+              <PriceTag shannons={b.config.price} asset={b.asset} local={creatorPriceOf(b.local, "price")} />
             </Link>
           ) })),
           ...askBlocks.map((b): Placed => ({ id: b.id, node: (
@@ -200,7 +200,7 @@ export default async function CreatorPage({ params }: Props) {
               <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.kind === "booking"
                 ? "Book a time · paid once it happens"
                 : `${b.config.kind === "commission" ? "Delivered" : "Answered"} in ${b.config.daysToAnswer} day${b.config.daysToAnswer === 1 ? "" : "s"} or your money back`}</span></span>
-              <PriceTag shannons={b.config.price} asset={b.asset} />
+              <PriceTag shannons={b.config.price} asset={b.asset} local={creatorPriceOf(b.local, "price")} />
             </Link>
           ) })),
           ...blocks.map((b): Placed => {
@@ -209,7 +209,7 @@ export default async function CreatorPage({ params }: Props) {
               <Link key={b.id} href={`/${c.handle}/treat?b=${b.id}`} className="block-row press" data-block-id={b.id}>
                 <span className="tile" style={{ background: "var(--sakura-light)" }}><Svg svg={BLOCK_ICON.tip} /></span>
                 <span className="grow">{b.title}</span>
-                {from !== undefined ? <PriceTag shannons={from} asset={b.asset} prefix="from " /> : <span className="display" style={{ fontSize: 14 }}>any amount</span>}
+                {from !== undefined ? <PriceTag shannons={from} asset={b.asset} prefix="from " local={creatorPriceOf(b.local, "amounts")} /> : <span className="display" style={{ fontSize: 14 }}>any amount</span>}
               </Link>
             ) };
           }),

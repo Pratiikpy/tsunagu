@@ -4,6 +4,7 @@ import { startRegistration, WebAuthnError } from "@simplewebauthn/browser";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { formatCkb, MIN_POCKET_FUNDING_SHANNONS } from "@tsunagu/core";
 import { browserTimeZone } from "@/lib/browser-time-zone";
 import { Art } from "../Art";
 import { friendlyError, PersonError } from "@/lib/person-error";
@@ -128,7 +129,10 @@ export function StartFlow({ initialHandle = "", typed = "", returnTo = null, cla
         <span className="scene-tate" lang="ja" aria-hidden="true">はじめまして</span>
       </header>
       <main className="body">
-        <h1 className="title">{claimOnly ? "Make your creator page: one link, every way to get paid." : "One link. Every way to get paid. Straight to you."}</h1>
+        <div>
+          <h1 className="title">Nobody&apos;s charged until the order fills.</h1>
+          <p className="lead" style={{ margin: "4px 0 0" }}>{claimOnly ? "Make your own page: one link, every way to get paid." : "One link. Every way to get paid."}</p>
+        </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
           <label htmlFor="claim-handle" className="label">Claim your link</label>
           <div className="field">
@@ -158,8 +162,8 @@ export function StartFlow({ initialHandle = "", typed = "", returnTo = null, cla
         </div>
         <ul className="points">
           <li><span className="tile"><Art name="listPage" /></span>Tips, unlocks, group orders and more on one page.</li>
-          <li><span className="tile"><Art name="listHeld" /></span>Group order money waits safely, and goes back by itself if the order doesn&apos;t fill.</li>
-          <li><span className="tile"><Art name="listClock" /></span>Your page is live in about a minute.</li>
+          <li><span className="tile"><Art name="listHeld" /></span>Group order money is held in each joiner&apos;s own pocket, and released back if the order doesn&apos;t fill.</li>
+          <li><span className="tile"><Art name="listClock" /></span>Your page is live in about a minute. To get paid, you&apos;ll open a pocket with {formatCkb(MIN_POCKET_FUNDING_SHANNONS)} CKB of your own.</li>
         </ul>
         {error && claimOnly && <div className="alert" role="alert">{error}</div>}
         <button type="button" className="btn" disabled={avail.state !== "ok" || busy} onClick={() => (claimOnly ? void claimForMe() : setStep(2))}>

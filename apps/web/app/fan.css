@@ -1,0 +1,19 @@
+/* Fan-side additions (audit 03-fan-ux, FIX-fan.md): fan accounts, prices in the fan's money, pay sheets. */
+
+/* A long consent line beside a checkbox: smaller and top-aligned so it wraps cleanly. */
+.check-row.fine { font-size: 13px; color: var(--sub); align-items: flex-start; line-height: 1.4; }
+.check-row.fine input[type="checkbox"] { margin-top: 1px; }
+
+/* A price with the fan's own money under it (ADR-172): "12 CKB" over "≈ $0.02". */
+.price-tag { display: inline-flex; flex-direction: column; align-items: flex-end; line-height: 1.15; white-space: nowrap; }
+.price-tag .local-price { margin-left: 0; font-size: 11.5px; }
+
+/* The fan's bar has three tabs, not four. */
+.creator-nav.fan-nav:not(.rail-only) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* A long sheet's pay button stays in reach at 390x844 (F-21): it sticks to the bottom while the form scrolls. */
+.pay-bar { position: sticky; bottom: 0; z-index: 2; display: flex; flex-direction: column; gap: 6px; padding: 10px 0 12px; margin: 0 -2px; background: linear-gradient(to bottom, rgb(251 246 238 / 0), var(--washi) 14px); }
+
+/* An amount button with the fan's money under it ("5 CKB" over "≈ $0.01"). */
+.amount .local-price { display: block; margin: 2px 0 0; font-size: 10.5px; line-height: 1.1; }
+.amount-grid .amount.stacked { min-height: 64px; }

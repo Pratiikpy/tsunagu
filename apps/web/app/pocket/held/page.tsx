@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { formatAmount, formatTotals, MAX_HOLD_DAYS, sumByAsset } from "@tsunagu/core";
 import { heldForFan, releaseDeadJoins } from "@/lib/campaigns";
 import { currentUser } from "@/lib/server";
+import { waitingForFan } from "@/lib/fan";
 import { ICONS as POCKET } from "../../_boards/F_Pocket";
 import { Svg } from "../../_ui/Svg";
 import { LocalTime } from "../../_ui/LocalTime";
@@ -17,8 +18,10 @@ export default async function HeldPage() {
   const user = await currentUser();
   if (!user) redirect(await signInPath());
   await releaseDeadJoins({ payerUserId: user.id }).catch(() => undefined);
-  const held = await heldForFan(user.id);
-  const total = sumByAsset(held.map((h) => ({ assetId: h.assetId, amount: BigInt(h.paid) })));
+  const [held, waiting] = await Promise.all([heldForFan(user.id), waitingForFan(user.id)]);
+  // Held for an order, goal or question, and sent while its creator was away (F-13): none of it reached anyone yet.
+  const total = sumByAsset([...held.map((h) => ({ assetId: h.assetId, amount: BigInt(h.paid) })), ...waiting.map((w) => ({ assetId: w.assetId, amount: BigInt(w.amount) }))]);
+  const count = held.length + waiting.length;
   return (
     <div className="phone pocket-page">
       <header className="pocket-scene" style={{ height: 226, ...tileVar("/art/boardfheldlist-1.svg") }}>
@@ -30,9 +33,17 @@ export default async function HeldPage() {
       <main className="pocket-body">
         <div>
           <h1 className="display" style={{ margin: 0, fontSize: 22 }}>Held for you</h1>
-          <p className="sub" style={{ margin: 0 }} data-testid="held-total">{formatTotals(total)} in {held.length} {held.length === 1 ? "thing" : "things"} · none of it sent yet</p>
+          <p className="sub" style={{ margin: 0 }} data-testid="held-total">{formatTotals(total)} in {count} {count === 1 ? "thing" : "things"} · none of it sent yet</p>
         </div>
-        {held.length === 0 && <div className="card"><p className="lead" style={{ margin: 0 }}>Nothing is held right now.</p></div>}
+        {waiting.map((w) => (
+          <Link key={w.id} href={`/${w.handle}`} className="card press" style={{ textDecoration: "none", color: "var(--ink)", gap: 6 }} data-testid="waiting-item">
+            <div className="kv"><strong style={{ textAlign: "left" }}>{w.what}</strong><span className="display">{formatAmount(BigInt(w.amount), w.assetId)}</span></div>
+            <span className="stamp" style={{ alignSelf: "flex-start" }}>On its way</span>
+            <span className="sub">Waits for {w.creator} to come online, then turns Paid by itself</span>
+            {w.returnsAt && <span className="sub">Else back by itself <LocalTime iso={w.returnsAt} /></span>}
+          </Link>
+        ))}
+        {count === 0 && <div className="card"><p className="lead" style={{ margin: 0 }}>Nothing is held right now.</p></div>}
         {held.map((h) => (
           <Link key={h.campaignId} href={`/${h.handle}/order/${h.campaignId}`} className="card press" style={{ textDecoration: "none", color: "var(--ink)", gap: 6 }} data-testid="held-item">
             <div className="kv"><strong style={{ textAlign: "left" }}>{h.title}</strong><span className="display">{formatAmount(BigInt(h.paid), h.assetId)}</span></div>

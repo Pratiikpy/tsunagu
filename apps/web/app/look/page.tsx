@@ -18,6 +18,8 @@ export default async function LookPage({ searchParams }: { searchParams: Promise
   const user = await currentUser();
   if (!user) redirect(await signInPath());
   const { from, next } = await searchParams;
+  // A page's look: someone without a page (a fan, ADR-170) makes one first.
+  if (!user.handle) redirect(`/start?creator=1${next ? `&next=${encodeURIComponent(next)}` : ""}`);
   const [u] = await db.select({ theme: users.theme }).from(users).where(eq(users.id, user.id));
   return <LookPicker current={themeOf(u?.theme)} onboarding={from === undefined} returnTo={from === "settings" ? "/home/settings" : safeReturnTo(next) ?? "/home"} />;
 }

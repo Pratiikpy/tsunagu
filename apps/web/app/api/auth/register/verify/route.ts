@@ -1,14 +1,18 @@
 import { AuthError, finishRegistration } from "@tsunagu/auth";
+import { FAN_NAME_MAX, validFanName } from "@/lib/fan-account";
 import { db, jsonError, rp, setSession } from "@/lib/server";
 import { markIfSuiteAccount } from "@/lib/test-accounts";
 import { rememberTimeZone } from "@/lib/time-zone";
 
 export async function POST(request: Request) {
-  const body = (await request.json().catch(() => null)) as { response?: unknown; handle?: unknown; displayName?: unknown; timeZone?: unknown } | null;
-  if (!body || !isCredential(body.response) || typeof body.handle !== "string") return jsonError(400, "Missing passkey response or name");
+  const body = (await request.json().catch(() => null)) as { response?: unknown; handle?: unknown; displayName?: unknown; timeZone?: unknown; fan?: unknown } | null;
+  const fan = body?.fan === true;
+  if (!body || !isCredential(body.response) || (!fan && typeof body.handle !== "string")) return jsonError(400, "Missing passkey response or name");
+  // A fan (ADR-170): a name and a passkey, no handle and so no page.
+  if (fan && (typeof body.displayName !== "string" || !validFanName(body.displayName))) return jsonError(400, `Your name needs 1 to ${FAN_NAME_MAX} characters`);
   try {
-    const handle = body.handle.trim().toLowerCase();
-    const displayName = typeof body.displayName === "string" ? body.displayName.trim().slice(0, 60) : handle;
+    const handle = fan ? null : (body.handle as string).trim().toLowerCase();
+    const displayName = typeof body.displayName === "string" ? body.displayName.trim().slice(0, 60) : (handle ?? "");
     const s = await finishRegistration(db, rp, body.response as never, { displayName, handle });
     await setSession(s.token, s.expiresAt);
     // Quiet hours hold pushes until morning where this person is, from the first day.

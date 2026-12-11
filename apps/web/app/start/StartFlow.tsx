@@ -36,7 +36,8 @@ function linkSafe(raw: string): string {
  * Step 1 (claim the link) and step 2 (make the key). `typed` is what someone typed on the landing
  * page before it was made link-safe, so this screen can say what it became and why.
  */
-export function StartFlow({ initialHandle = "", typed = "", returnTo = null }: { initialHandle?: string; typed?: string; /** Where to go once the look is picked (an invite opened signed out). */ returnTo?: string | null }) {
+export function StartFlow({ initialHandle = "", typed = "", returnTo = null, claimOnly = false }: { initialHandle?: string; typed?: string; /** Where to go once the look is picked (an invite opened signed out). */ returnTo?: string | null;
+  /** Signed in already, as a fan: becoming a creator claims the link for this account, no new passkey (ADR-170). */ claimOnly?: boolean }) {
   const router = useRouter();
   const [step, setStep] = useState<1 | 2>(1);
   const [handle, setHandle] = useState(initialHandle);
@@ -66,6 +67,18 @@ export function StartFlow({ initialHandle = "", typed = "", returnTo = null }: {
       router.push(returnTo ? `/look?next=${encodeURIComponent(returnTo)}` : "/look");
     } catch (e) {
       setError(explain(e));
+      setBusy(false);
+    }
+  }
+
+  /** Becoming a creator from a fan account: the link is claimed for the account already signed in. */
+  async function claimForMe() {
+    setBusy(true); setError(null);
+    try {
+      await post("/api/me/handle", { handle });
+      router.push(returnTo ? `/look?next=${encodeURIComponent(returnTo)}` : "/look");
+    } catch (e) {
+      setError(friendlyError(e, "Something went wrong. Your link is still free; please try again."));
       setBusy(false);
     }
   }
@@ -111,11 +124,11 @@ export function StartFlow({ initialHandle = "", typed = "", returnTo = null }: {
       <header className="scene">
         <img src="/art/claim-header.svg" alt="" />
         <div className="top-left"><Link href="/" aria-label="つなぐ, Tsunagu home" className="home-pill press"><span lang="ja">つなぐ</span></Link></div>
-        <div className="top-right"><span className="chip"><Art name="step1" />Step 1 of 3</span></div>
+        <div className="top-right"><span className="chip"><Art name="step1" />{claimOnly ? "Step 1 of 2" : "Step 1 of 3"}</span></div>
         <span className="scene-tate" lang="ja" aria-hidden="true">はじめまして</span>
       </header>
       <main className="body">
-        <h1 className="title">One link. Every way to get paid. Straight to you.</h1>
+        <h1 className="title">{claimOnly ? "Make your creator page: one link, every way to get paid." : "One link. Every way to get paid. Straight to you."}</h1>
         <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
           <label htmlFor="claim-handle" className="label">Claim your link</label>
           <div className="field">
@@ -148,10 +161,13 @@ export function StartFlow({ initialHandle = "", typed = "", returnTo = null }: {
           <li><span className="tile"><Art name="listHeld" /></span>Group order money waits safely, and goes back by itself if the order doesn&apos;t fill.</li>
           <li><span className="tile"><Art name="listClock" /></span>Your page is live in about a minute.</li>
         </ul>
-        <button type="button" className="btn" disabled={avail.state !== "ok"} onClick={() => setStep(2)}>
-          {handle ? `Claim tsunagu/${handle}` : "Claim your link"}
+        {error && claimOnly && <div className="alert" role="alert">{error}</div>}
+        <button type="button" className="btn" disabled={avail.state !== "ok" || busy} onClick={() => (claimOnly ? void claimForMe() : setStep(2))}>
+          {busy ? "Claiming…" : handle ? `Claim tsunagu/${handle}` : "Claim your link"}
         </button>
-        <Link href={returnTo ? `/signin?next=${encodeURIComponent(returnTo)}` : "/signin"} className="btn second"><Art name="signIn" />I already have a page</Link>
+        {claimOnly
+          ? <Link href="/home" className="btn second">Not now</Link>
+          : <Link href={returnTo ? `/signin?next=${encodeURIComponent(returnTo)}` : "/signin"} className="btn second"><Art name="signIn" />I already have a page</Link>}
       </main>
     </div>
   );

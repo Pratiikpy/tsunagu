@@ -109,8 +109,6 @@ type Props = {
   /** What she has earned so far, and the line under it: a figure in the header row. */
   earned: ReactNode;
   earnedNote: string;
-  /** What needs her now (money to accept, orders to confirm, questions, orders to send), under the header. */
-  needs?: ReactNode;
 };
 
 /**
@@ -124,7 +122,7 @@ export function DeskBuilder(props: Props) {
   return <Builder {...props} />;
 }
 
-function Builder({ handle, lookName, avatarSvg, blocks, selectedId, editor, earned, earnedNote, needs }: Props) {
+function Builder({ handle, lookName, avatarSvg, blocks, selectedId, editor, earned, earnedNote }: Props) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [save, setSave] = useState<SaveState>("saved");
@@ -220,7 +218,6 @@ function Builder({ handle, lookName, avatarSvg, blocks, selectedId, editor, earn
           <button type="button" className="btn second plain small" onClick={() => setCopyFailed(null)}>Done</button>
         </div>
       )}
-      {needs && <div className="db-needs" data-testid="builder-needs">{needs}</div>}
       {error && !leaving && <div className="alert db-error" role="alert">{error}</div>}
       {leaving && selected && (
         <div className="alert db-error db-leave" role="alertdialog" aria-labelledby="db-leave-text" data-testid="builder-unsaved">

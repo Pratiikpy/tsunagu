@@ -104,7 +104,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     .from(campaigns).innerJoin(blocks, eq(campaigns.blockId, blocks.id))
     .where(and(eq(blocks.userId, user.id), inArray(campaigns.kind, ["group_order", "goal"]), inArray(campaigns.status, ["complete", "refunded"])))
     .orderBy(desc(campaigns.updatedAt)).limit(5);
-  // Shown at the top on a phone and under the builder's header on a desktop: never below the fold.
+  // Rendered once (a second copy would double the accept buttons): at the top on a phone, and moved
+  // above the builder on a desktop by CSS order, never below the fold.
   const needsBlock = <><WaitingAlert userId={user.id} read={{ asks: questions, orders }} /><NeedsYou rows={needs} /></>;
   const hasBlocks = deskBlocks.length > 0;
   const name = user.displayName || user.handle;
@@ -145,7 +146,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             <div className="desk-skeleton" aria-hidden="true"><span /><span /><span /></div>
             <DeskBuilder handle={user.handle} lookName={LOOK_NAME[themeOf(profile?.theme)]} avatarSvg={avatarArt(avatarOf(profile?.avatar))}
               blocks={deskBlocks} selectedId={desk.selected?.id ?? null} editor={desk.editor}
-              earned={<TotalsText totals={total} />} earnedNote={earnedNote} needs={needsBlock} />
+              earned={<TotalsText totals={total} />} earnedNote={earnedNote} />
           </div>
         )}
         <div className="home-title">

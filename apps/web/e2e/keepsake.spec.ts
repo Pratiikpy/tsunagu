@@ -66,6 +66,16 @@ test("a paid unlock's receipt is kept on chain, opened by its holder, given away
   await creator.page.getByLabel("Price (CKB)").fill("320");
   await creator.page.getByRole("button", { name: "Save and put it on my page" }).click();
   await expect(creator.page.getByTestId("home-unlock-block")).toContainText("Live", { timeout: 180_000 });
+  // A small second unlock for the careless cases below: after the 320 CKB sale the creator's pocket can't
+  // take another 320 CKB at once, and those cases only need an unpaid request of an unlock.
+  await creator.page.goto("/home/add");
+  await creator.page.getByRole("button", { name: /^Unlock/ }).click();
+  await expect(creator.page).toHaveURL(/\/home\/blocks\/[0-9a-f-]{36}$/, { timeout: 60_000 });
+  await creator.page.getByLabel("File fans unlock").setInputFiles({ name: "sketch.txt", mimeType: "text/plain", buffer: Buffer.from("a small sketch") });
+  await creator.page.getByLabel("Title").fill("Small sketch");
+  await creator.page.getByLabel("Price (CKB)").fill("3");
+  await creator.page.getByRole("button", { name: "Save and put it on my page" }).click();
+  await expect(creator.page.getByTestId("home-unlock-block").filter({ hasText: "Small sketch" })).toContainText("Live", { timeout: 180_000 });
   await creator.page.goto("/pocket");
   await creator.page.getByRole("button", { name: "Open my pocket" }).click();
   await expect(creator.page.getByTestId("balance")).toBeVisible({ timeout: 180_000 });
@@ -73,7 +83,7 @@ test("a paid unlock's receipt is kept on chain, opened by its holder, given away
   // A fan buys it with their pocket.
   const fan = await person(await browser.newContext(info.project.use), "kb", errors);
   await fan.page.goto(`/${creator.handle}`);
-  await fan.page.getByTestId("unlock-block").click();
+  await fan.page.getByTestId("unlock-block").filter({ hasText: "Studio notes" }).click();
   await fan.page.getByRole("button", { name: "Unlock for 320 CKB" }).click();
   await expect(fan.page.getByTestId("unlock-opened").or(fan.page.locator(".alert"))).toBeVisible({ timeout: 300_000 });
   await expect(fan.page.locator(".alert")).toHaveCount(0);
@@ -91,9 +101,9 @@ test("a paid unlock's receipt is kept on chain, opened by its holder, given away
   const lock = { codeHash: SECP, hashType: "type", args: `0x${"00".repeat(20)}` };
   const notMine = await stranger.page.request.post(`/api/keepsakes/r/${slug}/prepare`, { data: { lock } });
   expect(notMine.status()).toBe(403);
-  const [unlockBlock] = await query<{ id: string }>("select b.id from blocks b join users u on u.id = b.user_id where u.handle = $1 and b.type = 'unlock'", [creator.handle]);
+  const [unlockBlock] = await query<{ id: string }>("select b.id from blocks b join users u on u.id = b.user_id where u.handle = $1 and b.type = 'unlock' and b.title = 'Small sketch'", [creator.handle]);
   const buy = await stranger.page.request.post(`/api/unlocks/${unlockBlock!.id}/buy`, { headers: { "idempotency-key": `ks-${Date.now()}` } });
-  expect(buy.status()).toBe(200);
+  expect(buy.status(), await buy.text()).toBe(200);
   const unpaidId = ((await buy.json()) as { id: string }).id;
   const forgedSlug = `forged${Date.now().toString(36)}`;
   await query("insert into receipts (id, payment_request_id, public_slug, payer_label, payee_handle, summary) values (gen_random_uuid(), $1, $2, 'kd', $3, $4)",

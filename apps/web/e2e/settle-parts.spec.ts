@@ -99,7 +99,7 @@ test("a big debt is paid in parts, short pockets are told what is missing, expen
   await serve(b.page);
   await c.page.reload();
   await expect(c.page.getByTestId("my-debt")).toContainText("300 CKB");
-  await c.page.getByRole("button", { name: /^Pay 303\.03030303 CKB to / }).click();
+  await c.page.getByRole("button", { name: /^Pay .* 300 CKB \+ 1% fee$/ }).click();
   await expect(paidRows(c.page)).toHaveCount(1, { timeout: 300_000 });
 
   const hubBefore = BigInt((await hubChannel(aChannel))!.remote_balance);
@@ -108,7 +108,7 @@ test("a big debt is paid in parts, short pockets are told what is missing, expen
   await expect(c.page.getByTestId("settle-fits")).toContainText("can take at most");
   const cFirst = shannons(await c.page.getByTestId("settle-amount").inputValue());
   expect(cFirst, "the receiver's room is below the debt, so the test can show parts").toBeLessThan(500n * CKB);
-  await c.page.getByRole("button", { name: /^Pay .* CKB to / }).click();
+  await c.page.getByRole("button", { name: /^Pay .* CKB \+ 1% fee$/ }).click();
   const short = c.page.getByTestId("settle-not-enough");
   await expect(short).toBeVisible({ timeout: 60_000 });
   await expect(short).toContainText(/You need [\d.,]+ CKB more/);
@@ -128,7 +128,7 @@ test("a big debt is paid in parts, short pockets are told what is missing, expen
   await b.page.getByTestId("settle-amount").fill("200");
   await expect(b.page.getByTestId("settle-breakdown")).toContainText("300 CKB stays owed");
   await b.page.screenshot({ path: `e2e-shots/${info.project.name}-59-settle-part.png`, fullPage: true });
-  await b.page.getByRole("button", { name: /^Pay 202\.02020202 CKB to / }).click();
+  await b.page.getByRole("button", { name: /^Pay .* 200 CKB \+ 1% fee$/ }).click();
   await expect(paidRows(b.page)).toHaveCount(1, { timeout: 300_000 });
   await expect(b.page.locator(".alert")).toHaveCount(0);
   await expect(b.page.getByTestId("my-balance")).toHaveAttribute("data-balance", String(-300n * CKB), { timeout: 60_000 });
@@ -136,7 +136,7 @@ test("a big debt is paid in parts, short pockets are told what is missing, expen
   const second = shannons(await b.page.getByTestId("settle-amount").inputValue());
   expect(second).toBeGreaterThan(0n);
   expect(second).toBeLessThan(300n * CKB);
-  await b.page.getByRole("button", { name: /^Pay .* CKB to / }).click();
+  await b.page.getByRole("button", { name: /^Pay .* CKB \+ 1% fee$/ }).click();
   await expect(paidRows(b.page)).toHaveCount(2, { timeout: 300_000 });
   await expect(b.page.getByTestId("my-balance")).toHaveAttribute("data-balance", String(-(300n * CKB - second)), { timeout: 60_000 });
   // a received exactly the two parts; the tab counts both to the shannon.

@@ -8,6 +8,7 @@ import type { PocketSettings } from "@/lib/pocket-client";
 import { ShareTools } from "../../_ui/ShareTools";
 import { Scene } from "../../_ui/Scene";
 import { DebtCard } from "./DebtCard";
+import { PaidKnot } from "../../_ui/PaidKnot";
 import { send } from "@/lib/send";
 
 const POLL_MS = 4000;
@@ -27,6 +28,8 @@ export function Tab({ view, me, fits, inviteUrl, settings, rpId }: { view: Ledge
   const [removing, setRemoving] = useState<string | null>(null);
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** A payment this person just made here: the tab shows it tied off (fan audit F-18). */
+  const [justPaid, setJustPaid] = useState<{ to: string; amount: bigint } | null>(null);
   // A failed attempt moved nothing: it is not a payment, and the tab doesn't list it (QA area E, finding 2).
   const shown = view.settlements.filter((s) => s.status !== "failed");
   const paying = shown.some((s) => s.status === "paying");
@@ -90,11 +93,22 @@ export function Tab({ view, me, fits, inviteUrl, settings, rpId }: { view: Ledge
         <strong className="display" style={{ fontSize: 20 }}>{mine === 0n ? "You're even" : mine < 0n ? `Overall, you owe ${formatCkb(-mine)} CKB` : `Overall, you're owed ${formatCkb(mine)} CKB`}</strong>
         {view.plan.length > 0 && <span className="sub">Simplified: {view.plan.length} payment{view.plan.length === 1 ? "" : "s"}{view.naiveCount > view.plan.length ? ` instead of ${view.naiveCount}` : ""}. Nobody&apos;s total changes.</span>}
       </div>
+      {justPaid && (
+        <div className="card" data-testid="settle-paid" style={{ gap: 6, alignItems: "center", textAlign: "center" }}>
+          <PaidKnot label={`Paid: ${formatCkb(justPaid.amount)} CKB tied to ${justPaid.to}`} />
+          <strong className="display" style={{ fontSize: 18 }}>You paid {justPaid.to} {formatCkb(justPaid.amount)} CKB</strong>
+          <span className="sub">It&apos;s in the tab&apos;s payments below, and its receipt is in your pocket&apos;s activity.</span>
+        </div>
+      )}
+      {view.entries.some((e) => !e.sharedBy.includes(me)) && (
+        // Joining late shares nothing already on the tab (fan audit F-19): say so, and how it is put right.
+        <p className="hint" data-testid="settle-not-shared" style={{ margin: 0 }}>Some expenses aren&apos;t shared with you, often because they were added before you joined. If one should be, whoever added it can correct it.</p>
+      )}
       {myDebts.map((p) => {
         const fit = fits[p.to] ?? null;
         // Keyed by what it owes and what fits, so a paid part or a refreshed limit starts the card afresh.
         return <DebtCard key={`${p.to}:${p.amount}:${fit ?? "?"}`} ledgerId={view.id} to={p.to} toName={name(p.to)} owed={BigInt(p.amount)} fits={fit === null ? null : BigInt(fit)}
-          myPaying={myPaying} settings={settings} rpId={rpId} onPaid={() => router.refresh()} />;
+          myPaying={myPaying} settings={settings} rpId={rpId} onPaid={(paid) => { setJustPaid({ to: name(p.to), amount: paid }); router.refresh(); }} />;
       })}
       {others.length > 0 && (
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 4 }}>

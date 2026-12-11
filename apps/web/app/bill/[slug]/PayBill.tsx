@@ -15,6 +15,7 @@ import { friendlyError, PersonError } from "@/lib/person-error";
 import { isNoPocket, NoPocketError } from "@/lib/no-pocket";
 import { SetUpPocket } from "../../_ui/SetUpPocket";
 import { LightningCheckout } from "../../_ui/LightningCheckout";
+import { PaidKnot } from "../../_ui/PaidKnot";
 
 const POLL_MS = 4000;
 
@@ -93,6 +94,15 @@ export function PayBill({ view, signedIn, hasPocket = true, isIssuer, isPayer, s
       <img src="/art/boardv3receipt-1.svg" alt="" className="receipt-art" />
       <div className="receipt-actions">
         {view.state === "void" && <p className="hint">{view.issuerName} cancelled this bill. Nothing is owed.</p>}
+        {/* Paid by the person reading it: the same tied-thread finish as a treat, and what to do next (fan audit F-18). */}
+        {view.state === "paid" && isPayer && (
+          <div className="sheet-title" data-testid="bill-paid-finish">
+            <PaidKnot label={`Paid: your bill is tied to ${view.issuerName}`} />
+            <p className="lead" style={{ margin: 0 }}>{view.issuerName} has your payment, and the bill reads Paid for both of you.</p>
+            {view.receipt && <Link href={`/r/${view.receipt}`} className="btn">See the receipt</Link>}
+            <Link href={`/${view.issuerHandle}`} className="btn second">Back to {view.issuerName}&apos;s page</Link>
+          </div>
+        )}
         {watching && (paidRequest
           ? <WaitingNotice requestId={paidRequest} name={view.issuerName} amount={total} />
           : <p className="hint" role="status">The payment is on its way. This page updates when it lands.</p>)}

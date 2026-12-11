@@ -21,7 +21,8 @@ type Props = {
   /** A payment of mine in this tab is still on its way: one at a time. */
   myPaying: boolean;
   settings: PocketSettings; rpId: string;
-  onPaid: () => void;
+  /** The payment landed: what reached the friend, for the tab's finish. */
+  onPaid: (amount: bigint) => void;
 };
 
 /** A hundredth of a CKB, in shannons. */
@@ -77,7 +78,7 @@ export function DebtCard({ ledgerId, to, toName, owed, fits: fitsAtLoad, myPayin
         throw new PersonError("The payment didn't go through. Nothing was taken; try again.");
       }
       setStep(null);
-      onPaid();
+      onPaid(amount);
     } catch (e) {
       setStep(null);
       if (e instanceof NotEnough) { setShort({ have: e.have, gross }); return; }

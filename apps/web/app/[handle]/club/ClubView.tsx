@@ -151,7 +151,7 @@ export function ClubView({ asset, handle, name, blockId, title, price, perks, de
             <button type="button" className="btn" disabled={Boolean(step)} onClick={handlePay}>Approve {cost}</button>
             <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={handleStop}>Not this month</button>
           </>
-        ) : <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={handleStop}>Stop renewing</button>}
+        ) : <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={handleStop} data-testid="club-stop">{end ? <>End my membership after <LocalTime iso={end} style="date" /></> : "End my membership"}</button>}
         {signedIn && !isCreator && !watching && state !== "joining" && <Link href={`/${handle}`} className="btn second plain" data-testid="club-back">Back to {name}&apos;s page</Link>}
       </div>
     </main>

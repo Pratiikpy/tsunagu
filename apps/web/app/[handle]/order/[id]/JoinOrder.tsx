@@ -314,10 +314,11 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, hasPocket =
           {/* The faces link up as people join, here too (visual audit P3 #33). */}
           <div className="join-thread"><Thread joined={view.joined} target={view.target} /></div>
         </div>
-        <div className="item-row">
+        {/* A long exact amount (a price fixed from her own money) drops under the title instead of squeezing it. */}
+        <div className="item-row" style={{ flexWrap: "wrap" }}>
           <Svg svg={JOIN[4]} />
-          <div className="grow"><strong>{view.title}</strong><span className="sub">Closes {closes}</span></div>
-          <span className="price">{units} × {fmt(minShare)}<LocalPrice shannons={price} asset={view.assetId} /></span>
+          <div className="grow" style={{ flexBasis: 150 }}><strong>{view.title}</strong><span className="sub">Closes {closes}</span></div>
+          <span className="price" style={{ marginLeft: "auto" }}>{units} × {fmt(minShare)}<LocalPrice shannons={price} asset={view.assetId} /></span>
         </div>
         {ownMoney?.unit && <p className="hint" style={{ textAlign: "left", margin: 0 }} data-testid="order-own-money">{view.creatorName} set the price at <strong><CreatorMoney price={ownMoney.unit} /></strong>. It was fixed at {fmt(minShare)} when the order opened, because held money can&apos;t follow the exchange rate; that is what you hold.</p>}
         {view.description && <p className="hint" style={{ textAlign: "left" }}>{view.description}</p>}

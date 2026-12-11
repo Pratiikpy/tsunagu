@@ -10,6 +10,7 @@ import { listAskBlocks, listBlocks } from "@/lib/blocks";
 import { FillProof } from "./FillProof";
 import { JoinOrder } from "./JoinOrder";
 import { resolveCampaignRef } from "@/lib/short-ref";
+import { hasPocket } from "@/lib/fan";
 import type { ClosedOrderData, NextStep } from "./ClosedOrder";
 
 type Props = { params: Promise<{ handle: string; id: string }> };
@@ -91,7 +92,7 @@ export default async function OrderPage({ params }: Props) {
   const closed = open || view.kind === "ask" ? null : await closedOrder(view);
   return (
     <div className={`phone theme-${c.theme}`}>
-      <JoinOrder view={view} avatar={c.avatar} hasTreat={hasTreat} place={place} signedIn={Boolean(user)} isCreator={user?.id === c.id} settings={pocketSettings} rpId={rp.id} closed={closed} />
+      <JoinOrder view={view} avatar={c.avatar} hasTreat={hasTreat} place={place} signedIn={Boolean(user)} hasPocket={user ? await hasPocket(user.id) : false} isCreator={user?.id === c.id} settings={pocketSettings} rpId={rp.id} closed={closed} />
       {(view.status === "settling" || view.status === "partial" || view.status === "complete") && (
         <div style={{ padding: "0 16px 24px" }}><FillProof campaignId={view.id} asset={view.assetId} /></div>
       )}

@@ -5,6 +5,7 @@ import { currentUser, pocketSettings, rp } from "@/lib/server";
 import { PayBill } from "./PayBill";
 import { acceptsLightning, lightningMinimum } from "@/lib/lightning";
 import { lightningFloorLine } from "../../_ui/lightningFloor";
+import { hasPocket } from "@/lib/fan";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -22,6 +23,6 @@ export default async function BillPage({ params }: Props) {
   const lnAccepted = user?.id !== view.issuerId && (view.state === "open" || view.state === "overdue") && (await acceptsLightning(view.issuerId));
   const lnMin = lnAccepted ? await lightningMinimum(view.assetId) : null;
   const lnBelow = lnMin !== null && BigInt(view.total) < lnMin;
-  return <div className="phone receipt-page" style={{ background: "var(--fuji-light)" }}><PayBill view={view} signedIn={Boolean(user)} isIssuer={user?.id === view.issuerId} isPayer={Boolean(user) && user?.id === view.payerId} settings={pocketSettings} rpId={rp.id}
+  return <div className="phone receipt-page" style={{ background: "var(--fuji-light)" }}><PayBill view={view} signedIn={Boolean(user)} hasPocket={user ? await hasPocket(user.id) : false} isIssuer={user?.id === view.issuerId} isPayer={Boolean(user) && user?.id === view.payerId} settings={pocketSettings} rpId={rp.id}
     lightning={lnAccepted && !lnBelow} lightningFloor={lnBelow && lnMin !== null ? { min: lnMin.toString(), line: lightningFloorLine(lnMin, view.assetId) } : null} /></div>;
 }

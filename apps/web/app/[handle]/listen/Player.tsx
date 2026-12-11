@@ -9,6 +9,8 @@ import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-clien
 import { Scene } from "../../_ui/Scene";
 import { LocalPrice } from "../../_ui/LocalPrice";
 import { friendlyError, PersonError } from "@/lib/person-error";
+import { isNoPocket, NoPocketError } from "@/lib/no-pocket";
+import { SetUpPocket } from "../../_ui/SetUpPocket";
 
 type Chapter = { title: string; durationMs: number; owned: boolean;
   /** Opened while it was free: kept, though the creator has since made it paid (ADR-42). */
@@ -97,7 +99,7 @@ export function Player({ asset, handle, name, blockId, title, kind, price, first
       if (!pocket.current && !(owned[startAt] && !signedIn)) {
         setStep("Unlocking your pocket…");
         pocket.current = await getPocket(settings, await unlockKitKey(rpId), false);
-        if (!pocket.current?.channelId) throw new PersonError("Open your pocket and add money first.");
+        if (!pocket.current?.channelId) throw new NoPocketError();
       }
       setPaying(true); setDone(null);
       const url = await ensure(startAt);
@@ -212,7 +214,7 @@ export function Player({ asset, handle, name, blockId, title, kind, price, first
         ))}
       </ol>
       {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
-      {error && <div className="alert" role="alert">{error}</div>}
+      {error && (isNoPocket(error) ? <SetUpPocket back={`/${handle}/listen?b=${blockId}`} label="Set up my pocket" /> : <div className="alert" role="alert">{error}</div>)}
       {isCreator ? <p className="hint">This is your own story.</p>
         : !signedIn && !(owned[current] && current === 0) ? <Link href={`/start?next=${encodeURIComponent(`/${handle}/listen?b=${blockId}`)}`} className="btn">Get a Tsunagu pocket to listen</Link>
         : playing ? <button type="button" className="btn second plain" onClick={handleStop}>Pause · stop paying</button>

@@ -6,6 +6,8 @@ import { useState } from "react";
 import { abandonRequest, getPocket, payRequest, spendable, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { LocalPrice } from "../../_ui/LocalPrice";
 import { friendlyError, PersonError } from "@/lib/person-error";
+import { isNoPocket, NoPocketError } from "@/lib/no-pocket";
+import { SetUpPocket } from "../../_ui/SetUpPocket";
 
 /** The pocket holds less than the payment: what it has, so the card can say what is missing. */
 class NotEnough extends Error {
@@ -54,7 +56,7 @@ export function DebtCard({ ledgerId, to, toName, owed, fits: fitsAtLoad, myPayin
     try {
       setStep("Unlocking your pocket…");
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
-      if (!pocket?.channelId || (await pocket.isClosed())) throw new PersonError("Open your pocket and add money first.");
+      if (!pocket?.channelId || (await pocket.isClosed())) throw new NoPocketError();
       // Checked before the payment is asked for: "not enough" never reaches the hub or the tab.
       const have = await spendable(pocket, "ckb");
       if (have < gross) throw new NotEnough(have);
@@ -116,7 +118,7 @@ export function DebtCard({ ledgerId, to, toName, owed, fits: fitsAtLoad, myPayin
       )}
       {myPaying && <span className="sub" data-testid="settle-wait">Your last payment in this tab is on its way. Pay is back once it lands; if it never left your pocket, it is cancelled within a minute.</span>}
       {step && <p className="hint" role="status" aria-live="polite" style={{ margin: 0 }}>{step}</p>}
-      {error && <div className="alert" role="alert">{error}</div>}
+      {error && (isNoPocket(error) ? <SetUpPocket back={`/settle/${ledgerId}`} label="Set up my pocket" /> : <div className="alert" role="alert">{error}</div>)}
       <button type="button" className="btn" disabled={Boolean(step) || myPaying || Boolean(refusal) || overRoom || fits === 0n || !gross} onClick={pay}>
         {gross ? `Pay ${formatCkb(gross)} CKB to ${toName}` : fits === 0n ? `Pay ${toName} later` : `Pay ${toName}`}
       </button>

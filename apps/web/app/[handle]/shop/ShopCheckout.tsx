@@ -11,11 +11,16 @@ import { LocalPrice } from "../../_ui/LocalPrice";
 import { LightningCheckout } from "../../_ui/LightningCheckout";
 import { belowLightningFloor, lightningFloorLine } from "../../_ui/lightningFloor";
 import { friendlyError, PersonError } from "@/lib/person-error";
+import { isNoPocket, NoPocketError } from "@/lib/no-pocket";
+import { SetUpPocket } from "../../_ui/SetUpPocket";
+import { useDraft } from "../../_ui/useDraft";
 
 type Option = { id: string; kind: "meetup" | "courier"; label: string; fee: string };
 type Props = {
   handle: string; name: string; blockId: string; title: string; description: string; photo: string | null; price: string; maxPerOrder: number; left: number | null;
-  delivery: Option[]; signedIn: boolean; isCreator: boolean; settings: PocketSettings; rpId: string;
+  delivery: Option[]; signedIn: boolean;
+  /** Signed in with a pocket somewhere: without one, setting it up is the main action (F-3). */
+  hasPocket?: boolean; isCreator: boolean; settings: PocketSettings; rpId: string;
   /** Units in someone's checkout that is not paid yet: back on sale if it isn't paid. */
   inCheckout?: number;
   /** What the price is in. */
@@ -27,12 +32,19 @@ type Props = {
 };
 
 /** Choose how many and how to get it, then pay from the pocket (F_Shop). */
-export function ShopCheckout({ asset, handle, name, blockId, title, description, photo, price, maxPerOrder, left, inCheckout = 0, delivery, signedIn, isCreator, settings, rpId, lightning = false, lightningMin = null }: Props) {
+export function ShopCheckout({ asset, handle, name, blockId, title, description, photo, price, maxPerOrder, left, inCheckout = 0, delivery, signedIn, hasPocket = true, isCreator, settings, rpId, lightning = false, lightningMin = null }: Props) {
   const router = useRouter();
   const most = Math.max(0, Math.min(maxPerOrder, left ?? maxPerOrder));
-  const [quantity, setQuantity] = useState(Math.min(1, most));
-  const [choice, setChoice] = useState(delivery[0]?.id ?? "");
-  const [note, setNote] = useState("");
+  const back = `/${handle}/shop?b=${blockId}`;
+  // How many, how to get it and the note or address are kept while the fan signs up or opens a
+  // pocket and comes back (ADR-171). Only in this tab's storage; the address never leaves the browser until paid.
+  const [draft, setDraft, clearDraft] = useDraft(`shop:${blockId}`, { quantity: "", choice: "", note: "" });
+  const quantity = Math.max(Math.min(1, most), Math.min(most, Number.parseInt(draft.quantity, 10) || 1));
+  const setQuantity = (q: number) => setDraft({ quantity: String(q) });
+  const choice = delivery.some((d) => d.id === draft.choice) ? draft.choice : delivery[0]?.id ?? "";
+  const setChoice = (c: string) => setDraft({ choice: c });
+  const note = draft.note;
+  const setNote = (n: string) => setDraft({ note: n });
   /** How the seller reaches a Lightning buyer, who has no account (QA area I F2). */
   const [contact, setContact] = useState("");
   const [step, setStep] = useState<string | null>(null);
@@ -66,7 +78,7 @@ export function ShopCheckout({ asset, handle, name, blockId, title, description,
     try {
       setStep("Unlocking your pocket…");
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
-      if (!pocket?.channelId || (await pocket.isClosed())) throw new PersonError("Open your pocket and add money first.");
+      if (!pocket?.channelId || (await pocket.isClosed())) throw new NoPocketError();
       const have = await spendable(pocket, asset);
       if (have < total) throw new PersonError(`Your pocket has ${formatAmount(have, asset)} ready; this needs ${formatAmount(total, asset)}. ${asset === "ckb" ? "Add money" : "Add RUSD"} first.`);
       setStep(`Paying ${fmt(total)}…`);
@@ -82,6 +94,7 @@ export function ShopCheckout({ asset, handle, name, blockId, title, description,
         abandonRequest(j.id);
         setStep(null); setFailed({ pocketNow: await pocketNow(pocket, asset) }); return;
       }
+      clearDraft();
       router.push(`/shop-orders/${j.orderId}`);
     } catch (e) {
       setStep(null);
@@ -125,11 +138,11 @@ export function ShopCheckout({ asset, handle, name, blockId, title, description,
             {delivery.map((d) => (
               <button key={d.id} type="button" role="radio" aria-checked={choice === d.id} className="choice press" disabled={Boolean(withLightning)} onClick={() => setChoice(d.id)}>
                 <span className="grow" style={{ textAlign: "left" }}><strong>{d.label}</strong>
-                  <span className="sub" style={{ display: "block" }}>{d.kind === "meetup" ? "Free · you agree a time together" : `Delivery ${fmt(BigInt(d.fee))}`}</span></span>
+                  <span className="sub" style={{ display: "block" }}>{d.kind === "meetup" ? `Free · suggest a time in your note to ${name}` : `Delivery ${fmt(BigInt(d.fee))}`}</span></span>
               </button>
             ))}
           </div>
-          <label className="form-field"><span>{needsAddress ? `Ship to (only ${name} sees this)` : `A note for ${name} (optional)`}</span>
+          <label className="form-field"><span>{needsAddress ? `Ship to, and anything else for ${name} (only ${name} sees this)` : option?.kind === "meetup" ? `When suits you, and any note for ${name} (optional)` : `A note for ${name} (optional)`}</span>
             <textarea rows={2} maxLength={DELIVERY_NOTE_MAX} value={note} readOnly={Boolean(withLightning)} onChange={(e) => setNote(e.target.value)} /></label>
           {lightning && (lnChosen || withLightning) && (
             <label className="form-field"><span>How {name} can reach you, since Lightning needs no account (only {name} sees this)</span>
@@ -142,15 +155,17 @@ export function ShopCheckout({ asset, handle, name, blockId, title, description,
             <div className="kv"><strong>You pay</strong><span><strong data-testid="shop-total">{fmt(total)}</strong><LocalPrice shannons={total} asset={asset} /></span></div>
           </div>
           {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
-          {error && <div className="alert" role="alert">{error}</div>}
+          {error && (isNoPocket(error) ? <SetUpPocket back={back} label="Set up my pocket" /> : <div className="alert" role="alert">{error}</div>)}
           {withLightning ? (
             <LightningCheckout name={name} what={`${title} × ${quantity}`} request={withLightning} onBack={() => setWithLightning(null)} onPaid={() => router.refresh()}
               paidExtra={<p className="lead" style={{ margin: 0 }} data-testid="ln-shop-next">{name} has your order{option?.kind === "courier" ? ", the address" : ""} and how to reach you, and gets in touch about {option?.kind === "courier" ? "sending it" : "meeting up"}. Keep the receipt: it proves you paid.</p>} />
           ) : isCreator ? <p className="hint">This is your own item.</p>
-            : !signedIn && !lightning ? <Link href={`/start?next=${encodeURIComponent(`/${handle}/shop?b=${blockId}`)}`} className="btn">Get a Tsunagu pocket to buy</Link>
+            : !signedIn && !lightning ? <div className="pay-bar"><Link href={`/start?next=${encodeURIComponent(back)}`} className="btn">Get a Tsunagu pocket to buy</Link></div>
+            : signedIn && !hasPocket && !lightning ? <div className="pay-bar"><SetUpPocket asButton back={back} label={`Set up my pocket to pay ${fmt(total)}`} /></div>
             : (
               <>
-                {signedIn && <button type="button" className="btn" disabled={Boolean(step) || quantity < 1} onClick={handlePay}>Pay {fmt(total)}</button>}
+                {signedIn && hasPocket && <div className="pay-bar"><button type="button" className="btn" disabled={Boolean(step) || quantity < 1} onClick={handlePay}>Pay {fmt(total)}</button></div>}
+                {signedIn && !hasPocket && <SetUpPocket asButton back={back} label={`Set up my pocket to pay ${fmt(total)}`} />}
                 {lightning && signedIn && <span className="ln-or" aria-hidden="true">or</span>}
                 {lightning && (
                   <button type="button" className="btn lightning" data-testid="pay-lightning" disabled={Boolean(step) || quantity < 1 || lnTooSmall} onClick={startLightning}>
@@ -158,7 +173,7 @@ export function ShopCheckout({ asset, handle, name, blockId, title, description,
                   </button>
                 )}
                 {lnTooSmall && lightningMin && <p className="hint" style={{ margin: 0 }} data-testid="ln-floor" data-min={lightningMin}>{lightningFloorLine(BigInt(lightningMin), asset)}</p>}
-                {lightning && <p className="hint" style={{ margin: 0 }}>From any Bitcoin Lightning wallet: no sign-up, no pocket.{!signedIn && <> Or <Link href={`/start?next=${encodeURIComponent(`/${handle}/shop?b=${blockId}`)}`}>get a pocket</Link> to pay in {asset === "rusd" ? "RUSD" : "CKB"}.</>}</p>}
+                {lightning && <p className="hint" style={{ margin: 0 }}>From any Bitcoin Lightning wallet: no sign-up, no pocket.{!signedIn && <> Or <Link href={`/start?next=${encodeURIComponent(back)}`}>get a pocket</Link> to pay in {asset === "rusd" ? "RUSD" : "CKB"}.</>}</p>}
               </>
             )}
         </>

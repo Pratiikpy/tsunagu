@@ -12,6 +12,9 @@ import { LocalTime } from "../../_ui/LocalTime";
 import { Svg } from "../../_ui/Svg";
 import { ICONS as JOIN } from "../../_boards/V3Join";
 import { friendlyError, PersonError } from "@/lib/person-error";
+import { isNoPocket, NoPocketError } from "@/lib/no-pocket";
+import { SetUpPocket } from "../../_ui/SetUpPocket";
+import { useDraft } from "../../_ui/useDraft";
 
 const CLOSE = JOIN[2];
 /** Held, paid when answered, comes back: the lock, check and return icons of the join sheet. */
@@ -20,16 +23,22 @@ const ASK = [JOIN[5], JOIN[6], JOIN[7]] as const;
 type Props = {
   handle: string; name: string; blockId: string; title: string; price: string; asset: AssetId; days: number;
   kind: RequestKind; sessionMinutes: number; slots: string[];
-  signedIn: boolean; isCreator: boolean; settings: PocketSettings; rpId: string;
+  signedIn: boolean;
+  /** Signed in with a pocket somewhere: without one, setting it up is the main action (F-3). */
+  hasPocket?: boolean; isCreator: boolean; settings: PocketSettings; rpId: string;
 };
 
 /**
  * Ask, then hold the price (F_Ask). The question is saved first; then the asker's pocket makes the
  * secret and holds the money against it. Nothing reaches the creator until she answers.
  */
-export function AskForm({ handle, name, blockId, title, price, asset, days, kind, sessionMinutes, slots, signedIn, isCreator, settings, rpId }: Props) {
+export function AskForm({ handle, name, blockId, title, price, asset, days, kind, sessionMinutes, slots, signedIn, hasPocket = true, isCreator, settings, rpId }: Props) {
   const router = useRouter();
-  const [question, setQuestion] = useState("");
+  // What the fan wrote is kept while they sign up or open a pocket and come back (ADR-171).
+  const [draft, setDraft, clearDraft] = useDraft(`ask:${blockId}`, { question: "" });
+  const question = draft.question;
+  const setQuestion = (q: string) => setDraft({ question: q });
+  const back = `/${handle}/ask?b=${blockId}`;
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** The hold didn't reach the creator (the hub read it as failed): the F_Failed screen. */
@@ -59,7 +68,7 @@ export function AskForm({ handle, name, blockId, title, price, asset, days, kind
     try {
       setStep("Unlocking your pocket…");
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
-      if (!pocket?.channelId || (await pocket.isClosed())) throw new PersonError("Open your pocket and add money first.");
+      if (!pocket?.channelId || (await pocket.isClosed())) throw new NoPocketError();
       // Held from the pocket's channel in the block's asset, which must have enough in it.
       const channel = payingChannel(pocket, asset);
       const have = (await pocket.channel(channel))?.state?.state_name === "ChannelReady" ? ((await pocket.balance(channel))?.spendable ?? 0n) : 0n;
@@ -81,6 +90,7 @@ export function AskForm({ handle, name, blockId, title, price, asset, days, kind
         return;
       }
       saved.current = null;
+      clearDraft();
       router.push(`/asks/${request.askId}`);
     } catch (e) {
       setStep(null);
@@ -125,9 +135,10 @@ export function AskForm({ handle, name, blockId, title, price, asset, days, kind
         </ol>
       </div>
       {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
-      {error && <div className="alert" role="alert">{error}</div>}
+      {error && (isNoPocket(error) ? <SetUpPocket back={back} label="Set up my pocket" /> : <div className="alert" role="alert">{error}</div>)}
       {isCreator ? <p className="hint">This is your own page.</p>
-        : !signedIn ? <Link href={`/start?next=${encodeURIComponent(`/${handle}/ask?b=${blockId}`)}`} className="btn">Get a Tsunagu pocket to {kind === "booking" ? "book" : kind === "commission" ? "request" : "ask"}</Link>
+        : signedIn && !hasPocket ? <SetUpPocket asButton back={back} label={`Set up my pocket to ${kind === "booking" ? "book" : kind === "commission" ? "request" : "ask"}`} />
+        : !signedIn ? <Link href={`/start?next=${encodeURIComponent(back)}`} className="btn">Get a Tsunagu pocket to {kind === "booking" ? "book" : kind === "commission" ? "request" : "ask"}</Link>
         : <button type="button" className="btn" disabled={Boolean(step) || !ready} onClick={handleAsk}><Svg svg={ASK[0]} />{words.button}</button>}
     </>
   );

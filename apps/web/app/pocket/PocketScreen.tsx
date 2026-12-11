@@ -39,6 +39,7 @@ const WALLET_CHOICES = [200n, 500n, 1000n].map((c) => c * 100_000_000n);
 const EXPECTED_RESERVE = 100n * 100_000_000n;
 const REFRESH_MS = 3000;
 const DUTIES_MS = 30_000;
+const CLOSED_CHECK_MS = 15_000;
 const STAMP: Record<ActivityRow["status"], string> = { paid: "Paid", held: "Held", waiting: "Waiting", refunded: "Returned", failed: "Failed" };
 
 /** A "+" only for money that came in: a failed or returned payment moved nothing (QA area H). */
@@ -135,7 +136,12 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel, lastK
     };
     void runDuties();
     const d = setInterval(() => { void runDuties(); }, DUTIES_MS);
-    return () => { clearInterval(t); clearInterval(d); };
+    // The pocket's own view can keep reading open after the hub force-closed it; the hub's record
+    // says the truth, so it is asked too, less often than the balance (audit 09 P1-1).
+    const c = setInterval(() => {
+      void pocket.isClosed().then((closed) => { if (closed) setPhase((p) => (p === "ready" ? "closed" : p)); }, () => undefined);
+    }, CLOSED_CHECK_MS);
+    return () => { clearInterval(t); clearInterval(d); clearInterval(c); };
   }, [phase]);
 
   async function refresh(pocket: Pocket) {

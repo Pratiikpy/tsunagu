@@ -8,10 +8,12 @@ import { NO_POCKET, setUpPocketHref } from "@/lib/no-pocket";
  */
 export function SetUpPocket({ back, label, asButton = false }: { back: string; label: string; asButton?: boolean }) {
   if (asButton) {
+    // The button stays one short line on a phone; what comes after ("to join for 8 CKB") goes in the line under it.
+    const then = label.replace(/^Set up my pocket/, "").trim();
     return (
       <>
-        <Link href={setUpPocketHref(back)} className="btn" data-testid="set-up-pocket">{label}</Link>
-        <p className="hint" style={{ marginTop: -2 }}>About a minute: your pocket opens, then you come straight back here with everything you typed.</p>
+        <Link href={setUpPocketHref(back)} className="btn" data-testid="set-up-pocket" aria-label={label}>Set up my pocket</Link>
+        <p className="hint" style={{ marginTop: -2 }}>About a minute: your pocket opens, then you come straight back{then ? ` ${then}` : " here"}, with everything you typed.</p>
       </>
     );
   }

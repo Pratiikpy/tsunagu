@@ -325,7 +325,7 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, hasPocket =
         {!full && <HoldCovers creatorName={view.creatorName} closes={closes} record={record} />}
         {full
           ? <Link href={pageHref} className="btn second">See {view.creatorName}&apos;s page</Link>
-          : <p className="hint" data-testid="join-total">Total {units} × {fmt(minShare)} = {fmt(price)}. {view.creatorName} is paid only if all {view.target} places are taken.</p>}
+          : <p className="hint" data-testid="join-total">Total {units} × {fmt(minShare)} = {fmt(price)}. {view.creatorName} is paid only if {view.target === 2 ? "both places are" : `all ${view.target} places are`} taken.</p>}
       </section>
     </div>
   );

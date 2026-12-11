@@ -1,5 +1,9 @@
 import "server-only";
+import { eq } from "drizzle-orm";
+import { campaigns } from "@tsunagu/db";
 import { invoiceBySlug } from "./invoices";
+import { resolveCampaignRef } from "./short-ref";
+import { db } from "./server";
 import { findCreator } from "../app/[handle]/data";
 
 /** What a sign-up or pocket set-up was started from, in words, so the way back can name it. */
@@ -42,7 +46,12 @@ export async function describeReturn(next: string | null): Promise<ReturnPlace |
   const creator = await findCreator(parts[0].toLowerCase());
   if (!creator) return null;
   const kind = parts[1] ? KIND[parts[1]] : undefined;
-  if (parts[1] === "order") return { creator: creator.name, what: `${creator.name}'s group order or goal`, verb: "join" };
+  if (parts[1] === "order" && parts[2]) {
+    // A group order or a goal: which one, so the way back names it.
+    const id = await resolveCampaignRef(creator.id, parts[2]).catch(() => null);
+    const [c] = id ? await db.select({ kind: campaigns.kind }).from(campaigns).where(eq(campaigns.id, id)) : [];
+    return c?.kind === "goal" ? { creator: creator.name, what: `${creator.name}'s goal`, verb: "hold a share" } : { creator: creator.name, what: `${creator.name}'s group order`, verb: "join" };
+  }
   return kind
     ? { creator: creator.name, what: `${creator.name}'s ${kind.what}`, verb: kind.verb }
     : { creator: creator.name, what: `${creator.name}'s page`, verb: "pay" };

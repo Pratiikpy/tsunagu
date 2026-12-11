@@ -107,6 +107,8 @@ export function buildJobs(deps: { db: NodePgDatabase<typeof schema>; gateway: Ga
     ...(deps.push ? [{ name: "notify.send", everyMs: MINUTE, run: async () => { const { sent, retrying, failed, muted } = await runNotifications(db, deps.push as Sender, new Date(), deps.onPushError); return { sent, retrying, failed, muted }; } }] : []),
     { name: "request.reconcile", everyMs: 30 * SECOND, run: () => payments.reconcileOpen({ all: false }) },
     { name: "request.reconcile-all", everyMs: 60 * MINUTE, run: () => payments.reconcileOpen({ all: true }) },
+    // Unpaid requests past their time: closed by the hub's word, their open invoice cancelled (audit 05, P2-1).
+    { name: "request.expire", everyMs: 5 * MINUTE, run: () => payments.expireLapsed() },
     { name: "tenant.sweep", everyMs: MINUTE, run: () => payments.sweepIdleTenants(deps.idleEvictMs) },
     // Group orders: fill, deadline and settlement are all recomputed from hub reads (LLD §5.2).
     { name: "campaign.reconcile", everyMs: MINUTE, run: () => payments.reconcileCampaigns() },

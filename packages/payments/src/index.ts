@@ -513,6 +513,55 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
       .where(and(eq(campaigns.id, campaignId), eq(campaigns.status, "settling"), isNull(campaigns.attestation), eq(campaigns.confirmedAt, confirmedAt)));
   }
 
+  /**
+   * Worker job `request.expire` (audit 05, P2-1): an unpaid request past its time is closed by the
+   * hub's own word, so abandoned checkouts stop piling up in the open states and stop holding an
+   * order in `closing`. Its invoice is read (it is gone, Expired, Cancelled, or still Open and then
+   * cancelled first, so nothing can land later); a payment still on its way is left alone, and so is
+   * any request the hub can't answer for now.
+   */
+  async function expireLapsed(opts: { marginMs?: number; limit?: number } = {}): Promise<{ checked: number; expired: number }> {
+    const cutoff = new Date(Date.now() - (opts.marginMs ?? 5 * 60_000));
+    const rows = await db.select().from(paymentRequests)
+      .where(and(eq(paymentRequests.status, "open"), lt(paymentRequests.expiresAt, cutoff)))
+      .orderBy(asc(paymentRequests.expiresAt)).limit(opts.limit ?? 200);
+    let expired = 0;
+    for (const req of rows) {
+      const outcome = await expireOne(req).catch((e: unknown) => { log("expire_failed", { id: req.id, error: String(e) }); return false; });
+      if (outcome) expired++;
+    }
+    return { checked: rows.length, expired };
+  }
+
+  async function expireOne(req: RequestRow): Promise<boolean> {
+    const now = (await reconcile(req.id).catch(() => null)) ?? req.status;
+    if (now !== "open") return false;
+    const [fresh] = await db.select().from(paymentRequests).where(eq(paymentRequests.id, req.id));
+    if (!fresh || fresh.status !== "open") return false;
+    const expire = (evidence: Record<string, unknown>) => db.transaction((tx) => moveRequest(tx, fresh, "expired", { actor: "reconciler", evidence }));
+    // Recorded but its invoice never made: nothing can pay it now (issueInvoice refuses this late).
+    if (!fresh.invoiceAddress) { await expire({ invoice: null, reason: "no invoice was made before it expired" }); return true; }
+    const payer = fresh.payerUserId ? await activePocket(fresh.payerUserId) : null;
+    if (payer?.tokenCiphertext) {
+      const payment = (await gateway.tenant("get_payment", [{ payment_hash: fresh.paymentHash }], tokens.decrypt(payer.tokenCiphertext)).catch(() => null)) as { status?: string } | null;
+      if (!isConnected(payer)) await putBackToSleep(payer);
+      if (payment?.status && payment.status !== "Failed") return false; // still on its way
+    }
+    const payee = fresh.payeePocketId ? await pocketById(fresh.payeePocketId) : await activePocket(fresh.payeeUserId);
+    if (!payee?.tokenCiphertext) return false;
+    const token = tokens.decrypt(payee.tokenCiphertext);
+    try {
+      const invoice = (await gateway.tenant("get_invoice", [{ payment_hash: fresh.paymentHash }], token).catch(() => null)) as { status?: string } | null;
+      if (!invoice?.status || invoice.status === "Received" || invoice.status === "Paid") return false; // unread, or landing: the reconciler decides
+      if (invoice.status === "Open") await gateway.tenant("cancel_invoice", [{ payment_hash: fresh.paymentHash }], token);
+      await expire({ invoice, cancelled: invoice.status === "Open" });
+      return true;
+    } finally {
+      // Reading or cancelling woke an away payee's runtime; put it back to sleep (T-16).
+      if (!isConnected(payee)) await putBackToSleep(payee);
+    }
+  }
+
   /** Worker job: every campaign that is not finished. */
   async function reconcileCampaigns(): Promise<{ checked: number; moved: number }> {
     const live = await db.select({ id: campaigns.id, status: campaigns.status }).from(campaigns)
@@ -601,7 +650,7 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
   }
 
   return { activePocket, pocketById, touchPocket, reconcile, servePaidCall, reconcileOpen, sweepIdleTenants, markEvicted, reconcileCampaign, reconcileCampaigns, abandonJoin, abandonUnpaid,
-    beginSettlement, recordAttestation, undoSettlement };
+    beginSettlement, recordAttestation, undoSettlement, expireLapsed };
 }
 
 export type Payments = ReturnType<typeof createPayments>;

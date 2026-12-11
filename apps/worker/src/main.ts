@@ -4,6 +4,7 @@ import { createGateway } from "@tsunagu/gateway";
 import { cchLightningPayer, createPayments, IDLE_EVICT_MS, tokenCipher } from "@tsunagu/payments";
 import { vapidSubject, webPushSender, type Sender } from "@tsunagu/notify";
 import { buildJobs } from "./jobs.js";
+import { becomeLeader } from "./leader.js";
 import { startJobs, type Logger } from "./schedule.js";
 
 function required(name: string): string {
@@ -35,12 +36,17 @@ const vapid = process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY && s
   : null;
 if (process.env.VAPID_PUBLIC_KEY && !subject) log("error", "notify.no_subject", { reason: "set VAPID_SUBJECT to an https: URL or mailto: address" });
 const push: Sender | null = vapid ? webPushSender(vapid) : null;
+// One worker at a time: a second replica waits here until the first stops (audit 05, P2-12).
+const leadership = await becomeLeader(pool, {
+  onWaiting: () => log("info", "worker.waiting_for_lock", {}),
+  onLost: (e) => { log("error", "worker.lock_lost", { error: e.message }); process.exit(1); },
+});
 const jobs = startJobs(buildJobs({ db, gateway, payments, idleEvictMs, push, onPushError: (e) => log("error", "notify.send_failed", { error: String((e as { body?: string }).body ?? e) }) }), log);
 log("info", "worker.started", { idleEvictMs, notifications: push !== null });
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
     log("info", "worker.stopping", { signal });
-    void jobs.stop().then(() => pool.end()).then(() => process.exit(0));
+    void jobs.stop().then(() => leadership.release()).then(() => pool.end()).then(() => process.exit(0));
   });
 }

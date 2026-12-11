@@ -290,6 +290,28 @@ describe("the reconciler reads due requests, oldest first, and backs off (P2-2)"
   });
 });
 
+describe("unpaid requests past their time are closed by the hub's word (P2-1)", () => {
+  test("an open invoice is cancelled and its request expires; one on its way is left; one never issued expires", async () => {
+    const h = hub();
+    const charges = createCharges({ db, gateway: h.gateway });
+    const payments = createPayments({ db, gateway: h.gateway, tokens });
+    const creator = await person("p21_maker");
+    const fan = await person("p21_fan");
+    await pool3(creator.id);
+    const abandoned = await charges.issueInvoice((await db.transaction((tx) => recordInstantCharge(tx, charge(creator, fan.id))))!, issue);
+    const onItsWay = await charges.issueInvoice((await db.transaction((tx) => recordInstantCharge(tx, charge(creator, fan.id))))!, issue);
+    const neverIssued = (await db.transaction((tx) => recordInstantCharge(tx, charge(creator, fan.id))))!;
+    const past = new Date(Date.now() - 3_600_000);
+    for (const id of [abandoned.id, onItsWay.id, neverIssued.id]) await db.update(paymentRequests).set({ expiresAt: past }).where(eq(paymentRequests.id, id));
+    h.payer.set(onItsWay.paymentHash, "Inflight");
+    await payments.expireLapsed();
+    expect((await requestById(abandoned.id)).status).toBe("expired");
+    expect(h.invoicesAtHub.get(abandoned.paymentHash)!.status).toBe("Cancelled");
+    expect((await requestById(onItsWay.id)).status).toBe("open");
+    expect((await requestById(neverIssued.id)).status).toBe("expired");
+  });
+});
+
 describe("a confirm that races the deadline never signs for a closing order (P1-4)", () => {
   async function filledOrder(handle: string, deadlineInMs: number) {
     const creator = await person(handle);

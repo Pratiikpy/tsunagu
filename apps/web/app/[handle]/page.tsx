@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { and, asc, eq } from "drizzle-orm";
-import { formatAmount, formatCkb, isFull, trackRecordLine, type Theme } from "@tsunagu/core";
+import { formatAmount, formatCkb, isFull, shopFromPrice, shopPricesVary, trackRecordLine, type Theme } from "@tsunagu/core";
 import { blocks as blockTable } from "@tsunagu/db";
 import { listAskBlocks, listBlocks } from "@/lib/blocks";
 import { listUnlockBlocks } from "@/lib/unlocks";
@@ -21,7 +21,7 @@ import { BLOCK_ICON } from "../_ui/kindIcons";
 import { findCreator, wallPage, wallTeaser } from "./data";
 import { ShareButton } from "./ShareButton";
 import { PriceTag } from "../_ui/PriceTag";
-import { creatorPriceOf } from "../_ui/creator-price";
+import { creatorLowestPriceOf, creatorPriceOf } from "../_ui/creator-price";
 import { LocalPrice } from "../_ui/LocalPrice";
 import { creatorMetadata } from "@/lib/page-previews";
 import { jsonLd, siteOrigin } from "@/lib/preview";
@@ -191,7 +191,9 @@ export default async function CreatorPage({ params }: Props) {
                 ? <img className="tile photo" src={`/api/images/${b.config.photo}`} alt="" width={40} height={40} />
                 : <span className="tile" style={{ background: "var(--yuzu-light)" }}><Svg svg={BLOCK_ICON.shop_item} /></span>}
               <span className="grow">{b.title}{b.config.description && <span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.description}</span>}</span>
-              <PriceTag shannons={b.config.price} asset={b.asset} local={creatorPriceOf(b.local, "price")} />
+              {b.config.variants.length > 0
+                ? <PriceTag shannons={shopFromPrice(b.config)} asset={b.asset} prefix={shopPricesVary(b.config) ? "from " : ""} local={creatorLowestPriceOf(b.local, "variants[].price")} />
+                : <PriceTag shannons={b.config.price} asset={b.asset} local={creatorPriceOf(b.local, "price")} />}
             </Link>
           ) })),
           ...unlocks.map((b): Placed => ({ id: b.id, node: (

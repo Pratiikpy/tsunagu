@@ -1,10 +1,11 @@
 import { and, eq } from "drizzle-orm";
-import { DELIVERY_NOTE_MAX, shopTotal } from "@tsunagu/core";
+import { DELIVERY_NOTE_MAX } from "@tsunagu/core";
 import { blocks, paymentRequests, shopOrders, users } from "@tsunagu/db";
 import { chargeContext, chargeErrorResponse, createInstantCharge, ensureInvoice, receivingPocket, retryOnRetiredSlot, sleepIfAway } from "@/lib/charge";
 import { db, jsonError, requireUser } from "@/lib/server";
 import { releaseStaleCheckouts, shopBlock, unitsInCheckout, unitsLeft, unitsTaken } from "@/lib/shop";
 import { priced, RatesUnavailableError } from "@/lib/local-pricing";
+import { quoteShop, recheckInTx, recordShopDetails, shopQuoteInput, ShopQuoteRefused, type ShopQuote } from "@/lib/shop-quote";
 
 /**
  * Buy a shop item (F_Shop). The block row is locked while stock is counted, so two buyers cannot
@@ -30,18 +31,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
   const block = await shopBlock((await params).blockId);
   if (!block || block.status !== "live") return jsonError(404, "This isn't for sale right now");
   if (block.userId === user.id) return jsonError(400, "You can't buy your own item");
-  const body = (await request.json().catch(() => null)) as { quantity?: unknown; deliveryId?: unknown; note?: unknown } | null;
-  const quantity = typeof body?.quantity === "number" ? body.quantity : NaN;
-  const deliveryId = typeof body?.deliveryId === "string" ? body.deliveryId : "";
+  const body = (await request.json().catch(() => null)) as { quantity?: unknown; deliveryId?: unknown; variantId?: unknown; code?: unknown; note?: unknown } | null;
+  const input = { ...shopQuoteInput(body), from: user.id };
+  const { quantity, deliveryId } = input;
   const note = typeof body?.note === "string" ? body.note.trim() : "";
-  let config;
-  try { config = await priced(block); } catch (e) {
+  // Choice, delivery and code are priced together at today's rate (ADR-220, ADR-221).
+  let quote: ShopQuote;
+  try { quote = await quoteShop(block, await priced(block), input); } catch (e) {
     if (e instanceof RatesUnavailableError) return jsonError(503, e.message);
+    if (e instanceof ShopQuoteRefused) return jsonError(e.status, e.message);
     throw e;
   }
-  const total = shopTotal(config, quantity, deliveryId);
+  const total = quote.total;
   const delivery = block.config.delivery.find((d) => d.id === deliveryId);
-  if (total === null || !delivery) return jsonError(400, `Choose how many (1 to ${block.config.maxPerOrder}) and how to get it`);
+  if (!delivery) return jsonError(400, `Choose how many (1 to ${block.config.maxPerOrder}) and how to get it`);
   if (note.length > DELIVERY_NOTE_MAX) return jsonError(400, `Keep the note under ${DELIVERY_NOTE_MAX + 1} characters`);
   if (delivery.kind === "courier" && note.length === 0) return jsonError(400, "Where should it be sent? Add the address in the note.");
   const [creator] = await db.select({ handle: users.handle, name: users.displayName }).from(users).where(eq(users.id, block.userId));
@@ -56,6 +59,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
         await tx.select({ id: blocks.id }).from(blocks).where(eq(blocks.id, block.id)).for("update");
         const left = unitsLeft(block.config, await unitsTaken(block.id, tx));
         if (left !== null && left < quantity) return { soldOut: left, inCheckout: await unitsInCheckout(block.id, tx) } as const;
+        const refused = await recheckInTx(tx, block, quote, quantity);
+        if (refused) return { refused } as const;
         const req = await createInstantCharge(tx, {
           payeeUserId: block.userId, payeePocket: creatorPocket, payerUserId: user.id, blockId: block.id, purpose: "shop_item", price: total, idempotencyKey: idem, asset: block.asset, context,
         });
@@ -64,12 +69,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
           blockId: block.id, buyerUserId: user.id, paymentRequestId: req.id, quantity,
           delivery: { id: delivery.id, kind: delivery.kind, label: delivery.label, fee: delivery.fee.toString() }, deliveryNote: note || null,
         }).returning({ id: shopOrders.id });
+        if (order) await recordShopDetails(tx, order.id, block.id, quote);
         return { req, orderId: order?.id };
       });
-      if (recorded === null || "soldOut" in recorded) return recorded;
-      return { req: await ensureInvoice(recorded.req, `${block.title} × ${quantity}`), orderId: recorded.orderId };
+      if (recorded === null || "soldOut" in recorded || "refused" in recorded) return recorded;
+      return { req: await ensureInvoice(recorded.req, `${block.title}${quote.line.variant ? ` (${quote.line.variant.label})` : ""} × ${quantity}`), orderId: recorded.orderId };
     });
     if (created === null) return jsonError(409, `${creator?.name || creator?.handle} needs to open Tsunagu before this can be bought`);
+    if ("refused" in created) return jsonError(409, created.refused ?? "This order can't be made right now.");
     if ("soldOut" in created) {
       // Units in someone's unpaid checkout are not sold: say so, and when they come back.
       const inCheckout = created.inCheckout ?? 0;
@@ -77,7 +84,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
       return jsonError(409, `${created.soldOut === 0 ? "Sold out for now." : `Only ${created.soldOut} left.`}${pending}`);
     }
     await sleepIfAway(creatorPocket);
-    return Response.json({ id: created.req.id, orderId: created.orderId, invoice: created.req.invoiceAddress, paymentHash: created.req.paymentHash, price: total.toString(), payAsset: created.req.assetId });
+    return Response.json({ id: created.req.id, orderId: created.orderId, invoice: created.req.invoiceAddress, paymentHash: created.req.paymentHash, price: total.toString(), listPrice: quote.listTotal.toString(), discount: quote.discount ? { code: quote.discount.code, off: quote.discount.off.toString() } : null, payAsset: created.req.assetId });
   } catch (e) {
     const answer = chargeErrorResponse(e, "shop_hub_error");
     if (answer) return answer;

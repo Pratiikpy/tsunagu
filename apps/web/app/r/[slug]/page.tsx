@@ -2,6 +2,7 @@ import { ogImagePath, previewMetadata } from "@/lib/preview";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { shopExtrasForRequest } from "@/lib/shop-quote";
 import { notFound } from "next/navigation";
 import { and, eq, ne } from "drizzle-orm";
 import { assetOf, formatAmount } from "@tsunagu/core";
@@ -93,6 +94,21 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
     ["Time", <LocalTime key="t" iso={new Date(s.paidAt).toISOString()} style="fullDateTime" />],
     ["Receipt no.", <code key="no" className="receipt-no">{slug}</code>],
   ];
+  // A shop order's choice and discount code (ADR-220, ADR-221). The code's name is shown only to the
+  // two people in the sale; anyone else reading the receipt sees that a code took the amount off.
+  const extras = s.purpose === "shop_item" ? await shopExtrasForRequest(r.paymentRequestId) : null;
+  if (extras) {
+    const at = rows.findIndex(([k]) => k === "Item") + 1;
+    const inSale = isPayer || viewer?.handle === r.payeeHandle;
+    const pricedIn = ln ? assetOf(ln.priceAsset) : asset;
+    const added: Array<[string, ReactNode]> = [];
+    if (extras.variantLabel) added.push(["Choice", <span key="v" data-testid="receipt-variant">{extras.variantLabel}</span>]);
+    if (extras.discountCode && extras.discountAmount && extras.listTotal) {
+      added.push(["Before discount", formatAmount(BigInt(extras.listTotal), pricedIn)]);
+      added.push([inSale ? `Code ${extras.discountCode}` : "Discount code", <span key="d" data-testid="receipt-discount">−{formatAmount(BigInt(extras.discountAmount), pricedIn)}</span>]);
+    }
+    rows.splice(at, 0, ...added);
+  }
   if (ln) rows.push(["From", r.payerLabel === "Someone" ? "A Lightning wallet" : r.payerLabel], ["To", payeeName],
     ["Time", <LocalTime key="t" iso={new Date(s.paidAt).toISOString()} style="fullDateTime" />], ["Receipt no.", <code key="no" className="receipt-no">{slug}</code>]);
   return (

@@ -1,6 +1,6 @@
 import "server-only";
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
-import { formatAmount } from "@tsunagu/core";
+import { formatAmount, shopFromPrice, shopPricesVary } from "@tsunagu/core";
 import { blocks, campaigns, mediaAssets } from "@tsunagu/db";
 import { listApiBlocks } from "./api-access";
 import { listAskBlocks, listBlocks } from "./blocks";
@@ -71,7 +71,7 @@ export async function builderBlocks(userId: string): Promise<BuilderBlock[]> {
     add({ id: b.id, type: "ask", title: b.title, status: b.status, kindLabel, detail: formatAmount(b.config.price, b.asset) });
   }
   for (const b of unlocks) add({ id: b.id, type: "unlock", title: b.title, status: b.status, kindLabel: "Unlock", detail: b.config.fileName ? formatAmount(b.config.price, b.asset) : "no file yet" });
-  for (const b of shop) add({ id: b.id, type: "shop_item", title: b.title, status: b.status, kindLabel: "Shop item", detail: formatAmount(b.config.price, b.asset) });
+  for (const b of shop) add({ id: b.id, type: "shop_item", title: b.title, status: b.status, kindLabel: "Shop item", detail: `${shopPricesVary(b.config) ? "from " : ""}${formatAmount(shopFromPrice(b.config), b.asset)}${b.config.variants.length > 0 ? ` · ${b.config.variants.length} choices` : ""}` });
   const members = await Promise.all(clubs.map((b) => memberCount(b.id)));
   clubs.forEach((b, i) => {
     const n = members[i] ?? 0;

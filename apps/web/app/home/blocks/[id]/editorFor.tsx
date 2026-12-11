@@ -7,6 +7,7 @@ import { mediaAssets } from "@tsunagu/db";
 import { db, pocketSettings, rp } from "@/lib/server";
 import { listUnlockBlocks } from "@/lib/unlocks";
 import { listShopBlocks, unitsTaken } from "@/lib/shop";
+import { variantUnitsTaken } from "@/lib/shop-quote";
 import { listMembershipBlocks, memberCount } from "@/lib/memberships";
 import { listMeteredBlocks } from "@/lib/metered";
 import { apiCounts, apiMonth, apiPayload, listApiBlocks } from "@/lib/api-access";
@@ -56,8 +57,10 @@ export async function editorFor(user: Owner, id: string): Promise<ReactNode | nu
   if (shop) {
     const c = shop.config;
     return <ShopEditor version={version} assetLocked={await assetLockReason(shop.id, shop.asset)} local={shop.local ?? null} asset={shop.asset} rusdAvailable={Boolean(pocketSettings.rusd)} id={shop.id} status={shop.status} title={shop.title} taken={await unitsTaken(shop.id)}
+      takenByVariant={Object.fromEntries(await Promise.all(c.variants.map(async (v) => [v.id, await variantUnitsTaken(shop.id, v.id)] as const)))}
       payUrl={`${rp.origin}/${user.handle}/shop?b=${await blockShortRef(user.id, shop.id)}`} embedUrl={`${rp.origin}/embed/${user.handle}/${shop.id}`}
-      config={{ price: c.price.toString(), stock: c.stock, description: c.description, maxPerOrder: c.maxPerOrder, photo: c.photo, delivery: c.delivery.map((d) => ({ ...d, fee: d.fee.toString() })) }} />;
+      config={{ price: c.price.toString(), stock: c.stock, description: c.description, maxPerOrder: c.maxPerOrder, photo: c.photo, delivery: c.delivery.map((d) => ({ ...d, fee: d.fee.toString() })),
+        variants: c.variants.map((v) => ({ id: v.id, label: v.label, price: v.price.toString(), stock: v.stock })) }} />;
   }
   const unlock = (await listUnlockBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
   if (unlock) {

@@ -1,6 +1,6 @@
 import "server-only";
 import { eq } from "drizzle-orm";
-import { DELIVERY_NOTE_MAX, formatAmount, shopTotal, tipAmountAllowed, TIP_MAX, TIP_MIN, validateMessage, type AssetId } from "@tsunagu/core";
+import { DELIVERY_NOTE_MAX, formatAmount, tipAmountAllowed, TIP_MAX, TIP_MIN, validateMessage, type AssetId } from "@tsunagu/core";
 import { blocks, invoices, messages, paymentRequests, shopOrders, users } from "@tsunagu/db";
 import { liveTipBlock } from "./blocks";
 import { receivingPocket } from "./charge";
@@ -10,6 +10,7 @@ import { priced, RatesUnavailableError } from "./local-pricing";
 import { db } from "./server";
 import { shopBlock, unitsInCheckout, unitsLeft, unitsTaken } from "./shop";
 import { unlockBlock } from "./unlocks";
+import { quoteShop, recheckInTx, recordShopDetails, shopQuoteInput, ShopQuoteRefused, variantUnitsTaken, type ShopQuote } from "./shop-quote";
 
 
 /** How long "how to reach you" may be on a Lightning shop order. */
@@ -75,11 +76,11 @@ async function tip(body: Body): Promise<Omit<LightningStart, "clientAddress">> {
 }
 
 /** One shop item, with how many and how it is delivered; stock is counted under the block's lock. */
-async function shop(body: Body): Promise<Omit<LightningStart, "clientAddress">> {
+async function shop(body: Body, clientAddress: string): Promise<Omit<LightningStart, "clientAddress">> {
   const block = await shopBlock(str(body.blockId));
   if (!block || block.status !== "live") return refuse(404, "This isn't for sale right now");
-  const quantity = typeof body.quantity === "number" ? body.quantity : NaN;
-  const deliveryId = str(body.deliveryId);
+  const input = { ...shopQuoteInput(body as Parameters<typeof shopQuoteInput>[0]), from: clientAddress };
+  const { quantity, deliveryId } = input;
   const contact = str(body.contact).trim();
   // A Lightning buyer has no account, so the only way the seller can reach them is what they give here (QA area I F2).
   if (contact.length < 3) refuse(400, "Add how the seller can reach you: an email, a Telegram name or a phone number.");
@@ -88,18 +89,29 @@ async function shop(body: Body): Promise<Omit<LightningStart, "clientAddress">> 
   const note = given ? `${given}
 Reach me: ${contact}` : `Reach me: ${contact}`;
   const config = await pricedOr503(block);
-  const total = shopTotal(config, quantity, deliveryId);
+  // Choice, delivery and code are priced the same way as a pocket checkout (ADR-220, ADR-221).
+  let quote: ShopQuote;
+  try { quote = await quoteShop(block, config, input); } catch (e) {
+    if (e instanceof ShopQuoteRefused) return refuse(e.status, e.message);
+    if (e instanceof RatesUnavailableError) return refuse(503, e.message);
+    throw e;
+  }
+  const total = quote.total;
   const delivery = block.config.delivery.find((d) => d.id === deliveryId);
-  if (total === null || !delivery) return refuse(400, `Choose how many (1 to ${block.config.maxPerOrder}) and how to get it`);
+  if (!delivery) return refuse(400, `Choose how many (1 to ${block.config.maxPerOrder}) and how to get it`);
   if (given.length > DELIVERY_NOTE_MAX) refuse(400, `Keep the note under ${DELIVERY_NOTE_MAX + 1} characters`);
   if (delivery.kind === "courier" && given.length === 0) refuse(400, "Where should it be sent? Add the address in the note.");
   // Checked first without a lock, so a sold-out item never takes one of the creator's Lightning hashes.
   const leftNow = unitsLeft(block.config, await unitsTaken(block.id));
   if (leftNow !== null && leftNow < quantity) refuse(409, leftNow === 0 ? "Sold out for now." : `Only ${leftNow} left.`);
+  if (quote.line.variant && quote.line.variant.stock !== null) {
+    const variantLeft = Math.max(0, quote.line.variant.stock - await variantUnitsTaken(block.id, quote.line.variant.id));
+    if (variantLeft < quantity) refuse(409, variantLeft === 0 ? `${quote.line.variant.label} is sold out for now.` : `Only ${variantLeft} left in ${quote.line.variant.label}.`);
+  }
   const { payee, pocket } = await payeeAndPocket(block.userId);
   return {
     payeeUserId: payee.id, payeePocket: pocket, blockId: block.id, purpose: "shop_item", priceAsset: block.asset, priceAmount: total,
-    description: `${block.title} × ${quantity} (Lightning)`,
+    description: `${block.title}${quote.line.variant ? ` (${quote.line.variant.label})` : ""} × ${quantity} (Lightning)`,
     async record(tx, requestId) {
       // Units in an unpaid Lightning checkout stay taken until its invoice expires (unitsTaken).
       await tx.select({ id: blocks.id }).from(blocks).where(eq(blocks.id, block.id)).for("update");
@@ -109,10 +121,13 @@ Reach me: ${contact}` : `Reach me: ${contact}`;
         const pending = inCheckout > 0 ? ` ${inCheckout === 1 ? "One more is" : `${inCheckout} more are`} in someone's checkout; if it isn't paid, it's back here later.` : "";
         throw new CheckoutRefused(409, `${left === 0 ? "Sold out for now." : `Only ${left} left.`}${pending}`);
       }
-      await tx.insert(shopOrders).values({
+      const refused = await recheckInTx(tx, block, quote, quantity);
+      if (refused) throw new CheckoutRefused(409, refused);
+      const [order] = await tx.insert(shopOrders).values({
         blockId: block.id, buyerUserId: null, paymentRequestId: requestId, quantity,
         delivery: { id: delivery.id, kind: delivery.kind, label: delivery.label, fee: delivery.fee.toString() }, deliveryNote: note || null,
-      });
+      }).returning({ id: shopOrders.id });
+      if (order) await recordShopDetails(tx, order.id, block.id, quote);
     },
   };
 }
@@ -152,13 +167,13 @@ async function bill(body: Body): Promise<Omit<LightningStart, "clientAddress">> 
   };
 }
 
-const KINDS: Record<LightningKind, (body: Body) => Promise<Omit<LightningStart, "clientAddress">>> = { tip, shop, unlock, invoice: bill };
+const KINDS: Record<LightningKind, (body: Body, clientAddress: string) => Promise<Omit<LightningStart, "clientAddress">>> = { tip, shop, unlock, invoice: bill };
 
 /** Validate what is being bought, then create its Lightning checkout. */
 export async function startLightningCheckout(body: Body, clientAddress: string): Promise<LightningCreated> {
   const kind = str(body.kind) as LightningKind;
   if (!(kind in KINDS)) refuse(400, "Lightning pays for treats, shop items, unlocks and bills. Group orders, goals and questions are paid in CKB or RUSD.");
-  const start = await KINDS[kind](body);
+  const start = await KINDS[kind](body, clientAddress);
   try {
     return await startLightning({ ...start, clientAddress });
   } catch (e) {

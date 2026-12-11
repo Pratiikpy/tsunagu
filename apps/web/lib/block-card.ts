@@ -1,10 +1,11 @@
 import "server-only";
-import { formatAmount } from "@tsunagu/core";
+import { formatAmount, shopFromPrice, shopPricesVary } from "@tsunagu/core";
 import { listAskBlocks, listBlocks } from "./blocks";
 import { listMembershipBlocks } from "./memberships";
 import { listMeteredBlocks } from "./metered";
 import { listUnlockBlocks } from "./unlocks";
 import { shopBlock, unitsLeft, unitsTaken } from "./shop";
+import { variantsLeft } from "./shop-quote";
 
 /**
  * One live block as a card outside the page: an embed on the creator's own website (ADR-193) or a
@@ -31,8 +32,13 @@ export async function blockCard(creatorId: string, blockId: string): Promise<Blo
   const shop = await shopBlock(blockId);
   if (shop && shop.userId === creatorId) {
     if (shop.status !== "live") return null;
-    const left = unitsLeft(shop.config, await unitsTaken(shop.id));
-    return { kind: "shop", id: shop.id, title: shop.title, label: "Shop item", price: formatAmount(shop.config.price, shop.asset),
+    // With choices, what is left is the sum of each choice's stock; any unlimited choice means no limit.
+    const perChoice = shop.config.variants.length > 0 ? Object.values(await variantsLeft(shop)) : null;
+    const left = perChoice
+      ? (perChoice.some((n) => n === null) ? null : perChoice.reduce<number>((a, n) => a + (n ?? 0), 0))
+      : unitsLeft(shop.config, await unitsTaken(shop.id));
+    const from = shopPricesVary(shop.config) ? "from " : "";
+    return { kind: "shop", id: shop.id, title: shop.title, label: "Shop item", price: `${from}${formatAmount(shopFromPrice(shop.config), shop.asset)}`,
       detail: left === null ? null : left === 0 ? "Sold out" : `${left} left`, action: left === 0 ? "See item" : "Buy on Tsunagu" };
   }
   const tip = (await listBlocks(creatorId, { liveOnly: true })).find((b) => b.id === blockId);

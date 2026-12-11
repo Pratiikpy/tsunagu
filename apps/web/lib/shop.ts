@@ -3,7 +3,7 @@ import type { LocalPricing } from "@tsunagu/core";
 import { localOf, todayPrices } from "./local-pricing";
 import { and, asc, desc, eq, gt, inArray, ne, or, sql } from "drizzle-orm";
 import { assetOf, shopConfigFromJson, type AssetId, type ShopConfig } from "@tsunagu/core";
-import { blocks, paymentRequests, shopOrders, users } from "@tsunagu/db";
+import { blocks, paymentRequests, shopOrderDetails, shopOrders, users } from "@tsunagu/db";
 import { db, payments } from "./server";
 
 export interface ShopBlockView { id: string; title: string; status: "draft" | "live" | "hidden"; config: ShopConfig; local?: LocalPricing | null; userId: string;
@@ -85,13 +85,18 @@ export interface ShopOrderView {
   /** The order's payment request, followed by the buyer's page while it is on its way. */
   requestId: string;
   buyerId: string | null; buyerName: string; creatorId: string; creatorHandle: string; creatorName: string;
+  /** The choice bought (ADR-220), or null for an item without choices. */
+  variantLabel: string | null;
+  /** The discount code used and what it took off, with the price before it (ADR-221); null without a code. */
+  discount: { code: string; off: string; listTotal: string } | null;
 }
 
 /** One order with its payment's state, recomputed from the hub first. */
 export async function shopOrderView(id: string): Promise<ShopOrderView | null> {
   if (!/^[0-9a-f-]{36}$/.test(id)) return null;
-  const [row] = await db.select({ o: shopOrders, b: blocks, r: paymentRequests }).from(shopOrders)
-    .innerJoin(blocks, eq(shopOrders.blockId, blocks.id)).innerJoin(paymentRequests, eq(shopOrders.paymentRequestId, paymentRequests.id)).where(eq(shopOrders.id, id));
+  const [row] = await db.select({ o: shopOrders, b: blocks, r: paymentRequests, x: shopOrderDetails }).from(shopOrders)
+    .innerJoin(blocks, eq(shopOrders.blockId, blocks.id)).innerJoin(paymentRequests, eq(shopOrders.paymentRequestId, paymentRequests.id))
+    .leftJoin(shopOrderDetails, eq(shopOrderDetails.orderId, shopOrders.id)).where(eq(shopOrders.id, id));
   if (!row) return null;
   const status = (await payments.reconcile(row.r.id).catch(() => row.r.status)) ?? row.r.status;
   const [creator] = await db.select({ handle: users.handle, name: users.displayName }).from(users).where(eq(users.id, row.b.userId));
@@ -105,6 +110,8 @@ export async function shopOrderView(id: string): Promise<ShopOrderView | null> {
     paidAt: status === "paid" ? (row.r.heldAt ?? row.r.updatedAt).toISOString() : null, total: (row.r.assetAmount + row.r.platformFee).toString(), assetId: assetOf(row.r.assetId),
     buyerId: row.o.buyerUserId, buyerName: buyer?.name || buyer?.handle || "Someone",
     creatorId: row.b.userId, creatorHandle: creator?.handle ?? "", creatorName: creator?.name || creator?.handle || "",
+    variantLabel: row.x?.variantLabel ?? null,
+    discount: row.x?.discountCode && row.x.discountAmount !== null ? { code: row.x.discountCode, off: row.x.discountAmount.toString(), listTotal: row.x.listTotal.toString() } : null,
   };
 }
 

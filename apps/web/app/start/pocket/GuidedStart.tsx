@@ -6,6 +6,7 @@ import {
 } from "@tsunagu/core";
 import type { Pocket } from "@tsunagu/pocket";
 import Link from "next/link";
+import { INSTANT_WAIT_WORDS } from "@/lib/away-copy";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { friendlyError, getPocket, openFunded, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { PersonError } from "@/lib/person-error";
@@ -41,7 +42,10 @@ const STEP_TITLE: Record<GuideStep, string> = { wallet: "Make your wallet", mone
 
 /** A step's name; on the dev chain there is no wallet to make, so the first step says so (visual audit P2 #17). */
 function stepTitle(step: GuideStep, view: GuideViewJson): string {
-  return step === "wallet" && view.network === "dev" ? "Your test wallet is ready" : STEP_TITLE[step];
+  // Named "ready" only once it is chosen: before that the step is to use it (creator audit P3-26).
+  if (step === "wallet" && view.network === "dev") return view.wallet ? "Your test wallet is ready" : "Use the test wallet";
+  if (step === "money" && view.wallet?.kind === "dev-funder") return "Test money";
+  return STEP_TITLE[step];
 }
 
 function stepDetail(step: GuideStep, view: GuideViewJson): string {
@@ -387,6 +391,10 @@ function PocketStep({ view, balance, busy, amount, setAmount, funding, settings,
             ))}
           </div>
         )}
+      </section>
+      <section className="card" data-testid="guide-away-note">
+        <span className="label">While Tsunagu is closed</span>
+        <p className="sub" style={{ margin: 0 }}>Your pocket lives on this phone, so it takes money while Tsunagu is open. A treat, sale or club month paid while it&apos;s closed waits {INSTANT_WAIT_WORDS} for you, then goes back to the fan. Turn on notifications, or set up a helper on a computer later to take them for you.</p>
       </section>
       {fromWallet && (funding.approval || !funding.wallet) && <WalletPanel funding={funding} settings={settings} amount={amount} />}
       {!funding.approval && (

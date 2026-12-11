@@ -8,6 +8,7 @@ import { isConnected } from "@tsunagu/payments";
 import { activePocket } from "@/lib/payments";
 import { currentUser, db } from "@/lib/server";
 import { SettingsHeader } from "../SettingsHeader";
+import { HELPER_RECEIVES, HOLDS_STAY_ON_PHONE } from "@/lib/away-copy";
 
 export const metadata: Metadata = { title: "New phone and helper" };
 export const dynamic = "force-dynamic";
@@ -45,7 +46,7 @@ export default async function DevicesPage() {
           <h2 id="helper-title" className="label" style={{ margin: 0 }}>Helper</h2>
           <p className="lead" style={{ margin: 0 }} data-testid="helper-status" data-state={helperState}>{helperState === "on" ? "On" : helperState === "off" ? "Set up, not running now" : "Not set up"}</p>
           {helperState === "off" && <p className="sub" style={{ margin: 0 }} data-testid="helper-off-hint">Open the helper page on that computer and leave it open: it is on only while that page is open.</p>}
-          <p className="sub" style={{ margin: 0 }}>A helper is a second pocket on a computer you leave on. While your phone is away, sales of unlocks, chapters and app access land there instead of waiting for you.</p>
+          <p className="sub" style={{ margin: 0 }}>A helper is a second pocket on a computer you leave on. While your phone is away, {HELPER_RECEIVES} land there instead of waiting for you. {HOLDS_STAY_ON_PHONE}</p>
           <Link href="/helper" className="btn second">{helper ? "Open the helper" : "Set up a helper"}</Link>
         </section>
       </main>

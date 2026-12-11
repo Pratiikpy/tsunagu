@@ -10,6 +10,7 @@ import { sealUnlockKeys } from "@/lib/unlock-client";
 import { PersonError } from "@/lib/person-error";
 import { useReportAwayWhenGone } from "@/lib/pocket-presence";
 import { EditHeader } from "../_ui/Scene";
+import { HELPER_RECEIVES, HOLDS_STAY_ON_PHONE } from "@/lib/away-copy";
 
 const DEV_FUNDING = 300n * 100_000_000n;
 /** The helper's pocket filled from the person's wallet: 100 CKB reserve plus a little. */
@@ -102,7 +103,8 @@ export function HelperScreen({ hasMain, hasHelper, settings, rpId }: Props) {
             <div className="card" style={{ gap: 6 }}>
               <strong>How it works</strong>
               <span className="sub">This computer gets a small helper pocket of its own, unlocked with your passkey. It only receives: your phone&apos;s pocket stays yours.</span>
-              <span className="sub">When your phone is open, sales go to it as usual. Unlocks and chapters you sell open for buyers here too.</span>
+              <span className="sub">When your phone is open, sales go to it as usual. While it is away, the helper takes {HELPER_RECEIVES}, so none of them waits or goes back. Unlocks and chapters you sell open for buyers here too.</span>
+              <span className="sub">{HOLDS_STAY_ON_PHONE}</span>
             </div>
             {!settings.devChain && (phase !== "working" || funding.approval) && <WalletPanel funding={funding} settings={settings} amount={HELPER_WALLET_FUNDING} />}
             {phase === "working" && <p className="hint" role="status" aria-live="polite">{step}</p>}

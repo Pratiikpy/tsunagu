@@ -102,7 +102,7 @@ export function AcceptScreen({ items: current, serverNow, settings, rpId }: Prop
             <button type="button" className="btn accept-btn" disabled={busy} onClick={() => { setAccepted(current); void accept(); }} data-testid="accept-all"><Svg svg={KEY} />{items.length === 1 ? `Accept ${total}` : `Accept all ${total}`}</button>
           </>
         )}
-        <Link href="/helper" className="see-all accept-helper">Sell unlocks while you sleep: set up a helper</Link>
+        <Link href="/helper" className="see-all accept-helper">Get paid while your phone is off: set up a helper</Link>
       </div>
     </>
   );

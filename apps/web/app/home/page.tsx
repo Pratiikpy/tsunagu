@@ -1,6 +1,7 @@
 import { signInPath } from "@/lib/sign-in";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { INSTANT_WAIT_WORDS } from "@/lib/away-copy";
 import { redirect } from "next/navigation";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { avatarOf, formatAmount, formatTotals, isZeroTotals, savedTimeZone, sumByAsset, themeOf } from "@tsunagu/core";
@@ -194,7 +195,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <OverlayLink handle={user.handle} />
         <div className="note-row" style={{ background: "var(--fuji-light)", alignItems: "flex-start" }}>
           <Svg svg={HOME[8]} />
-          <p>When someone pays while your app is closed, it waits for you. Open the app within its time limit to accept it, or it goes back to them by itself.</p>
+          <p data-testid="away-note">A treat, sale or club month paid while Tsunagu is closed waits {INSTANT_WAIT_WORDS} for you to open it, then goes back to the fan. Turn on notifications, or <Link href="/helper">set up a helper</Link> to take them while you&apos;re away.</p>
         </div>
         <div className="home-foot"><SignOut /></div>
       </main>

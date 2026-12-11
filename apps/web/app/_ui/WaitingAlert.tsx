@@ -38,11 +38,17 @@ export async function WaitingAlert({ userId, read, onlyGoingBackSoon = false }: 
     // A screen with its own waiting card (Money, V3Money) shows only the going-back-soon alert.
     if (waiting.length === 0 || onlyGoingBackSoon) return null;
     const total = formatTotals(sumByAsset(waiting.map((w) => ({ assetId: w.assetId, amount: BigInt(w.amount) }))));
+    // The deadline is the hub's own (never guessed); without one, say only that it goes back.
+    const deadlines = waiting.map((w) => (w.returnsAt ? Date.parse(w.returnsAt) : NaN)).filter(Number.isFinite);
+    const first = deadlines.length ? Math.min(...deadlines) : null;
+    const when = first === null ? "before it goes back" : `within ${durationText(Math.max(0, first - now))}`;
     return (
       <section aria-label="Waiting for you" className="card waiting-card" data-testid="money-waiting">
         <div className="waiting-card-head">
           <span className="tile" style={{ background: "var(--yuzu)" }}><Svg svg={MONEY[0]} /></span>
-          <p><strong>{waiting.length} {waiting.length === 1 ? "payment is" : "payments are"} waiting for you.</strong> Accept {waiting.length === 1 ? "it" : "them"} before {waiting.length === 1 ? "it goes" : "they go"} back.</p>
+          <p data-testid="waiting-deadline"><strong>{waiting.length} {waiting.length === 1 ? "payment is" : "payments are"} waiting for you.</strong> {first === null
+            ? <>Accept {waiting.length === 1 ? "it" : "them"} before {waiting.length === 1 ? "it goes" : "they go"} back.</>
+            : <>Accept {waiting.length === 1 ? "it" : "the first"} {when}, or it goes back to the sender by itself.</>}</p>
         </div>
         <Link href="/money/waiting" className="btn" style={{ height: 52 }} data-testid="see-waiting">Accept {total}</Link>
       </section>

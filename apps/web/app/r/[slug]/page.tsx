@@ -89,8 +89,12 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
           <div className="hanko" aria-label="Paid"><span className="display">Paid</span><span lang="ja">支払済</span></div>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}><Svg svg={RECEIPT[3]} /><span className="ticket-kicker">Tsunagu receipt <span lang="ja">領収書</span></span></div>
           <p className="ticket-sub">{isPayer && !ln ? "You paid" : `${payeeName} received`}</p>
-          <h1 className="display ticket-amount" data-testid="receipt-amount">{formatAmount(isPayer && !ln ? total : BigInt(s.amount), asset)}</h1>
-          {isPayer && !ln && <p className="ticket-sub" data-testid="receipt-payee-got">{payeeName} received {formatAmount(BigInt(s.amount), asset)} after Tsunagu&apos;s fee</p>}
+          {isPayer && !ln
+            ? <>
+              <h1 className="display ticket-amount" data-testid="receipt-paid">{formatAmount(total, asset)}</h1>
+              <p className="ticket-sub">{payeeName} received <span data-testid="receipt-amount">{formatAmount(BigInt(s.amount), asset)}</span> after Tsunagu&apos;s fee</p>
+            </>
+            : <h1 className="display ticket-amount" data-testid="receipt-amount">{formatAmount(BigInt(s.amount), asset)}</h1>}
           {/* CKB's worth moves, so its rate at the time is named; RUSD is pegged to the dollar. */}
           {quote && asset === "wbtc"
             ? <p className="ticket-sub" data-testid="receipt-local"><LocalPrice shannons={BigInt(s.amount)} rates={quote} asset={asset} prefix="Worth " /> when paid, at {quote.source}&apos;s rate. Paid in Bitcoin over Lightning; received as wBTC.</p>

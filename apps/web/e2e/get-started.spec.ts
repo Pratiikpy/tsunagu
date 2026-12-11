@@ -197,7 +197,7 @@ test.describe("get started (PLAN 10.2)", () => {
     await openPocket(page);
     await hasPocketRow(handle);
     // The back link goes where she came from.
-    await expect(page.getByRole("link", { name: "Back to where I was" })).toHaveAttribute("href", `/${handle}`);
+    await expect(page.getByTestId("guide-return")).toHaveAttribute("href", `/${handle}`);
 
     // The browser logs each refused request this test made; nothing else may be logged.
     const refused = (s: string) => new RegExp(`^ge: Failed to load resource: the server responded with a status of ${s}`);

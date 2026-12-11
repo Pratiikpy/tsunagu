@@ -62,7 +62,8 @@ test("a paid unlock's receipt is kept on chain, opened by its holder, given away
   await expect(creator.page).toHaveURL(/\/home\/blocks\/[0-9a-f-]{36}$/, { timeout: 60_000 });
   await creator.page.getByLabel("File fans unlock").setInputFiles({ name: "keepsake-notes.txt", mimeType: "text/plain", buffer: plain });
   await creator.page.getByLabel("Title").fill("Studio notes");
-  await creator.page.getByLabel("Price (CKB)").fill("3");
+  // A keepsake is offered only where its lock is no more than the price (ADR-174): ~303 CKB here.
+  await creator.page.getByLabel("Price (CKB)").fill("320");
   await creator.page.getByRole("button", { name: "Save and put it on my page" }).click();
   await expect(creator.page.getByTestId("home-unlock-block")).toContainText("Live", { timeout: 180_000 });
   await creator.page.goto("/pocket");
@@ -73,7 +74,7 @@ test("a paid unlock's receipt is kept on chain, opened by its holder, given away
   const fan = await person(await browser.newContext(info.project.use), "kb", errors);
   await fan.page.goto(`/${creator.handle}`);
   await fan.page.getByTestId("unlock-block").click();
-  await fan.page.getByRole("button", { name: "Unlock for 3 CKB" }).click();
+  await fan.page.getByRole("button", { name: "Unlock for 320 CKB" }).click();
   await expect(fan.page.getByTestId("unlock-opened").or(fan.page.locator(".alert"))).toBeVisible({ timeout: 300_000 });
   await expect(fan.page.locator(".alert")).toHaveCount(0);
   await fan.page.reload();
@@ -231,7 +232,8 @@ test("a club month kept on chain shows its holder a member pass, and a tip recei
   await creator.page.getByRole("button", { name: /^Membership/ }).click();
   await expect(creator.page).toHaveURL(/\/home\/blocks\/[0-9a-f-]{36}$/, { timeout: 60_000 });
   await creator.page.getByLabel("Club name").fill("Keepsake club");
-  await creator.page.getByLabel("Monthly price (CKB)").fill("3");
+  // At least the ~307 CKB this keepsake locks (ADR-174).
+  await creator.page.getByLabel("Monthly price (CKB)").fill("320");
   await creator.page.getByLabel("Perk 1").fill("A members-only sheet each month");
   await creator.page.getByRole("button", { name: "Save and put it on my page" }).click();
   await expect(creator.page.getByTestId("home-club-block")).toContainText("Live", { timeout: 60_000 });
@@ -242,7 +244,7 @@ test("a club month kept on chain shows its holder a member pass, and a tip recei
   const fan = await person(await browser.newContext(info.project.use), "kf", errors);
   await fan.page.goto(`/${creator.handle}`);
   await fan.page.getByTestId("club-block").click();
-  await fan.page.getByRole("button", { name: "Join for 3 CKB" }).click();
+  await fan.page.getByRole("button", { name: "Join for 320 CKB" }).click();
   await expect(fan.page.locator(".alert, [data-testid='club'][data-state='active']").first()).toBeVisible({ timeout: 300_000 });
   await expect(fan.page.locator(".alert")).toHaveCount(0);
   const slugOf = async () => (await query<{ slug: string }>("select r.public_slug as slug from receipts r join payment_requests p on p.id = r.payment_request_id join users u on u.id = p.payer_user_id where u.handle = $1 and p.purpose = 'membership'", [fan.handle]))[0]?.slug;

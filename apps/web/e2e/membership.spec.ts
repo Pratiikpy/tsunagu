@@ -70,7 +70,7 @@ test("a membership is joined, renewed only by approval, and stopped with perks t
   expect(renewed.current_period_end.getTime()).toBeGreaterThan(firstEnd.getTime());
 
   // Stopping keeps the perks until the month ends; after it ends the membership has lapsed.
-  await fan.page.getByRole("button", { name: "Stop renewing" }).click();
+  await fan.page.getByTestId("club-stop").click();
   await expect(fan.page.getByTestId("club")).toHaveAttribute("data-state", "cancelled");
   await expect(fan.page.getByTestId("club-period")).toContainText("Your perks last until");
   // QA area C, finding 8: a stopped member is never charged again for the month already paid.
@@ -83,7 +83,7 @@ test("a membership is joined, renewed only by approval, and stopped with perks t
   await expect(fan.page.getByTestId("club")).toHaveAttribute("data-state", "active", { timeout: 30_000 });
   expect(Number((await db.query("select count(*) from payment_requests where block_id = $1", [blockId])).rows[0].count)).toBe(requestsBefore);
   expect(await gained()).toBe(594_000_000n);
-  await fan.page.getByRole("button", { name: "Stop renewing" }).click();
+  await fan.page.getByTestId("club-stop").click();
   await expect(fan.page.getByTestId("club")).toHaveAttribute("data-state", "cancelled");
   await db.query("update memberships set current_period_end = now() - interval '1 day' where block_id = $1", [blockId]);
   await fan.page.reload();

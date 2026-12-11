@@ -29,3 +29,17 @@
 .player-track { grid-area: track; height: 10px; border-radius: 999px; border: var(--outline); background: var(--washi); overflow: hidden; }
 .player-fill { display: block; height: 100%; background: var(--sakura); transition: width .25s linear; }
 @media (prefers-reduced-motion: reduce) { .player-fill { transition: none; } }
+
+/* On a desktop the status seal sits at the content column's edge, beside its title, not at the
+   window's edge far from it (fan audit F-32). --gutter is the frame's own (shell.css). */
+@media (min-width: 900px) {
+  .creator-frame > .phone .scene-seal .hanko { right: calc(var(--gutter) + 8px); }
+}
+
+/* The fill proof, collapsed until asked for (fan audit F-33). */
+.proof-details { display: flex; flex-direction: column; }
+.proof-details > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.proof-details > summary::-webkit-details-marker { display: none; }
+.proof-details > summary::after { content: "+"; font-weight: 900; font-size: 18px; }
+.proof-details[open] > summary::after { content: "−"; }
+.proof-details[open] > summary { margin-bottom: 8px; }

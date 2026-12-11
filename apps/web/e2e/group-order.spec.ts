@@ -104,6 +104,7 @@ test("a group order fills with three pockets and settles: the oracle signs, the 
   // Anyone can check the fill proof in their own browser (ADR-5).
   const stranger = await (await browser.newContext(info.project.use)).newPage();
   await stranger.goto(`/${creator.handle}/order/${id}`);
+  await stranger.getByText("Check it filled, yourself").click();
   await stranger.getByRole("button", { name: "Check the proof" }).click();
   await expect(stranger.getByTestId("proof-result")).toHaveAttribute("data-ok", "true", { timeout: 60_000 });
   await expect(stranger.getByTestId("proof-result")).toContainText("3 payments held of 3 needed");
@@ -117,6 +118,7 @@ test("a group order fills with three pockets and settles: the oracle signs, the 
     await route.fulfill({ response: res, json: body });
   });
   await stranger.reload();
+  await stranger.getByText("Check it filled, yourself").click();
   await stranger.getByRole("button", { name: "Check the proof" }).click();
   await expect(stranger.getByTestId("proof-result")).toHaveAttribute("data-ok", "false", { timeout: 60_000 });
   await stop();

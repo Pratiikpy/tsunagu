@@ -20,12 +20,13 @@ const subscribe = (onChange: () => void) => {
 
 const TILE: Record<BuilderBlock["type"], string> = {
   group_order: "var(--sakura-light)", goal: "var(--fuji-light)", tip: "var(--yuzu-light)", unlock: "var(--fuji-light)", metered: "var(--matcha-light)",
-  shop_item: "var(--matcha-light)", membership: "var(--yuzu-light)", ask: "var(--matcha-light)", api_access: "var(--drop)",
+  shop_item: "var(--matcha-light)", membership: "var(--yuzu-light)", ask: "var(--matcha-light)", api_access: "var(--drop)", link: "var(--washi-deep)",
 };
 const SUBTITLE: Record<BuilderBlock["type"], string> = {
   group_order: "Charges only if enough people join", goal: "Charges only if the goal is reached", tip: "Fans send what they like, with a note",
   unlock: "Opens the moment it's paid", metered: "Paid chapter by chapter, stop any time", shop_item: "Sold with stock and delivery",
   membership: "Members approve each month", ask: "Paid only when you deliver in time", api_access: "Apps and AI agents pay per request",
+  link: "Opens one of your other pages",
 };
 
 function sealOf(b: BuilderBlock): { en: string; ja: string } {

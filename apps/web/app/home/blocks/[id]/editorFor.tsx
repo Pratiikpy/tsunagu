@@ -20,6 +20,8 @@ import { MeteredEditor } from "./MeteredEditor";
 import { ApiEditor } from "./ApiEditor";
 import { blockShortRef } from "@/lib/short-ref";
 import { TipEditor } from "./TipEditor";
+import { LinkEditor } from "./LinkEditor";
+import { listLinkBlocks } from "@/lib/links";
 import { BlockShareProvider, type BlockShareLinks } from "./BlockShare";
 import { ClubManage } from "./ClubManage";
 import { memberList, postsFor } from "@/lib/club-posts";
@@ -74,6 +76,8 @@ export async function editorFor(user: Owner, id: string): Promise<ReactNode | nu
       kind: ask.config.kind, sessionMinutes: ask.config.sessionMinutes, slots: ask.config.slots.filter((s) => Date.parse(s) > Date.now()),
     }} />);
   }
+  const link = (await listLinkBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
+  if (link) return <LinkEditor version={version} id={link.id} status={link.status} title={link.title} url={link.config.url} icon={link.config.icon} />;
   const block = (await listBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
   if (!block) return null;
   return withShare(await shareLinks(user, block, "treat"), (

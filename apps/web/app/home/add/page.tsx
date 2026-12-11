@@ -9,6 +9,7 @@ import { Svg } from "../../_ui/Svg";
 import { SceneImg, tileVar } from "../../_ui/SceneArt";
 import { BLOCK_ICON } from "../../_ui/kindIcons";
 import { AddAsk } from "./AddAsk";
+import { AddLink } from "./AddLink";
 import { AddTipJar } from "./AddTipJar";
 import { AddUnlock } from "./AddUnlock";
 import { AddShop } from "./AddShop";
@@ -47,6 +48,7 @@ export default async function AddBlockPage() {
         <AddUnlock icon={BLOCK_ICON.unlock} plus={ADD[4]} />
         <AddClub icon={BLOCK_ICON.membership} plus={ADD[4]} />
         <AddAsk icon={BLOCK_ICON.ask} plus={ADD[4]} settings={pocketSettings} rpId={rp.id} />
+        <AddLink icon={BLOCK_ICON.link} plus={ADD[4]} />
         <Link href="/home/goals/new" className="kind-row press">
           <span className="tile" style={{ background: "var(--fuji-light)" }}><Svg svg={BLOCK_ICON.goal} /></span>
           <span className="grow"><strong>Funding goal</strong><span className="sub">Everyone is charged only if the goal is reached.</span></span>

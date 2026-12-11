@@ -1,5 +1,5 @@
 import { and, eq, ne } from "drizzle-orm";
-import { localPricingFromJson, apiAccessConfigFromJson, apiAccessConfigToJson, validateApiAccessConfig, meteredConfigFromJson, meteredConfigToJson, validateMeteredConfig, membershipConfigFromJson, membershipConfigToJson, validateMembershipConfig, shopConfigFromJson, shopConfigToJson, validateShopConfig, askConfigFromJson, askConfigToJson, tipConfigFromJson, tipConfigToJson, unlockConfigFromJson, unlockConfigToJson, validateAskConfig, validateBlockTitle, validateTipConfig, validateUnlockConfig, imageIdOf } from "@tsunagu/core";
+import { linkConfigFromJson, linkConfigToJson, safeLinkUrl, validateLinkConfig, localPricingFromJson, apiAccessConfigFromJson, apiAccessConfigToJson, validateApiAccessConfig, meteredConfigFromJson, meteredConfigToJson, validateMeteredConfig, membershipConfigFromJson, membershipConfigToJson, validateMembershipConfig, shopConfigFromJson, shopConfigToJson, validateShopConfig, askConfigFromJson, askConfigToJson, tipConfigFromJson, tipConfigToJson, unlockConfigFromJson, unlockConfigToJson, validateAskConfig, validateBlockTitle, validateTipConfig, validateUnlockConfig, imageIdOf } from "@tsunagu/core";
 import { blocks, images } from "@tsunagu/db";
 import { apiPayload, apiServesNothing } from "@/lib/api-access";
 import { assetLockReason } from "@/lib/blocks";
@@ -48,7 +48,18 @@ export async function PATCH(request: Request, { params }: Params) {
     patch.title = body.title.trim();
   }
   if (body.config !== undefined) {
-    if (block.type === "api_access") {
+    if (block.type === "link") {
+      // A plain link (ADR-222): the address is put in its normal form here, so what is stored is what was checked.
+      const sent = linkConfigFromJson(body.config);
+      const priced = (body.config as { local?: unknown }).local;
+      if (!sent || (priced !== undefined && priced !== null)) return jsonError(400, "Those settings could not be read");
+      const safe = safeLinkUrl(sent.url);
+      if ("refusal" in safe) return jsonError(400, safe.refusal);
+      const config = { url: safe.url, icon: sent.icon };
+      const check = validateLinkConfig(config);
+      if (!check.ok) return jsonError(400, check.reason);
+      patch.config = linkConfigToJson(config);
+    } else if (block.type === "api_access") {
       const config = apiAccessConfigFromJson(body.config);
       if (!config) return jsonError(400, "Those settings could not be read");
       const check = validateApiAccessConfig(config, sym);

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { and, asc, eq } from "drizzle-orm";
-import { formatAmount, formatCkb, isFull, shopFromPrice, shopPricesVary, trackRecordLine, type Theme } from "@tsunagu/core";
+import { formatAmount, formatCkb, isFull, linkHost, shopFromPrice, shopPricesVary, trackRecordLine, type Theme } from "@tsunagu/core";
 import { blocks as blockTable } from "@tsunagu/db";
 import { listAskBlocks, listBlocks } from "@/lib/blocks";
 import { listUnlockBlocks } from "@/lib/unlocks";
@@ -26,6 +26,8 @@ import { LocalPrice } from "../_ui/LocalPrice";
 import { creatorMetadata } from "@/lib/page-previews";
 import { jsonLd, siteOrigin } from "@/lib/preview";
 import { trackRecord } from "@/lib/join-details";
+import { listLinkBlocks } from "@/lib/links";
+import { LINK_ICON } from "../_ui/linkIcons";
 
 type Props = { params: Promise<{ handle: string }> };
 
@@ -60,14 +62,14 @@ export default async function CreatorPage({ params }: Props) {
   const c = await findCreator((await params).handle);
   if (!c) notFound();
   const [blocks, askBlocks, unlocks, shop, clubs, wall, orderIds] = await Promise.all([listBlocks(c.id, { liveOnly: true }), listAskBlocks(c.id, { liveOnly: true }), listUnlockBlocks(c.id, { liveOnly: true }), listShopBlocks(c.id, { liveOnly: true }), listMembershipBlocks(c.id, { liveOnly: true }), wallTeaser(c.id), liveCampaignIds(c.id)]);
-  const [stories, recentNotes, order] = await Promise.all([listMeteredBlocks(c.id, { liveOnly: true }), wallPage(c.id, null),
+  const [stories, links, recentNotes, order] = await Promise.all([listMeteredBlocks(c.id, { liveOnly: true }), listLinkBlocks(c.id, { liveOnly: true }), wallPage(c.id, null),
     db.select({ id: blockTable.id }).from(blockTable).where(and(eq(blockTable.userId, c.id), eq(blockTable.status, "live"))).orderBy(asc(blockTable.position), asc(blockTable.createdAt))]);
   // Every block in the one order the creator set in her builder, whatever its kind.
   const rank = new Map(order.map((b, i) => [b.id, i]));
   const deskNotes = recentNotes.slice(0, DESK_WALL_NOTES);
   // Each question is its own one-person hold; those are private, not cards on the page.
   const orders = (await Promise.all(orderIds.map((id) => campaignView(id)))).filter((o): o is NonNullable<typeof o> => o !== null && o.kind !== "ask");
-  const empty = blocks.length === 0 && orders.length === 0 && askBlocks.length === 0 && unlocks.length === 0 && shop.length === 0 && clubs.length === 0 && stories.length === 0;
+  const empty = blocks.length === 0 && orders.length === 0 && askBlocks.length === 0 && unlocks.length === 0 && shop.length === 0 && clubs.length === 0 && stories.length === 0 && links.length === 0;
   // Her record as an organizer, from real rows only (ADR-192); nothing for someone who never ran one.
   const record = trackRecordLine(await trackRecord(c.id));
   // Structured data: whose page this is, so search engines show the person (ADR-197).
@@ -224,6 +226,14 @@ export default async function CreatorPage({ params }: Props) {
               </Link>
             ) };
           }),
+          // A plain link (ADR-222): opens her other page in a new tab, with its site named, never a payment.
+          ...links.map((b): Placed => ({ id: b.id, node: (
+            <a key={b.id} href={b.config.url} target="_blank" rel="noopener noreferrer nofollow ugc" className="block-row press" data-testid="link-block" data-block-id={b.id}>
+              <span className="tile" style={{ background: "var(--washi-deep)" }}><Svg svg={LINK_ICON[b.config.icon ?? "link"]} /></span>
+              <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>{linkHost(b.config.url)}</span></span>
+              <span aria-hidden="true" className="display" style={{ fontSize: 18 }}>↗</span><span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          ) })),
           ].sort((x, y) => (rank.get(x.id) ?? 0) - (rank.get(y.id) ?? 0)).map((x) => x.node)
         )}
       </main>

@@ -1,6 +1,7 @@
 import type { EarningKind } from "@tsunagu/core";
 import { ICONS as DB } from "../_boards/S_DeskBuilder";
 import { ICONS as LD } from "../_boards/V3Landing";
+import { LINK_ICON } from "./linkIcons";
 
 /**
  * One line icon per kind of block, each kind its own (a goal's star, a story's film, a club's badge,
@@ -17,6 +18,7 @@ export const BLOCK_ICON = {
   membership: LD[29] as string,
   ask: DB[20] as string,
   api_access: LD[40] as string,
+  link: LINK_ICON.link,
 } as const;
 
 export type BlockKind = keyof typeof BLOCK_ICON;

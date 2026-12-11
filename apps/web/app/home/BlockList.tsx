@@ -14,13 +14,13 @@ export type BlockRow = Pick<BuilderBlock, "id" | "type" | "title" | "status" | "
 
 const TILE: Record<BlockRow["type"], string> = {
   group_order: "var(--sakura-light)", goal: "var(--fuji-light)", tip: "var(--sakura-light)", unlock: "var(--fuji-light)", metered: "var(--matcha-light)",
-  shop_item: "var(--yuzu-light)", membership: "var(--yuzu-light)", ask: "var(--matcha-light)", api_access: "var(--drop)",
+  shop_item: "var(--yuzu-light)", membership: "var(--yuzu-light)", ask: "var(--matcha-light)", api_access: "var(--drop)", link: "var(--washi-deep)",
 };
 
 /** Each kind's row keeps the test id its own list had, so every flow finds its block the same way. */
 const TEST_ID: Record<BlockRow["type"], string> = {
   tip: "home-tip-block", ask: "home-ask-block", unlock: "home-unlock-block", shop_item: "home-shop-block", membership: "home-club-block",
-  metered: "home-story-block", api_access: "home-api-block", group_order: "home-order", goal: "home-order",
+  metered: "home-story-block", api_access: "home-api-block", group_order: "home-order", goal: "home-order", link: "home-link-block",
 };
 
 const PHASE = { open: "Open", full: "Full", settling: "Charging", returning: "Returning" } as const;

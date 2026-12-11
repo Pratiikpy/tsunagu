@@ -1,6 +1,6 @@
 import "server-only";
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
-import { formatAmount, shopFromPrice, shopPricesVary } from "@tsunagu/core";
+import { formatAmount, linkHost, shopFromPrice, shopPricesVary } from "@tsunagu/core";
 import { blocks, campaigns, mediaAssets } from "@tsunagu/db";
 import { listApiBlocks } from "./api-access";
 import { listAskBlocks, listBlocks } from "./blocks";
@@ -9,13 +9,14 @@ import { listMembershipBlocks, memberCount } from "./memberships";
 import { listMeteredBlocks } from "./metered";
 import { listShopBlocks } from "./shop";
 import { listUnlockBlocks } from "./unlocks";
+import { listLinkBlocks } from "./links";
 import { db } from "./server";
 import { isPristineDraft } from "./block-draft";
 
 /** Campaign states that are still on the page (a finished order or goal has left it). */
 const RUNNING = ["open", "filled", "settling", "partial", "closing"] as const;
 
-export type BuilderKind = "tip" | "shop_item" | "unlock" | "metered" | "membership" | "ask" | "api_access" | "group_order" | "goal";
+export type BuilderKind = "tip" | "shop_item" | "unlock" | "metered" | "membership" | "ask" | "api_access" | "group_order" | "goal" | "link";
 
 export interface BuilderBlock {
   id: string;
@@ -53,9 +54,9 @@ export async function builderBlocks(userId: string): Promise<BuilderBlock[]> {
   const ids = await pageBlockIds(userId);
   if (ids.length === 0) return [];
   const opts = { liveOnly: false };
-  const [tips, asks, unlocks, shop, clubs, stories, apis, camps] = await Promise.all([
+  const [tips, asks, unlocks, shop, clubs, stories, apis, links, camps] = await Promise.all([
     listBlocks(userId, opts), listAskBlocks(userId, opts), listUnlockBlocks(userId, opts), listShopBlocks(userId, opts),
-    listMembershipBlocks(userId, opts), listMeteredBlocks(userId, opts), listApiBlocks(userId, opts),
+    listMembershipBlocks(userId, opts), listMeteredBlocks(userId, opts), listApiBlocks(userId, opts), listLinkBlocks(userId, opts),
     db.select({ id: campaigns.id, blockId: campaigns.blockId }).from(campaigns).innerJoin(blocks, eq(campaigns.blockId, blocks.id))
       .where(and(eq(blocks.userId, userId), inArray(campaigns.kind, ["group_order", "goal"]), inArray(campaigns.status, [...RUNNING]))),
   ]);
@@ -79,6 +80,7 @@ export async function builderBlocks(userId: string): Promise<BuilderBlock[]> {
   });
   for (const b of stories) add({ id: b.id, type: "metered", title: b.title, status: b.status, kindLabel: "Pay as you go", detail: `${formatAmount(b.config.pricePerChapter, b.asset)} a chapter` });
   for (const b of apis) add({ id: b.id, type: "api_access", title: b.title, status: b.status, kindLabel: "Access for apps", detail: `${formatAmount(b.config.pricePerRequest, b.asset)} a request`, appsOnly: true });
+  for (const b of links) add({ id: b.id, type: "link", title: b.title, status: b.status, kindLabel: "Link", detail: b.config.url ? linkHost(b.config.url) : "no address yet" });
   const views = await Promise.all(camps.map((c) => campaignView(c.id)));
   for (const v of views) {
     if (!v || (v.kind !== "group_order" && v.kind !== "goal")) continue;

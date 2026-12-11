@@ -34,6 +34,7 @@ import { OverlayLink } from "./OverlayLink";
 import { NotifyCard } from "../_ui/NotifyCard";
 import { WaitingAlert } from "../_ui/WaitingAlert";
 import { SignOut } from "./SignOut";
+import { FanHome } from "./FanHome";
 import { needsYou } from "@/lib/needs-you";
 import { NeedsYou } from "./NeedsYou";
 import { LocalTime } from "../_ui/LocalTime";
@@ -79,7 +80,8 @@ async function builderEditor(user: { id: string; handle: string | null; displayN
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ block?: string; saved?: string }> }) {
   const user = await currentUser();
   if (!user) redirect(await signInPath());
-  if (!user.handle) redirect("/start");
+  // A fan (no page of their own, ADR-170) gets their own home: purchases, holds, pocket.
+  if (!user.handle) return <FanHome user={user} />;
   // Every block on her page, in its order: the phone's list and the desktop builder show the same.
   const [pocket, pocketState, earnedRows, [profile], deskBlocks, resumeNote] = await Promise.all([
     activePocket(user.id),

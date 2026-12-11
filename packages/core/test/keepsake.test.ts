@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   decodeKeepsakeContent, encodeKeepsakeContent, keepsakeCapacity, keepsakeChallengeMessage, keepsakeChallengeProblem,
-  keepsakeItemDescriptor, keepsakeReceiptProblem, KEEPSAKE_CONTENT_TYPE, parseKeepsakeChallenge, sha256Hex, sporeOccupiedBytes,
+  keepsakeItemDescriptor, keepsakeProportionate, keepsakeReceiptProblem, paidInShannons, KEEPSAKE_CONTENT_TYPE, parseKeepsakeChallenge, sha256Hex, sporeOccupiedBytes,
   type KeepsakeReceipt,
 } from "../src/keepsake.js";
 
@@ -104,5 +104,33 @@ describe("keepsake holder challenge", () => {
     expect(keepsakeChallengeProblem("hello", issued, before)).toMatch(/isn't a keepsake challenge/);
     const other = keepsakeChallengeMessage({ ...c, sporeId: `0x${"22".repeat(32)}` });
     expect(keepsakeChallengeProblem(other, { ...issued, message: other }, before)).toMatch(/another keepsake/);
+  });
+});
+
+describe("keepsake proportionality (ADR-174)", () => {
+  const ckb = (n: number) => BigInt(n) * 100_000_000n;
+  it("refuses a 303 CKB lock for a 3 CKB unlock", () => {
+    expect(keepsakeProportionate(ckb(303), ckb(3))).toBe(false);
+  });
+  it("offers it when the price covers the lock", () => {
+    expect(keepsakeProportionate(ckb(303), ckb(303))).toBe(true);
+    expect(keepsakeProportionate(ckb(303), ckb(3000))).toBe(true);
+  });
+  it("never offers it without a price in CKB", () => {
+    expect(keepsakeProportionate(ckb(1), null)).toBe(false);
+  });
+  it("converts RUSD at the dollar's CKB rate", () => {
+    // $5 at $0.0015 a CKB is 3,333.33… CKB.
+    const paid = paidInShannons(500_000_000n, "rusd", { usdPerCkb: 0.0015, usdPerBtc: null });
+    expect(paid).toBe(333_333_333_333n);
+  });
+  it("converts wBTC sats through both rates", () => {
+    // 10,000 sats at $100,000 a bitcoin is $10, at $0.002 a CKB is 5,000 CKB.
+    expect(paidInShannons(10_000n, "wbtc", { usdPerCkb: 0.002, usdPerBtc: 100_000 })).toBe(ckb(5000));
+  });
+  it("gives null without the rates it needs", () => {
+    expect(paidInShannons(1n, "rusd", { usdPerCkb: null, usdPerBtc: null })).toBeNull();
+    expect(paidInShannons(1n, "wbtc", { usdPerCkb: 0.002, usdPerBtc: null })).toBeNull();
+    expect(paidInShannons(7n, "ckb", { usdPerCkb: null, usdPerBtc: null })).toBe(7n);
   });
 });

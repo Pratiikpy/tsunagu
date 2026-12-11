@@ -32,7 +32,7 @@ export async function recentActivity(userId: string, limit = 20): Promise<Activi
   const rows = await db.select({
     id: paymentRequests.id, purpose: paymentRequests.purpose, status: paymentRequests.status,
     asset: paymentRequests.assetId, amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee, at: paymentRequests.updatedAt,
-    payeeId: paymentRequests.payeeUserId, payeeHandle: payee.handle, payerHandle: payer.handle, payerName: payer.displayName,
+    payeeId: paymentRequests.payeeUserId, payeeHandle: payee.handle, payeeName: payee.displayName, payerHandle: payer.handle, payerName: payer.displayName,
     receipt: receipts.publicSlug, item: blocks.title,
   }).from(paymentRequests)
     .innerJoin(payee, eq(payee.id, paymentRequests.payeeUserId))
@@ -44,12 +44,13 @@ export async function recentActivity(userId: string, limit = 20): Promise<Activi
   return rows.map((r) => {
     const incoming = r.payeeId === userId;
     const kind = PURPOSE[r.purpose] ?? "Payment";
-    const who = incoming ? (r.payerName || r.payerHandle || "Someone") : (r.payeeHandle ?? "a creator");
+    // People by the name they chose, never a raw handle (fan audit F-11).
+    const who = incoming ? (r.payerName || r.payerHandle || "Someone") : (r.payeeName || r.payeeHandle || "a creator");
     return {
       id: r.id,
-      title: incoming ? `${kind} from ${who}` : `${kind} to ${who}`,
-      // The item's own name when there is one ("Club month · Sticker club"), else the kind.
-      detail: r.item && r.item !== kind ? `${kind} · ${r.item}` : kind,
+      // What it was first, so the row reads on a phone ("Washi tape set"), then who and what kind.
+      title: r.item && r.item !== kind ? r.item : kind,
+      detail: `${kind} ${incoming ? "from" : "to"} ${who}`,
       amount: (incoming ? r.amount : -(r.amount + r.fee)).toString(),
       asset: assetOf(r.asset),
       status: r.status as ActivityRow["status"],

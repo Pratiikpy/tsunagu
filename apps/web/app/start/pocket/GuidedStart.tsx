@@ -28,7 +28,11 @@ export type GuideViewJson = {
   exchanges?: { status: Record<string, ExchangeLive>; checkedAt: string | null } | null;
 };
 
-type Props = { initial: GuideViewJson; settings: PocketSettings; rpId: string; next: string | null; lightningHref: string | null };
+type Props = { initial: GuideViewJson; settings: PocketSettings; rpId: string; next: string | null; lightningHref: string | null;
+  /** Where `next` is, in words ("Mika's treat") and what the person was doing there ("send a treat"), when it could be named. */
+  place?: { what: string; verb: string } | null;
+  /** A fan (no page of their own, ADR-170): the pocket is what they pay from, not where they are paid. */
+  fan?: boolean };
 
 /** The dev funder fills a pocket with this (as on the pocket screen). */
 const DEV_FUNDING = 500n * SHANNONS_PER_CKB;
@@ -48,10 +52,10 @@ function stepTitle(step: GuideStep, view: GuideViewJson): string {
   return STEP_TITLE[step];
 }
 
-function stepDetail(step: GuideStep, view: GuideViewJson): string {
+function stepDetail(step: GuideStep, view: GuideViewJson, fan = false): string {
   if (step === "wallet") return view.network === "dev" ? "The test wallet stands in on this test network" : "Where your money waits before your pocket";
   if (step === "money") return view.network === "testnet" ? "Free test money, one tap" : view.network === "dev" ? "Test money for trying things out" : "Buy a little CKB";
-  return "Where people pay you, straight to you";
+  return fan ? "Where you pay from, with your passkey" : "Where people pay you, straight to you";
 }
 
 async function getView(exchanges: boolean): Promise<GuideViewJson> {
@@ -72,7 +76,7 @@ function noteFailure(step: "wallet" | "pocket", reason: string): void {
 }
 
 /** The guided start (PLAN 10.2): three steps, each saved on the server as it is done. */
-export function GuidedStart({ initial, settings, rpId, next, lightningHref }: Props) {
+export function GuidedStart({ initial, settings, rpId, next, lightningHref, place = null, fan = false }: Props) {
   const [view, setView] = useState<GuideViewJson>(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -201,7 +205,7 @@ export function GuidedStart({ initial, settings, rpId, next, lightningHref }: Pr
       <header className="pocket-scene">
         <img src="/art/boardfpocket-1.svg" alt="" />
         <img src="/art/boardfpocket-2.svg" alt="" />
-        <Link href="/home" aria-label="Back home" className="round-btn press top-left"><Svg svg={POCKET[0]} /></Link>
+        <Link href={next ?? "/home"} aria-label={next ? (place ? `Back to ${place.what}` : "Back to where you were") : "Back home"} className="round-btn press top-left"><Svg svg={POCKET[0]} /></Link>
         <span lang="ja" aria-hidden="true" className="tate-tag display">はじめの一歩</span>
       </header>
       <main className="pocket-body guide-body">
@@ -215,7 +219,7 @@ export function GuidedStart({ initial, settings, rpId, next, lightningHref }: Pr
                 <span className="num" aria-hidden="true">{s.state === "done" ? "✓" : i + 1}</span>
                 <span className="grow">
                   <strong>{stepTitle(s.step, view)}</strong>
-                  <span className="sub">{s.state === "done" ? doneNote(s.step, view, balance) : stepDetail(s.step, view)}</span>
+                  <span className="sub">{s.state === "done" ? doneNote(s.step, view, balance) : stepDetail(s.step, view, fan)}</span>
                 </span>
                 <span className="sr-only">{s.state === "done" ? "Done" : s.state === "current" ? "You are here" : "Not yet"}</span>
               </div>
@@ -234,9 +238,11 @@ export function GuidedStart({ initial, settings, rpId, next, lightningHref }: Pr
         {position === "done" && (
           <section className="card guide-done" data-testid="guide-done" aria-live="polite">
             <span className="label">You&apos;re ready</span>
-            <p className="lead">People can pay you now, and you can pay anyone on Tsunagu. Money lands in your pocket straight away, and only your key can move it.</p>
-            <Link href="/pocket" className="btn">Go to my pocket</Link>
-            {next ? <Link href={next} className="btn second">Back to where I was</Link> : <Link href="/home" className="btn second">Back home</Link>}
+            <p className="lead">{fan ? "You can pay anyone on Tsunagu now, and only your passkey can move your money." : "People can pay you now, and you can pay anyone on Tsunagu. Money lands in your pocket straight away, and only your key can move it."}</p>
+            {/* Back to exactly where they were, with what they typed still there (ADR-171). */}
+            {next
+              ? <><Link href={next} className="btn" data-testid="guide-return">{place ? `Back to ${place.what}` : "Back to where I was"}</Link><Link href="/pocket" className="btn second">Go to my pocket</Link></>
+              : <><Link href="/pocket" className="btn">Go to my pocket</Link><Link href="/home" className="btn second">Back home</Link></>}
           </section>
         )}
 
@@ -383,8 +389,8 @@ function PocketStep({ view, balance, busy, amount, setAmount, funding, settings,
         <span className="label">Your pocket</span>
         <p className="lead">
           {fromWallet
-            ? "Choose how much goes in. About 100 CKB of it stays set aside while the pocket is open, and comes back to your wallet when you close it."
-            : `Tsunagu's test money fills it with ${formatCkb(DEV_FUNDING)} CKB. About 100 CKB of that stays set aside while it's open.`}
+            ? "Choose how much goes in. About 100 CKB of it is a deposit the network keeps while your pocket is open, so you can spend the rest; the deposit comes back to your wallet when you close it."
+            : `Tsunagu's test money fills it with ${formatCkb(DEV_FUNDING)} CKB. About 100 CKB of it is a deposit the network keeps while your pocket is open, so you can spend about ${formatCkb(DEV_FUNDING - 100n * SHANNONS_PER_CKB)} CKB; the deposit comes back when you close it.`}
         </p>
         {fromWallet && !busy && (
           <div role="group" aria-label="Fill my pocket with" className="amount-grid three">

@@ -61,7 +61,7 @@ test("three friends settle a tab: debts simplify and a real payment clears one e
   const before = BigInt((await hubChannel(youChannel))!.remote_balance);
   // The button names exactly what leaves mika's pocket: the 14 CKB plus Tsunagu's 1%, which mika covers.
   await expect(mika.page.getByTestId("settle-breakdown")).toContainText("gets the full 14 CKB. You pay 14.14141414 CKB");
-  await mika.page.getByRole("button", { name: /^Pay 14\.14141414 CKB to / }).click();
+  await mika.page.getByRole("button", { name: /^Pay .* 14 CKB \+ 1% fee$/ }).click();
   await expect(mika.page.locator(".alert, [data-testid='settlement'][data-status='paid']").first()).toBeVisible({ timeout: 300_000 });
   await expect(mika.page.locator(".alert")).toHaveCount(0);
   await expect(mika.page.getByTestId("my-balance")).toHaveAttribute("data-balance", "0", { timeout: 60_000 });
@@ -91,7 +91,7 @@ test("three friends settle a tab: debts simplify and a real payment clears one e
   await expect(ren.page.locator("[data-testid='settlement'][data-status='paying']")).toHaveCount(0);
   await expect(ren.page.getByTestId("settlement")).toHaveCount(1); // mika's payment only
   await expect(ren.page.getByTestId("settle-wait")).toHaveCount(0);
-  await expect(ren.page.getByRole("button", { name: /^Pay 2\.02020202 CKB to / })).toBeEnabled();
+  await expect(ren.page.getByRole("button", { name: /^Pay .* 2 CKB \+ 1% fee$/ })).toBeEnabled();
   expect((await db.query("select status from payment_requests where id = $1", [started.rows[0].id])).rows[0].status).toBe("failed");
   await ren.page.screenshot({ path: `e2e-shots/${info.project.name}-53c-settle-unsent-cleared.png`, fullPage: true });
   await db.end();

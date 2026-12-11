@@ -128,6 +128,8 @@ test("a fan whose pledge does not open is refunded with a proof; the others are 
   for (const label of ["p", "r", "s"]) fans.push(await person(await browser.newContext(info.project.use), label, errors));
   for (const [i, f] of fans.entries()) {
     await f.page.goto(`/${creator.handle}/order/${id}`);
+    // The dev-only hook is set once the page has hydrated: wait for it rather than racing it (harness).
+    if (i === 2) await f.page.waitForFunction(() => typeof (window as unknown as { __tsunaguJoinDishonestly?: unknown }).__tsunaguJoinDishonestly === "function");
     if (i === 2) await f.page.evaluate(() => (window as unknown as { __tsunaguJoinDishonestly: () => Promise<void> }).__tsunaguJoinDishonestly());
     else await f.page.getByRole("button", { name: /Hold .* CKB and join/ }).click();
     await expect(f.page.getByTestId("order-held")).toBeVisible({ timeout: 300_000 });
@@ -144,6 +146,7 @@ test("a fan whose pledge does not open is refunded with a proof; the others are 
   // A paid fan is not told everyone was charged, and the public proof shows it filled (M-4).
   await fans[0]!.page.goto(`/${creator.handle}/order/${id}`);
   await expect(fans[0]!.page.getByTestId("order-held-line")).toContainText("anyone not charged got their money back");
+  await fans[0]!.page.getByText("Check it filled, yourself").click();
   await fans[0]!.page.getByRole("button", { name: "Check the proof" }).click();
   await expect(fans[0]!.page.getByTestId("proof-result")).toHaveAttribute("data-ok", "true", { timeout: 60_000 });
   await expect(fans[0]!.page.getByTestId("proof-result")).toContainText("3 payments held of 3 needed when it was confirmed. 1 of them couldn't be taken");

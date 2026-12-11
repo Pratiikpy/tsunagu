@@ -10,6 +10,7 @@ import {
 } from "@/lib/keepsake-client";
 import { friendlyError, PersonError } from "@/lib/person-error";
 import { LocalTime } from "../../_ui/LocalTime";
+import { LocalPrice } from "../../_ui/LocalPrice";
 
 type Props = { slug: string; initial: KeepsakeView; walletKinds: KeepsakeWalletKind[]; itemName: string };
 
@@ -163,12 +164,12 @@ export function Keepsake({ slug, initial, walletKinds, itemName }: Props) {
       <section className="keepsake" data-testid="keepsake-card" data-state="offer" aria-labelledby="keepsake-title">
         <div className="keepsake-head">
           <span className="keepsake-seal" aria-hidden="true">刻</span>
-          <div><h2 id="keepsake-title" className="display">Keep it on chain</h2><span className="keepsake-sub">A keepsake of your {itemName}, in your own wallet</span></div>
+          <div><h2 id="keepsake-title" className="display">Keep it on chain</h2><span className="keepsake-sub">Optional: a collector&apos;s keepsake of your {itemName}</span></div>
         </div>
         {!open ? (
           <>
             <p>It stays yours even if Tsunagu goes away, and you can give it to someone. {HOLDER_PROMISE[kind]}</p>
-            <p className="keepsake-cost" data-testid="keepsake-estimate">Locks about <strong>{ckb(view.estimate ?? "0")}</strong> from your wallet. All of it comes back if you melt it.</p>
+            <p className="keepsake-cost" data-testid="keepsake-estimate">It needs a deposit of about <strong>{ckb(view.estimate ?? "0")}</strong><LocalPrice shannons={view.estimate ?? "0"} /> from a CKB wallet of your own (not your Tsunagu pocket). The deposit stays with the keepsake, and all of it comes back if you ever melt it, which removes the keepsake from the chain. You don&apos;t need it: your purchase and this receipt are yours either way.</p>
             <button type="button" className="btn second" data-testid="keepsake-keep" onClick={() => setOpen(true)}>Keep it on chain</button>
           </>
         ) : !plan ? (
@@ -182,7 +183,7 @@ export function Keepsake({ slug, initial, walletKinds, itemName }: Props) {
             {walletLine}
             <div className="keepsake-lock" data-testid="keepsake-locks" data-shannons={plan.capacity}>
               <span>Locks in your wallet</span><strong>{ckb(plan.capacity)}</strong>
-              <span>Back when you melt it</span><strong>All {ckb(plan.capacity)}</strong>
+              <span>Back when you melt it (remove it from the chain)</span><strong>All {ckb(plan.capacity)}</strong>
               <span>Network fee</span><strong>Under 0.001 CKB</strong>
             </div>
             <p className="keepsake-fine">The keepsake holds this receipt&apos;s record and the payment&apos;s hash, never the {kind === "unlock" ? "file" : "item"} itself. Tsunagu signs it as genuine because this payment is paid{kind === "unlock" ? <>, and keeps this purchase&apos;s key so whoever holds it can open the file</> : null}.</p>

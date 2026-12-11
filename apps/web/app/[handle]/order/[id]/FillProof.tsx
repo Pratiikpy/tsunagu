@@ -27,9 +27,10 @@ export function FillProof({ campaignId, asset = "ckb" }: { campaignId: string; a
 
   const mark = (ok: boolean) => <span className={`pill ${ok ? "ok" : ""}`} style={{ fontSize: 11 }}>{ok ? "Checked" : "Failed"}</span>;
   return (
-    <section className="card" style={{ gap: 8 }} aria-labelledby="proof-title" data-testid="fill-proof">
-      <strong id="proof-title">Check it yourself</strong>
-      <span className="sub">Tsunagu&apos;s oracle signs only when an order fills. Your browser can check that signature with the same code the pockets use.</span>
+    // A collapsed extra for the curious (fan audit F-33): the order's own screen stays plain.
+    <details className="card proof-details" style={{ gap: 8 }} data-testid="fill-proof">
+      <summary id="proof-title"><strong>Check it filled, yourself</strong></summary>
+      <span className="sub">An independent signer at Tsunagu (the oracle) signs only when an order fills. Your browser can check that signature with the same code the pockets use.</span>
       {!result && <button type="button" className="btn second plain small" disabled={busy} onClick={handleCheck}>{busy ? "Checking…" : "Check the proof"}</button>}
       {error && <div className="alert" role="alert">{error}</div>}
       {result && (
@@ -42,6 +43,6 @@ export function FillProof({ campaignId, asset = "ckb" }: { campaignId: string; a
           <li className="sub">The held count comes from Tsunagu&apos;s records of the hub; the signature and commitment you checked here yourself.</li>
         </ul>
       )}
-    </section>
+    </details>
   );
 }

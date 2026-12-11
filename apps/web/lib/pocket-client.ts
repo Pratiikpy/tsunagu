@@ -338,7 +338,8 @@ export async function openFunded(pocket: Pocket, settings: PocketSettings, amoun
   // hosted LSP, ADR-27: "peer-added input has the local funding source lock args"). Nothing is
   // spent then, so a fresh attempt is safe.
   for (let attempt = 1; attempt <= FUNDING_ATTEMPTS; attempt++) {
-    onStep(attempt === 1 ? "Setting up your pocket on the network…" : "The network didn't take that one. Trying again…");
+    // Said with how long it takes, once (fan audit F-22): a first pocket opens in about 15 seconds.
+    onStep(attempt === 1 ? "Setting up your pocket on the network. This takes about 15 seconds, and only happens once…" : "The network didn't take that one. Trying again…");
     await withChainRetries(async () => {
       if (wallet) {
         await pocket.openChannel({ fundingShannons: amount, ...wallet, sign: signing(wallet.sign) });
@@ -347,7 +348,7 @@ export async function openFunded(pocket: Pocket, settings: PocketSettings, amoun
         await pocket.openChannel({ fundingShannons: amount, shutdownScript: walletLockScript, fundingLockScript, sign: signing(devSignFunding) });
       }
     }, onStep);
-    onStep("Waiting for the network to confirm…");
+    onStep("Waiting for the network to confirm. Usually a few seconds…");
     const outcome = await waitForChannel(pocket, "ckb");
     if (outcome === "ready") {
       await pocket.fillHashPool();

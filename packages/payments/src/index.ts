@@ -302,7 +302,8 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     const [hidden] = await tx.select({ anonymous: tipPrivacy.anonymous }).from(tipPrivacy).where(eq(tipPrivacy.paymentRequestId, req.id));
     await tx.insert(receipts).values({
       paymentRequestId: req.id, publicSlug: randomBytes(9).toString("base64url"),
-      payerLabel: hidden?.anonymous ? "Someone" : payerUser?.handle ?? payerUser?.displayName ?? "Someone", payeeHandle: payeeUser?.handle ?? "",
+      // The name the payer chose before their link (a fan has no handle, ADR-170).
+      payerLabel: hidden?.anonymous ? "Someone" : payerUser?.displayName || payerUser?.handle || "Someone", payeeHandle: payeeUser?.handle ?? "",
       summary: { amount: req.assetAmount.toString(), fee: req.platformFee.toString(), asset: req.assetId, purpose: req.purpose, paidAt: paidAt.toISOString() },
     }).onConflictDoNothing();
   }

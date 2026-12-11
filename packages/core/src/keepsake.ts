@@ -253,3 +253,31 @@ export function keepsakeChallengeProblem(message: string, issued: { keepsakeId: 
   if (now.getTime() >= issued.expiresAt.getTime()) return "That request expired. Start again.";
   return null;
 }
+
+/**
+ * A keepsake is offered only when what it locks is proportionate to what was paid (ADR-174): at most
+ * the price itself. A 3 CKB unlock never asks for a ~303 CKB lock; a $5 unlock (thousands of CKB)
+ * does. The price is compared in CKB: RUSD and wBTC payments convert at today's rate, and without a
+ * rate the keepsake is not offered (a lock that might be out of proportion is not put to a fan).
+ */
+export const KEEPSAKE_MAX_LOCK_TO_PRICE = 1n;
+
+/** Each priced asset counts in units of 1e-8: shannons for CKB, 1e-8 dollar for RUSD, sats for wBTC. */
+export function paidInShannons(paid: bigint, asset: "ckb" | "rusd" | "wbtc", rates: { usdPerCkb: number | null; usdPerBtc: number | null }): bigint | null {
+  if (asset === "ckb") return paid;
+  const usdPerCkb = rates.usdPerCkb;
+  if (!usdPerCkb || !(usdPerCkb > 0)) return null;
+  // Scaled integer maths: the rate as millionths, so a sub-cent CKB price keeps its precision.
+  const scale = 1_000_000n;
+  const ckbRate = BigInt(Math.round(usdPerCkb * Number(scale)));
+  if (ckbRate <= 0n) return null;
+  if (asset === "rusd") return (paid * scale) / ckbRate;
+  const usdPerBtc = rates.usdPerBtc;
+  if (!usdPerBtc || !(usdPerBtc > 0)) return null;
+  return (paid * BigInt(Math.round(usdPerBtc * Number(scale)))) / ckbRate;
+}
+
+/** Is a keepsake that locks `lock` shannons proportionate to a payment worth `paidCkb` shannons? */
+export function keepsakeProportionate(lock: bigint, paidCkb: bigint | null): boolean {
+  return paidCkb !== null && lock <= paidCkb * KEEPSAKE_MAX_LOCK_TO_PRICE;
+}

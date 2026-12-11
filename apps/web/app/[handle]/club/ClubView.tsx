@@ -13,6 +13,8 @@ import { LocalPrice } from "../../_ui/LocalPrice";
 import { Scene } from "../../_ui/Scene";
 import { Svg } from "../../_ui/Svg";
 import { friendlyError, PersonError } from "@/lib/person-error";
+import { isNoPocket, NoPocketError } from "@/lib/no-pocket";
+import { SetUpPocket } from "../../_ui/SetUpPocket";
 import { send } from "@/lib/send";
 
 const STAR = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.4" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>';
@@ -27,14 +29,16 @@ const CLUB_SCENES = {
 
 type Props = {
   handle: string; name: string; blockId: string; title: string; price: string; perks: string[]; description: string; members: number;
-  member: MemberView | null; signedIn: boolean; isCreator: boolean; settings: PocketSettings; rpId: string;
+  member: MemberView | null; signedIn: boolean;
+  /** Signed in with a pocket somewhere: without one, setting it up is the main action (F-3). */
+  hasPocket?: boolean; isCreator: boolean; settings: PocketSettings; rpId: string;
   /** What the price is in. */
   asset: AssetId;
 };
 
 const POLL_MS = 4000;
 
-export function ClubView({ asset, handle, name, blockId, title, price, perks, description, members, member, signedIn, isCreator, settings, rpId }: Props) {
+export function ClubView({ asset, handle, name, blockId, title, price, perks, description, members, member, signedIn, hasPocket = true, isCreator, settings, rpId }: Props) {
   const router = useRouter();
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -56,9 +60,9 @@ export function ClubView({ asset, handle, name, blockId, title, price, perks, de
   async function handlePay() {
     setError(null);
     try {
-      setStep("Unlocking your pocket…");
+      setStep("Unlocking your pocket: approve with your face, fingerprint or screen lock…");
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
-      if (!pocket?.channelId || (await pocket.isClosed())) throw new PersonError("Open your pocket and add money first.");
+      if (!pocket?.channelId || (await pocket.isClosed())) throw new NoPocketError();
       const have = await spendable(pocket, asset);
       if (have < BigInt(price)) throw new PersonError(`Your pocket has ${formatAmount(have, asset)} ready; this needs ${formatAmount(BigInt(price), asset)}. ${asset === "ckb" ? "Add money" : "Add RUSD"} first.`);
       setStep(`Paying ${cost}…`);
@@ -134,11 +138,12 @@ export function ClubView({ asset, handle, name, blockId, title, price, perks, de
         ? <WaitingNotice requestId={paidRequest} name={name} amount={cost} />
         : <p className="hint" role="status">Your payment is on its way. This page updates when it lands.</p>)}
       {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
-      {error && <div className="alert" role="alert">{error}</div>}
+      {error && (isNoPocket(error) ? <SetUpPocket back={`/${handle}/club?b=${blockId}`} label="Set up my pocket" /> : <div className="alert" role="alert">{error}</div>)}
       <div className="status-actions">
       {isCreator ? <p className="hint">This is your own club.</p>
         : !signedIn ? <Link href={`/start?next=${encodeURIComponent(`/${handle}/club?b=${blockId}`)}`} className="btn">Get a Tsunagu pocket to join</Link>
         : watching ? null
+        : !hasPocket && (state === "joining" || state === "lapsed") ? <SetUpPocket asButton back={`/${handle}/club?b=${blockId}`} label={`Set up my pocket to join for ${cost}`} />
         : state === "joining" || state === "lapsed" ? <button type="button" className="btn" disabled={Boolean(step)} onClick={handlePay}>{state === "lapsed" ? `Join again for ${cost}` : `Join for ${cost}`}</button>
         : state === "cancelled" ? <button type="button" className="btn" disabled={Boolean(step)} onClick={handleResume}>Keep my membership</button>
         : due ? (
@@ -146,7 +151,7 @@ export function ClubView({ asset, handle, name, blockId, title, price, perks, de
             <button type="button" className="btn" disabled={Boolean(step)} onClick={handlePay}>Approve {cost}</button>
             <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={handleStop}>Not this month</button>
           </>
-        ) : <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={handleStop}>Stop renewing</button>}
+        ) : <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={handleStop} data-testid="club-stop">{end ? <>End my membership after <LocalTime iso={end} style="date" /></> : "End my membership"}</button>}
         {signedIn && !isCreator && !watching && state !== "joining" && <Link href={`/${handle}`} className="btn second plain" data-testid="club-back">Back to {name}&apos;s page</Link>}
       </div>
     </main>

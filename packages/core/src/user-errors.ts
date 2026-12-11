@@ -28,6 +28,9 @@ const KNOWN: ReadonlyArray<{ readonly matches: (name: string, message: string) =
   { matches: (n, m) => (n === "TypeError" && /fetch|network|load failed/i.test(m)) || /NetworkError|Failed to fetch|ERR_INTERNET_DISCONNECTED/i.test(m),
     say: "Tsunagu couldn't be reached. Check your connection and try again." },
   { matches: (n, m) => n === "AbortError" || n === "TimeoutError" || /timed? ?out/i.test(m), say: "That took too long to answer. Nothing changed; please try again." },
+  // Tsunagu was reached but the payment network behind it wasn't (fan audit F-25): say which part failed.
+  { matches: (_n, m) => /hub unreachable|Bad Gateway|\b502\b|\b503\b/i.test(m),
+    say: "Tsunagu couldn't reach the payment network just now. Nothing was taken; please try again in a minute." },
 ];
 
 /** The plain sentence for a known outside failure (by the error's name and message), or null. */

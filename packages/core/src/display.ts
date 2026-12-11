@@ -74,3 +74,13 @@ export function formatBalance(units: bigint, asset: AssetId): string {
   if (ASSET_INFO[asset].decimals === 0) return formatAmount(units, asset);
   return `${formatBalanceUnits(units)} ${ASSET_INFO[asset].symbol}`;
 }
+
+/**
+ * Rounds an amount up to the hundredth a balance is shown in (0.01 of a unit), for "you need X more":
+ * a shortfall is never shown smaller than it is, and never as eight decimals (fan audit F-12).
+ */
+export function roundUpToCent(units: bigint): bigint {
+  if (units <= 0n) return 0n;
+  const cent = SHANNONS_PER_CKB / 100n;
+  return ((units + cent - 1n) / cent) * cent;
+}

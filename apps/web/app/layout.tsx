@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import "./states.css";
 import "./shell.css";
+import "./fan.css";
 import { OfflineBanner } from "./OfflineBanner";
 import { NavigationLoading } from "./_ui/NavigationLoading";
 import { ogImagePath, siteOrigin } from "@/lib/preview";

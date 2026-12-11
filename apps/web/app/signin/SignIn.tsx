@@ -46,7 +46,7 @@ export function SignIn({ returnTo = null }: { returnTo?: string | null }) {
         <p className="lead">Use the same face, fingerprint or screen lock you made your key with.</p>
         {error && <div className="alert" role="alert">{error}</div>}
         <button type="button" className="btn" onClick={signIn} disabled={busy}><Art name="keyButton" />{busy ? "Checking your key…" : "Sign in with my key"}</button>
-        <Link href={returnTo ? `/start?next=${encodeURIComponent(returnTo)}` : "/start"} className="btn second">Claim a new link</Link>
+        <Link href={returnTo ? `/start?next=${encodeURIComponent(returnTo)}` : "/start"} className="btn second">{returnTo ? "New here? Get started" : "Claim a new link"}</Link>
       </main>
     </div>
   );

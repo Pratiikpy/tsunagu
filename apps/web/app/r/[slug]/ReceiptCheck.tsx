@@ -51,7 +51,7 @@ export function ReceiptCheck(props: Props) {
               : <p className={state === "ok" ? "ticket-check-ok" : "ticket-check-bad"} role="status">{detail}</p>}
           </>
         ) : (
-          <p>Anyone with this link sees this same receipt. Tsunagu wrote it from the Fiber hub&apos;s own record of the payment; Fiber payments aren&apos;t on a public ledger.</p>
+          <p>Anyone with this link sees this same receipt. It is Tsunagu&apos;s record of the payment, written from the payment network&apos;s own record; payments like this aren&apos;t on a public ledger.</p>
         )}
       </div>
     </div>

@@ -5,7 +5,7 @@ import { currentUser } from "@/lib/server";
 import { currentSplit, ownerBlocks } from "@/lib/splits";
 import { SplitEditor } from "./SplitEditor";
 
-export const metadata: Metadata = { title: "Split with friends" };
+export const metadata: Metadata = { title: "Split earnings" };
 
 export default async function SplitPage() {
   const user = await currentUser();

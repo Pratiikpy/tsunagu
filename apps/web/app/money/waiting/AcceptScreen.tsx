@@ -30,6 +30,7 @@ function whatItIs(p: WaitingPayment): string {
  * back, and one passkey touch that opens her pocket to accept them all.
  */
 export function AcceptScreen({ items: current, serverNow, settings, rpId }: Props) {
+  const feePercent = settings.platformFeeBasisPoints / 100;
   // What was on screen when she tapped accept stays listed with each outcome, though the page's own
   // list (re-read after they land) no longer includes them.
   const [accepted, setAccepted] = useState<WaitingPayment[] | null>(null);
@@ -51,7 +52,7 @@ export function AcceptScreen({ items: current, serverNow, settings, rpId }: Prop
 
   return (
     <>
-      <p className="accept-lead">This money is on its way to you. It lands when you accept it with your key. Anything you don&apos;t accept in time goes back to the sender.{items.some((i) => i.hold) ? " Money for a group order, a goal or a question is only held when you accept it: it is yours once the order fills or you deliver." : ""}</p>
+      <p className="accept-lead">This money is on its way to you. Each amount is what reaches you, after Tsunagu&apos;s {feePercent}% fee. It lands when you accept it with your key. Anything you don&apos;t accept in time goes back to the sender.{items.some((i) => i.hold) ? " Money for a group order, a goal or a question is only held when you accept it: it is yours once the order fills or you deliver." : ""}</p>
       <ul className="waiting-list" aria-label="Payments waiting for you">
         {items.map((p) => {
           const outcome = outcomes[p.id];

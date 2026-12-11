@@ -157,9 +157,9 @@ test.describe("RUSD beyond tip jars (dev chain)", () => {
     await addTipJar(owner.page, async (p) => { await p.getByTestId("asset-choice").getByText("RUSD", { exact: true }).click(); });
     await owner.page.goto("/home");
     await owner.page.getByTestId("split-link").click();
-    await owner.page.getByLabel("Collaborator 1").fill(yui.handle);
+    await owner.page.getByLabel("Collaborator's Tsunagu name (1)").fill(yui.handle);
     await owner.page.getByRole("checkbox").first().check();
-    await owner.page.getByLabel("Share 1").fill("30");
+    await owner.page.getByLabel("Their share (1)").fill("30");
     await owner.page.getByRole("button", { name: "Save split" }).click();
     await expect(owner.page.getByTestId("split-saved")).toBeVisible();
     // Both pockets stay open: the owner's receives the tip and sends the share; yui's receives it.

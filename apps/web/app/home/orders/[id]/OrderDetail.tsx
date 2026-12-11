@@ -148,7 +148,8 @@ export function OrderDetail({ view, joiners, settings, rpId }: Props) {
         )}
         {(s === "open" || s === "filled") && (
           <div className="order-tools">
-            <Link href={`/home/orders/${view.id}/share`} className="order-tool press" style={{ background: "var(--matcha-light)" }}><Svg svg={DETAIL[2]} />Share</Link>
+            {/* While open, the big "Share to …" button below is the one way to share (creator audit P3-29). */}
+            {s === "filled" && <Link href={`/home/orders/${view.id}/share`} className="order-tool press" style={{ background: "var(--matcha-light)" }}><Svg svg={DETAIL[2]} />Share</Link>}
             <button type="button" className="order-tool press" onClick={() => { setDescription(view.description); setEditError(null); setEditing(true); }}><Svg svg={DETAIL[3]} />Edit</button>
           </div>
         )}

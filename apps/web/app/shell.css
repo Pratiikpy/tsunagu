@@ -66,6 +66,8 @@
   .creator-frame .home-scene .scene-tate { left: calc(var(--gutter) + 6px); }
   .creator-frame .settings-head > :is(h1, .sub-jp) { left: var(--gutter); }
   .creator-frame .settings-head > .sub-jp { left: calc(var(--gutter) + 2px); }
+  /* Status seals sit inside the content's edge on wide bands, like the drawing, not at the screen's edge (creator audit P3-30). */
+  .creator-frame .scene-hanko, .creator-frame .scene-seal .hanko { right: calc(var(--gutter) + 8px); }
   /* The sidebar carries the つなぐ logo: the scene's own logo pill would say it twice. */
   .creator-frame .home-scene .home-pill { display: none; }
 }

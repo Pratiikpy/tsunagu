@@ -181,10 +181,11 @@ ul.points li { display: flex; align-items: center; gap: 12px; font-size: 14.5px;
 .pocket-body { background: var(--washi); border-top: var(--outline); flex-grow: 1; display: flex; flex-direction: column; gap: 12px; padding: 14px 20px 22px; }
 .pocket-body .sub, .activity .sub { font-size: 12.5px; font-weight: 700; color: var(--sub); }
 .kicker { font-size: 13.5px; font-weight: 900; color: var(--sub); }
-.pocket-total { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+/* The balance with its state right under it, and an amount that never breaks from its unit (creator audit P3-27). */
+.pocket-total { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .pocket-total h1 { margin: 0; display: flex; flex-direction: column; gap: 2px; }
-.pocket-total .display { font-size: 36px; line-height: 1.05; }
-.pocket-total > .sub { padding-bottom: 4px; }
+.pocket-total .display { font-size: clamp(28px, 9vw, 36px); line-height: 1.05; white-space: nowrap; }
+.pocket-total > .sub { padding-bottom: 0; }
 .held-row { min-height: 52px; border-radius: 18px; background: var(--yuzu-light); border: var(--outline); box-shadow: var(--s1); display: flex; align-items: center; gap: 10px; padding: 6px 14px 6px 10px; box-sizing: border-box; }
 .held-row .grow { display: flex; flex-direction: column; font-size: 14.5px; }
 .dot { width: 34px; height: 34px; border-radius: 50%; background: var(--white); border: var(--outline); display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-sizing: border-box; }

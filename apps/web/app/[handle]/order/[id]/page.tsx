@@ -1,3 +1,4 @@
+import { orderMetadata } from "@/lib/page-previews";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
@@ -22,10 +23,7 @@ const OFFER: Record<string, string> = { tip: "treats", unlock: "unlocks", member
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { handle, id: ref } = await params;
-  const c = await findCreator(handle);
-  const id = c ? await resolveCampaignRef(c.id, ref) : null;
-  const v = id ? await campaignView(id) : null;
-  return { title: v ? `Join ${v.creatorName}'s group order` : "Not found" };
+  return orderMetadata(handle, ref);
 }
 
 /** "closes in 4 days": relative, so it reads right in any time zone. */

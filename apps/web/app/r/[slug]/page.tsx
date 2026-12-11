@@ -1,3 +1,4 @@
+import { ogImagePath, previewMetadata } from "@/lib/preview";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
@@ -20,7 +21,17 @@ import { refundView } from "@/lib/refunds";
 import { RefundPanel } from "../../_ui/RefundPanel";
 import { rp } from "@/lib/server";
 
-export const metadata: Metadata = { title: "Receipt" };
+/** A receipt previews in the chat it is shared in, and is never indexed (ADR-167). */
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  if (!/^[A-Za-z0-9_-]{6,40}$/.test(slug)) return { title: "Receipt", robots: { index: false } };
+  const [r] = await db.select({ payee: receipts.payeeHandle, summary: receipts.summary, asset: paymentRequests.assetId, status: paymentRequests.status })
+    .from(receipts).innerJoin(paymentRequests, eq(receipts.paymentRequestId, paymentRequests.id)).where(eq(receipts.publicSlug, slug));
+  if (!r) return { title: "Receipt", robots: { index: false } };
+  const amount = formatAmount(BigInt((r.summary as { amount: string }).amount), assetOf(r.asset));
+  return previewMetadata({ title: `Receipt: ${r.payee} received ${amount}`, description: r.status === "refunded" ? "Paid on Tsunagu, then refunded in full." : "Paid on Tsunagu over Fiber. Open it to check it against the payment.",
+    path: `/r/${slug}`, image: ogImagePath("receipt", { s: slug }), index: false });
+}
 
 
 /** A public receipt (design board V3Receipt). Anyone with the link can open it. */

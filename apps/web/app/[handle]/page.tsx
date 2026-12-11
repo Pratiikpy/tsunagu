@@ -20,6 +20,8 @@ import { Svg } from "../_ui/Svg";
 import { BLOCK_ICON } from "../_ui/kindIcons";
 import { findCreator, wallPage, wallTeaser } from "./data";
 import { ShareButton } from "./ShareButton";
+import { creatorMetadata } from "@/lib/page-previews";
+import { jsonLd, siteOrigin } from "@/lib/preview";
 
 type Props = { params: Promise<{ handle: string }> };
 
@@ -46,8 +48,7 @@ const SCENE: Record<Theme, string[]> = {
 };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const c = await findCreator((await params).handle);
-  return c ? { title: `${c.name} on Tsunagu`, description: c.bio || `Support ${c.name} on Tsunagu.` } : { title: "Not found" };
+  return creatorMetadata((await params).handle);
 }
 
 /** A creator's public page: their live blocks in their order, in the look they chose. */
@@ -63,8 +64,11 @@ export default async function CreatorPage({ params }: Props) {
   // Each question is its own one-person hold; those are private, not cards on the page.
   const orders = (await Promise.all(orderIds.map((id) => campaignView(id)))).filter((o): o is NonNullable<typeof o> => o !== null && o.kind !== "ask");
   const empty = blocks.length === 0 && orders.length === 0 && askBlocks.length === 0 && unlocks.length === 0 && shop.length === 0 && clubs.length === 0 && stories.length === 0;
+  // Structured data: whose page this is, so search engines show the person (ADR-167).
+  const structured = jsonLd({ "@type": "ProfilePage", url: `${siteOrigin()}/${c.handle}`, mainEntity: { "@type": "Person", name: c.name, alternateName: c.handle, ...(c.bio ? { description: c.bio } : {}), url: `${siteOrigin()}/${c.handle}` } });
   return (
     <div className={`phone public-page theme-${c.theme}`} data-theme={c.theme}>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: structured }} />
       <header className="page-scene">
         {(empty ? ["/art/boardfempty-1.svg", "/art/boardfempty-2.svg"] : SCENE[c.theme]).map((src) => <img key={src} src={src} alt="" />)}
         <Link href="/" aria-label="つなぐ, Tsunagu home" className="home-pill press top-left"><span lang="ja">つなぐ</span></Link>

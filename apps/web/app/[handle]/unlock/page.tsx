@@ -1,3 +1,4 @@
+import { blockMetadata } from "@/lib/page-previews";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
@@ -13,10 +14,8 @@ import { lightningFloorLine } from "../../_ui/lightningFloor";
 type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ b?: string }> };
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
-  const [c, { b: ref }] = await Promise.all([findCreator((await params).handle), searchParams]);
-  const b = c ? await resolveBlockRef(c.id, ref) : null;
-  const block = b ? await unlockBlock(b) : null;
-  return { title: c && block ? `${block.title} from ${c.name}` : "Not found" };
+  const [{ handle }, { b: ref }] = await Promise.all([params, searchParams]);
+  return blockMetadata(handle, ref, "unlock");
 }
 
 /** Buy an unlock (V3Unlock), then open it right here (F_Unlocked). */

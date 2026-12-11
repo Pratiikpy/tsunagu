@@ -1,3 +1,4 @@
+import { blockMetadata } from "@/lib/page-previews";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { memberCount, membershipBlock, memberView, listMembershipBlocks } from "@/lib/memberships";
@@ -9,10 +10,8 @@ import { ClubView } from "./ClubView";
 type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ b?: string }> };
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
-  const [c, { b: ref }] = await Promise.all([findCreator((await params).handle), searchParams]);
-  const b = c ? await resolveBlockRef(c.id, ref) : null;
-  const block = b ? await membershipBlock(b) : null;
-  return { title: c && block ? `Join ${block.title}` : "Not found" };
+  const [{ handle }, { b: ref }] = await Promise.all([params, searchParams]);
+  return blockMetadata(handle, ref, "club");
 }
 
 /** A club: join (F_Club), member (F_ClubJoined), or renew this month (F_ClubRenew). */

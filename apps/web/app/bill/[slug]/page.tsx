@@ -1,3 +1,5 @@
+import { formatAmount } from "@tsunagu/core";
+import { ogImagePath, previewMetadata } from "@/lib/preview";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { invoiceBySlug } from "@/lib/invoices";
@@ -10,7 +12,10 @@ type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const v = await invoiceBySlug((await params).slug);
-  return { title: v ? `${v.issuerName}'s bill` : "Not found", robots: { index: false } };
+  if (!v) return { title: "Not found", robots: { index: false } };
+  // Previewed in the chat it is sent in, never indexed: a bill is private to whoever holds its link.
+  return previewMetadata({ title: `${v.issuerName}'s bill ${v.number}`, description: `${v.title || "A bill"} for ${formatAmount(BigInt(v.total), v.assetId)}. Pay it from your pocket on Tsunagu.`,
+    path: `/bill/${v.slug}`, image: ogImagePath("bill", { s: v.slug }), index: false });
 }
 
 /** A client pays an invoice from its link (F_InvoicePay). Only the link's holder can open it. */

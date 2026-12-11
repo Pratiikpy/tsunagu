@@ -60,5 +60,6 @@ Done. Secrets are in deploy/.env (keep it private and backed up: losing it loses
    The hub opens one pocket per person and needs many coins: after funding, split them with
    apps/web/scripts/hub-split-cells.mjs (see docs/TECHNICAL.md).
 2. Start everything:  docker compose up -d
-3. Put HTTPS in front of 127.0.0.1:\${APP_PORT:-3000} for $ORIGIN.
+3. Put HTTPS in front of 127.0.0.1:\${APP_PORT:-3000} for $ORIGIN (deploy/README.md has a Caddy example).
+4. Copy deploy/backups off the server on a timer, and set ALERT_WEBHOOK_URL (deploy/RUNBOOK.md).
 MSG

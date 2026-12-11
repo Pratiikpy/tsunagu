@@ -2,13 +2,14 @@
 # runs were made on; RPC listens inside the compose network only and is never published.
 fiber:
   listening_addr: "/ip4/0.0.0.0/tcp/8228"
+  # Every store write waits for the disk, so a power loss or a host crash cannot bring the hub back
+  # with an older channel state than the one it signed. Fiber's own config: "A node that holds
+  # others' funds should turn it on" (fnn v0.11.0-rc2, fiber/config.rs, default false).
+  store_sync_writes: true
   bootnode_addrs:
     - "/ip4/54.179.226.154/tcp/8228/p2p/Qmes1EBD4yNo9Ywkfe6eRw9tG1nVNGLDmMud1xJMsoYFKy"
     - "/ip4/16.163.7.105/tcp/8228/p2p/QmdyQWjPtbK4NWWsvy8s69NGJaQULwgeQDT5ZpNDrTNaeV"
   announce_listening_addr: true
-  # The hub holds every pocket's channel state: each store write waits for the disk, so a power loss
-  # can't bring it back with an older state (fiber-lib config.rs; audit 09 P1-3).
-  store_sync_writes: true
   chain: testnet
   scripts:
     - name: FundingLock
@@ -52,6 +53,8 @@ lsp:
   max_pending_deliveries: 1024
   max_pending_deliveries_per_tenant: 64
 ckb:
+  # The default CKB node. Compose overrides it with CKB_NODE_RPC_URL (from CKB_RPC_URL in .env), so
+  # the hub, the app and the worker read the same chain; see deploy/README.md, "CKB node".
   rpc_url: "https://testnet.ckbapp.dev/"
   udt_whitelist:
     - name: RUSD

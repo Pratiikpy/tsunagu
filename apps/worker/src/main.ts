@@ -1,28 +1,37 @@
 /** Tsunagu's job runner (LLD §7). Run with the same environment as the web app. */
-import { connect } from "@tsunagu/db";
-import { createGateway } from "@tsunagu/gateway";
-import { cchLightningPayer, createPayments, IDLE_EVICT_MS, tokenCipher } from "@tsunagu/payments";
-import { vapidSubject, webPushSender, type Sender } from "@tsunagu/notify";
-import { buildJobs } from "./jobs.js";
-import { startJobs, type Logger } from "./schedule.js";
+import { createOpsReporter } from "@tsunagu/notify/ops";
+import { startHeartbeat } from "./heartbeat.js";
+import { checkWorkerSettings } from "./settings.js";
+import type { Logger } from "./schedule.js";
 
-function required(name: string): string {
-  const v = process.env[name];
-  if (!v) throw new Error(`${name} is not set`);
-  return v;
-}
+// Settings first: jobs.ts reads some of them as it loads, so it is imported only after the check.
+checkWorkerSettings();
 
-const log: Logger = (level, event, detail) =>
+const { connect } = await import("@tsunagu/db");
+const { createGateway } = await import("@tsunagu/gateway");
+const { cchLightningPayer, createPayments, IDLE_EVICT_MS, tokenCipher } = await import("@tsunagu/payments");
+const { vapidSubject, webPushSender } = await import("@tsunagu/notify");
+const { buildJobs } = await import("./jobs.js");
+const { startJobs } = await import("./schedule.js");
+type Sender = import("@tsunagu/notify").Sender;
+
+const env = (name: string): string => process.env[name] as string; // checked above
+
+// Error events also go to ALERT_WEBHOOK_URL and SENTRY_DSN when set (deploy/RUNBOOK.md, "Alerts").
+const ops = createOpsReporter({ service: "worker" });
+const log: Logger = (level, event, detail) => {
   process.stderr.write(`${JSON.stringify({ level, event, at: new Date().toISOString(), ...detail })}\n`);
+  if (level === "error") void ops.report(level, event, detail);
+};
 
-const { db, pool } = connect(required("DATABASE_URL"));
+const { db, pool } = connect(env("DATABASE_URL"));
 const gateway = createGateway({
-  hubRpcUrl: required("HUB_RPC_URL"),
-  operatorToken: required("LSP_OPERATOR_TOKEN"),
-  ckbRpcUrl: required("CKB_RPC_URL"),
+  hubRpcUrl: env("HUB_RPC_URL"),
+  operatorToken: env("LSP_OPERATOR_TOKEN"),
+  ckbRpcUrl: env("CKB_RPC_URL"),
   devChain: process.env.DEV_CHAIN === "true",
 });
-const payments = createPayments({ db, gateway, tokens: tokenCipher(required("TOKEN_KEY")), log: (event, detail) => log("error", event, detail),
+const payments = createPayments({ db, gateway, tokens: tokenCipher(env("TOKEN_KEY")), log: (event, detail) => log("error", event, detail),
   // Lightning payments (PLAN 10.1): the CCH order is the payer's side of the request.
   lightningPayer: cchLightningPayer(process.env) });
 // An empty or invalid setting means the default: 0 would put every awake pocket to sleep each minute.
@@ -35,12 +44,16 @@ const vapid = process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY && s
   : null;
 if (process.env.VAPID_PUBLIC_KEY && !subject) log("error", "notify.no_subject", { reason: "set VAPID_SUBJECT to an https: URL or mailto: address" });
 const push: Sender | null = vapid ? webPushSender(vapid) : null;
-const jobs = startJobs(buildJobs({ db, gateway, payments, idleEvictMs, push, onPushError: (e) => log("error", "notify.send_failed", { error: String((e as { body?: string }).body ?? e) }) }), log);
-log("info", "worker.started", { idleEvictMs, notifications: push !== null });
+// The heartbeat file /api/ready and the compose healthcheck read (WORKER_HEARTBEAT_FILE).
+const heartbeat = startHeartbeat(process.env.WORKER_HEARTBEAT_FILE?.trim(), (reason) => log("error", "worker.heartbeat_failed", { reason }));
+const jobs = startJobs(buildJobs({ db, gateway, payments, idleEvictMs, push, onPushError: (e) => log("error", "notify.send_failed", { error: String((e as { body?: string }).body ?? e) }) }), log,
+  () => heartbeat.jobSettled());
+log("info", "worker.started", { idleEvictMs, notifications: push !== null, alerts: ops.enabled, heartbeat: Boolean(process.env.WORKER_HEARTBEAT_FILE?.trim()) });
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
     log("info", "worker.stopping", { signal });
+    heartbeat.stop();
     void jobs.stop().then(() => pool.end()).then(() => process.exit(0));
   });
 }

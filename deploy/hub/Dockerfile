@@ -9,7 +9,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
  && useradd --system --uid 10002 --home /data fiber && mkdir -p /data && chown fiber /data
 COPY config.testnet.yml /etc/fiber/config.yml
 COPY entrypoint.sh /usr/local/bin/hub-entrypoint
+# The hub-prune service runs this from the same image, as the same user, over the same volume.
+COPY prune-backups.sh /usr/local/bin/hub-prune-backups
+COPY healthcheck.sh /usr/local/bin/hub-healthcheck
+RUN chmod 0755 /usr/local/bin/hub-entrypoint /usr/local/bin/hub-prune-backups /usr/local/bin/hub-healthcheck
 USER fiber
 WORKDIR /data
 EXPOSE 8228
-ENTRYPOINT ["tini", "--", "hub-entrypoint"]
+# -g: a stop signal reaches the whole process group (the migrate mode runs fnn under a shell).
+ENTRYPOINT ["tini", "-g", "--", "hub-entrypoint"]

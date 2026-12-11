@@ -5,7 +5,7 @@ import { dispatchNotifications, recordActivity, runNotifications, type Sender } 
 import type { CchOrderStatusReader, Payments } from "@tsunagu/payments";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import type { Job } from "./schedule.js";
-import { checkOrderRoom, sweepLightning, sweepMintingKeepsakes } from "./sweeps.js";
+import { checkOrderRoom, recordHoldReturnTimes, sweepLightning, sweepMintingKeepsakes } from "./sweeps.js";
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -115,6 +115,11 @@ export function buildJobs(deps: {
 }): Job[] {
   const { db, gateway, payments } = deps;
   const log = deps.log ?? (() => undefined);
+  // The hub's own records of its tenants and its channels with them: operator reads that wake nobody.
+  const hubPeers = {
+    listTenants: async () => (await gateway.listTenants()) as { tenants: Array<{ tenant_id: string; invoice_pubkey?: string }> },
+    peerChannels: (pubkey: string) => gateway.peerChannels(pubkey),
+  };
   return [
     // Web Push: a payment waiting, a request to deliver or delivered, a renewal open (only when set up).
     // Logs what it did (sent, retrying, failed, muted) whenever it did anything (QA area F, E4).
@@ -131,13 +136,14 @@ export function buildJobs(deps: {
     { name: "keepsake.sweep", everyMs: 5 * MINUTE, run: () => sweepMintingKeepsakes(db, (m, p) => gateway.ckb(m, p), new Date(), log) },
     // Lightning checkouts and take-outs nobody is watching follow the bridge (audit 05, P2-12).
     ...(deps.readCch ? [{ name: "lightning.sweep", everyMs: 2 * MINUTE, run: () => sweepLightning(db, deps.readCch as CchOrderStatusReader) }] : []),
+    // Held money in a closed order waits for the creator's pocket; record when it returns by itself (ADR-202).
+    { name: "hold.return-times", everyMs: 10 * MINUTE, run: () => recordHoldReturnTimes(db, hubPeers) },
     {
       // LLD §7 liquidity.check: an order its creator's pocket can no longer take in full is reported to her.
       name: "liquidity.check", everyMs: 10 * MINUTE,
       run: async () => {
         const due = await checkOrderRoom(db, {
-          listTenants: async () => (await gateway.listTenants()) as { tenants: Array<{ tenant_id: string; invoice_pubkey?: string }> },
-          peerChannels: (pubkey) => gateway.peerChannels(pubkey),
+          ...hubPeers,
           feeBasisPoints: Number(process.env.PLATFORM_FEE_BP ?? "100"), rusd: rusdScript(),
         });
         if (!due.length) return { short: 0 };

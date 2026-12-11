@@ -12,7 +12,7 @@ import pg from "pg";
 import {
   blocks, campaignParticipants, campaigns, keepsakeClusters, keepsakes, lightningOrders, lightningPayouts, paymentRequests, pockets, schema, users,
 } from "@tsunagu/db";
-import { checkOrderRoom, MINT_GIVE_UP_MS, sweepLightning, sweepMintingKeepsakes } from "../src/sweeps.js";
+import { checkOrderRoom, MINT_GIVE_UP_MS, recordHoldReturnTimes, sweepLightning, sweepMintingKeepsakes } from "../src/sweeps.js";
 
 const ADMIN = process.env.DATABASE_URL ?? "postgres://tsunagu:tsunagu-dev-only@127.0.0.1:55432/tsunagu";
 const NAME = `tsunagu_worker_sweeps_${Date.now()}`;
@@ -165,5 +165,34 @@ describe("checkOrderRoom", () => {
     expect(fits).toBeTruthy();
     // No channel the hub can read: nothing is said (publishing and joining already explain it).
     expect(await checkOrderRoom(db, { ...deps, peerChannels: async () => ({ channels: [] }) }, now)).toEqual([]);
+  });
+});
+
+describe("recordHoldReturnTimes", () => {
+  test("a hold in a closed order gets the date it comes back by, read from the hub's own side of the channel", async () => {
+    const maker = await user("ret_maker"), fan = await user("ret_fan");
+    const tenant = hex();
+    await db.insert(pockets).values({ userId: maker, rootSignerPubkey: hex(), tenantId: tenant, tokenCiphertext: "sealed" });
+    const [b] = await db.insert(blocks).values({ userId: maker, type: "group_order", position: 0, status: "live", title: "Closed run", currency: "ckb" }).returning({ id: blocks.id });
+    const [c] = await db.insert(campaigns).values({ blockId: b!.id, kind: "group_order", targetCount: 5, unitPriceMinor: CKB, deadlineAt: new Date(Date.now() - 60 * MIN), status: "closing", closedReason: "deadline" })
+      .returning({ id: campaigns.id });
+    const held = await request(maker, { payer: fan, status: "held", kind: "hold", purpose: "group_order" });
+    const unknown = await request(maker, { payer: fan, status: "held", kind: "hold", purpose: "group_order" });
+    await db.insert(campaignParticipants).values({ campaignId: c!.id, payerUserId: fan, paymentRequestId: held.id, status: "held", pledge: {} });
+    await db.insert(campaignParticipants).values({ campaignId: c!.id, payerUserId: null, paymentRequestId: unknown.id, status: "held", pledge: {} });
+    const expiry = Date.UTC(2026, 11, 12, 19, 34, 17);
+    const peers: string[] = [];
+    const deps = {
+      listTenants: async () => ({ tenants: [{ tenant_id: tenant, invoice_pubkey: "02bb" }] }),
+      peerChannels: async (pk: string) => { peers.push(pk); return { channels: [{ pending_tlcs: [{ payment_hash: held.hash.toUpperCase().replace("0X", "0x"), expiry: `0x${expiry.toString(16)}` }] }] }; },
+    };
+    expect(await recordHoldReturnTimes(db, deps)).toEqual({ recorded: 1 });
+    const [row] = await db.select({ at: paymentRequests.lockExpiresAt }).from(paymentRequests).where(eq(paymentRequests.id, held.id));
+    expect(row!.at!.getTime()).toBe(expiry);
+    // One hub read per creator, not per hold; a hold the hub doesn't show is left unknown.
+    expect(peers).toEqual(["02bb"]);
+    const [other] = await db.select({ at: paymentRequests.lockExpiresAt }).from(paymentRequests).where(eq(paymentRequests.id, unknown.id));
+    expect(other!.at).toBeNull();
+    expect(await recordHoldReturnTimes(db, deps)).toEqual({ recorded: 0 });
   });
 });

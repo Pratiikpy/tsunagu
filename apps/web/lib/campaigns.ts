@@ -175,6 +175,7 @@ export async function releaseDeadJoins(where: { campaignId: string } | { payerUs
 export async function heldForFan(userId: string) {
   const rows = await db.select({
     campaignId: campaigns.id, kind: campaigns.kind, title: blocks.title, handle: users.handle, target: campaigns.targetCount, deadline: campaigns.deadlineAt,
+    campaignStatus: campaigns.status, returnsBy: paymentRequests.lockExpiresAt,
     asset: paymentRequests.assetId, amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee, status: paymentRequests.status,
   }).from(campaignParticipants)
     .innerJoin(campaigns, eq(campaignParticipants.campaignId, campaigns.id))
@@ -183,12 +184,14 @@ export async function heldForFan(userId: string) {
     .innerJoin(paymentRequests, eq(campaignParticipants.paymentRequestId, paymentRequests.id))
     .where(and(eq(campaignParticipants.payerUserId, userId), inArray(paymentRequests.status, ["open", "waiting", "held"])))
     .orderBy(asc(campaigns.deadlineAt));
-  const out = [];
-  for (const r of rows) {
-    const [n] = await db.select({ n: count() }).from(campaignParticipants)
-      .where(and(eq(campaignParticipants.campaignId, r.campaignId), inArray(campaignParticipants.status, ["held", "paid"])));
-    out.push({ campaignId: r.campaignId, kind: r.kind, title: r.title, handle: r.handle ?? "", target: r.target ?? 0, joined: n?.n ?? 0,
-      deadline: r.deadline.toISOString(), paid: (r.amount + r.fee).toString(), assetId: assetOf(r.asset), status: r.status });
-  }
-  return out;
+  // Places taken in each of these orders, in one read rather than one per order.
+  const ids = [...new Set(rows.map((r) => r.campaignId))];
+  const counts = ids.length ? await db.select({ id: campaignParticipants.campaignId, n: count() }).from(campaignParticipants)
+    .where(and(inArray(campaignParticipants.campaignId, ids), inArray(campaignParticipants.status, ["held", "paid"]))).groupBy(campaignParticipants.campaignId) : [];
+  const joined = new Map(counts.map((c) => [c.id, c.n]));
+  return rows.map((r) => ({ campaignId: r.campaignId, kind: r.kind, title: r.title, handle: r.handle ?? "", target: r.target ?? 0, joined: joined.get(r.campaignId) ?? 0,
+    deadline: r.deadline.toISOString(), paid: (r.amount + r.fee).toString(), assetId: assetOf(r.asset), status: r.status,
+    // Closed without going ahead: the money waits for the creator's pocket to give it back, or returns
+    // by itself at the hold's lock time, read from the hub (ADR-202). Null while the order runs, or unknown.
+    closed: r.campaignStatus === "closing", returnsBy: r.campaignStatus === "closing" ? r.returnsBy?.toISOString() ?? null : null }));
 }

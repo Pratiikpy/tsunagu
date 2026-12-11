@@ -4,7 +4,7 @@
  * group orders the creator's pocket can no longer take in full. Each reads the chain, the bridge or
  * the hub's own records, never a user's runtime, and each is safe to run twice.
  */
-import { and, eq, gt, inArray, isNotNull, lt, notInArray } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, isNull, lt, notInArray } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { cchFanPaid, formatAmount, platformFee, type AssetId } from "@tsunagu/core";
 import { blocks, campaignParticipants, campaigns, keepsakeClusters, keepsakes, lightningOrders, lightningPayouts, paymentRequests, pockets, type schema } from "@tsunagu/db";
@@ -187,4 +187,45 @@ export async function checkOrderRoom(db: Db, deps: RoomDeps, now = new Date()): 
     });
   }
   return out;
+}
+
+/**
+ * When each hold in a closed order comes back at the latest (audit 05 P2-9, ADR-202). Giving a hold
+ * back is a channel update the creator's own pocket must sign (fiber-lib: removing a TLC waits on
+ * the external signer), so while her pocket is closed the money waits, and nobody can release it
+ * sooner; the hub fails it back by itself only once its lock time runs out. That time is read from
+ * the hub's own side of her channel (an operator read: her runtime is never woken, which would keep
+ * it awake while it holds TLCs and strand her later sales, ADR-157) and kept on the request
+ * (`lock_expires_at`), so the fan's screens and pushes can name the real date.
+ */
+export async function recordHoldReturnTimes(db: Db, deps: Pick<RoomDeps, "listTenants" | "peerChannels">): Promise<{ recorded: number }> {
+  const rows = await db.select({ id: paymentRequests.id, hash: paymentRequests.paymentHash, payee: paymentRequests.payeeUserId }).from(campaignParticipants)
+    .innerJoin(campaigns, eq(campaignParticipants.campaignId, campaigns.id))
+    .innerJoin(paymentRequests, eq(campaignParticipants.paymentRequestId, paymentRequests.id))
+    .where(and(eq(campaigns.status, "closing"), inArray(paymentRequests.status, ["held", "waiting"]), eq(paymentRequests.kind, "hold"), isNull(paymentRequests.lockExpiresAt)))
+    .limit(200);
+  if (!rows.length) return { recorded: 0 };
+  const { tenants } = await deps.listTenants();
+  const keyOf = new Map(tenants.filter((t) => t.invoice_pubkey).map((t) => [t.tenant_id, t.invoice_pubkey as string]));
+  const tlcsOf = new Map<string, Array<{ payment_hash: string; expiry: string | number }>>();
+  let recorded = 0;
+  for (const r of rows) {
+    const [pocket] = await db.select({ tenantId: pockets.tenantId }).from(pockets)
+      .where(and(eq(pockets.userId, r.payee), eq(pockets.role, "main"), eq(pockets.status, "active")));
+    const pubkey = pocket ? keyOf.get(pocket.tenantId) : undefined;
+    if (!pubkey) continue;
+    if (!tlcsOf.has(pubkey)) {
+      const res = (await deps.peerChannels(pubkey).catch(() => null)) as { channels?: Array<{ pending_tlcs?: Array<{ payment_hash: string; expiry: string | number }> }> } | null;
+      tlcsOf.set(pubkey, (res?.channels ?? []).flatMap((c) => c.pending_tlcs ?? []));
+    }
+    const tlc = (tlcsOf.get(pubkey) ?? []).find((t) => t.payment_hash.toLowerCase() === r.hash.toLowerCase());
+    if (!tlc) continue;
+    let ms: number;
+    try { ms = Number(BigInt(tlc.expiry)); } catch { continue; }
+    if (!Number.isFinite(ms) || ms <= 0) continue;
+    const done = await db.update(paymentRequests).set({ lockExpiresAt: new Date(ms) })
+      .where(and(eq(paymentRequests.id, r.id), isNull(paymentRequests.lockExpiresAt))).returning({ id: paymentRequests.id });
+    recorded += done.length;
+  }
+  return { recorded };
 }

@@ -4,7 +4,7 @@ import { aliasedTable, and, between, eq, gt, gte, inArray, isNotNull, isNull, lt
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { generateRequestDetails } from "web-push";
 import { fanDue, recordActivity, type FanKind } from "./fan.js";
-import { poolLowDue } from "./creator.js";
+import { heldInClosedOrdersDue, poolLowDue } from "./creator.js";
 import { EMAIL_KINDS, emailTransport, notificationEmail, sendEmail, verifiedEmails } from "./email.js";
 
 export * from "./fan.js";
@@ -38,7 +38,7 @@ export interface PushMessage {
 }
 
 export type NotificationKind = "payment.waiting" | "payment.expiring" | "sale.new" | "request.new" | "request.closing" | "request.delivered" | "membership.renew"
-  | "order.filled" | "order.closing" | "supporters.daily" | "pocket.signin" | "pocket.pool_low" | "order.room_short" | FanKind | "test";
+  | "order.filled" | "order.closing" | "supporters.daily" | "pocket.signin" | "pocket.pool_low" | "order.room_short" | "order.release" | "order.returning" | FanKind | "test";
 
 export interface Due {
   readonly userId: string;
@@ -296,7 +296,7 @@ export async function dueNotifications(db: Db, now: Date, since: Date = new Date
       userId: c.creatorId, kind: "order.closing", subject: `${c.id}:closing`,
       message: c.status === "filled"
         ? { title: `${c.title} is full: confirm within ${hours} h`, body: "Confirm it to collect the money. If you don't, everyone's money goes back.", url: `/home/orders/${c.id}`, tag: `order-${c.id}` }
-        : { title: `${c.title} closes in ${hours} h`, body: "If it doesn't fill by then, everyone's money goes back by itself.", url: `/home/orders/${c.id}`, tag: `order-${c.id}` },
+        : { title: `${c.title} closes in ${hours} h`, body: "If it doesn't fill by then, everyone's money goes back: your pocket returns it when you next open Tsunagu, or it returns by itself within a few days.", url: `/home/orders/${c.id}`, tag: `order-${c.id}` },
     });
   }
 
@@ -353,6 +353,7 @@ export async function dueNotifications(db: Db, now: Date, since: Date = new Date
   // What happened to the money of people who paid (ADR-194).
   out.push(...(await fanDue(db, now, since)));
   out.push(...(await poolLowDue(db, now)));
+  out.push(...(await heldInClosedOrdersDue(db, now)));
   return out;
 }
 

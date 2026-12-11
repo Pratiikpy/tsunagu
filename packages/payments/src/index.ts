@@ -321,7 +321,7 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
   async function reconcileCampaign(campaignId: string, now = Date.now()): Promise<CampaignState | null> {
     const [c] = await db.select().from(campaigns).where(eq(campaigns.id, campaignId));
     if (!c) return null;
-    const rows = await db.select({ pid: campaignParticipants.id, pstatus: campaignParticipants.status, rid: paymentRequests.id, rstatus: paymentRequests.status, blamed: campaignParticipants.blame, gross: sql<string>`${paymentRequests.assetAmount} + ${paymentRequests.platformFee}` })
+    const rows = await db.select({ pid: campaignParticipants.id, pstatus: campaignParticipants.status, rid: paymentRequests.id, rstatus: paymentRequests.status, blamed: campaignParticipants.blame, units: campaignParticipants.quantity, gross: sql<string>`${paymentRequests.assetAmount} + ${paymentRequests.platformFee}` })
       .from(campaignParticipants).innerJoin(paymentRequests, eq(campaignParticipants.paymentRequestId, paymentRequests.id))
       .where(eq(campaignParticipants.campaignId, campaignId));
     const states: PaymentRequestState[] = [];
@@ -337,12 +337,13 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     // left an order "partial" forever after a fan simply joined again (final audit, 7 Dec).
     const committed = new Set(rows.length ? (await db.select({ id: paymentRequests.id }).from(paymentRequests)
       .where(and(inArray(paymentRequests.id, rows.map((r) => r.rid)), or(isNotNull(paymentRequests.heldAt), inArray(paymentRequests.status, ["held", "paid"]))))).map((r) => r.id) : []);
-    const count = (s: PaymentRequestState) => states.filter((x) => x === s).length;
+    // Counted in units, not people: one joiner may hold several places (ADR-162).
+    const count = (s: PaymentRequestState) => rows.reduce((n, r, i) => (states[i] === s ? n + r.units : n), 0);
     const settling = c.status === "settling" || c.status === "partial";
     // Holds that could not be taken at settlement: money that was held, then not taken: a pledge
     // that did not open (its blame proof), or, once the order is settling, a hold that ended returned
     // (the proof may land a moment later). They count toward what was held, so the order reads partial.
-    const failedToSettle = rows.filter((r, i) => committed.has(r.rid) && (r.blamed !== null || (settling && (states[i] === "refunded" || states[i] === "failed" || states[i] === "expired")))).length;
+    const failedToSettle = rows.filter((r, i) => committed.has(r.rid) && (r.blamed !== null || (settling && (states[i] === "refunded" || states[i] === "failed" || states[i] === "expired")))).reduce((n, r) => n + r.units, 0);
     // A goal fills on the amount supporters hold (what they pay, fee included), not on people.
     const heldAmount = rows.reduce((sum, r, i) => (states[i] === "held" || (settling && states[i] === "paid") ? sum + BigInt(r.gross) : sum), 0n);
     const facts = {

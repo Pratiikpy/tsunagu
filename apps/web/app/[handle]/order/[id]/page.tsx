@@ -10,6 +10,8 @@ import { findCreator } from "../../data";
 import { listAskBlocks, listBlocks } from "@/lib/blocks";
 import { FillProof } from "./FillProof";
 import { JoinOrder } from "./JoinOrder";
+import { joinSetupOf, myJoinDetails, trackRecord } from "@/lib/join-details";
+import { trackRecordLine } from "@tsunagu/core";
 import { resolveCampaignRef } from "@/lib/short-ref";
 import type { ClosedOrderData, NextStep } from "./ClosedOrder";
 
@@ -89,7 +91,8 @@ export default async function OrderPage({ params }: Props) {
   const closed = open || view.kind === "ask" ? null : await closedOrder(view);
   return (
     <div className={`phone theme-${c.theme}`}>
-      <JoinOrder view={view} avatar={c.avatar} hasTreat={hasTreat} place={place} signedIn={Boolean(user)} isCreator={user?.id === c.id} settings={pocketSettings} rpId={rp.id} closed={closed} />
+      <JoinOrder view={view} avatar={c.avatar} hasTreat={hasTreat} place={place} signedIn={Boolean(user)} isCreator={user?.id === c.id} settings={pocketSettings} rpId={rp.id} closed={closed}
+        joinAsk={await joinSetupOf(view.id)} record={trackRecordLine(await trackRecord(c.id))} delivery={user ? await myJoinDetails(view.id, user.id) : null} />
       {(view.status === "settling" || view.status === "partial" || view.status === "complete") && (
         <div style={{ padding: "0 16px 24px" }}><FillProof campaignId={view.id} asset={view.assetId} /></div>
       )}

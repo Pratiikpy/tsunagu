@@ -1,12 +1,12 @@
 import { aliasedTable, and, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { formatAmount } from "@tsunagu/core";
-import { activity, asks, blocks, campaignParticipants, campaigns, memberships, paymentRequests, refunds, shopOrders, users, type schema } from "@tsunagu/db";
+import { activity, asks, blocks, campaignParticipants, campaigns, joinDetails, memberships, paymentRequests, refunds, shopOrders, users, type schema } from "@tsunagu/db";
 
 type Db = NodePgDatabase<typeof schema>;
 
 /** The pushes a payer gets about their own money (ADR-164). Group "yours". */
-export const FAN_KINDS = ["order.charged", "order.returned", "request.declined", "shop.sent", "membership.ended", "refund.arrived"] as const;
+export const FAN_KINDS = ["order.charged", "order.returned", "request.declined", "shop.sent", "order.shipped", "membership.ended", "refund.arrived"] as const;
 export type FanKind = (typeof FAN_KINDS)[number];
 
 export interface FanDue {
@@ -66,6 +66,16 @@ export async function fanDue(db: Db, now: Date, since: Date): Promise<FanDue[]> 
   for (const s of sent) {
     out.push({ userId: s.buyer as string, kind: "shop.sent", subject: s.id,
       message: { title: `${nameOf(s)} sent ${s.title.trim() || "your order"}`, body: s.note?.trim() ? s.note.trim().slice(0, 120) : "Confirm it in Tsunagu when it arrives.", url: `/shop-orders/${s.id}`, tag: `shop-${s.id}` } });
+  }
+
+  // A group order she joined was marked sent by the organizer (ADR-162).
+  const shipped = await db.select({ id: joinDetails.participantId, payer: campaignParticipants.payerUserId, note: joinDetails.shipNote, campaignId: campaigns.id, title: blocks.title, handle: creator.handle, displayName: creator.displayName })
+    .from(joinDetails).innerJoin(campaignParticipants, eq(campaignParticipants.id, joinDetails.participantId)).innerJoin(campaigns, eq(campaigns.id, campaignParticipants.campaignId))
+    .innerJoin(blocks, eq(blocks.id, campaigns.blockId)).leftJoin(creator, eq(creator.id, blocks.userId))
+    .where(and(isNotNull(joinDetails.shippedAt), gt(joinDetails.shippedAt, since), isNotNull(campaignParticipants.payerUserId)));
+  for (const s of shipped) {
+    out.push({ userId: s.payer as string, kind: "order.shipped", subject: s.id,
+      message: { title: `${nameOf(s)} sent ${s.title.trim() || "your group order"}`, body: s.note?.trim() ? s.note.trim().slice(0, 120) : "Tap I got it when it arrives.", url: `/${s.handle ?? ""}/order/${s.campaignId}`, tag: `order-${s.campaignId}` } });
   }
 
   // A club month ended and was not renewed (stopped, or the renewal not approved in time).

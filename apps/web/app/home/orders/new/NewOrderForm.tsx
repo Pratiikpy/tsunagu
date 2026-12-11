@@ -1,7 +1,7 @@
 "use client";
 
 import { SceneImg, tileVar } from "../../../_ui/SceneArt";
-import { amountInputProblem, ASSET_INFO, formatAmount, MAX_HOLD_DAYS, formatCkb, parseCkb, platformFee, validateGroupOrderDraft, wholeNumberProblem, type AssetId } from "@tsunagu/core";
+import { amountInputProblem, ASSET_INFO, formatAmount, MAX_HOLD_DAYS, formatCkb, parseCkb, parseJoinSetup, platformFee, validateGroupOrderDraft, wholeNumberProblem, type AssetId } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -29,6 +29,11 @@ export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpI
   const [target, setTarget] = useState("10");
   const [days, setDays] = useState(5);
   const [asset, setAsset] = useState<AssetId>("ckb");
+  // What she asks each joiner (ADR-162).
+  const [optionLabel, setOptionLabel] = useState("Size");
+  const [optionsText, setOptionsText] = useState("");
+  const [contactPrompt, setContactPrompt] = useState("");
+  const [maxPer, setMaxPer] = useState(1);
   const sym = ASSET_INFO[asset].symbol;
   const fmt = (v: bigint) => formatAmount(v, asset);
   const [step, setStep] = useState<string | null>(null);
@@ -38,7 +43,9 @@ export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpI
   const people = /^\d+$/.test(target.trim()) ? Number.parseInt(target.trim(), 10) : Number.NaN;
   const deadlineMs = Date.now() + days * DAY_MS;
   // What was typed is checked as typed first, so a refusal names what is wrong with it (QA area D, L-1, L-2).
-  const typed = amountInputProblem(price) ?? wholeNumberProblem(target);
+  const joinRaw = { options: optionsText.split(",").map((o) => o.trim()).filter(Boolean), optionLabel, contactPrompt, maxPerJoiner: maxPer };
+  const joinCheck = parseJoinSetup(joinRaw);
+  const typed = amountInputProblem(price) ?? wholeNumberProblem(target) ?? ("error" in joinCheck ? joinCheck.error : null);
   const check = typed ? { ok: false as const, reason: typed } : validateGroupOrderDraft({ title, description, unitPrice, target: Number.isFinite(people) ? people : 0, deadlineMs }, Date.now(), sym);
   const total = Number.isFinite(people) && unitPrice > 0n ? unitPrice * BigInt(people) : 0n;
   const youGet = total > 0n ? platformFee(total, settings.platformFeeBasisPoints).payeeAmount : 0n;
@@ -53,7 +60,7 @@ export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpI
       if (!pocket?.channelId || (await pocket.isClosed())) throw new PersonError("Set up your pocket first: that is where the order's money is held.");
       setStep("Publishing…");
       if (asset !== "ckb" && !heldToken(pocket, "rusd")) throw new PersonError("Add RUSD to your pocket first: that is where the order's RUSD is held.");
-      const { id } = await startGroupOrder(pocket, { title: title.trim(), description: description.trim(), unitPrice, target: people, deadlineMs, asset });
+      const { id } = await startGroupOrder(pocket, { title: title.trim(), description: description.trim(), unitPrice, target: people, deadlineMs, asset, join: joinRaw });
       router.push(`/home/orders/${id}/share`);
     } catch (e) {
       setStep(null);
@@ -80,6 +87,22 @@ export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpI
           <label className="form-field"><span>People needed</span>
             <input inputMode="numeric" value={target} onChange={(e) => setTarget(e.target.value)} /></label>
         </div>
+        <fieldset className="form-field join-ask" data-testid="join-ask">
+          <legend>What you ask each joiner</legend>
+          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 2fr)", gap: 10 }}>
+            <label className="form-field"><span>Choice</span>
+              <input value={optionLabel} maxLength={30} onChange={(e) => setOptionLabel(e.target.value)} /></label>
+            <label className="form-field"><span>Options, with commas (optional)</span>
+              <input value={optionsText} placeholder="S, M, L" onChange={(e) => setOptionsText(e.target.value)} data-testid="join-options" /></label>
+          </div>
+          <label className="form-field"><span>A question for each joiner (optional)</span>
+            <input value={contactPrompt} maxLength={120} placeholder="Where should I send it?" onChange={(e) => setContactPrompt(e.target.value)} data-testid="join-prompt" /></label>
+          <label className="form-field"><span>Most one person can take</span>
+            <select value={maxPer} onChange={(e) => setMaxPer(Number(e.target.value))} data-testid="join-max">
+              {Array.from({ length: 10 }, (_, i) => i + 1).map((v) => <option key={v} value={v}>{v === 1 ? "1 each" : `Up to ${v}`}</option>)}
+            </select></label>
+          <span className="sub" style={{ paddingLeft: 4 }}>Places count what people take: someone taking 2 fills 2 of your {Number.isFinite(people) ? people : ""}. Answers are for you only; you can download them as a sheet.</span>
+        </fieldset>
         <fieldset className="form-field">
           <legend>Closes in</legend>
           <div className="amount-grid" role="group" aria-label="Closes in">

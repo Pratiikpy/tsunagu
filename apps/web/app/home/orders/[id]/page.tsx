@@ -4,6 +4,8 @@ import { notFound, redirect } from "next/navigation";
 import { campaignView, joiners, releaseDeadJoins } from "@/lib/campaigns";
 import { currentUser, payments, pocketSettings, rp } from "@/lib/server";
 import { OrderDetail } from "./OrderDetail";
+import { OrganizerTools } from "./OrganizerTools";
+import { joinersWithDetails, joinSetupOf } from "@/lib/join-details";
 
 export const metadata: Metadata = { title: "Group order" };
 
@@ -16,5 +18,10 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   await payments.reconcileCampaign(id).catch(() => null);
   const view = await campaignView(id);
   if (!view || view.creatorId !== user.id) notFound();
-  return <OrderDetail view={view} joiners={await joiners(id)} settings={pocketSettings} rpId={rp.id} />;
+  // The organizer's tools (ADR-162): quantities, choices, answers, letting one go, marking sent, the sheet.
+  const open = view.status === "open" && Date.parse(view.deadline) > Date.now();
+  const tools = view.kind === "group_order"
+    ? <OrganizerTools campaignId={view.id} status={view.status} open={open} joiners={await joinersWithDetails(id)} ask={await joinSetupOf(id)} settings={pocketSettings} rpId={rp.id} />
+    : null;
+  return <OrderDetail view={view} joiners={await joiners(id)} settings={pocketSettings} rpId={rp.id} tools={tools} />;
 }

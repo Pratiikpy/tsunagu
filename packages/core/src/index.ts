@@ -26,3 +26,4 @@ export * from "./buy-ckb.js";
 export * from "./faucet.js";
 export * from "./keepsake.js";
 export * from "./refunds.js";
+export * from "./join-options.js";

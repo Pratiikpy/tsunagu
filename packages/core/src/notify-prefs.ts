@@ -25,6 +25,7 @@ export const NOTIFY_KIND_GROUP: Readonly<Record<string, NotifyGroup>> = {
   "order.returned": "yours",
   "request.declined": "yours",
   "shop.sent": "yours",
+  "order.shipped": "yours",
   "membership.ended": "yours",
   "refund.arrived": "yours",
 };

@@ -13,11 +13,9 @@ test("the landing page explains Tsunagu and hands a claimed name to sign-up", as
   await expect(page.locator(".ld-sub")).toHaveText("One link. Every way to get paid.");
   // The signature comes straight after the hero, then the comparison, then every other way.
   const order = await page.locator("main > section[id]").evaluateAll((s) => s.map((e) => e.id));
-  expect(order).toEqual(["waits", "compare", "ways", "how", "trust", "questions", "looks"]);
+  expect(order).toEqual(["waits", "compare", "ways", "how", "trust", "questions"]);
   await expect(page.locator(".ld-step")).toHaveCount(3);
   await expect(page.locator(".ld-split")).toHaveCount(4);
-  await expect(page.locator(".ld-look")).toHaveCount(3);
-  for (const look of ["sticker", "mochi", "notebook"]) await expect(page.locator(`.ld-look[data-look=${look}]`)).toHaveCount(1);
   await expect(page.getByRole("heading", { name: "Tie your first knot" })).toBeVisible();
   // Held money is released, never "comes back by itself"; the hub is described as it is (audit 09).
   const text = await page.locator("main").innerText();

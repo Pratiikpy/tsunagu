@@ -74,6 +74,8 @@ test("the subpages claim only what is true: held money is released, the hub's po
   await expect(page.getByText(/isn't a secret only you hold/)).toBeVisible();
   await page.goto("/how-it-works");
   await expect(page.getByText(/before it expires, an hour for most payments/)).toBeVisible();
+  // The receive limit on the test network is said where limits are discussed (ADR-185).
+  await expect(page.getByTestId("receive-limit")).toContainText("On the test network, a pocket can receive");
 });
 
 test("every subpage shows its own picture, named for screen readers, at 320, 390 and 1440 with no sideways scroll", async ({ page }) => {

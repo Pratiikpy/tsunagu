@@ -15,6 +15,21 @@ export interface SiteFacts {
   readonly rusd: boolean;
   /** One plain sentence on which network this site runs and whether its money is real; null on mainnet. */
   readonly status: string | null;
+  /** On a test network, what one pocket can receive at a time, said plainly; null on mainnet. */
+  readonly receiveLimit: string | null;
+}
+
+/**
+ * The hub adds HUB_AUTO_ACCEPT_SHANNONS to each new pocket (deploy/README.md): the most it can receive
+ * at a time. The deploy passes it to the web app; where it isn't set, the line names no figure rather
+ * than guess one (ADR-185).
+ */
+export function receiveLimitLine(network: "dev" | "testnet" | "mainnet", shannons: string | undefined): string | null {
+  if (network === "mainnet") return null;
+  const raw = shannons?.trim();
+  const ckb = raw && /^\d+$/.test(raw) ? BigInt(raw) / 100_000_000n : null;
+  const amount = ckb && ckb > 0n ? `up to ${ckb.toLocaleString("en-GB")} CKB` : "only a set amount";
+  return `On the test network, a pocket can receive ${amount} at a time. A bigger order needs more room from Tsunagu's hub, so for now a group order's total has to fit within that.`;
 }
 
 export function networkStatus(network: "dev" | "testnet" | "mainnet"): string | null {
@@ -31,5 +46,6 @@ export function siteFacts(): SiteFacts {
     maxHoldDays: MAX_HOLD_DAYS,
     rusd: Boolean(pocketSettings.rusd),
     status: networkStatus(pocketSettings.network),
+    receiveLimit: receiveLimitLine(pocketSettings.network, process.env.HUB_AUTO_ACCEPT_SHANNONS),
   };
 }

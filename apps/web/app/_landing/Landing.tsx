@@ -1,5 +1,4 @@
 import Link from "next/link";
-import type { Theme } from "@tsunagu/core";
 import { ICONS as LD } from "../_boards/V3Landing";
 import { Svg } from "../_ui/Svg";
 import { HowItMoves } from "./art/HowItMoves";
@@ -32,25 +31,11 @@ function kinds(days: number) {
   ];
 }
 
-function facts(days: number) {
-  return [
-    { icon: LD[29], title: "Nobody holds it on the way", body: "It stays in each joiner's own pocket until the order fills. Tsunagu's hub passes payments along and can't spend them." },
-    { icon: LD[30], title: `Never held more than ${days} days`, body: "Every order shows its deadline before anyone joins." },
-    { icon: LD[31], title: "Released, not refunded", body: "Nobody has to ask the organizer for their money back. If the order doesn't fill, it's released to each joiner." },
-  ];
-}
-
 /** Each row is checked against the source linked under the table (ADR-183). */
 const COMPARE = [
   { name: "Bank transfer", where: "In the organizer's account from the moment you pay.", miss: "The organizer has to send each person's money back by hand." },
   { name: "PayPal Friends and Family", where: "In the organizer's account from the moment you pay.", miss: "The organizer has to send it back. Personal payments aren't covered by PayPal's Purchase Protection." },
   { name: "Ko-fi goal", where: "Goes straight to the creator, goal reached or not.", miss: "Each payment is the creator's to keep." },
-];
-
-const LOOKS: Array<{ look: Theme; name: string; body: string; art: string }> = [
-  { look: "sticker", name: "Sticker", body: "Crisp outlines and bright fills. Easy to spot in a busy group chat.", art: "/art/boardv3page-1.svg" },
-  { look: "mochi", name: "Mochi", body: "Soft and round, no hard edges. Calm, for a cosy shop.", art: "/art/boardsthememochi-1.svg" },
-  { look: "notebook", name: "Notebook", body: "Lined paper, washi tape and blue pen. Feels like a handmade zine.", art: "/art/boardsthemenotebook-1.svg" },
 ];
 
 function Hero({ f }: { f: SiteFacts }) {
@@ -61,7 +46,7 @@ function Hero({ f }: { f: SiteFacts }) {
         <div className="ld-hero-copy">
           <span className="ld-kicker"><Svg svg={LD[7]} />For group buys, pre-orders and goals</span>
           <div className="ld-title-block">
-            <h1 id="ld-title" className="display">Nobody&apos;s charged<br /> until the order fills.</h1>
+            <h1 id="ld-title" className="display">Nobody&apos;s charged <span className="ld-h1-line">until the order fills.</span></h1>
             <p className="ld-sub display"><span className="ld-red-line" aria-hidden="true" />One link. Every way to get paid.</p>
           </div>
           <p className="ld-hero-lede">Run a group order, pre-order or goal from one link. Everyone&apos;s money is held in their own pocket, not yours and not ours, and moves only when the order fills. If it doesn&apos;t, it&apos;s released back. Tips, a shop and memberships live on the same page, for {f.pct}% when you&apos;re paid.</p>
@@ -113,12 +98,7 @@ function Waits({ f }: { f: SiteFacts }) {
             </div>
           ))}
         </div>
-        <ul className="ld-facts">
-          {facts(f.maxHoldDays).map((x) => (
-            <li key={x.title}><span className="ld-fact-icon"><Svg svg={x.icon} /></span><div><strong>{x.title}</strong><span>{x.body}</span></div></li>
-          ))}
-        </ul>
-        <p className="ld-waits-note"><strong>What the hold promises:</strong> the order fills, or everyone&apos;s money is released. Delivering what was ordered is up to the organizer after that, as with any pre-order, so join organizers you trust. <Link href="/for/group-orders">Group orders in detail</Link>.</p>
+        <p className="ld-waits-note"><strong>What the hold promises:</strong> the order fills by its deadline, never more than {f.maxHoldDays} days away, or everyone&apos;s money is released. Nobody can spend it while it waits, not the organizer and not Tsunagu. Delivering what was ordered is up to the organizer after that, as with any pre-order, so join organizers you trust. <Link href="/for/group-orders">Group orders in detail</Link>.</p>
       </div>
     </section>
   );
@@ -160,9 +140,10 @@ function Ways({ f }: { f: SiteFacts }) {
       <div className="ld-wrap">
         <div className="ld-head">
           <h2 id="ways-title" className="display">Every way to get paid, on the same link</h2>
-          <p>Add blocks like stickers. Each takes payment its own way, and they all live on one page. <Link href="/for">See every way to use it</Link>.</p>
+          <p>Add blocks like stickers. Each takes payment its own way, they all live on one page, and the page comes in three looks you can switch any time. <Link href="/for">See every way to use it</Link>.</p>
         </div>
-        <div className="ld-closer">
+        {/* On a phone the four cards scroll sideways, so the row takes focus for the arrow keys. */}
+        <div className="ld-closer" tabIndex={0} role="region" aria-label="Ways to get paid">
           <article className="ld-split">
             <div className="ld-split-copy">
               <span className="ld-icon-tile big" style={{ background: "var(--sakura-light)" }}><Svg svg={LD[32]} /></span>
@@ -247,7 +228,7 @@ function Moves() {
   );
 }
 
-function Trust({ f }: { f: SiteFacts }) {
+function Trust() {
   return (
     <section id="trust" className="ld-section ld-trust" aria-labelledby="trust-title">
       <span lang="ja" aria-hidden="true" className="ld-tate ld-tate-right">まもる</span>
@@ -273,7 +254,6 @@ function Trust({ f }: { f: SiteFacts }) {
             <p>Payments run over the <a href="https://www.fiber.world/">Fiber Network</a>, the open-source payment network on the <a href="https://www.nervos.org/">CKB blockchain</a>. Money that waits uses Fiber&apos;s own hold payments.</p>
           </li>
         </ul>
-        {f.status && <p className="ld-waits-note"><strong>What&apos;s real today:</strong> {f.status} <Link href="/how-it-works#honest">More</Link>.</p>}
       </div>
     </section>
   );
@@ -304,27 +284,6 @@ function Questions({ f }: { f: SiteFacts }) {
   );
 }
 
-function Looks() {
-  return (
-    <section id="looks" className="ld-section ld-looks" aria-labelledby="looks-title">
-      <div className="ld-wrap">
-        <div className="ld-head">
-          <h2 id="looks-title" className="display">Pick a look, change it any time</h2>
-          <p>Your blocks, prices and supporters stay put when you switch.</p>
-        </div>
-        <ul className="ld-look-list">
-          {LOOKS.map((l) => (
-            <li key={l.look} className="ld-look" data-look={l.look}>
-              <img src={l.art} alt="" width={390} height={150} loading="lazy" />
-              <div><h3 className="display">{l.name}</h3><p>{l.body}</p></div>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </section>
-  );
-}
-
 function Final({ f }: { f: SiteFacts }) {
   return (
     <section className="ld-section ld-final" aria-labelledby="final-title">
@@ -336,7 +295,7 @@ function Final({ f }: { f: SiteFacts }) {
           <ClaimLink id="claim-bottom" minPocket={f.minPocket} />
           <SiteStatus status={f.status} />
         </div>
-        <div className="ld-final-art" aria-hidden="true"><img src="/art/v3landing-14.svg" alt="" width={1440} height={480} loading="lazy" /></div>
+        <div className="ld-final-art" aria-hidden="true"><img src="/art/v3landing-14.svg" alt="" width={1440} height={480} /></div>
       </div>
     </section>
   );
@@ -354,9 +313,8 @@ export function Landing({ facts: f }: { facts: SiteFacts }) {
         <Compare f={f} />
         <Ways f={f} />
         <Moves />
-        <Trust f={f} />
+        <Trust />
         <Questions f={f} />
-        <Looks />
         <Final f={f} />
       </main>
       <SiteFooter />

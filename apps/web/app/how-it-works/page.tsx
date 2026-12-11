@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { MAX_HOLD_DAYS } from "@tsunagu/core";
 import { HowItWorksArt, KeepsakeArt } from "../_landing/art/heroes";
+import { siteFacts } from "../_landing/facts";
 import { SiteCards, SitePage, SiteSection, SiteSteps } from "../_landing/SiteChrome";
 
 export const metadata: Metadata = {
@@ -11,9 +12,10 @@ export const metadata: Metadata = {
 
 /** How it works: every sentence here describes what the product does today (README, ADR-3, 4, 14, 50). */
 export default function HowItWorks() {
+  const { receiveLimit } = siteFacts();
   return (
     <SitePage current="/how-it-works" kicker="How it works" tate="しくみ" art={<HowItWorksArt />}
-      title="Paid into your own pocket, and nobody holds your money on the way"
+      title="Nobody holds your money on the way"
       lede="Tsunagu is one page where people pay you. Each payment moves from their pocket to yours over the Fiber Network, usually in a few seconds, with a small fee. Here is what happens underneath, including what Tsunagu can and can't do.">
 
       <SiteSection id="pocket" title="Everyone has a pocket" tate="おさいふ"
@@ -70,6 +72,7 @@ export default function HowItWorks() {
       <SiteSection id="honest" title="What's real today" tate="ほんと">
         <div className="site-prose">
           <p>Tsunagu runs on Fiber&apos;s public test network while Fiber prepares its main network, so the CKB on it is test money. Every flow on this site has been run end to end there or on a local network, and the results are written down in the project&apos;s test records.</p>
+          {receiveLimit && <p data-testid="receive-limit">{receiveLimit}</p>}
         </div>
       </SiteSection>
     </SitePage>

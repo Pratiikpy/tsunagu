@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { LOCAL_CURRENCIES, MAX_HOLD_DAYS, MIN_POCKET_FUNDING_SHANNONS } from "@tsunagu/core";
 import { pocketSettings } from "@/lib/server";
 import { HelpArt } from "../_landing/art/heroes";
+import { siteFacts } from "../_landing/facts";
 import { SitePage, SiteSection } from "../_landing/SiteChrome";
 
 export const metadata: Metadata = {
@@ -18,6 +19,7 @@ export default function Help() {
   const pct = pocketSettings.platformFeeBasisPoints / 100;
   const minPocket = (MIN_POCKET_FUNDING_SHANNONS / 100_000_000n).toString();
   const currencies = Object.keys(LOCAL_CURRENCIES).length;
+  const { receiveLimit } = siteFacts();
   const groups: Array<{ id: string; title: string; items: QA[] }> = [
     { id: "start", title: "Getting started", items: [
       { q: "What is Tsunagu?", a: <p>One link where people pay you every way you need: tips, a shop, unlocks, chapters, memberships, group orders, paid questions, invoices, settling up with friends, and paid access for apps. <Link href="/for">See the ways to use it</Link>.</p> },
@@ -28,6 +30,7 @@ export default function Help() {
       { q: "How fast does money arrive?", a: <p>Usually within a few seconds. It moves over the Fiber Network straight from their pocket to yours.</p> },
       { q: "What if I'm offline when someone pays?", a: <p>The payment waits at the hub for a while instead of failing. It shows under Money as waiting, and lands if you open your pocket before it expires, an hour for most payments; after that it&apos;s released back to the payer. A helper on a computer can take payments for you while your phone is off.</p> },
       { q: "Which currencies can I price in?", a: <p>CKB{pocketSettings.rusd ? ", RUSD (a dollar stablecoin)" : ""}, or any of {currencies} everyday currencies. A price in your own money is converted at the moment someone pays, and they see it in theirs.</p> },
+      ...(receiveLimit ? [{ q: "Is there a limit on what I can receive?", a: <p data-testid="receive-limit">{receiveLimit}</p> }] : []),
       { q: "What does it cost?", a: <p>{pct}% of each payment, and nothing per month. <Link href="/fees">See every fee</Link>.</p> },
     ]},
     { id: "waits", title: "Money that waits", items: [

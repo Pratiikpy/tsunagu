@@ -693,6 +693,8 @@ NOT VERIFIED: the hub's figure against the browser's own read after a long time 
 
 ## ADR-116: A fan who signs up from a page goes back to it (visual audit, 10 Dec)
 
+**Amended 11 Dec by ADR-170:** a fan now gets an account with no handle and no page; the return path below stands (ADR-171).
+
 **Decision.** Every "get a pocket" link on a creator's treat, shop, club, question, unlock and bill screens passes `next`, so sign-up returns there after the look. Home for someone with no blocks who has paid a creator leads with that creator ("You're supporting X", back to their page, pocket and receipts, clubs); making a page is the guide's "Make your own page too". There is no separate fan account type: every account can have a page, and the difference is only what Home leads with.
 
 ## ADR-117: Lightning leaves the site's header until it is on the public test network (visual audit, 10 Dec)

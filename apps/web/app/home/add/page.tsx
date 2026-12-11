@@ -7,7 +7,7 @@ import { ICONS as ADD } from "../../_boards/V3AddBlock";
 import { CreatorNav } from "../../_ui/CreatorNav";
 import { Svg } from "../../_ui/Svg";
 import { SceneImg, tileVar } from "../../_ui/SceneArt";
-import { BLOCK_ICON } from "../../_ui/kindIcons";
+import { BLOCK_ICON, TOOL_ICON } from "../../_ui/kindIcons";
 import { AddAsk } from "./AddAsk";
 import { AddLink } from "./AddLink";
 import { AddTipJar } from "./AddTipJar";
@@ -52,6 +52,12 @@ export default async function AddBlockPage() {
         <Link href="/home/goals/new" className="kind-row press">
           <span className="tile" style={{ background: "var(--fuji-light)" }}><Svg svg={BLOCK_ICON.goal} /></span>
           <span className="grow"><strong>Funding goal</strong><span className="sub">Everyone is charged only if the goal is reached.</span></span>
+          <Svg svg={ADD[10]} />
+        </Link>
+        {/* Not blocks on the page, but ways to get paid people look for here (audit 02, F-11). */}
+        <Link href="/home/invoices/new" className="kind-row press" data-testid="add-invoice">
+          <span className="tile" style={{ background: "var(--matcha-light)" }}><Svg svg={TOOL_ICON.invoice} /></span>
+          <span className="grow"><strong>Invoice</strong><span className="sub">A bill for a client, with its own pay link. It isn&apos;t shown on your page.</span></span>
           <Svg svg={ADD[10]} />
         </Link>
         <h2 className="add-more-title">More ways</h2>

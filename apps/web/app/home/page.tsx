@@ -23,7 +23,7 @@ import { RememberTimeZone } from "../_ui/RememberTimeZone";
 import { Svg } from "../_ui/Svg";
 import { BlockList } from "./BlockList";
 import { SceneImg, tileVar } from "../_ui/SceneArt";
-import { BLOCK_ICON } from "../_ui/kindIcons";
+import { BLOCK_ICON, TOOL_ICON } from "../_ui/kindIcons";
 import { ICONS as SET } from "../_boards/C_Settings";
 import { DeskBuilder } from "./DeskBuilder";
 import { OrderPane } from "./OrderPane";
@@ -206,6 +206,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             title={toSend ? `Orders to send · ${toSend}` : "Orders to send"} sub={toSend ? "Paid and waiting for you to send" : "Nothing waiting to be sent"} />}
           <ToolRow href="/home/supporters" testId="supporters-link" icon={BLOCK_ICON.tip} tint="var(--sakura-light)" title="Your supporters" sub="Who comes back, and their levels" />
           <ToolRow href="/home/split" testId="split-link" icon={BLOCK_ICON.group_order} tint="var(--yuzu-light)" title="Split earnings" sub="Share sales with people you make things with" />
+          <ToolRow href="/home/invoices" testId="invoices-link" icon={TOOL_ICON.invoice} tint="var(--matcha-light)" title="Invoices" sub="Bills for clients, each with its own pay link" />
+          <ToolRow href="/settle" testId="settle-link-home" icon={TOOL_ICON.settle} tint="var(--yuzu-light)" title="Settle up with friends" sub="Share costs on a trip or at home, then pay for real" />
           <ToolRow href="/helper" testId="helper-link" icon={SET[10] as string} tint="var(--fuji-light)" title="Keep paid while away" sub="Accept payments while your phone is off" />
           <CopyLink handle={user.handle} icon={HOME[4]} />
         </nav>

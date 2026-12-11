@@ -3,9 +3,9 @@
  * Kept beside schema.ts so the money tables stay in one place; migrations from 0090.
  */
 import { sql } from "drizzle-orm";
-import { boolean, check, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { v7 as uuidv7 } from "uuid";
-import { amount, blocks, mediaAssets, shopOrders, users } from "./schema.js";
+import { amount, asks, blocks, mediaAssets, shopOrders, users } from "./schema.js";
 
 const id = () => uuid("id").primaryKey().$defaultFn(() => uuidv7());
 const stamps = {
@@ -74,3 +74,24 @@ export const clubPostKeys = pgTable("club_post_keys", {
   sealedKey: text("sealed_key").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("club_post_keys_block_idx").on(t.blockId)]);
+
+/**
+ * People a creator no longer takes requests from (ADR-226): an abusive question, commission or
+ * booking can be declined and its asker blocked. She can unblock them at any time.
+ */
+export const requestBlocks = pgTable("request_blocks", {
+  creatorUserId: uuid("creator_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  blockedUserId: uuid("blocked_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.creatorUserId, t.blockedUserId] })]);
+
+/**
+ * What an asker thought of a delivered request (ADR-226): helpful or not, once per request, changeable.
+ * The creator's request page shows the count to everyone deciding whether to ask.
+ */
+export const requestFeedback = pgTable("request_feedback", {
+  askId: uuid("ask_id").primaryKey().references(() => asks.id, { onDelete: "cascade" }),
+  helpful: boolean("helpful").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
+});

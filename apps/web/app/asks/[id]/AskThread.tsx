@@ -41,7 +41,9 @@ const WORDS = {
 } as const;
 
 /** The request and its money state; the creator delivers here and is paid in the same step. */
-export function AskThread({ view, role, hasTreat, settings, rpId }: { view: AskView; role: "asker" | "creator"; hasTreat: boolean; settings: PocketSettings; rpId: string }) {
+export function AskThread({ view, role, hasTreat, settings, rpId, feedback = null, blocked = false }: { view: AskView; role: "asker" | "creator"; hasTreat: boolean; settings: PocketSettings; rpId: string;
+  /** The asker's own say on a delivered request (ADR-226), or null. */ feedback?: boolean | null;
+  /** The creator has blocked this asker from more requests (ADR-226). */ blocked?: boolean }) {
   const router = useRouter();
   const [answer, setAnswer] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -57,6 +59,22 @@ export function AskThread({ view, role, hasTreat, settings, rpId }: { view: AskV
   const check = view.kind === "booking" && !answer.trim() ? { ok: true as const } : validateAnswer(answer);
   const sessionStarted = view.kind !== "booking" || (view.slotAt !== null && Date.parse(view.slotAt) <= Date.now());
   const open = view.state === "held" || view.state === "waiting";
+  const [said, setSaid] = useState<boolean | null>(feedback);
+  const [isBlocked, setIsBlocked] = useState(blocked);
+
+  async function handleFeedback(helpful: boolean) {
+    setError(null);
+    const r = await fetch(`/api/asks/${view.id}/feedback`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ helpful }) });
+    if (!r.ok) { setError(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "That didn't save. Try again."); return; }
+    setSaid(helpful);
+  }
+
+  async function handleBlock() {
+    setError(null);
+    const r = await fetch(`/api/asks/${view.id}/block`, { method: "POST" });
+    if (!r.ok) { setError(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "That didn't work. Try again."); return; }
+    setIsBlocked(true);
+  }
 
   async function unlockedPocket() {
     const kitKey = await unlockKitKey(rpId);
@@ -237,6 +255,22 @@ export function AskThread({ view, role, hasTreat, settings, rpId }: { view: AskV
           </button>
           {!view.answer && <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={handleDecline}>Can&apos;t do it: give the money back</button>}
         </>
+      )}
+      {role === "creator" && view.askerId && (
+        isBlocked
+          ? <p className="hint" data-testid="ask-blocked">{other} can&apos;t send you requests any more. You can unblock them from this request block&apos;s settings.</p>
+          : <button type="button" className="btn second plain small danger" style={{ alignSelf: "flex-start" }} disabled={Boolean(step)} onClick={() => void handleBlock()} data-testid="ask-block">Block {other} from sending more requests</button>
+      )}
+      {role === "creator" && open && !isBlocked && <p className="hint" style={{ margin: 0 }}>Blocking doesn&apos;t give the money back: decline above to do that.</p>}
+      {role === "asker" && view.state === "answered" && (
+        <div className="card" style={{ gap: 8 }} data-testid="ask-feedback" data-said={said === null ? "none" : said ? "helpful" : "not"}>
+          <strong>Was it helpful?</strong>
+          <span className="sub">{view.creatorName}&apos;s request page shows how many people found what they got helpful. Only the count is shown, never your name.</span>
+          <div role="radiogroup" aria-label="Was it helpful?" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+            <button type="button" role="radio" aria-checked={said === true} className="choice press" onClick={() => void handleFeedback(true)} data-testid="ask-helpful"><strong>Helpful</strong></button>
+            <button type="button" role="radio" aria-checked={said === false} className="choice press" onClick={() => void handleFeedback(false)} data-testid="ask-not-helpful"><strong>Not helpful</strong></button>
+          </div>
+        </div>
       )}
       {role === "asker" && step && <p className="hint" role="status" aria-live="polite">{step}</p>}
       {role === "asker" && error && <div className="alert" role="alert">{error}</div>}

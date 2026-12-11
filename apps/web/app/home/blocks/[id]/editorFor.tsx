@@ -21,6 +21,8 @@ import { ApiEditor } from "./ApiEditor";
 import { blockShortRef } from "@/lib/short-ref";
 import { TipEditor } from "./TipEditor";
 import { LinkEditor } from "./LinkEditor";
+import { BlockedAskers } from "./BlockedAskers";
+import { blockedAskers } from "@/lib/request-safety";
 import { listLinkBlocks } from "@/lib/links";
 import { BlockShareProvider, type BlockShareLinks } from "./BlockShare";
 import { ClubManage } from "./ClubManage";
@@ -74,7 +76,7 @@ export async function editorFor(user: Owner, id: string): Promise<ReactNode | nu
       title: ask.title, price: ask.config.price.toString(), daysToAnswer: ask.config.daysToAnswer, maxOpen: ask.config.maxOpen, creatorPledgeKey: ask.config.creatorPledgeKey,
       // Times that have passed drop off, so saving never trips over them.
       kind: ask.config.kind, sessionMinutes: ask.config.sessionMinutes, slots: ask.config.slots.filter((s) => Date.parse(s) > Date.now()),
-    }} />);
+    }} />, <BlockedAskers initial={await blockedAskers(user.id)} />);
   }
   const link = (await listLinkBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
   if (link) return <LinkEditor version={version} id={link.id} status={link.status} title={link.title} url={link.config.url} icon={link.config.icon} />;

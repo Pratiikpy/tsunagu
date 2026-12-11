@@ -5,6 +5,7 @@ import { listAskBlocks } from "@/lib/blocks";
 import { activePocket } from "@/lib/payments";
 import { db, jsonError, log, oracle, requireUser } from "@/lib/server";
 import { priced, RatesUnavailableError } from "@/lib/local-pricing";
+import { isBlockedFromRequests } from "@/lib/request-safety";
 
 /**
  * Ask a creator a question, commission a piece or book a session (design board F_Ask). Each
@@ -20,6 +21,8 @@ export async function POST(request: Request) {
   const [creator] = await db.select({ id: users.id, name: users.displayName, handle: users.handle }).from(users).where(eq(users.handle, body.handle));
   if (!creator) return jsonError(404, "No one has this link");
   if (creator.id === user.id) return jsonError(400, "You can't ask yourself");
+  // Someone she blocked (ADR-226) is told plainly, before any money is held.
+  if (await isBlockedFromRequests(creator.id, user.id)) return jsonError(403, `${creator.name || creator.handle} isn't taking requests from you.`);
   const block = (await listAskBlocks(creator.id, { liveOnly: true })).find((b) => b.id === body.blockId);
   if (!block) return jsonError(404, "This isn't taking requests right now");
   const kind = block.config.kind;

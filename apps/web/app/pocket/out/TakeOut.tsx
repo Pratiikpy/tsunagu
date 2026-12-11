@@ -62,7 +62,7 @@ export function TakeOut({ settings, rpId, role = "main", lastKnown = null, incom
       const remembered = reuse ? recentKitKey() : null;
       setFromMemory(Boolean(remembered));
       const key = remembered ?? await unlockKitKey(rpId);
-      if (role === "main") rememberKitKey(key);
+      if (role === "main" && !remembered) rememberKitKey(key);
       const p = await getPocket(settings, key, false, role);
       if (!p?.channelId) {
         setView({ kind: "error", message: "There is no open pocket to take money out of." });

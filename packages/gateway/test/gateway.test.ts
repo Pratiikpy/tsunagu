@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { createGateway, HubError } from "../src/index.js";
+import { createGateway, HubError, isTokenRefusal } from "../src/index.js";
 
 type Call = { url: string; auth: string | null; body: { method: string; params: unknown[] } };
 
@@ -75,6 +75,29 @@ describe("hub gateway", () => {
     const g2 = createGateway({ ...base, fetchImpl: hub2.fetchImpl });
     await expect(g2.tenant("get_invoice", [{}], "T")).rejects.toMatchObject({ code: -32000 });
     expect(hub2.calls).toHaveLength(1);
+  });
+
+  test("only the Biscuit timeout is resent: a write whose answer timed out some other way is never replayed (audit 09 P3-1)", async () => {
+    const hub = fakeHub([{ error: { code: -32000, message: "send_payment: payment session timed out" } }, { result: 1 }]);
+    const g = createGateway({ ...base, fetchImpl: hub.fetchImpl });
+    await expect(g.tenant("send_payment", [{}], "T")).rejects.toThrow("timed out");
+    expect(hub.calls).toHaveLength(1);
+  });
+
+  test("a refused token is told apart from a Biscuit check that ran out of time (P1-6)", () => {
+    expect(isTokenRefusal("get_payment: Unauthorized")).toBe(true);
+    expect(isTokenRefusal("get_payment: Unauthorized: Biscuit authorization timed out")).toBe(false);
+    expect(isTokenRefusal("get_payment: Unauthorized: Biscuit authorization generated too many facts")).toBe(false);
+    expect(isTokenRefusal("invoice not found")).toBe(false);
+  });
+
+  test("an eviction the hub refuses for unfinished deliveries is reported, then still thrown (ADR-157)", async () => {
+    const hub = fakeHub([{ error: { code: -32000, message: "tenant t1 has unfinished hosted payment deliveries" } }, { error: { code: -32000, message: "tenant t2 is not registered" } }]);
+    const refused: string[] = [];
+    const g = createGateway({ ...base, fetchImpl: hub.fetchImpl, onEvictRefused: (id) => refused.push(id) });
+    await expect(g.evictTenant("t1")).rejects.toThrow("unfinished");
+    await expect(g.evictTenant("t2")).rejects.toThrow("not registered");
+    expect(refused).toEqual(["t1"]);
   });
 
   test("a hung hub times out with a clear error, after a read's retries", async () => {

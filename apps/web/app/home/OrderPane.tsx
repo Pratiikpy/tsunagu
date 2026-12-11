@@ -52,7 +52,7 @@ export function OrderPane({ order, split }: { order: CampaignView; split: Array<
           ? <Link href={`/home/orders/${order.id}`} className="btn press" data-testid="builder-open-order">Confirm and charge everyone</Link>
           : <Link href={`/home/orders/${order.id}`} className="btn press" data-testid="builder-open-order">{order.status === "open" ? (goal ? "See supporters and share" : "See who joined and share") : "See how it ended"}</Link>}
       </div>
-      {order.status === "filled" && <p className="hint" data-testid="builder-confirm-by">{goal ? "Reached" : "Full"}: confirm by <LocalTime iso={order.deadline} style="weekdayDateTime" />, or everyone is refunded by itself.</p>}
+      {order.status === "filled" && <p className="hint" data-testid="builder-confirm-by">{goal ? "Reached" : "Full"}: confirm by <LocalTime iso={order.deadline} style="weekdayDateTime" />, or every hold is released back to its fan.</p>}
       <p className="hint">Group orders and goals can&apos;t be changed once published: people hold money against these terms.</p>
     </div>
   );

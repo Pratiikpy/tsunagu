@@ -1,3 +1,4 @@
+import { VIEW_RECONCILE_MS } from "@tsunagu/payments";
 import { eq } from "drizzle-orm";
 import { GROUP_ORDER_DESCRIPTION_MAX } from "@tsunagu/core";
 import { auditLog, blocks } from "@tsunagu/db";
@@ -9,7 +10,7 @@ import { db, jsonError, payments, requireUser } from "@/lib/server";
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) return jsonError(404, "No such order");
-  await payments.reconcileCampaign(id).catch(() => null);
+  await payments.reconcileCampaign(id, Date.now(), { maxAgeMs: VIEW_RECONCILE_MS }).catch(() => null);
   const view = await campaignView(id);
   return view ? Response.json(view) : jsonError(404, "No such order");
 }

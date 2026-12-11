@@ -37,6 +37,14 @@ describe("campaign state machine (LLD §5.2)", () => {
     expect(nextCampaignState("closing", facts({ holdsOpen: 0 }))).toBe("refunded");
   });
 
+  test("closing never reads refunded while any hold was taken (audit 05, P1-4)", () => {
+    // A hold settled during closing (a confirm that raced the deadline): the fans who paid are never told "refunded".
+    expect(nextCampaignState("closing", facts({ holdsOpen: 0, holdsPaid: 3 }))).toBe("complete");
+    expect(nextCampaignState("closing", facts({ holdsOpen: 0, holdsPaid: 3, holdsReturned: 2 }))).toBe("partial");
+    expect(nextCampaignState("closing", facts({ holdsOpen: 1, holdsPaid: 3 }))).toBe("closing");
+    expect(nextCampaignState("closing", facts({ holdsOpen: 0, holdsPaid: 0, holdsReturned: 4 }))).toBe("refunded");
+  });
+
   test("closing and settling never return to open", () => {
     expect(nextCampaignState("closing", facts({ heldCount: 0, holdsOpen: 1 }))).not.toBe("open");
     expect(nextCampaignState("settling", facts({ heldCount: 2, holdsSettling: 2 }))).not.toBe("open");

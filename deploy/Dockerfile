@@ -33,7 +33,7 @@ COPY --from=build /app/apps/web/.next /app/apps/web/.next
 COPY --from=build /app/apps/web/public /app/apps/web/public
 RUN pnpm install --frozen-lockfile --prod --ignore-scripts \
  && rm -rf apps/web/.next/cache packages/pocket/rust \
- && mkdir -p /data/media /data/oracle && chown -R tsunagu /data
+ && mkdir -p /data/media /data/oracle /data/run && chown -R tsunagu /data
 COPY --from=oracle /src/rust/target/release/tsunagu-oracle /usr/local/bin/tsunagu-oracle
 ENV ORACLE_BIN=/usr/local/bin/tsunagu-oracle ORACLE_STATE=/data/oracle/state MEDIA_DIR=/data/media
 USER tsunagu

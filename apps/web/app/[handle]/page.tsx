@@ -47,7 +47,7 @@ const SCENE: Record<Theme, string[]> = {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const c = await findCreator((await params).handle);
-  return c ? { title: `${c.name} on Tsunagu`, description: c.bio || `Support ${c.name} on Tsunagu.` } : { title: "Not found" };
+  return c ? { title: c.name, description: c.bio || `Support ${c.name} on Tsunagu.` } : { title: "Not found" };
 }
 
 /** A creator's public page: their live blocks in their order, in the look they chose. */
@@ -81,7 +81,7 @@ export default async function CreatorPage({ params }: Props) {
             <ul>
               <li>Joining holds your money; it isn&apos;t sent to {c.name} yet.</li>
               <li>Enough people join: everyone is charged together.</li>
-              <li>Not enough by the deadline: it comes back by itself.</li>
+              <li>Not enough by the deadline: it is released back to you.</li>
             </ul>
           </div>
         ) : (
@@ -133,7 +133,7 @@ export default async function CreatorPage({ params }: Props) {
                     <span className="sub" style={{ textAlign: "center" }}>{c.name} is confirming it; it takes no more supporters.</span>
                   </> : <>
                     <span className="cta">Hold a share from {formatAmount(BigInt(o.unitPrice), o.assetId)}</span>
-                    <span className="sub" style={{ textAlign: "center" }}>Not reached? Every bit comes back by itself.</span>
+                    <span className="sub" style={{ textAlign: "center" }}>Not reached? Every bit is released back to you.</span>
                   </>}
                 </Link>
               ) };
@@ -155,7 +155,7 @@ export default async function CreatorPage({ params }: Props) {
                   <span className="sub" style={{ textAlign: "center" }}>{c.name} is confirming it now.</span>
                 </> : <>
                   <span className="cta">Join for {formatAmount(BigInt(o.unitPrice), o.assetId)}</span>
-                  <span className="sub" style={{ textAlign: "center" }}>Held, not sent. Not enough people? It comes back by itself.</span>
+                  <span className="sub" style={{ textAlign: "center" }}>Held, not sent. Not enough people? It is released back to you.</span>
                 </>}
               </Link>
             ) };

@@ -82,7 +82,7 @@ export function NewGoalForm({ settings, rpId }: { settings: PocketSettings; rpId
         <div className="card" style={{ gap: 6 }}>
           <strong>If the goal is…</strong>
           <span className="sub"><b>Reached:</b> you confirm with one tap and every supporter is charged together.</span>
-          <span className="sub"><b>Not reached:</b> everyone&apos;s money goes back by itself. You pay nothing.</span>
+          <span className="sub"><b>Not reached:</b> everyone&apos;s money is released back to them; each pocket takes it in the next time its owner opens Tsunagu. You pay nothing.</span>
           {targetAmount > 0n && <span className="sub">Fans see: 0 of {fmt(targetAmount)} · money back if it isn&apos;t reached</span>}
         </div>
         {step && <p className="hint" role="status" aria-live="polite">{step}</p>}

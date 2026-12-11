@@ -44,7 +44,7 @@ function limited(key: string, perMinute: number, now: number): boolean {
 
 /** The client's address for rate limits (see clientAddressFrom in @tsunagu/core). */
 function clientAddress(request: NextRequest): string {
-  return clientAddressFrom(request.headers.get("x-forwarded-for"), request.headers.get("x-real-ip"), process.env.TRUST_PROXY_HEADERS);
+  return clientAddressFrom(request.headers.get("x-forwarded-for"), process.env.TRUST_PROXY_HEADERS);
 }
 /**
  * The same path with its handle in lowercase, or null when it already is (or has none). A handle is

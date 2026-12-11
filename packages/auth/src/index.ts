@@ -16,7 +16,7 @@ import { isoBase64URL } from "@simplewebauthn/server/helpers";
 import { and, eq, gt, lt } from "drizzle-orm";
 import { validateHandle } from "@tsunagu/core";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import { passkeys, sessions, users, webauthnChallenges, type schema } from "@tsunagu/db";
+import { passkeys, sessions, stepUpGrants, users, webauthnChallenges, type schema } from "@tsunagu/db";
 
 type Db = NodePgDatabase<typeof schema>;
 
@@ -41,12 +41,15 @@ export class AuthError extends Error {
 
 const sha256 = (s: string): string => createHash("sha256").update(s).digest("hex");
 
-async function saveChallenge(db: Db, challenge: string, purpose: "register" | "login", userId: string | null): Promise<void> {
+/** What a WebAuthn challenge was issued for: an account, a sign-in, or a step-up of a signed-in person. */
+type ChallengePurpose = "register" | "login" | "step_up";
+
+async function saveChallenge(db: Db, challenge: string, purpose: ChallengePurpose, userId: string | null): Promise<void> {
   await db.insert(webauthnChallenges).values({ challenge, purpose, userId, expiresAt: new Date(Date.now() + CHALLENGE_TTL_MS) });
 }
 
 /** Delete-and-return makes a challenge single use even under concurrent requests. */
-async function consumeChallenge(db: Db, challenge: string, purpose: "register" | "login"): Promise<{ userId: string | null }> {
+async function consumeChallenge(db: Db, challenge: string, purpose: ChallengePurpose): Promise<{ userId: string | null }> {
   const [row] = await db.delete(webauthnChallenges)
     .where(and(eq(webauthnChallenges.challenge, challenge), eq(webauthnChallenges.purpose, purpose), gt(webauthnChallenges.expiresAt, new Date())))
     .returning({ userId: webauthnChallenges.userId });
@@ -57,8 +60,15 @@ async function consumeChallenge(db: Db, challenge: string, purpose: "register" |
 }
 
 function challengeOf(response: { response: { clientDataJSON: string } }): string {
-  const clientData = JSON.parse(isoBase64URL.toUTF8String(response.response.clientDataJSON)) as { challenge?: unknown };
-  if (typeof clientData.challenge !== "string") {
+  // clientDataJSON comes from the browser: anything that isn't base64url JSON is a refused answer,
+  // never a server error (audit 06, L1).
+  let clientData: { challenge?: unknown } | null;
+  try {
+    clientData = JSON.parse(isoBase64URL.toUTF8String(response.response.clientDataJSON)) as { challenge?: unknown } | null;
+  } catch {
+    throw new AuthError("verification", "The passkey response is malformed.");
+  }
+  if (typeof clientData?.challenge !== "string") {
     throw new AuthError("verification", "The passkey response is malformed.");
   }
   return clientData.challenge;
@@ -158,6 +168,69 @@ export async function finishLogin(db: Db, rp: RelyingParty, response: Authentica
   return { userId: key.userId, ...session };
 }
 
+/**
+ * How long a step-up grant can last. A pocket screen asks the passkey (with user verification) when
+ * it opens, and keeps the grant in memory for that screen's recovery-kit saves (audit 06, M2): an
+ * always-on helper may run for days, so the grant lives as long as the session it was made in, which
+ * ends it on sign-out. Attaching a pocket asks for a fresher one (STEP_UP_FRESH_MS).
+ */
+export const STEP_UP_TTL_MS = SESSION_TTL_MS;
+/** A grant younger than this counts as a fresh passkey check, for attaching a pocket (audit 06, M1). */
+export const STEP_UP_FRESH_MS = 10 * 60 * 1000;
+
+/**
+ * Step 1 of a step-up: options for `navigator.credentials.get`, limited to the signed-in person's own
+ * passkeys and requiring user verification. The challenge is bound to that person.
+ */
+export async function beginStepUp(db: Db, rp: RelyingParty, userId: string): Promise<PublicKeyCredentialRequestOptionsJSON> {
+  const keys = await db.select({ id: passkeys.credentialId, transports: passkeys.transports }).from(passkeys).where(eq(passkeys.userId, userId));
+  const options = await generateAuthenticationOptions({
+    rpID: rp.id, userVerification: "required",
+    allowCredentials: keys.map((k) => ({ id: k.id, transports: k.transports as never })),
+  });
+  await saveChallenge(db, options.challenge, "step_up", userId);
+  return options;
+}
+
+/**
+ * Step 2: verify that the signed-in person just used one of their own passkeys, with user
+ * verification, on a challenge issued to them; then issue a grant (a random token whose hash only is
+ * stored). A stolen session cookie alone can never produce one.
+ */
+export async function finishStepUp(db: Db, rp: RelyingParty, sessionToken: string | undefined, response: AuthenticationResponseJSON): Promise<{ token: string; expiresAt: Date }> {
+  const [session] = sessionToken ? await db.select({ id: sessions.id, userId: sessions.userId, expiresAt: sessions.expiresAt }).from(sessions)
+    .where(and(eq(sessions.tokenHash, sha256(sessionToken)), gt(sessions.expiresAt, new Date()))) : [];
+  if (!session) throw new AuthError("challenge", "Please sign in again.");
+  const userId = session.userId;
+  const challenge = await consumeChallenge(db, challengeOf(response), "step_up");
+  if (challenge.userId !== userId) throw new AuthError("challenge", "This passkey check was started for someone else. Please try again.");
+  const [key] = await db.select().from(passkeys).where(and(eq(passkeys.credentialId, response.id), eq(passkeys.userId, userId)));
+  if (!key) throw new AuthError("unknown_credential", "This passkey isn't one of yours.");
+  const verified = await verifyAuthenticationResponse({
+    response, expectedChallenge: () => true, expectedOrigin: rp.origin, expectedRPID: rp.id, requireUserVerification: true,
+    credential: { id: key.credentialId, publicKey: isoBase64URL.toBuffer(key.publicKey), counter: key.signCount, transports: key.transports as never },
+  }).catch((e: unknown) => { throw new AuthError("verification", e instanceof Error ? e.message : "Passkey verification failed"); });
+  if (!verified.verified) throw new AuthError("verification", "Passkey verification failed");
+  const next = verified.authenticationInfo.newCounter;
+  if (key.signCount > 0 && next <= key.signCount) throw new AuthError("counter", "This passkey's counter went backwards. It was refused for your safety.");
+  await db.update(passkeys).set({ signCount: next }).where(eq(passkeys.id, key.id));
+  const token = randomBytes(32).toString("base64url");
+  const expiresAt = new Date(Math.min(Date.now() + STEP_UP_TTL_MS, session.expiresAt.getTime()));
+  await db.insert(stepUpGrants).values({ userId, sessionId: session.id, tokenHash: sha256(token), expiresAt });
+  return { token, expiresAt };
+}
+
+/**
+ * When the person's step-up grant was made, if `token` is a live grant of theirs; null otherwise.
+ * Callers decide how fresh it must be.
+ */
+export async function stepUpIssuedAt(db: Db, userId: string, token: string | null | undefined): Promise<Date | null> {
+  if (!token || token.length > 100) return null;
+  const [g] = await db.select({ createdAt: stepUpGrants.createdAt }).from(stepUpGrants)
+    .where(and(eq(stepUpGrants.tokenHash, sha256(token)), eq(stepUpGrants.userId, userId), gt(stepUpGrants.expiresAt, new Date())));
+  return g?.createdAt ?? null;
+}
+
 /** The signed-in user for a session cookie token, or null. */
 export async function userForSession(db: Db, token: string | undefined) {
   if (!token) return null;
@@ -176,4 +249,5 @@ export async function sweepExpired(db: Db): Promise<void> {
   const now = new Date();
   await db.delete(webauthnChallenges).where(lt(webauthnChallenges.expiresAt, now));
   await db.delete(sessions).where(lt(sessions.expiresAt, now));
+  await db.delete(stepUpGrants).where(lt(stepUpGrants.expiresAt, now));
 }

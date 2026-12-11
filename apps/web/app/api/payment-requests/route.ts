@@ -1,10 +1,9 @@
 import { and, eq } from "drizzle-orm";
 import { formatAmount, TIP_MAX, TIP_MIN, tipAmountAllowed, validateMessage } from "@tsunagu/core";
 import { messages, paymentRequests, users } from "@tsunagu/db";
-import { HubError } from "@tsunagu/gateway";
 import { liveTipBlock } from "@/lib/blocks";
-import { AssetUnavailableError, ChargeLimitError, createInstantCharge, PayeeBusyError, ReceiveLimitError, receivingPocket, sleepIfAway } from "@/lib/charge";
-import { db, jsonError, log, requireUser } from "@/lib/server";
+import { chargeContext, chargeErrorResponse, createInstantCharge, ensureInvoice, isDuplicate, receivingPocket, retryOnRetiredSlot, sleepIfAway, type ChargeRequest } from "@/lib/charge";
+import { db, jsonError, requireUser } from "@/lib/server";
 import { priced, RatesUnavailableError } from "@/lib/local-pricing";
 
 /** Start a tip: claim one of the creator's pool hashes and create her payment request. */
@@ -14,7 +13,7 @@ export async function POST(request: Request) {
   const idem = request.headers.get("idempotency-key");
   if (!idem || idem.length > 100) return jsonError(400, "Missing Idempotency-Key");
   const [already] = await db.select().from(paymentRequests).where(and(eq(paymentRequests.payerUserId, user.id), eq(paymentRequests.idempotencyKey, idem)));
-  if (already) return Response.json({ id: already.id, invoice: already.invoiceAddress, paymentHash: already.paymentHash, price: (already.assetAmount + already.platformFee).toString(), payAsset: already.assetId });
+  if (already) return replay(already, already.purpose === "tip" ? "Tip" : "Payment");
 
   const body = (await request.json().catch(() => null)) as { handle?: unknown; blockId?: unknown; price?: unknown; message?: unknown; asset?: unknown } | null;
   if (typeof body?.handle !== "string" || typeof body.blockId !== "string") return jsonError(400, "Missing creator or tip jar");
@@ -55,14 +54,19 @@ export async function POST(request: Request) {
   const payeePocket = await receivingPocket(payee.id);
   if (!payeePocket?.tokenCiphertext) return jsonError(409, `${payee.displayName || payee.handle} hasn't set up their pocket yet`);
 
+  const description = `Tip for ${payee.handle}`;
   try {
-    const created = await db.transaction(async (tx) => {
-      const req = await createInstantCharge(tx, {
-        payeeUserId: payee.id, payeePocket, payerUserId: user.id, blockId: block.id, purpose: "tip", price,
-        description: `Tip for ${payee.handle}`, idempotencyKey: idem, asset: block.asset,
+    // The hub is read before the transaction and written after it (audit 05, P1-1 and P2-3).
+    const created = await retryOnRetiredSlot(async () => {
+      const context = await chargeContext(payeePocket, block.asset);
+      const req = await db.transaction(async (tx) => {
+        const r = await createInstantCharge(tx, {
+          payeeUserId: payee.id, payeePocket, payerUserId: user.id, blockId: block.id, purpose: "tip", price, idempotencyKey: idem, asset: block.asset, context,
+        });
+        if (r && message) await tx.insert(messages).values({ paymentRequestId: r.id, body: message, public: true });
+        return r;
       });
-      if (req && message) await tx.insert(messages).values({ paymentRequestId: req.id, body: message, public: true });
-      return req;
+      return req && ensureInvoice(req, description);
     });
     if (!created) return jsonError(409, `${payee.displayName || payee.handle} needs to open Tsunagu before this can be bought`);
     // T-16: while the creator is away, keep her tenant asleep so the payment waits (bounded) instead of hanging.
@@ -71,17 +75,24 @@ export async function POST(request: Request) {
   } catch (e) {
     // A double tap: the same request arrived twice at once and the other one stored it first.
     // Answer with that one, as a repeat would be answered (QA area G).
-    if ((e as { code?: string; cause?: { code?: string } }).code === "23505" || (e as { cause?: { code?: string } }).cause?.code === "23505") {
+    if (isDuplicate(e)) {
       const [first] = await db.select().from(paymentRequests).where(and(eq(paymentRequests.payerUserId, user.id), eq(paymentRequests.idempotencyKey, idem)));
-      if (first) return Response.json({ id: first.id, invoice: first.invoiceAddress, paymentHash: first.paymentHash, price: (first.assetAmount + first.platformFee).toString(), payAsset: first.assetId });
+      if (first) return replay(first, description);
     }
-    if (e instanceof ChargeLimitError) return jsonError(429, e.message);
-    if (e instanceof ReceiveLimitError || e instanceof AssetUnavailableError) return jsonError(409, e.message);
-    if (e instanceof PayeeBusyError) return jsonError(503, e.message);
-    if (e instanceof HubError) {
-      log.error("payment_request_hub_error", { error: e.message });
-      return jsonError(502, "The network couldn't create this payment. Nothing was charged. Please try again.");
-    }
+    const answer = chargeErrorResponse(e, "payment_request_hub_error");
+    if (answer) return answer;
+    throw e;
+  }
+}
+
+/** Answer a repeated request with the one already made, finishing its invoice if the first tap is still making it. */
+async function replay(req: ChargeRequest, description: string): Promise<Response> {
+  try {
+    const issued = await ensureInvoice(req, description);
+    return Response.json({ id: issued.id, invoice: issued.invoiceAddress, paymentHash: issued.paymentHash, price: (issued.assetAmount + issued.platformFee).toString(), payAsset: issued.assetId });
+  } catch (e) {
+    const answer = chargeErrorResponse(e, "payment_request_hub_error");
+    if (answer) return answer;
     throw e;
   }
 }

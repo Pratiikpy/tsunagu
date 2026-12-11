@@ -1,3 +1,4 @@
+import { VIEW_RECONCILE_MS } from "@tsunagu/payments";
 import { and, eq, inArray } from "drizzle-orm";
 import { blocks, campaignParticipants, campaigns, paymentRequests } from "@tsunagu/db";
 import { db, payments, requireUser } from "@/lib/server";
@@ -15,7 +16,7 @@ export async function GET() {
   const closing = await db.select({ id: campaigns.id }).from(campaigns).innerJoin(blocks, eq(campaigns.blockId, blocks.id))
     .where(and(eq(blocks.userId, user.id), inArray(campaigns.status, ["open", "filled", "closing"])));
   // Recompute first: a deadline may have passed since the worker last looked.
-  for (const c of closing) await payments.reconcileCampaign(c.id).catch(() => null);
+  for (const c of closing) await payments.reconcileCampaign(c.id, Date.now(), { maxAgeMs: VIEW_RECONCILE_MS }).catch(() => null);
   const rows = await db.select({ campaignId: campaigns.id, paymentHash: paymentRequests.paymentHash })
     .from(campaignParticipants)
     .innerJoin(campaigns, eq(campaignParticipants.campaignId, campaigns.id))

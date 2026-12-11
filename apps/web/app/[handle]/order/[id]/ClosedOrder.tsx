@@ -63,13 +63,13 @@ function CalendarDate({ iso }: { iso: string }) {
 export function ClosedOrder({ data, title, kind, creatorName, handle, outsider, isCreator, orderId }: Props) {
   const { facts } = data;
   const thing = kind === "goal" ? "goal" : "group order";
-  const back = facts.returning ? "is on its way back" : "came back";
+  const back = facts.returning ? "is released back to them" : "went back";
   const why = facts.reason === "filled"
     ? (kind === "goal" ? "It reached its goal" : "It filled")
     : facts.reason === "closed_early" ? `${creatorName} closed it early` : (kind === "goal" ? "It didn't reach its goal" : "It didn't fill");
   const note = facts.reason === "filled"
     ? `Joined before it closed? ${why}, so everyone in it was charged together.`
-    : `Joined before it closed? ${why}, so everyone's money ${back} by itself.`;
+    : `Joined before it closed? ${why}, so everyone's money ${back}.`;
   return (
     <>
       <Scene height={320} bg="#EFE8E1" patternArt="/art/f_expired-1.svg" art="/art/f_expired-2.svg"

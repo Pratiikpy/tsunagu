@@ -74,6 +74,8 @@ export const gateway = lazy(() => (globalForGateway.tsunaguGateway ??= createGat
   devChain: process.env.DEV_CHAIN === "true",
   ...(process.env.DEV_FIXTURE_RPC_URL ? { devFixtureRpcUrl: process.env.DEV_FIXTURE_RPC_URL } : {}),
   ...(process.env.DEV_FIXTURE_FUNDING_KEY ? { devFixtureFundingKey: process.env.DEV_FIXTURE_FUNDING_KEY } : {}),
+  // An away payee whose runtime can't be put to sleep: the race ADR-157 describes, logged every time.
+  onEvictRefused: (tenantId, message) => log.error("evict_refused_payee_awake", { tenantId, error: message }),
 })));
 
 /** Public settings the pocket needs in the browser. */

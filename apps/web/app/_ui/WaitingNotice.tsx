@@ -53,7 +53,7 @@ export function WaitingNotice({ requestId, name, amount, onFinal }: Props) {
       <strong className="display" style={{ fontWeight: 400 }}>Waiting for {name} to come online</strong>
       <p style={{ margin: 0 }}>Your {amount} is safely on its way. It lands the next time {name} opens Tsunagu.</p>
       <div className="kv"><span>If not accepted by</span><strong>{state.returnsAt ? <LocalTime iso={state.returnsAt} /> : "its time limit"}</strong></div>
-      <p className="sub" style={{ margin: 0 }}>Then it comes back to your pocket by itself. Nothing is lost.</p>
+      <p className="sub" style={{ margin: 0 }}>Then it is released back to you, and your pocket takes it in while Tsunagu is open. Nothing is lost.</p>
     </div>
   );
 }

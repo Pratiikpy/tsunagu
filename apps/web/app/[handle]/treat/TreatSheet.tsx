@@ -151,7 +151,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
         </div>
         <div className="card">
           <div className="kv"><span>If not accepted by</span><strong>{state.returnsAt ? <LocalTime iso={new Date(state.returnsAt).toISOString()} /> : "its time limit"}</strong></div>
-          <p className="lead" style={{ color: "var(--sub)" }}>It comes back to your pocket by itself. Nothing is lost. Keep this page open and it turns Paid the moment {name} accepts.</p>
+          <p className="lead" style={{ color: "var(--sub)" }}>It is released back to you, and your pocket takes it in while Tsunagu is open. Nothing is lost. Keep this page open and it turns Paid the moment {name} accepts.</p>
         </div>
         <Link href={`/${handle}`} className="btn second">Back to {name}&apos;s page</Link>
       </>

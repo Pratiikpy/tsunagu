@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { METERED_MAX_CHAPTERS, meteredConfigToJson } from "@tsunagu/core";
 import { blocks, mediaAssets } from "@tsunagu/db";
-import { putCiphertext } from "@/lib/media-store";
+import { deleteCiphertext, headerText, storeUpload, UploadRefused } from "@/lib/media-store";
 import { meteredBlock } from "@/lib/metered";
 import { db, jsonError, requireUser } from "@/lib/server";
 import { keptLocal, storedBlockVersion } from "@/lib/block-version";
@@ -19,7 +19,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
   if (!block || block.userId !== user.id) return jsonError(404, "No such block");
   if (block.config.chapters.length >= METERED_MAX_CHAPTERS) return jsonError(400, `At most ${METERED_MAX_CHAPTERS} chapters`);
   const wrap = request.headers.get("x-creator-wrap") ?? "";
-  const title = decodeURIComponent(request.headers.get("x-chapter-title") ?? "").trim().slice(0, 80);
+  const decoded = headerText(request.headers.get("x-chapter-title"));
+  if (decoded === null) return jsonError(400, "The chapter's title couldn't be read");
+  const title = decoded.slice(0, 80);
   const mime = (request.headers.get("x-file-type") ?? "").slice(0, 100);
   const plainBytes = Number(request.headers.get("x-plain-bytes"));
   const durationMs = Math.round(Number(request.headers.get("x-duration-ms")));
@@ -31,13 +33,23 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
   if (block.config.chapters.length > 0 && kind !== block.config.kind) return jsonError(400, `This story is ${block.config.kind}; add ${block.config.kind} chapters`);
   const isFree = block.config.firstFree && block.config.chapters.length === 0;
   if (isFree && !(freeKey && /^[A-Za-z0-9_-]{43}$/.test(freeKey))) return jsonError(400, "The free first chapter needs its key");
-  const body = new Uint8Array(await request.arrayBuffer());
-  if (body.length < 32 || body.length > plainBytes + 16 + 16 * 64 || String.fromCharCode(...body.subarray(0, 4)) !== "TSU1") return jsonError(400, "That file wasn't encrypted by Tsunagu");
-  const storageKey = await putCiphertext(body);
+  // Streamed to disk under a hard cap and the creator's quota, never buffered whole (audit 06, M4).
+  let stored;
+  try {
+    stored = await storeUpload(request, { userId: user.id, maxBytes: plainBytes + 16 + 16 * 64, plainBytes });
+  } catch (e) {
+    if (e instanceof UploadRefused) return jsonError(e.status, e.message);
+    throw e;
+  }
+  if (stored.length < 32 || stored.head !== "TSU1") {
+    await deleteCiphertext(stored.key);
+    return jsonError(400, "That file wasn't encrypted by Tsunagu");
+  }
+  const storageKey = stored.key;
   const [asset] = await db.insert(mediaAssets).values({
     userId: user.id, blockId: block.id, kind, storageKey, contentKeyId: "v1", bytes: plainBytes, durationMs, chapterIndex: block.config.chapters.length,
     creatorWrap: wrap, mime, fileName: title,
-  }).returning({ id: mediaAssets.id });
+  }).returning({ id: mediaAssets.id }).catch(async (e: unknown) => { await deleteCiphertext(storageKey); throw e; });
   if (!asset) return jsonError(500, "The chapter couldn't be saved");
   const config = { ...block.config, kind, freeKey: isFree ? freeKey : block.config.freeKey, chapters: [...block.config.chapters, { assetId: asset.id, title, durationMs, bytes: plainBytes }] };
   await db.update(blocks).set({ config: { ...meteredConfigToJson(config), ...(await keptLocal(block.id)) } }).where(and(eq(blocks.id, block.id), eq(blocks.userId, user.id)));

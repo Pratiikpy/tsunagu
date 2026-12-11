@@ -1,12 +1,20 @@
 import "server-only";
-import { and, count, eq, gt, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
-import { formatAmount, platformFee, type AssetId } from "@tsunagu/core";
-import { hashPool, paymentRequests, type pockets } from "@tsunagu/db";
-import { isConnected } from "@tsunagu/payments";
+import { and, eq, gt, inArray, or, sql, type SQL } from "drizzle-orm";
+import { assetOf, hubSendRoom, type AssetId } from "@tsunagu/core";
+import { paymentRequests, type pockets } from "@tsunagu/db";
+import { HubError } from "@tsunagu/gateway";
+import { ChargeLimitError, createCharges, isConnected, PayeeBusyError, ReceiveLimitError, recordInstantCharge, roomLeftOf, type ChargeRequest } from "@tsunagu/payments";
 import { quoteFor } from "./rates";
-import { decryptToken, gateway, payments, pocketSettings, type ChainScript, type db as Db } from "./server";
+import { db, decryptToken, gateway, jsonError, log, payments, pocketSettings, type ChainScript } from "./server";
+
+export {
+  ChargeLimitError, DEFAULT_CHARGE_TTL_MS, HOLD_ROOM_WINDOW_MS, MAX_OPEN_REQUESTS_PER_PAYER, PayeeBusyError, ReceiveLimitError, SlotRetiredError,
+  reserveRoom, retryOnRetiredSlot,
+} from "@tsunagu/payments";
+export type { ChargeRequest } from "@tsunagu/payments";
 
 type PocketRow = typeof pockets.$inferSelect;
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /**
  * Which of the payee's pockets should receive a sale right now: the main pocket on their phone,
@@ -19,31 +27,6 @@ export async function receivingPocket(userId: string): Promise<PocketRow | null>
   const helper = await payments.activePocket(userId, "helper");
   if (helper?.tokenCiphertext && isConnected(helper)) return helper;
   return main;
-}
-
-type Tx = Parameters<Parameters<typeof Db.transaction>[0]>[0];
-
-/** How long an instant charge stays payable by default. */
-export const DEFAULT_CHARGE_TTL_MS = 3_600_000;
-
-export interface ChargeInput {
-  payeeUserId: string;
-  /** The payee's pocket that receives it, from receivingPocket(). */
-  payeePocket: PocketRow;
-  /** Null for a payer outside Tsunagu, such as an app paying from its own Fiber node. */
-  payerUserId: string | null;
-  blockId: string | null;
-  purpose: string;
-  /** What the payer is shown and pays; the payee receives it less the network fee. */
-  price: bigint;
-  description: string;
-  idempotencyKey: string;
-  /** How long the invoice stays payable; an hour unless the caller needs it shorter (app quotes). */
-  ttlMs?: number;
-  /** Only use a pooled hash that carries this sealed key (unlocks and chapters). */
-  requireWrapFor?: string;
-  /** What it is paid in; CKB unless the block is priced in RUSD. */
-  asset?: AssetId;
 }
 
 /** Refused because the asset isn't available on this network (RUSD where none is configured). */
@@ -64,77 +47,15 @@ function sameScript(a: ChainScript | null | undefined, b: ChainScript | null): b
   return a.code_hash === b.code_hash && a.hash_type === b.hash_type && a.args.toLowerCase() === b.args.toLowerCase();
 }
 
-/** How many unpaid payment requests one person may have open at once (docs/SECURITY.md §3.5). */
-export const MAX_OPEN_REQUESTS_PER_PAYER = 20;
-
-/** Refused because the payer already has too many payments under way. */
-export class ChargeLimitError extends Error {
-  constructor() { super(`You have ${MAX_OPEN_REQUESTS_PER_PAYER} payments waiting already. Let them finish, then try again.`); }
-}
-
 /**
- * Refused because the payee's pocket is open but every one of its payment hashes is in use: a burst
- * of payments arrived faster than the pocket tops its pool up (every few seconds). Retrying shortly works.
+ * The most one new payment to this pocket can carry now, as a forecast for the screen (a settle-up
+ * names it before the payer presses Pay): the hub's side of the payee's channel less every payment
+ * already promised to it. Null when the hub couldn't say. It reads the hub, so it is never called
+ * inside a transaction; reserveRoom, inside the charge's transaction, is what decides.
  */
-/**
- * The payee's pocket can't take this much in one payment: what they can receive is what the hub
- * holds on its side of their pocket. Refused before anything is charged, with the limit named.
- */
-export class ReceiveLimitError extends Error {
-  constructor(public readonly limit: bigint, asset: AssetId = "ckb") {
-    super(limit > 0n
-      ? `This can't be received in one payment right now: the most this pocket can take at once is ${formatAmount(limit, asset)}. Choose a smaller amount; nothing was taken.`
-      : asset === "ckb" ? "This pocket can't receive payments right now. Nothing was taken; try again later."
-      : `This pocket can't receive ${formatAmount(0n, asset).split(" ")[1]} yet. Nothing was taken.`);
-  }
-}
-
-/**
- * How long an unpaid join (a hold invoice) keeps its share of the creator's receiving room. A join's
- * invoice has to stay payable until the order's deadline, because Fiber releases a held payment when
- * its hold invoice expires (fiber-lib channel.rs: hold_expire_at = invoice timestamp + expiry); so its
- * expiry can't be shortened. The fan's pocket pays the moment the join is created, so a join that is
- * still unpaid after this window was abandoned, and it stops holding room (ADR-25). Should it be paid
- * later and no longer fit, the hub refuses to deliver it and the fan's money stays in their pocket.
- */
-export const HOLD_ROOM_WINDOW_MS = 10 * 60_000;
-
-/**
- * Check that a new payment of `amount` fits the payee's receiving room, counting every payment that
- * is promised but not yet in the hub's view of their channel (the hub's view only shrinks once a
- * payment arrives): instant requests while they are payable (until they expire), joins for
- * HOLD_ROOM_WINDOW_MS, and payments already sent but waiting at the hub for the payee to come back
- * (until they expire). Takes a per-payee lock for the rest of the transaction, so two payments asked
- * for at the same moment can't both be promised the same room. Throws ReceiveLimitError when it
- * doesn't fit.
- */
-export async function reserveRoom(tx: Tx, payeeUserId: string, pocket: PocketRow, amount: bigint, asset: AssetId = "ckb"): Promise<void> {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`receive:${pocket.id}:${asset}`}))`);
-  const room = await roomLeft(tx, payeeUserId, pocket, asset);
-  if (room === null) return; // The hub couldn't say: let the payment try, as before.
-  if (amount > room) throw new ReceiveLimitError(room, asset);
-}
-
-/**
- * The most one new payment to this pocket can carry now: what the hub holds on its side of the
- * payee's channel, less every payment already promised to it (see reserveRoom). Null when the hub
- * couldn't say. Read without the lock it is a forecast for the screen (a settle-up names it before
- * the payer presses Pay); reserveRoom is what decides.
- */
-export async function roomLeft(q: Tx | typeof Db, payeeUserId: string, pocket: PocketRow, asset: AssetId = "ckb"): Promise<bigint | null> {
+export async function roomLeft(payeeUserId: string, pocket: PocketRow, asset: AssetId = "ckb"): Promise<bigint | null> {
   const limit = await receivable(pocket, asset);
-  if (limit === null) return null;
-  const helperFilter = pocket.role === "helper" ? eq(paymentRequests.payeePocketId, pocket.id) : isNull(paymentRequests.payeePocketId);
-  const now = new Date();
-  const promised = or(
-    eq(paymentRequests.status, "waiting"),
-    and(eq(paymentRequests.status, "open"), eq(paymentRequests.kind, "instant")),
-    and(eq(paymentRequests.status, "open"), eq(paymentRequests.kind, "hold"), gt(paymentRequests.createdAt, new Date(now.getTime() - HOLD_ROOM_WINDOW_MS))),
-  );
-  const [pending] = await q.select({ sum: sql<string | null>`sum(${paymentRequests.assetAmount})` }).from(paymentRequests)
-    .where(and(eq(paymentRequests.payeeUserId, payeeUserId), helperFilter, eq(paymentRequests.assetId, asset), promised, gt(paymentRequests.expiresAt, now)));
-  const room = limit - BigInt(pending?.sum ?? 0);
-  return room > 0n ? room : 0n;
+  return limit === null ? null : roomLeftOf(db, payeeUserId, pocket, asset, limit);
 }
 
 /**
@@ -147,8 +68,10 @@ export async function receivable(p: PocketRow, asset: AssetId = "ckb"): Promise<
   const script = udtScriptFor(asset);
   try {
     const { channels } = (await gateway.tenant("list_channels", [{}], decryptToken(p.tokenCiphertext))) as
-      { channels: Array<{ state: { state_name: string }; remote_balance: string; funding_udt_type_script?: ChainScript | null }> };
-    const ready = channels.filter((c) => c.state.state_name === "ChannelReady" && sameScript(c.funding_udt_type_script, script)).map((c) => BigInt(c.remote_balance));
+      { channels: Array<{ state: { state_name: string }; remote_balance: string; received_tlc_balance?: string; funding_udt_type_script?: ChainScript | null }> };
+    // Payments the hub has sent but the pocket not yet taken (held shares) are still inside the
+    // hub's balance, yet the hub can't send them again: count only what is free (hubSendRoom).
+    const ready = channels.filter((c) => c.state.state_name === "ChannelReady" && sameScript(c.funding_udt_type_script, script)).map((c) => hubSendRoom(c));
     return ready.length ? ready.reduce((a, b) => (a > b ? a : b)) : asset === "ckb" ? null : 0n;
   } catch {
     return null; // The hub couldn't say: let the payment try, as before.
@@ -168,52 +91,133 @@ export function liveOrPaid(now = new Date()): SQL {
   return or(inArray(paymentRequests.status, ["paid", "waiting", "held"]), and(eq(paymentRequests.status, "open"), gt(paymentRequests.expiresAt, now))) as SQL;
 }
 
-export class PayeeBusyError extends Error {
-  constructor() { super("Lots of payments are arriving right now. Try again in a few seconds."); }
+/** What a charge needs from outside the database, read before its transaction opens, so no hub call holds a lock. */
+export interface ChargeContext {
+  readonly limit: bigint | null;
+  readonly quote: unknown;
+  readonly connected: boolean;
+}
+
+/** Read the payee's receiving room and the current rates, before the charge's transaction. */
+export async function chargeContext(pocket: PocketRow, asset: AssetId = "ckb"): Promise<ChargeContext> {
+  udtScriptFor(asset); // refuse an asset this network doesn't carry before anything else
+  const [limit, quote] = await Promise.all([receivable(pocket, asset), quoteFor()]);
+  return { limit, quote, connected: isConnected(pocket) };
+}
+
+export interface ChargeInput {
+  payeeUserId: string;
+  /** The payee's pocket that receives it, from receivingPocket(). */
+  payeePocket: PocketRow;
+  /** Null for a payer outside Tsunagu, such as an app paying from its own Fiber node. */
+  payerUserId: string | null;
+  blockId: string | null;
+  purpose: string;
+  /** What the payer is shown and pays; the payee receives it less the network fee. */
+  price: bigint;
+  idempotencyKey: string;
+  /** How long the invoice stays payable; an hour unless the caller needs it shorter (app quotes). */
+  ttlMs?: number;
+  /** Only use a pooled hash that carries this sealed key (unlocks and chapters). */
+  requireWrapFor?: string;
+  /** What it is paid in; CKB unless the block is priced in RUSD. */
+  asset?: AssetId;
+  /** What the attempt pays for: `invoice:<id>`, `membership:<id>` or `split_payout:<id>` (applied when it lands). */
+  subject?: string;
+  /** From chargeContext(), read before the transaction. */
+  context: ChargeContext;
 }
 
 /**
- * Create an instant payment request on one of the payee's pooled hashes, inside the caller's
- * transaction: claim the hash (skipping ones another buyer holds), create the hub invoice, record
- * the request. Returns null when the payee has no free hash, which means they must open Tsunagu.
+ * Record an instant payment request on one of the payee's pooled hashes, inside the caller's
+ * transaction and without calling the hub: check the payee's room under a per-pocket lock, claim a
+ * hash (skipping ones another buyer holds), record the request. Returns null when the payee has no
+ * free hash, which means they must open Tsunagu. After the commit, ensureInvoice() makes the invoice.
  */
-export async function createInstantCharge(tx: Tx, c: ChargeInput) {
-  // Each request holds one of the payee's payment slots; a cap per payer stops one person from
-  // exhausting a creator's slots with payments they never finish.
-  if (c.payerUserId) {
-    const [open] = await tx.select({ n: count() }).from(paymentRequests)
-      .where(and(eq(paymentRequests.payerUserId, c.payerUserId), inArray(paymentRequests.status, ["open", "waiting"]), gt(paymentRequests.expiresAt, new Date())));
-    if ((open?.n ?? 0) >= MAX_OPEN_REQUESTS_PER_PAYER) throw new ChargeLimitError();
+export async function createInstantCharge(tx: Tx, c: ChargeInput): Promise<ChargeRequest | null> {
+  return recordInstantCharge(tx, {
+    payeeUserId: c.payeeUserId, payeePocket: c.payeePocket, payerUserId: c.payerUserId, blockId: c.blockId, purpose: c.purpose, price: c.price,
+    idempotencyKey: c.idempotencyKey, asset: c.asset ?? "ckb", feeBasisPoints: pocketSettings.platformFeeBasisPoints, limit: c.context.limit,
+    payeeConnected: c.context.connected, quote: c.context.quote,
+    ...(c.ttlMs !== undefined ? { ttlMs: c.ttlMs } : {}), ...(c.requireWrapFor !== undefined ? { requireWrapFor: c.requireWrapFor } : {}),
+    ...(c.subject !== undefined ? { subject: c.subject } : {}),
+  });
+}
+
+const charges = createCharges({ db, gateway, log: (event, detail) => log.error(event, detail) });
+
+/** A request whose hub invoice exists. */
+export type IssuedRequest = ChargeRequest & { invoiceAddress: string };
+
+/**
+ * Give a recorded request its hub invoice, after its transaction committed. A request reused from an
+ * earlier tap may still be waiting for its invoice; this finishes it. Throws SlotRetiredError (retry
+ * with a fresh hash) or HubError (the hub refused), having failed the request in both cases.
+ */
+export async function ensureInvoice(req: ChargeRequest, description: string, finalExpiryDeltaMs?: number): Promise<IssuedRequest> {
+  if (req.invoiceAddress) return { ...req, invoiceAddress: req.invoiceAddress };
+  // Recorded, then failed before its invoice was made: it can never be paid.
+  if (req.status !== "open") throw new ChargeFailedError();
+  // The pocket the request was recorded for (a helper's, or the main pocket), not whichever receives now.
+  const pocket = req.payeePocketId ? await payments.pocketById(req.payeePocketId) : await payments.activePocket(req.payeeUserId);
+  if (!pocket?.tokenCiphertext) throw new ReceiveLimitError(0n, assetOf(req.assetId));
+  const done = await charges.issueInvoice(req, {
+    token: decryptToken(pocket.tokenCiphertext), description, currency: pocketSettings.invoiceCurrency, udt: udtScriptFor(assetOf(req.assetId)),
+    ...(finalExpiryDeltaMs !== undefined ? { finalExpiryDeltaMs } : {}),
+  });
+  if (!done.invoiceAddress) throw new Error("payment request has no invoice");
+  return { ...done, invoiceAddress: done.invoiceAddress };
+}
+
+/** Give up a recorded request that will not be offered after all, cancelling its hub invoice first if one was made. */
+export async function abandonRecorded(req: ChargeRequest, reason: string): Promise<void> {
+  const pocket = req.payeePocketId ? await payments.pocketById(req.payeePocketId) : await payments.activePocket(req.payeeUserId);
+  if (!pocket?.tokenCiphertext) return;
+  await charges.abandonRecorded(req, decryptToken(pocket.tokenCiphertext), reason);
+}
+
+/** A request recorded earlier whose invoice could not be made (the hub refused): nothing was taken. */
+export class ChargeFailedError extends Error {
+  constructor() { super("The network couldn't create this payment. Nothing was charged. Please try again."); }
+}
+
+/**
+ * The answer every payment route gives for a charge that could not be started, or null when `e` is
+ * not one of them (the route rethrows it). Nothing was ever taken in any of these cases.
+ */
+export function chargeErrorResponse(e: unknown, event: string): Response | null {
+  if (e instanceof ChargeLimitError) return jsonError(429, e.message);
+  if (e instanceof ReceiveLimitError || e instanceof AssetUnavailableError) return jsonError(409, e.message);
+  if (e instanceof PayeeBusyError) return jsonError(503, e.message);
+  if (e instanceof ChargeFailedError) return jsonError(502, e.message);
+  if (e instanceof HubError) {
+    log.error(event, { error: e.message });
+    return jsonError(502, "The network couldn't create this payment. Nothing was charged. Please try again.");
   }
-  const isHelper = c.payeePocket.role === "helper";
-  // Fiber payments use the pool's ckb_hash secrets; the sha256 ones are kept for Lightning (PLAN 10.1).
-  const filters: SQL[] = [eq(hashPool.userId, c.payeeUserId), isNull(hashPool.usedByRequestId), eq(hashPool.hashAlgorithm, "ckb_hash"), isHelper ? eq(hashPool.pocketId, c.payeePocket.id) : isNull(hashPool.pocketId)];
-  if (c.requireWrapFor) filters.push(sql`${hashPool.wrappedKeys} ? ${c.requireWrapFor}`);
-  const [slot] = await tx.select({ id: hashPool.id, hash: hashPool.paymentHash }).from(hashPool)
-    .where(and(...filters)).orderBy(hashPool.createdAt).limit(1).for("update", { skipLocked: true });
-  // No hash: an away payee can't make more (the caller says so); an open pocket is only busy.
-  if (!slot) { if (isConnected(c.payeePocket)) throw new PayeeBusyError(); return null; }
-  const { fee, payeeAmount } = platformFee(c.price, pocketSettings.platformFeeBasisPoints);
-  const asset = c.asset ?? "ckb";
-  const udt = udtScriptFor(asset);
-  await reserveRoom(tx, c.payeeUserId, c.payeePocket, payeeAmount, asset);
-  const quote = await quoteFor();
-  const invoice = (await gateway.tenant("new_invoice", [{
-    amount: `0x${payeeAmount.toString(16)}`, currency: pocketSettings.invoiceCurrency, description: c.description.slice(0, 120), expiry: `0x${Math.round((c.ttlMs ?? DEFAULT_CHARGE_TTL_MS) / 1000).toString(16)}`,
-    ...(udt ? { udt_type_script: udt } : {}), allow_trampoline_routing: true, final_expiry_delta: "0x5265c00", payment_hash: slot.hash, hash_algorithm: "ckb_hash",
-  }], decryptToken(c.payeePocket.tokenCiphertext as string))) as { invoice_address: string };
-  const [req] = await tx.insert(paymentRequests).values({
-    payeeUserId: c.payeeUserId, payeePocketId: isHelper ? c.payeePocket.id : null, payerUserId: c.payerUserId, blockId: c.blockId, purpose: c.purpose, paymentHash: slot.hash,
-    invoiceAddress: invoice.invoice_address, assetId: asset, assetAmount: payeeAmount, kind: "instant",
-    expiresAt: new Date(Date.now() + (c.ttlMs ?? DEFAULT_CHARGE_TTL_MS)), platformFee: fee, idempotencyKey: c.idempotencyKey, quote,
-  }).returning();
-  if (!req) throw new Error("payment request insert returned nothing");
-  await tx.update(hashPool).set({ usedByRequestId: req.id }).where(eq(hashPool.id, slot.id));
-  return req;
+  return null;
+}
+
+/** A double tap: the same request arrived twice at once and the other one stored it first (unique violation). */
+export function isDuplicate(e: unknown): boolean {
+  const err = e as { code?: string; cause?: { code?: string } };
+  return err.code === "23505" || err.cause?.code === "23505";
 }
 
 /** After creating a charge to an absent receiver, put its runtime to sleep so the payment waits (T-16). */
 export async function sleepIfAway(p: PocketRow): Promise<void> {
   if (isConnected(p)) return;
   await gateway.evictTenant(p.tenantId).then(() => payments.markEvicted(p.id)).catch(() => undefined);
+}
+
+/**
+ * Before a new attempt replaces an earlier one for the same thing (a bill, a club month, a share):
+ * give the earlier one up if its time has passed and the hub shows nothing of it on its way, with its
+ * invoice cancelled so it can never land later. The server's clock alone never retires an attempt
+ * (audit 05, P1-3). Runs outside any transaction: it reads and writes the hub.
+ */
+export async function retireLapsedAttempt(requestId: string | null | undefined): Promise<void> {
+  if (!requestId) return;
+  const [prev] = await db.select({ status: paymentRequests.status, expiresAt: paymentRequests.expiresAt }).from(paymentRequests).where(eq(paymentRequests.id, requestId));
+  if (!prev || prev.status !== "open" || prev.expiresAt > new Date()) return;
+  await payments.abandonUnpaid(requestId).catch(() => undefined);
 }

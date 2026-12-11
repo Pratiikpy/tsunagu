@@ -101,7 +101,8 @@ export async function shopOrderView(id: string): Promise<ShopOrderView | null> {
     status: row.o.fulfilmentStatus as ShopOrderView["status"], sentNote: row.o.sentNote, sentAt: row.o.sentAt?.toISOString() ?? null, receivedAt: row.o.receivedAt?.toISOString() ?? null,
     requestId: row.r.id,
     paid: status === "paid" ? "paid" : status === "failed" || status === "expired" || status === "refunded" ? "failed" : "waiting",
-    paidAt: status === "paid" ? row.r.updatedAt.toISOString() : null, total: (row.r.assetAmount + row.r.platformFee).toString(), assetId: assetOf(row.r.assetId),
+    // When it was paid: stamped once with the move to paid (heldAt), unlike updatedAt (audit 05, P3-9).
+    paidAt: status === "paid" ? (row.r.heldAt ?? row.r.updatedAt).toISOString() : null, total: (row.r.assetAmount + row.r.platformFee).toString(), assetId: assetOf(row.r.assetId),
     buyerId: row.o.buyerUserId, buyerName: buyer?.name || buyer?.handle || "Someone",
     creatorId: row.b.userId, creatorHandle: creator?.handle ?? "", creatorName: creator?.name || creator?.handle || "",
   };

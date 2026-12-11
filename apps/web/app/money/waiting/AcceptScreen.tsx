@@ -83,7 +83,7 @@ export function AcceptScreen({ items: current, serverNow, settings, rpId }: Prop
       </ul>
       <div className="note-row accept-note">
         <Svg svg={LOCK} />
-        <p>Your key lives on this phone, so money can only land while you have the app open. Each payment waits until the time shown, then goes back by itself.</p>
+        <p>Your key lives on this phone, so money can only land while you have the app open. Each payment waits until the time shown, then is released back to whoever paid.</p>
       </div>
       <div className="accept-actions">
         {phase === "accepting" && <p className="hint" role="status" aria-live="polite">Accepting… keep this screen open. {landed.length} of {items.length} landed.</p>}

@@ -122,7 +122,7 @@ export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpI
           {/* Priced in her own money, the sum leads in it; the asset amount follows, as it will be fixed. */}
           {ownTotal && <strong className="display" style={{ fontSize: 20 }} data-testid="order-total-own">{ownTotal}</strong>}
           <strong className={ownTotal ? undefined : "display"} style={{ fontSize: ownTotal ? 14 : 20 }} data-testid="order-total">{total > 0n ? `${people} × ${formatCkb(unitPrice)} = ${fmt(total)}` : "—"}</strong>
-          {total > 0n && <span className="sub" data-testid="order-total-local"><LocalPrice shannons={total} asset={asset} suffix=" today" /></span>}
+          {total > 0n && !ownTotal && <span className="sub" data-testid="order-total-local"><LocalPrice shannons={total} asset={asset} suffix=" today" /></span>}
           {youGet > 0n && <span className="sub">{fmt(youGet)} after the {settings.platformFeeBasisPoints / 100}% fee · closes {closes}</span>}
         </div>
         <div className="note-row" style={{ background: "var(--fuji-light)", alignItems: "flex-start" }}>

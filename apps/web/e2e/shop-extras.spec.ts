@@ -75,7 +75,7 @@ test("a shop item with sizes and discount codes charges exactly the discounted t
   const block = (await dbRow<{ id: string }>("select b.id from blocks b join users u on u.id = b.user_id where u.handle = $1 and b.type = 'shop_item'", [creator.handle]))!;
   await fan.page.goto(`/${creator.handle}/shop?b=${block.id}`);
   await expect(fan.page.getByTestId("variant-choice")).toHaveCount(2);
-  await fan.page.getByTestId("variant-choice").filter({ hasText: "L" }).click();
+  await fan.page.getByTestId("variant-choice").filter({ has: fan.page.locator("strong", { hasText: /^L$/ }) }).click();
   await fan.page.getByRole("button", { name: "One more" }).click();
   await expect(fan.page.getByTestId("shop-total")).toHaveText("12 CKB");
   // A made-up code is refused before paying, in words, and the total is unchanged.
@@ -120,7 +120,7 @@ test("a shop item with sizes and discount codes charges exactly the discounted t
   // The one-use code, then the last S: a second fan uses both.
   const fan2 = await person(await browser.newContext(info.project.use), "w", errors);
   await fan2.page.goto(`/${creator.handle}/shop?b=${block.id}`);
-  await fan2.page.getByTestId("variant-choice").filter({ hasText: "S" }).click();
+  await fan2.page.getByTestId("variant-choice").filter({ has: fan2.page.locator("strong", { hasText: /^S$/ }) }).click();
   await fan2.page.getByTestId("code-open").click();
   await fan2.page.getByTestId("code-input").fill("ONCE");
   await fan2.page.getByTestId("code-apply").click();
@@ -130,8 +130,8 @@ test("a shop item with sizes and discount codes charges exactly the discounted t
 
   // S is sold out now, and ONCE is used up: both refused in words, nothing charged.
   await fan.page.goto(`/${creator.handle}/shop?b=${block.id}`);
-  await expect(fan.page.getByTestId("variant-choice").filter({ hasText: "S" })).toBeDisabled();
-  await expect(fan.page.getByTestId("variant-choice").filter({ hasText: "S" })).toContainText("Sold out");
+  await expect(fan.page.getByTestId("variant-choice").filter({ has: fan.page.locator("strong", { hasText: /^S$/ }) })).toBeDisabled();
+  await expect(fan.page.getByTestId("variant-choice").filter({ has: fan.page.locator("strong", { hasText: /^S$/ }) })).toContainText("Sold out");
   await fan.page.getByTestId("code-open").click();
   await fan.page.getByTestId("code-input").fill("ONCE");
   await fan.page.getByTestId("code-apply").click();

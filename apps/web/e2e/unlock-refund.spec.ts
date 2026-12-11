@@ -64,6 +64,8 @@ test("a creator refunds an unlock in full; the fan gets every shannon back and l
   await expect(creator.page.getByTestId("refund-access")).toContainText("can't be taken back");
   await creator.page.screenshot({ path: `e2e-shots/${info.project.name}-x8-unlock-refund-panel.png`, fullPage: true });
   await creator.page.getByTestId("refund-send").click();
+  // Let her pocket finish paying before the page is reloaded.
+  await expect(creator.page.getByTestId("refund-state")).toBeVisible({ timeout: 180_000 });
   await expect.poll(async () => { await creator.page.reload(); return creator.page.getByTestId("refund-state").getAttribute("data-state"); }, { timeout: 240_000 }).toBe("paid");
   await expect(creator.page.getByTestId("receipt-refunded")).toBeVisible();
 

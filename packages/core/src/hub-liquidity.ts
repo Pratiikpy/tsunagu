@@ -42,3 +42,19 @@ export function hubLiquidityLimits(env: Readonly<Record<string, string | undefin
   const ckb = (v: string | undefined, fallback: bigint) => (v && /^\d+$/.test(v) ? BigInt(v) * SHANNONS_PER_CKB : fallback);
   return { creatorMax: ckb(env.HUB_POCKET_CREATOR_MAX_CKB, HUB_CREATOR_MAX_SHANNONS), fanMax: ckb(env.HUB_POCKET_FAN_MAX_CKB, HUB_FAN_MAX_SHANNONS) };
 }
+
+/**
+ * What the hub can still send into one pocket channel, from the pocket's own view of it (audit 09
+ * follow-up, creator audit #3). Fiber keeps a payment the hub has sent but the pocket not yet taken
+ * (a held order share, a question waiting for its answer) inside the hub's balance until it is
+ * fulfilled (fiber-lib `channel.rs`: `to_local_amount` drops only on removal as fulfilled), so the
+ * pocket's `remote_balance` still counts it. The hub's path-finding does not: it subtracts every
+ * payment in flight on the channel (`graph.rs` `check_channel_amount_and_expiry`, outbound liquidity
+ * less `sent_amount`). Counting the held payments here keeps a payment that can't be delivered from
+ * being accepted: before, a second 99 CKB share was admitted against 137.66 CKB while 99 CKB were
+ * already held, and the hub retried it 3,298 times with "no path found" until it went back.
+ */
+export function hubSendRoom(channel: { readonly remote_balance: string; readonly received_tlc_balance?: string | null }): bigint {
+  const room = BigInt(channel.remote_balance) - BigInt(channel.received_tlc_balance ?? "0x0");
+  return room > 0n ? room : 0n;
+}

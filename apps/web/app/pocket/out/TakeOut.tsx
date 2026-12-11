@@ -162,7 +162,7 @@ export function TakeOut({ settings, rpId, role = "main", lastKnown = null, incom
               </div>
             )}
             <div className="card">
-              {view.amount !== null && <div className="kv"><span>Ready in your pocket</span><span className="display" data-testid="takeout-amount">{formatCkb(view.amount)} CKB <LocalPrice shannons={view.amount} /></span></div>}
+              {view.amount !== null && <div className="kv"><span>Ready in your pocket</span><span className="takeout-figure"><span className="display" data-testid="takeout-amount">{formatCkb(view.amount)} CKB</span><LocalPrice shannons={view.amount} /></span></div>}
               {view.tokens.map((t) => (
                 <div key={t.id} className="kv"><span>{t.id === "wbtc" ? "Bitcoin (wBTC) in your pocket" : "RUSD in your pocket"}</span><span className="display" data-testid={`takeout-${t.id}`}>{formatAmount(t.amount, t.id)}</span></div>
               ))}

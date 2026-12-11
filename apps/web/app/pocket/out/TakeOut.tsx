@@ -3,7 +3,7 @@
 import type { LastKnown } from "@/lib/pocket-snapshot";
 import { LastKnownCard } from "../LastKnownCard";
 import { tileVar } from "../../_ui/SceneArt";
-import { formatAmount, formatCkb, type AssetId } from "@tsunagu/core";
+import { formatAmount, formatCkb, GUIDE_READY_SHANNONS, type AssetId } from "@tsunagu/core";
 import { TakeOutBlocked, type Pocket, type PocketAsset } from "@tsunagu/pocket";
 import Link from "next/link";
 import { useState } from "react";
@@ -11,6 +11,8 @@ import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-clien
 import { ICONS as OUT } from "../../_boards/F_PocketOutReady";
 import { Svg } from "../../_ui/Svg";
 import { friendlyError } from "@/lib/person-error";
+import { LocalPrice } from "../../_ui/LocalPrice";
+import { LocalTime } from "../../_ui/LocalTime";
 
 /** A token pocket still open beside the CKB one (RUSD, wBTC), with what it holds. */
 interface OpenToken { asset: PocketAsset; id: AssetId; amount: bigint }
@@ -31,8 +33,19 @@ function shortScript(s: { args: string } | null): string {
   return s.args.length > 14 ? `${s.args.slice(0, 8)}…${s.args.slice(-4)}` : s.args;
 }
 
-/** Take everything out (design board F_PocketOutReady / F_PocketOut). */
-export function TakeOut({ settings, rpId, role = "main", lastKnown = null }: { settings: PocketSettings; rpId: string; role?: "main" | "helper"; lastKnown?: LastKnown | null }) {
+/** A payment still on its way to her pocket, as the take-out screen names it. */
+export interface Incoming { from: string; what: string; amount: string; assetId: AssetId; returnsAt: string | null }
+
+/**
+ * Take money out (design board F_PocketOutReady / F_PocketOut). On the chain a pocket's CKB can only
+ * come out whole: Fiber v0.11 has no way to move part of a channel back to a wallet (no splicing),
+ * so the CKB exit closes the pocket. Any amount can still leave over Lightning where it is on.
+ */
+export function TakeOut({ settings, rpId, role = "main", lastKnown = null, incoming = [], lightningOut = false }: { settings: PocketSettings; rpId: string; role?: "main" | "helper"; lastKnown?: LastKnown | null;
+  /** Payments on their way to her (what blocks a take-out), from the server. */
+  incoming?: Incoming[];
+  /** Lightning take-outs exist on this network (any amount, from the pocket's Bitcoin row). */
+  lightningOut?: boolean }) {
   const [view, setView] = useState<View>({ kind: "locked" });
   const [pocket, setPocket] = useState<Pocket | null>(null);
 
@@ -109,8 +122,8 @@ export function TakeOut({ settings, rpId, role = "main", lastKnown = null }: { s
       </header>
       <main className="pocket-body">
         <div>
-          <h1 className="display" style={{ margin: 0, fontSize: 22 }}>Take everything out</h1>
-          <p className="sub" style={{ margin: 0 }}>The whole pocket comes out at once.</p>
+          <h1 className="display" style={{ margin: 0, fontSize: 22 }}>Take money out</h1>
+          <p className="sub" style={{ margin: 0 }}>To your own CKB wallet, the whole pocket comes out at once: a pocket can&apos;t send part of its CKB back to a wallet yet.</p>
         </div>
         {view.kind === "locked" && (
           <LastKnownCard lastKnown={lastKnown} line={`Open your ${role === "helper" ? "helper" : "pocket"} to see exactly what you can take out. Nothing moves until you confirm.`} />
@@ -120,10 +133,22 @@ export function TakeOut({ settings, rpId, role = "main", lastKnown = null }: { s
             {view.kind === "ready" ? (
               <div className="note-row ok"><Svg svg={OUT[1]} /><p>Nothing is moving right now, so you can take everything out.</p></div>
             ) : (
-              <div className="note-row wait" data-testid="takeout-blocked"><Svg svg={OUT[1]} /><p>A payment is still on its way through your pocket. Taking money out opens once it finishes.</p></div>
+              <div className="note-row wait" data-testid="takeout-blocked"><Svg svg={OUT[1]} />
+                {incoming.length > 0 ? (
+                  <div>
+                    <p style={{ margin: 0 }}>{incoming.length === 1 ? "A payment is" : `${incoming.length} payments are`} still on {incoming.length === 1 ? "its" : "their"} way to your pocket. Taking money out opens once {incoming.length === 1 ? "it lands or goes back" : "each lands or goes back"}: nothing of yours is lost meanwhile.</p>
+                    <ul className="takeout-incoming" data-testid="takeout-incoming">
+                      {incoming.map((w, i) => (
+                        <li key={i}><strong>{w.from}</strong> · {w.what.toLowerCase()} · {formatAmount(BigInt(w.amount), w.assetId)}{w.returnsAt && <> · lands or goes back by <LocalTime iso={w.returnsAt} /></>}</li>
+                      ))}
+                    </ul>
+                    <Link href="/money/waiting" className="see-all">Try accepting {incoming.length === 1 ? "it" : "them"} now</Link>
+                  </div>
+                ) : <p>A payment is still moving through your pocket. Taking money out opens once it finishes, usually within a minute.</p>}
+              </div>
             )}
             <div className="card">
-              {view.amount !== null && <div className="kv"><span>Ready in your pocket</span><span className="display" data-testid="takeout-amount">{formatCkb(view.amount)} CKB</span></div>}
+              {view.amount !== null && <div className="kv"><span>Ready in your pocket</span><span className="display" data-testid="takeout-amount">{formatCkb(view.amount)} CKB <LocalPrice shannons={view.amount} /></span></div>}
               {view.tokens.map((t) => (
                 <div key={t.id} className="kv"><span>{t.id === "wbtc" ? "Bitcoin (wBTC) in your pocket" : "RUSD in your pocket"}</span><span className="display" data-testid={`takeout-${t.id}`}>{formatAmount(t.amount, t.id)}</span></div>
               ))}
@@ -132,7 +157,15 @@ export function TakeOut({ settings, rpId, role = "main", lastKnown = null }: { s
               <div className="kv"><span>Goes to</span><strong>The wallet you added money from ({view.destination})</strong></div>
               <div className="kv"><span>When</span><strong>A few minutes · small network fee</strong></div>
             </div>
-            <div className="note-row dashed"><Svg svg={OUT[4]} /><p><strong>This closes your pocket.</strong> To pay or receive again later, you set up a new one.</p></div>
+            <div className="note-row dashed"><Svg svg={OUT[4]} /><p><strong>This closes your pocket.</strong> Your page stops taking payments until you set up a new one (it needs about {formatCkb(GUIDE_READY_SHANNONS)} CKB again).</p></div>
+            {role === "main" && (
+              <section className="card takeout-ways" aria-labelledby="takeout-ways-title" data-testid="takeout-ways">
+                <h2 id="takeout-ways-title" className="label" style={{ margin: 0 }}>Other ways money leaves</h2>
+                {lightningOut && <p className="sub" style={{ margin: 0 }}><strong>Any amount to a Lightning wallet</strong>, keeping your pocket open: from <Link href="/pocket">Take Bitcoin payments</Link> in your pocket, paste an invoice from your own wallet.</p>}
+                <p className="sub" style={{ margin: 0 }}><strong>Pay anyone on Tsunagu</strong> from your pocket, any amount, and keep it open: their page, a bill, or <Link href="/settle">settling up</Link>.</p>
+                <p className="sub" style={{ margin: 0 }}>To an exchange or a bank: take everything out to your wallet, then send it on from there.</p>
+              </section>
+            )}
           </>
         )}
         {view.kind === "done" && (

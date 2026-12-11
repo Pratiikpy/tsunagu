@@ -215,3 +215,7 @@
 /* A bill's ways to pay, for a client new to Tsunagu (creator audit P1-7). */
 .bill-how { gap: 8px; text-align: left; }
 .bill-how-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.45; }
+
+/* Take money out: what holds it back, by name, and the other ways out (creator audit P1-3, P1-4). */
+.takeout-incoming { margin: 6px 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
+.takeout-ways { gap: 8px; }

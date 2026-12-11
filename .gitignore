@@ -24,3 +24,6 @@ apps/web/.keepsake-issuer.key
 
 # Backup sets written by the deploy's backup service
 deploy/backups/
+
+# Local agent and editor state
+.claude/

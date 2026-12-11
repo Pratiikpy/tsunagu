@@ -54,7 +54,7 @@ export function TipEditor({ id, version, status, initial, local, asset: initialA
 
 
   return (
-    <EditorShell art="/art/boardcedittip-1.svg" title="Tip jar" jp="おひねり" backIcon={EDIT[0]}>
+    <EditorShell art="/art/boardcedittip-1.svg" title="Tip jar" jp="おひねり" backIcon={EDIT[0]} onPage={status === "live"}>
         <label className="form-field">
           <span>Block title</span>
           <input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} />

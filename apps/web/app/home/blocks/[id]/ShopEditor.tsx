@@ -69,7 +69,7 @@ export function ShopEditor({ asset: initialAsset, rusdAvailable, assetLocked = n
   }
 
   return (
-    <EditorShell art="/art/boardceditshop-1.svg" title="Shop item" jp="おみせ" backIcon={EDIT[0]}>
+    <EditorShell art="/art/boardceditshop-1.svg" title="Shop item" jp="おみせ" backIcon={EDIT[0]} onPage={status === "live"}>
         <label className="form-field"><span>Item name</span><input value={title} maxLength={60} placeholder="e.g. Washi tape set: sakura" onChange={(e) => setTitle(e.target.value)} /></label>
         <label className="form-field"><span>What buyers get (optional)</span><textarea rows={2} maxLength={280} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
         <ImagePicker label="Photo (optional)" hint="Shown on your page and to buyers. A clear photo of the item sells best." value={photo} onChange={setPhoto} testId="shop-photo" />

@@ -29,15 +29,27 @@ export function useEditorExit(): (outcome: "saved" | "removed") => void {
   };
 }
 
-type Props = { art: string; title: string; jp: string; backIcon: string; children: ReactNode };
+type Props = { art: string; title: string; jp: string; backIcon: string; children: ReactNode;
+  /** The block is on her page now (live); otherwise the preview says it isn't there yet. */
+  onPage?: boolean;
+  /** Apps-only blocks are never on the page. */
+  appsOnly?: boolean };
 
 /** The public page as fans see it, framed at phone width beside the form on a wide screen. */
-function EditorPreview({ handle }: { handle: string }) {
+function EditorPreview({ handle, onPage, appsOnly }: { handle: string; onPage: boolean; appsOnly: boolean }) {
   return (
     <aside className="editor-preview" aria-label="Your page as fans see it">
       <span className="editor-preview-title"><span className="db-live-dot" aria-hidden="true" />Your page as fans see it</span>
+      {/* The preview is the real page, so a block that isn't live yet isn't in it: say so above it
+          instead of showing a page without it as if that were the result (creator audit P2-10). */}
+      {(appsOnly || !onPage) && (
+        <p className="editor-preview-note" data-testid="editor-preview-note">{appsOnly
+          ? "Apps-only: this never shows on your page. Apps find it at your page's API address."
+          : "This block isn't on your page yet. Save and put it on your page, and it shows here."}</p>
+      )}
       <div className="editor-preview-phone">
-        <iframe src={`/${handle}?preview=1`} title={`Preview of tsunagu/${handle}`} tabIndex={-1} loading="lazy" />
+        {/* Eager: a lazy frame that first renders hidden (phone width) stayed blank once widened. */}
+        <iframe src={`/${handle}?preview=1`} title={`Preview of tsunagu/${handle}`} tabIndex={-1} />
       </div>
       <span className="sub">Saved changes show here and on your page.</span>
     </aside>
@@ -49,7 +61,7 @@ function EditorPreview({ handle }: { handle: string }) {
  * On a wide screen its own page has the sidebar of every creator screen and, from the builder's
  * width, the live page beside the form (visual audit P1 #3).
  */
-export function EditorShell({ art, title, jp, backIcon, children }: Props) {
+export function EditorShell({ art, title, jp, backIcon, children, onPage = true, appsOnly = false }: Props) {
   const pane = useContext(EditorPaneContext);
   const handle = useShellHandle();
   if (pane) return <div className="pane-form">{children}</div>;
@@ -62,7 +74,7 @@ export function EditorShell({ art, title, jp, backIcon, children }: Props) {
       </header>
       <main className="pocket-body editor-main" style={{ borderTop: 0 }}>
         <div className="editor-form">{children}</div>
-        {handle && <EditorPreview handle={handle} />}
+        {handle && <EditorPreview handle={handle} onPage={onPage} appsOnly={appsOnly} />}
       </main>
     </div>
   );

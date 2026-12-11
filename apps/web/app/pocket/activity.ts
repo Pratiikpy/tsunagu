@@ -22,7 +22,7 @@ const SHOWN = ["paid", "held", "waiting", "refunded", "failed"] as const;
 /** What each kind of payment is called in the list (visual audit P3 #30: a club month read "Payment"). */
 const PURPOSE: Record<string, string> = {
   tip: "Treat", unlock: "Unlock", shop_item: "Shop order", membership: "Club month", group_order: "Group order", join: "Group order",
-  metered: "Chapter", invoice: "Bill", api_call: "App call", split_payout: "Split share", settle_up: "Settle-up", ask: "Question",
+  metered: "Chapter", invoice: "Bill", api_call: "App call", split_payout: "Split share", settle_up: "Settle-up", ask: "Paid request",
 };
 
 /** The signed-in person's recent payments, in and out, newest first. */

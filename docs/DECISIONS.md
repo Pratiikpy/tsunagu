@@ -999,6 +999,8 @@ The keepsake issuer's lock was `pg_advisory_xact_lock` inside a transaction. Tha
 
 **Hazard found, not fixed (needs Fiber).** The same `is_idle` rule means any sale to an away creator who holds TLCs (an open group order, a question waiting) wakes a runtime that can then not be put back to sleep until those TLCs resolve. ADR-157's upstream request, "do not dispatch until the signer subscribes", is the fix. Until then the hold copy and this ADR state the bound truthfully.
 
+**Amended 11 Dec (docs pass).** After the latest date the hold is released, but the payer's own pocket still takes it in when it next opens (T-4), so no screen or notice says it comes back "by itself": they say "when its hold ends, by <date> at the latest" and that the pocket takes it in (ADR-182).
+
 ## ADR-203: The worker sweeps what only a person's page used to move (audit 05, P2-12)
 
 **Decision.** Four sweeps are added to `apps/worker/src/sweeps.ts` and `packages/notify/src/creator.ts`:

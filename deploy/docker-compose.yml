@@ -1,8 +1,14 @@
-# Tsunagu on the public CKB testnet: Postgres, the Fiber hub, the web app and the job worker.
+# Tsunagu on the public CKB testnet: Postgres, the Fiber hub, the web app and the job worker, plus
+# the hub's checkpoint pruner and the backup job.
 #   cd deploy && ./setup.sh && docker compose up -d --build
 # The app listens on 127.0.0.1:3000; put an HTTPS proxy (Caddy, nginx) in front of it, because
-# passkeys and Web Push need https. Only the hub's P2P port is public.
+# passkeys and Web Push need https. Only the hub's P2P port is public. Operations: deploy/RUNBOOK.md.
 name: tsunagu
+
+# Every container's log is rotated: 5 files of 50 MB at most (the dev hub's log once reached 3.3 GB).
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "50m", max-file: "5" }
 
 x-app-env: &app-env
   DATABASE_URL: postgres://tsunagu:${POSTGRES_PASSWORD}@db:5432/tsunagu
@@ -27,6 +33,7 @@ x-app-env: &app-env
   VAPID_SUBJECT: ${VAPID_SUBJECT:-}
   # The worker sizes its hub-funds alerts from these (the hub service reads the first one too).
   HUB_AUTO_ACCEPT_SHANNONS: ${HUB_AUTO_ACCEPT_SHANNONS:-100000000000}
+  HUB_POCKET_CONTRIBUTION_CKB: ${HUB_POCKET_CONTRIBUTION_CKB:-}
   HUB_MIN_FUNDS_CKB: ${HUB_MIN_FUNDS_CKB:-10000}
   HUB_MIN_COINS: ${HUB_MIN_COINS:-5}
   HUB_MIN_TOKEN_POCKETS: ${HUB_MIN_TOKEN_POCKETS:-10}
@@ -35,11 +42,36 @@ x-app-env: &app-env
   QA_TEST_WALLETS_PUBLIC: ${QA_TEST_WALLETS_PUBLIC:-}
   # User ids allowed to open /home/operator (Tsunagu-wide numbers); everyone else gets a 404.
   OPERATOR_USER_IDS: ${OPERATOR_USER_IDS:-}
+  # Operations: the worker's heartbeat (read by /api/ready and the worker healthcheck), and where
+  # error events are sent besides stderr. Both destinations are off when empty.
+  WORKER_HEARTBEAT_FILE: /data/run/worker-heartbeat.json
+  ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+  ALERT_COOLDOWN_MS: ${ALERT_COOLDOWN_MS:-}
+  SENTRY_DSN: ${SENTRY_DSN:-}
+  SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-testnet}
+  # Lightning through a CCH node (off when CCH_RPC_URL is empty; this compose file runs no CCH or LND).
+  CCH_RPC_URL: ${CCH_RPC_URL:-}
+  CCH_RPC_TOKEN: ${CCH_RPC_TOKEN:-}
+  CCH_MIN_INVOICE_EXPIRY_S: ${CCH_MIN_INVOICE_EXPIRY_S:-}
+  LIGHTNING_TTL_S: ${LIGHTNING_TTL_S:-}
+  CCH_MAX_BASE_FEE_SATS: ${CCH_MAX_BASE_FEE_SATS:-}
+  CCH_MAX_FEE_RATE_PPM: ${CCH_MAX_FEE_RATE_PPM:-}
+  CCH_BASE_FEE_SATS: ${CCH_BASE_FEE_SATS:-}
+  CCH_FEE_RATE_PPM: ${CCH_FEE_RATE_PPM:-}
+  WBTC_TYPE_SCRIPT: ${WBTC_TYPE_SCRIPT:-}
+  HUB_POCKET_WBTC_CONTRIBUTION: ${HUB_POCKET_WBTC_CONTRIBUTION:-}
+  # Keepsakes (Spore NFTs) the issuer mints for supporters (off without an issuer key).
+  KEEPSAKE_ISSUER_KEY: ${KEEPSAKE_ISSUER_KEY:-}
+  KEEPSAKE_ISSUER_KEY_FILE: ${KEEPSAKE_ISSUER_KEY_FILE:-}
+  KEEPSAKE_SPORE_CELL_DEP: ${KEEPSAKE_SPORE_CELL_DEP:-}
+  KEEPSAKE_CLUSTER_CELL_DEP: ${KEEPSAKE_CLUSTER_CELL_DEP:-}
 
 services:
   db:
     image: postgres:17-bookworm
     restart: unless-stopped
+    logging: *logging
+    stop_grace_period: 60s
     environment:
       POSTGRES_USER: tsunagu
       POSTGRES_DB: tsunagu
@@ -52,19 +84,68 @@ services:
 
   hub:
     build: ./hub
+    image: tsunagu-hub
     restart: unless-stopped
+    logging: *logging
+    # fnn flushes its store on SIGTERM; give it time rather than a SIGKILL after 10 s.
+    stop_grace_period: 60s
     environment:
       HUB_CKB_PRIVATE_KEY: ${HUB_CKB_PRIVATE_KEY:-}
       HUB_BISCUIT_PUBLIC_KEY: ${HUB_BISCUIT_PUBLIC_KEY}
       HUB_BISCUIT_PRIVATE_KEY: ${HUB_BISCUIT_PRIVATE_KEY}
       FIBER_SECRET_KEY_PASSWORD: ${FIBER_SECRET_KEY_PASSWORD}
       HUB_AUTO_ACCEPT_SHANNONS: ${HUB_AUTO_ACCEPT_SHANNONS:-100000000000}
+      # The CKB node the hub watches the chain through: the same one as the app (README, "CKB node").
+      HUB_CKB_RPC_URL: ${HUB_CKB_RPC_URL:-${CKB_RPC_URL:-https://testnet.ckbapp.dev/}}
+      # Only the healthcheck uses it, to make an authorised node_info call inside the container.
+      LSP_OPERATOR_TOKEN: ${LSP_OPERATOR_TOKEN:-}
     ports: ["${HUB_P2P_PORT:-8228}:8228"]
     volumes: [hub:/data]
+    healthcheck:
+      test: ["CMD", "hub-healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+
+  # Deletes all but the newest HUB_BACKUP_KEEP fnn checkpoints every 30 minutes and reports disk use.
+  hub-prune:
+    image: tsunagu-hub
+    restart: unless-stopped
+    logging: *logging
+    entrypoint: ["tini", "--", "hub-prune-backups", "loop"]
+    environment:
+      HUB_BACKUP_KEEP: ${HUB_BACKUP_KEEP:-20}
+      HUB_PRUNE_INTERVAL_S: ${HUB_PRUNE_INTERVAL_S:-1800}
+      HUB_DISK_ALERT_PCT: ${HUB_DISK_ALERT_PCT:-70}
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+    volumes: [hub:/data]
+    depends_on: { hub: { condition: service_started } }
+
+  # A backup set every BACKUP_INTERVAL_S into BACKUP_DIR on the host: a pg_dump, the media and oracle
+  # volumes, and the newest finished hub checkpoint. Copy BACKUP_DIR off the server (RUNBOOK).
+  backup:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    logging: *logging
+    entrypoint: ["sh", "/opt/tsunagu/backup.sh", "loop"]
+    environment:
+      DATABASE_URL: postgres://tsunagu:${POSTGRES_PASSWORD}@db:5432/tsunagu
+      BACKUP_KEEP: ${BACKUP_KEEP:-48}
+      BACKUP_INTERVAL_S: ${BACKUP_INTERVAL_S:-3600}
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+    volumes:
+      - ./backup/backup.sh:/opt/tsunagu/backup.sh:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+      - hub:/hub:ro
+      - media:/media:ro
+      - oracle:/oracle:ro
+    depends_on: { db: { condition: service_healthy } }
 
   migrate:
     build: { context: .., dockerfile: deploy/Dockerfile }
     image: tsunagu-app
+    logging: *logging
     environment: *app-env
     command: ["node", "--experimental-strip-types", "packages/db/src/migrate.ts"]
     depends_on: { db: { condition: service_healthy } }
@@ -73,20 +154,39 @@ services:
   web:
     image: tsunagu-app
     restart: unless-stopped
+    logging: *logging
+    stop_grace_period: 30s
     environment: *app-env
     ports: ["127.0.0.1:${APP_PORT:-3000}:3000"]
-    volumes: [media:/data/media, oracle:/data/oracle]
+    volumes: [media:/data/media, oracle:/data/oracle, run:/data/run]
+    healthcheck:
+      # Ready: the database, the hub and the CKB node answer (app/api/ready). Degraded (only the
+      # worker behind) still counts as healthy here; the worker has its own healthcheck.
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/ready').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
     depends_on:
       migrate: { condition: service_completed_successfully }
-      hub: { condition: service_started }
+      hub: { condition: service_healthy }
 
   worker:
     image: tsunagu-app
     restart: unless-stopped
+    logging: *logging
+    stop_grace_period: 60s
     environment: *app-env
     command: ["node", "apps/worker/dist/main.js"]
+    volumes: [run:/data/run]
+    healthcheck:
+      test: ["CMD", "node", "apps/worker/dist/healthcheck.js"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
     depends_on:
       migrate: { condition: service_completed_successfully }
-      hub: { condition: service_started }
+      hub: { condition: service_healthy }
 
-volumes: { db: {}, hub: {}, media: {}, oracle: {} }
+volumes: { db: {}, hub: {}, media: {}, oracle: {}, run: {} }

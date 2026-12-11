@@ -287,6 +287,10 @@ a.row-title { text-underline-offset: 3px; }
 /* The words keep a readable width; a long total (CKB and RUSD) drops to its own line instead. */
 .earned > .grow { flex: 1 1 150px; }
 .earned > .display.earned-total { margin-left: auto; text-align: right; white-space: normal; }
+/* The total with its value in the creator's own money under it (creator audit P1-5). */
+.earned > .earned-figure { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; text-align: right; gap: 2px; }
+.earned-figure > .display.earned-total { white-space: normal; }
+.earned-local:empty, .m-local:empty { display: none; }
 .nowrap { white-space: nowrap; }
 .earned .grow, .step .grow, .builder-row .grow { display: flex; flex-direction: column; min-width: 0; }
 .earned .display { font-size: 22px; white-space: nowrap; }

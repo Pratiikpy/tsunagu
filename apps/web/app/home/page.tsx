@@ -5,7 +5,7 @@ import { INSTANT_WAIT_WORDS } from "@/lib/away-copy";
 import { redirect } from "next/navigation";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { avatarOf, formatAmount, formatTotals, isZeroTotals, savedTimeZone, sumByAsset, themeOf } from "@tsunagu/core";
-import { TotalsText } from "../_ui/TotalsText";
+import { TotalsLocal, TotalsText } from "../_ui/TotalsText";
 import { paymentRequests, users } from "@tsunagu/db";
 import { earningsBetween } from "@/lib/money";
 import { openAsksFor } from "@/lib/asks";
@@ -154,7 +154,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <div className="earned">
           <span className="dot"><Svg svg={HOME[1]} /></span>
           <span className="grow"><strong>Earned so far</strong><span className="sub" data-testid="earned-note">{earnedNote}</span></span>
-          <span className="display earned-total" data-testid="earned"><TotalsText totals={total} /></span>
+          <span className="earned-figure"><span className="display earned-total" data-testid="earned"><TotalsText totals={total} /></span><span className="sub earned-local"><TotalsLocal totals={total} /></span></span>
         </div>
         {steps.some((s) => !s.done) && (
           <ol className="steps">

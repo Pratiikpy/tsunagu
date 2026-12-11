@@ -3,6 +3,9 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { shopExtrasForRequest } from "@/lib/shop-quote";
+import { orderLocalPrices } from "@/lib/order-local-db";
+import { orderCreatorPrice } from "@/lib/order-local";
+import { CreatorMoney } from "../../_ui/CreatorMoney";
 import { notFound } from "next/navigation";
 import { and, eq, ne } from "drizzle-orm";
 import { assetOf, formatAmount } from "@tsunagu/core";
@@ -108,6 +111,12 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
       added.push([inSale ? `Code ${extras.discountCode}` : "Discount code", <span key="d" data-testid="receipt-discount">−{formatAmount(BigInt(extras.discountAmount), pricedIn)}</span>]);
     }
     rows.splice(at, 0, ...added);
+  }
+  // A group order or goal priced in the organizer's own money (ADR-223): her price, and the amount it was fixed at.
+  if ((s.purpose === "group_order" || s.purpose === "goal") && q?.blockId) {
+    const own = (await orderLocalPrices([q.blockId])).get(q.blockId) ?? null;
+    const price = orderCreatorPrice(own, s.purpose === "goal" ? "minShare" : "unitPrice");
+    if (price) rows.splice(rows.findIndex(([k]) => k === "Item") + 1, 0, [s.purpose === "goal" ? "Smallest share as set" : "Price as set", <span key="own" data-testid="receipt-own-money"><CreatorMoney price={price} />, fixed in {asset.toUpperCase()} when it opened</span>]);
   }
   if (ln) rows.push(["From", r.payerLabel === "Someone" ? "A Lightning wallet" : r.payerLabel], ["To", payeeName],
     ["Time", <LocalTime key="t" iso={new Date(s.paidAt).toISOString()} style="fullDateTime" />], ["Receipt no.", <code key="no" className="receipt-no">{slug}</code>]);

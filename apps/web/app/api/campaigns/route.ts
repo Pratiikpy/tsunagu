@@ -4,6 +4,8 @@ import { blocks, campaigns, paymentRequests } from "@tsunagu/db";
 import { activePocket } from "@/lib/payments";
 import { receivable } from "@/lib/charge";
 import { db, jsonError, log, oracle, pocketSettings, requireUser } from "@/lib/server";
+import { priced, RatesUnavailableError } from "@/lib/local-pricing";
+import { readOrderLocal } from "@/lib/order-local";
 
 /**
  * Start a group order. The creator's pocket sends her pledge public key; the oracle pre-commits
@@ -23,6 +25,25 @@ export async function POST(request: Request) {
   // What joiners pay in: CKB, or RUSD where it is available here.
   const asset = body.asset === undefined || body.asset === "ckb" ? "ckb" : body.asset === "rusd" && pocketSettings.rusd ? "rusd" : null;
   if (!asset) return jsonError(400, "RUSD isn't available here");
+  // A price set in her own money (ADR-223): the asset amount is worked out here at today's rate and
+  // fixed for the order's life, since held money can't follow the rate. The client's figure must agree
+  // with it closely, so she publishes the amount she was shown.
+  const local = readOrderLocal(body.local, isGoal ? "goal" : "order");
+  if (local === "invalid") return jsonError(400, "That currency or price isn't supported");
+  if (local) {
+    const sent: Record<string, bigint> = isGoal ? { targetAmount: amount(body.targetAmount) as bigint, minShare: amount(body.minShare) as bigint } : { unitPrice: amount(body.unitPrice) as bigint };
+    let today: Record<string, bigint>;
+    try { today = await priced<Record<string, bigint>>({ config: sent, local, asset }); } catch (e) {
+      if (e instanceof RatesUnavailableError) return jsonError(503, e.message);
+      throw e;
+    }
+    for (const [k, v] of Object.entries(today)) {
+      const shown = sent[k];
+      // More than 2% apart: the rate moved since the form was filled in.
+      if (shown === undefined || (v > shown ? v - shown : shown - v) * 50n > v) return jsonError(409, "The exchange rate moved since you filled this in. Check the price and publish again.");
+    }
+    for (const [k, v] of Object.entries(today)) body[k] = v.toString();
+  }
   const now = Date.now();
   const draft = isGoal
     ? { title: body.title.trim(), description, unitPrice: amount(body.minShare) as bigint, target: 0, targetAmount: amount(body.targetAmount) as bigint, deadlineMs: body.deadlineMs }
@@ -61,7 +82,7 @@ export async function POST(request: Request) {
     const [last] = await tx.select({ position: blocks.position }).from(blocks).where(eq(blocks.userId, user.id)).orderBy(blocks.position);
     const [block] = await tx.insert(blocks).values({
       userId: user.id, type: isGoal ? "goal" : "group_order", position: (last?.position ?? 0) - 1, status: "live", title: draft.title,
-      config: { description: draft.description, join }, priceMinor: draft.unitPrice, currency: asset,
+      config: { description: draft.description, join, ...(local ? { local, localSetAt: new Date(now).toISOString() } : {}) }, currency: asset,
     }).returning({ id: blocks.id });
     if (!block) throw new Error("block insert returned nothing");
     const [campaign] = await tx.insert(campaigns).values({

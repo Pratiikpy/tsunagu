@@ -18,7 +18,7 @@ const NAMES: Record<string, string> = {
  * currency each price is kept as entered, and every payment converts it at that moment's rate; the
  * CKB figure the editor shows is only today's equivalent.
  */
-export function usePriceUnit(initial: LocalPricing | null | undefined, wording: { noun?: string; ckbExample?: string; payer?: string } = {}, asset: AssetId = "ckb") {
+export function usePriceUnit(initial: LocalPricing | null | undefined, wording: { noun?: string; ckbExample?: string; payer?: string; /** Held money (orders, goals): the amount is fixed when it is published (ADR-223). */ fixedAtPublish?: boolean } = {}, asset: AssetId = "ckb") {
   // The block's own asset is the "ckb" unit below (its base units); RUSD reaches local currencies
   // through its dollar peg, CKB through the rate source's price.
   const sym = ASSET_INFO[asset].symbol;
@@ -92,7 +92,8 @@ export function usePriceUnit(initial: LocalPricing | null | undefined, wording: 
     }
     const s = parse(text);
     if (s === null) return null;
-    return asset === "rusd" && unit === "usd" ? `= ${formatCkb(s)} RUSD (1 RUSD is 1 US dollar)` : `≈ ${formatCkb(s)} ${sym} today; each payment uses the rate at that moment`;
+    if (asset === "rusd" && unit === "usd") return `= ${formatCkb(s)} RUSD (1 RUSD is 1 US dollar)`;
+    return wording.fixedAtPublish ? `≈ ${formatCkb(s)} ${sym} today, fixed when you publish: held money can't follow the rate` : `≈ ${formatCkb(s)} ${sym} today; each payment uses the rate at that moment`;
   }
   const select = (
     <label className="form-field">
@@ -100,7 +101,7 @@ export function usePriceUnit(initial: LocalPricing | null | undefined, wording: 
       <select value={unit} onChange={(e) => setUnit(e.target.value)} aria-describedby="price-unit-hint">
         {["ckb", ...Object.keys(LOCAL_CURRENCIES)].map((c) => <option key={c} value={c}>{c === "ckb" ? sym : `${NAMES[c] ?? c.toUpperCase()} (${c.toUpperCase()})`}</option>)}
       </select>
-      <span id="price-unit-hint" className="sub">{unit === "ckb" ? `${wording.payer ?? "Fans"} pay this many ${sym}.` : `${wording.payer ?? "Fans"} pay today's ${sym} for your ${code} price.`}</span>
+      <span id="price-unit-hint" className="sub">{unit === "ckb" ? `${wording.payer ?? "Fans"} pay this many ${sym}.` : wording.fixedAtPublish ? `${wording.payer ?? "Fans"} see your ${code} price and pay the ${sym} it comes to when you publish.` : `${wording.payer ?? "Fans"} pay today's ${sym} for your ${code} price.`}</span>
     </label>
   );
   return { unit, label, parse, local, initialText, problem, today, select };

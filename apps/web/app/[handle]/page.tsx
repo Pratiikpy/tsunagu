@@ -27,6 +27,9 @@ import { creatorMetadata } from "@/lib/page-previews";
 import { jsonLd, siteOrigin } from "@/lib/preview";
 import { trackRecord } from "@/lib/join-details";
 import { listLinkBlocks } from "@/lib/links";
+import { orderLocalPrices } from "@/lib/order-local-db";
+import { orderCreatorPrice } from "@/lib/order-local";
+import { CreatorMoney } from "../_ui/CreatorMoney";
 import { LINK_ICON } from "../_ui/linkIcons";
 
 type Props = { params: Promise<{ handle: string }> };
@@ -69,6 +72,8 @@ export default async function CreatorPage({ params }: Props) {
   const deskNotes = recentNotes.slice(0, DESK_WALL_NOTES);
   // Each question is its own one-person hold; those are private, not cards on the page.
   const orders = (await Promise.all(orderIds.map((id) => campaignView(id)))).filter((o): o is NonNullable<typeof o> => o !== null && o.kind !== "ask");
+  // Orders and goals priced in her own money show that price first, with the amount fixed when they opened (ADR-223).
+  const ownMoney = await orderLocalPrices(orders.map((o) => o.blockId));
   const empty = blocks.length === 0 && orders.length === 0 && askBlocks.length === 0 && unlocks.length === 0 && shop.length === 0 && clubs.length === 0 && stories.length === 0 && links.length === 0;
   // Her record as an organizer, from real rows only (ADR-192); nothing for someone who never ran one.
   const record = trackRecordLine(await trackRecord(c.id));
@@ -140,7 +145,9 @@ export default async function CreatorPage({ params }: Props) {
                   </div>
                   <h2>{o.title}</h2>
                   <AmountBar held={held} target={goal} />
-                  <div className="kv" style={{ fontSize: 13.5 }}><strong>{formatCkb(held)} of {formatAmount(goal, o.assetId)}<LocalPrice shannons={goal} asset={o.assetId} /></strong><span className="sub">{o.joined} supporter{o.joined === 1 ? "" : "s"}</span></div>
+                  <div className="kv" style={{ fontSize: 13.5 }}><strong>{formatCkb(held)} of {formatAmount(goal, o.assetId)}{orderCreatorPrice(ownMoney.get(o.blockId) ?? null, "targetAmount")
+                    ? <span className="local-price" data-testid="goal-own-money"> · her goal <CreatorMoney price={orderCreatorPrice(ownMoney.get(o.blockId) ?? null, "targetAmount")} /></span>
+                    : <LocalPrice shannons={goal} asset={o.assetId} />}</strong><span className="sub">{o.joined} supporter{o.joined === 1 ? "" : "s"}</span></div>
                   {isFull(o) ? <>
                     <span className="cta done" data-testid="goal-reached">Reached · thank you!</span>
                     <span className="sub" style={{ textAlign: "center" }}>{c.name} is confirming it; it takes no more supporters.</span>
@@ -159,7 +166,7 @@ export default async function CreatorPage({ params }: Props) {
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                   <h2>{o.title}</h2>
-                  <PriceTag shannons={o.unitPrice} asset={o.assetId} size={17} />
+                  <PriceTag shannons={o.unitPrice} asset={o.assetId} size={17} local={orderCreatorPrice(ownMoney.get(o.blockId) ?? null, "unitPrice")} fixedLine="fixed when it opened" />
                 </div>
                 <Thread joined={o.joined} target={o.target} />
                 <div className="kv" style={{ fontSize: 13.5 }}><strong>{o.joined} of {o.target} joined</strong><span className="sub">{isFull(o) ? "It's happening" : `${Math.max(0, o.target - o.joined)} more and it happens`}</span></div>

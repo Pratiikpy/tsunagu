@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { createGateway, HubError, isTokenRefusal } from "../src/index.js";
+import { boundedIndexerParams, createGateway, HubError, isTokenRefusal, MAX_INDEXER_PAGE } from "../src/index.js";
 
 type Call = { url: string; auth: string | null; body: { method: string; params: unknown[] } };
 
@@ -197,5 +197,35 @@ describe("tenant reads and writes", () => {
     const g2 = createGateway({ ...base, fetchImpl: flaky });
     await expect(g2.tenant("send_payment", [{}], "TOKEN")).rejects.toThrow();
     expect(calls).toBe(1);
+  });
+});
+
+describe("bounds on what a signed-in caller can ask of the hub and the CKB node (audit 06, L5, L6)", () => {
+  test("an indexer page is capped at MAX_INDEXER_PAGE rows; smaller pages and other methods pass as sent", async () => {
+    expect(boundedIndexerParams("get_cells", [{}, "asc", "0xffffffff", "0xcursor"])).toEqual([{}, "asc", `0x${MAX_INDEXER_PAGE.toString(16)}`, "0xcursor"]);
+    expect(boundedIndexerParams("get_transactions", [{}, "asc", 1_000_000])[2]).toBe(`0x${MAX_INDEXER_PAGE.toString(16)}`);
+    expect(boundedIndexerParams("get_cells", [{}, "asc", "0x64"])[2]).toBe("0x64");
+    expect(boundedIndexerParams("get_live_cell", [{}, true, "0xffffffff"])[2]).toBe("0xffffffff");
+    const hub = fakeHub([{ result: { objects: [] } }]);
+    const g = createGateway({ ...base, fetchImpl: hub.fetchImpl });
+    await g.ckb("get_cells", [{}, "asc", "0x100000"]);
+    expect(hub.calls[0]!.body.params[2]).toBe("0x3e8");
+  });
+
+  test("the hub's list of every channel is read once for many channel lookups", async () => {
+    const hub = fakeHub([{ result: { channels: [{ channel_id: "0xa", state: { state_name: "Closed" } }, { channel_id: "0xb", state: { state_name: "ChannelReady" } }] } }]);
+    const g = createGateway({ ...base, fetchImpl: hub.fetchImpl });
+    expect(await g.hubChannelState("0xa")).toBe("Closed");
+    expect(await g.hubChannelState("0xb")).toBe("ChannelReady");
+    expect(await g.hubChannelState("0xc")).toBeNull();
+    expect(hub.calls).toHaveLength(1);
+  });
+
+  test("revoking a tenant's tokens is an operator call naming the tenant", async () => {
+    const hub = fakeHub([{ result: { tenant_id: "t1", token_epoch: 2 } }]);
+    const g = createGateway({ ...base, fetchImpl: hub.fetchImpl });
+    await expect(g.revokeTenantTokens("t1")).resolves.toEqual({ tenant_id: "t1", token_epoch: 2 });
+    expect(hub.calls[0]).toMatchObject({ auth: "Bearer OPERATOR", body: { method: "lsp_revoke_tenant_tokens", params: [{ tenant_id: "t1" }] } });
+    await expect(g.tenant("lsp_revoke_tenant_tokens", [{ tenant_id: "t1" }], "TENANT")).rejects.toMatchObject({ code: "not_allowed" });
   });
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { RecoveryPocket, type RecoveryApi, type RecoveryWasm, type SealedKit } from "@tsunagu/pocket";
-import { loadWasm, type PocketSettings } from "./pocket-client";
+import { loadWasm, stepUpHeader, type PocketSettings } from "./pocket-client";
 import { PersonError } from "./person-error";
 
 /** What became of the pocket this device holds (see GET /api/pocket/recover). */
@@ -24,8 +24,8 @@ async function json<T>(r: Response, fallback: string): Promise<T> {
 }
 
 function recoveryApi(): RecoveryApi {
-  const post = (path: string, body: unknown, token?: string) => fetch(path, {
-    method: "POST", headers: { "content-type": "application/json", "x-pocket-role": "main", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+  const post = (path: string, body: unknown, token?: string, extra: Record<string, string> = {}) => fetch(path, {
+    method: "POST", headers: { "content-type": "application/json", "x-pocket-role": "main", ...(token ? { authorization: `Bearer ${token}` } : {}), ...extra },
     body: JSON.stringify(body),
   });
   return {
@@ -41,7 +41,8 @@ function recoveryApi(): RecoveryApi {
       const [auth, fundingLock, commitmentLock] = await Promise.all([get("auth"), get("funding-lock"), get("commitment-lock")]);
       return { auth, fundingLock, commitmentLock };
     },
-    start: async (request) => json(await post("/api/pocket/recover", request), "The recovery couldn't start"),
+    // Starting needs the passkey check the backup was just opened with (the page's step-up grant).
+    start: async (request) => json(await post("/api/pocket/recover", request, undefined, stepUpHeader()), "The recovery couldn't start"),
     sendTransaction: async (tx) => (await json<{ result: string }>(await post("/api/hub/send-transaction", { tx }), "The network didn't take it")).result,
     async finish(channelId) {
       const r = await post("/api/pocket/recover/done", { channelId });

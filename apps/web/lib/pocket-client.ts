@@ -178,8 +178,8 @@ export function recentKitKey(): CryptoKey | null {
 /** This page's step-up grant, from its last passkey unlock: kept in memory only, never stored. */
 let stepUpGrant: string | null = null;
 
-/** The header that carries this page's step-up grant, when it has one. */
-function stepUpHeader(): Record<string, string> {
+/** The header that carries this page's step-up grant, when it has one (also used by lib/recovery-client.ts). */
+export function stepUpHeader(): Record<string, string> {
   return stepUpGrant ? { "x-step-up": stepUpGrant } : {};
 }
 

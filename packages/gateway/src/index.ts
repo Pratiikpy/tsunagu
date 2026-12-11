@@ -104,8 +104,28 @@ export function isTokenRefusal(message: string): boolean {
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** How long one read of every hub channel serves hubChannelState (audit 06, L5). */
+export const HUB_CHANNELS_CACHE_MS = 5_000;
+/** The most rows one indexer page may ask for (`get_cells`, `get_transactions`); pockets ask 100 at most. */
+export const MAX_INDEXER_PAGE = 1000;
+
+/**
+ * An indexer page request with its size capped (audit 06, L5): the third parameter of `get_cells` and
+ * `get_transactions` is the page size, and a caller could otherwise ask the CKB node for any number.
+ */
+export function boundedIndexerParams(method: string, params: unknown[]): unknown[] {
+  if (method !== "get_cells" && method !== "get_transactions") return params;
+  const raw = params[2];
+  const n = typeof raw === "string" && /^0x[0-9a-f]+$/i.test(raw) ? BigInt(raw) : typeof raw === "number" ? BigInt(Math.max(0, Math.floor(raw))) : null;
+  if (n === null || n <= BigInt(MAX_INDEXER_PAGE)) return params;
+  const out = [...params];
+  out[2] = `0x${MAX_INDEXER_PAGE.toString(16)}`;
+  return out;
+}
+
 export function createGateway(config: HubConfig) {
   const fetchImpl = config.fetchImpl ?? fetch;
+  let allChannels: { at: number; read: Promise<{ channels?: Array<{ channel_id: string; state?: { state_name?: string } }> } | null> } | null = null;
   const timeoutMs = config.timeoutMs ?? 20_000;
   const ckbMethods = new Set([...CKB_READ_METHODS, ...(config.devChain ? CKB_DEV_METHODS : [])]);
 
@@ -190,10 +210,17 @@ export function createGateway(config: HubConfig) {
       if (!ckbMethods.has(method)) throw new HubError("not_allowed", `${method} is not available`);
       // Chain reads change nothing, so a network failure or a garbled answer from a public CKB RPC
       // (seen on testnet) is retried before it reaches the pocket.
-      return withReadRetries(() => rpc(config.ckbRpcUrl, method, params, undefined, "CKB node"), CKB_READ_RETRIES);
+      const bounded = boundedIndexerParams(method, params);
+      return withReadRetries(() => rpc(config.ckbRpcUrl, method, bounded, undefined, "CKB node"), CKB_READ_RETRIES);
     },
     // ---- Operator functions: named, server-only, never a passthrough. ----
     registerTenant: (request: unknown) => rpc(config.hubRpcUrl, "lsp_register_tenant", [request], config.operatorToken),
+    /**
+     * End every token the tenant holds now (Fiber advances its token epoch; tokens carry the epoch).
+     * A registration made after this gets a token of the new epoch, so revoke first, then register
+     * (audit 06, L6).
+     */
+    revokeTenantTokens: (tenantId: string) => rpc(config.hubRpcUrl, "lsp_revoke_tenant_tokens", [{ tenant_id: tenantId }], config.operatorToken) as Promise<{ tenant_id: string; token_epoch: number }>,
     ensureTenant: (tenantId: string) => rpc(config.hubRpcUrl, "lsp_ensure_tenant", [{ tenant_id: tenantId }], config.operatorToken),
     evictTenant: (tenantId: string) => rpc(config.hubRpcUrl, "lsp_evict_tenant", [{ tenant_id: tenantId }], config.operatorToken).catch((e: unknown) => {
       if (e instanceof HubError && /unfinished hosted payment deliveries/i.test(e.message)) config.onEvictRefused?.(tenantId, e.message);
@@ -214,7 +241,15 @@ export function createGateway(config: HubConfig) {
     peerChannels: (pubkey: string) => rpc(config.hubRpcUrl, "list_channels", [{ pubkey }], config.operatorToken),
     /** Read-only: the hub's own record of one channel, closed ones included (null when unknown). */
     hubChannelState: async (channelId: string): Promise<string | null> => {
-      const r = (await rpc(config.hubRpcUrl, "list_channels", [{ include_closed: true }], config.operatorToken)) as { channels?: Array<{ channel_id: string; state?: { state_name?: string } }> } | null;
+      // Every channel the hub ever had, read once per HUB_CHANNELS_CACHE_MS however many pockets ask
+      // (audit 06, L5): a person polling their own channel can't make the hub list them all each time.
+      const now = Date.now();
+      if (!allChannels || now - allChannels.at >= HUB_CHANNELS_CACHE_MS) {
+        const read = rpc(config.hubRpcUrl, "list_channels", [{ include_closed: true }], config.operatorToken) as Promise<{ channels?: Array<{ channel_id: string; state?: { state_name?: string } }> } | null>;
+        allChannels = { at: now, read };
+        read.catch(() => { if (allChannels?.read === read) allChannels = null; });
+      }
+      const r = await allChannels.read;
       return r?.channels?.find((c) => c.channel_id === channelId)?.state?.state_name ?? null;
     },
     /** Read-only: the hub's openings still in progress or failed, with Fiber's failure detail. */

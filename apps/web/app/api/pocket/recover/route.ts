@@ -3,6 +3,8 @@ import { pockets } from "@tsunagu/db";
 import { HubError } from "@tsunagu/gateway";
 import { db, decryptToken, encryptToken, gateway, jsonError, log, pocketSettings, requireUser } from "@/lib/server";
 import { capacityAt, tokenAt } from "@/lib/recovery-server";
+import { STEP_UP_FRESH_MS } from "@tsunagu/auth";
+import { hasStepUp, STEP_UP_NEEDED } from "@/lib/step-up";
 
 type Script = { code_hash: string; hash_type: string; args: string };
 const sameScript = (a: Script, b: Script | null) => !!b && a.code_hash === b.code_hash && a.hash_type === b.hash_type && a.args.toLowerCase() === b.args.toLowerCase();
@@ -41,6 +43,9 @@ export async function POST(request: Request) {
   const [pocket] = await db.select().from(pockets).where(and(eq(pockets.userId, user.id), eq(pockets.role, "main"),
     eq(pockets.rootSignerPubkey, reg.root_signer_pubkey), inArray(pockets.status, ["active", "closing"])));
   if (!pocket) return jsonError(404, "This backup doesn't match a pocket on your account");
+  // Starting a recovery closes the pocket and ends every sign-in it holds: it needs the passkey the
+  // recovering page just used to open the backup (a step-up grant, ADR-124), not only a session.
+  if (!pocket.recovery && !(await hasStepUp(request, user.id, STEP_UP_FRESH_MS))) return jsonError(403, STEP_UP_NEEDED);
   const channelId = body.channelId;
   try {
     let recovery = pocket.recovery;
@@ -87,6 +92,12 @@ export async function POST(request: Request) {
         channelId, balance: free.toString(), baseline: capacity ? BigInt(capacity.capacity).toString() : "0",
         closedAt: Date.now(), destination: body.destination, held: held.toString(), heldUntil, ...(channels ? { channels } : {}),
       };
+    }
+    // The lost device's tokens end here, before this page's registration, whose token is of the new
+    // epoch and so outlives the revocation (audit 06, L6; Fiber revokes by epoch, never one token).
+    // A hub that can't revoke doesn't block getting the money home: it is logged and the recovery goes on.
+    if (!pocket.recovery) {
+      await gateway.revokeTenantTokens(pocket.tenantId).catch((e: unknown) => log.error("pocket_recovery_revoke_failed", { pocketId: pocket.id, error: String(e) }));
     }
     const result = (await gateway.registerTenant(reg)) as { tenant: { tenant_id: string }; access_token: string; expires_at_ms: string };
     if (result.tenant.tenant_id !== pocket.tenantId) return jsonError(403, "This backup belongs to a different pocket");

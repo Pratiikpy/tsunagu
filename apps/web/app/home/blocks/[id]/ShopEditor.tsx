@@ -92,6 +92,7 @@ export function ShopEditor({ asset: initialAsset, rusdAvailable, assetLocked = n
               <div className="kv"><strong>{o.kind === "meetup" ? "Meet-up · free" : "Courier"}</strong>
                 {options.length > 1 && <button type="button" className="btn second plain small" onClick={() => setOptions(options.filter((_, j) => j !== i))}>Remove</button>}</div>
               <label className="form-field"><span>{o.kind === "meetup" ? "Where you meet" : "Where you send to"}</span><input value={o.label === "Meet-up" ? "" : o.label} maxLength={60} placeholder={o.kind === "meetup" ? "e.g. Meet-up in Shibuya" : "e.g. Courier anywhere in Japan"} onChange={(e) => setOption(i, { label: e.target.value || (o.kind === "meetup" ? "Meet-up" : "") })} /></label>
+              {o.kind === "meetup" && o.label === "Meet-up" && <p className="hint" style={{ margin: 0 }} data-testid="meetup-no-place">Buyers will see only “Meet-up: you agree a time together”. Say where (a station, a shop, “anywhere in Osaka”) so they know before paying, or remove it if you only ship.</p>}
               {o.kind === "courier" && <label className="form-field"><span>Delivery fee ({pu.label})</span><input inputMode="decimal" value={o.fee} onChange={(e) => setOption(i, { fee: e.target.value })} /></label>}
             </div>
           ))}

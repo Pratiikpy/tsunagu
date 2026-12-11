@@ -220,3 +220,4 @@
 .takeout-incoming { margin: 6px 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
 .takeout-ways { gap: 8px; }
 .share-page-panel { display: flex; flex-direction: column; gap: 10px; grid-column: 1 / -1; }
+.add-more-title { margin: 10px 0 0; font-size: 14px; font-weight: 900; color: var(--sub); }

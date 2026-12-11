@@ -41,19 +41,20 @@ export default async function AddBlockPage() {
           <span className="grow"><strong>Group order <span className="pill" style={{ background: "var(--yuzu-light)", fontFamily: "var(--font-body)", fontWeight: 900 }}>Popular</span></strong><span className="sub">Only happens if enough people join. Refunds itself.</span></span>
           <Svg svg={ADD[2]} />
         </Link>
+        {/* What most creators start with first; apps and pay-as-you-go stories under "More ways" (creator audit P2-19). */}
+        <AddTipJar heart={BLOCK_ICON.tip} plus={ADD[4]} />
+        <AddShop icon={BLOCK_ICON.shop_item} plus={ADD[4]} />
+        <AddUnlock icon={BLOCK_ICON.unlock} plus={ADD[4]} />
+        <AddClub icon={BLOCK_ICON.membership} plus={ADD[4]} />
+        <AddAsk icon={BLOCK_ICON.ask} plus={ADD[4]} settings={pocketSettings} rpId={rp.id} />
         <Link href="/home/goals/new" className="kind-row press">
           <span className="tile" style={{ background: "var(--fuji-light)" }}><Svg svg={BLOCK_ICON.goal} /></span>
           <span className="grow"><strong>Funding goal</strong><span className="sub">Everyone is charged only if the goal is reached.</span></span>
           <Svg svg={ADD[10]} />
         </Link>
-        {/* Each kind with its own icon, the one the builder shows for it once added. */}
-        <AddTipJar heart={BLOCK_ICON.tip} plus={ADD[4]} />
-        <AddApi icon={BLOCK_ICON.api_access} plus={ADD[4]} />
+        <h2 className="add-more-title">More ways</h2>
         <AddMetered icon={BLOCK_ICON.metered} plus={ADD[4]} />
-        <AddClub icon={BLOCK_ICON.membership} plus={ADD[4]} />
-        <AddShop icon={BLOCK_ICON.shop_item} plus={ADD[4]} />
-        <AddUnlock icon={BLOCK_ICON.unlock} plus={ADD[4]} />
-        <AddAsk icon={BLOCK_ICON.ask} plus={ADD[4]} settings={pocketSettings} rpId={rp.id} />
+        <AddApi icon={BLOCK_ICON.api_access} plus={ADD[4]} />
       </main>
       <CreatorNav current="add" handle={user.handle} />
     </div>

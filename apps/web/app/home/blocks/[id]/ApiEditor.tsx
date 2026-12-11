@@ -51,7 +51,7 @@ export function ApiEditor({ readable, asset: initialAsset, rusdAvailable, assetL
 
   return (
     <EditorShell art="/art/boardceditapi-1.svg" title="Access for apps" jp="つかうたびに" backIcon={EDIT[0]} appsOnly>
-        <p className="sub" style={{ margin: 0 }}>Apps and AI agents pay a tiny amount for each request, from their own Fiber node.</p>
+        <p className="sub" style={{ margin: 0 }}>Apps and AI agents pay a tiny amount for each request, from their own payment node. Nothing shows on your page.</p>
         <label className="form-field"><span>Title</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
         {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} lockedReason={assetLocked} legend="Apps pay in" />}
         {pu.select}

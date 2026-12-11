@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { createCoalescer } from "../lib/coalesce";
-import { checkReadiness, type ReadinessDeps } from "../lib/readiness";
+import { checkReadiness, publicChecks, readinessDetailAllowed, type ReadinessDeps } from "../lib/readiness";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -123,5 +123,15 @@ describe("readiness", () => {
     const r = await checkReadiness(deps({ readHeartbeat: undefined }));
     expect(r.checks.worker).toBeUndefined();
     expect(r.status).toBe("ready");
+  });
+});
+
+describe("what /api/ready tells a stranger (audit 06 follow-up, N10)", () => {
+  test("through the proxy, only which checks passed; on the server itself or with no proxy, the reasons", () => {
+    expect(readinessDetailAllowed("203.0.113.9", "true")).toBe(false);
+    expect(readinessDetailAllowed(null, "true")).toBe(true);
+    expect(readinessDetailAllowed("203.0.113.9", undefined)).toBe(true);
+    const shown = publicChecks({ hub: { ok: false, ms: 2001, reason: "refused the operator token", required: true } });
+    expect(shown).toEqual({ hub: { ok: false, required: true } });
   });
 });

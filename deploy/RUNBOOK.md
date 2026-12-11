@@ -22,7 +22,7 @@ The one rule that outranks everything here: **never run the hub from channel sta
 ## 1. Health and alerts
 
 - `docker compose ps`: `db`, `hub`, `web` and `worker` should read `healthy`.
-- `curl -s http://127.0.0.1:3000/api/ready | jq` (or the public URL): which of `database`, `hub`, `chain`, `worker` is failing, and why.
+- `curl -s http://127.0.0.1:3000/api/ready | jq` on the server: which of `database`, `hub`, `chain`, `worker` is failing, and why. Through the public URL it says only which is failing, never why.
 - `docker compose logs --since 30m <service> | grep '"level":"error"'`: the events behind an alert.
 - Alerts reach `ALERT_WEBHOOK_URL` (Slack or Discord style) and `SENTRY_DSN` when set. The events and what to do:
 

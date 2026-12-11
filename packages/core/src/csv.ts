@@ -5,7 +5,9 @@
  */
 export function csvCell(value: string | number | bigint | null | undefined): string {
   let s = value === null || value === undefined ? "" : String(value);
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  // Spreadsheets skip leading blanks before a formula sign, and some read the full-width signs
+  // (U+FF1D, U+FF0B, U+FF0D, U+FF20) as formulas too (audit 06 follow-up, N9).
+  if (/^[\t\r]/.test(s) || /^[\s\u00a0\u3000]*[=+\-@\uff1d\uff0b\uff0d\uff20]/.test(s)) s = `'${s}`;
   return `"${s.replace(/"/g, '""')}"`;
 }
 

@@ -32,6 +32,13 @@ describe("csv", () => {
     for (const bad of ["=HYPERLINK(\"x\")", "+1+1", "-2", "@SUM(A1)", "\tcmd"]) expect(csvCell(bad).startsWith(`"'`)).toBe(true);
     expect(csvCell("Mia")).toBe('"Mia"');
   });
+  test("also after leading blanks, and with full-width signs (follow-up N9)", () => {
+    for (const bad of [" =1+1", "  @SUM(A1)", "\u00a0=cmd", "\u3000+1", "\uff1dHYPERLINK(\"x\")", "\n=1"]) {
+      expect(csvCell(bad).startsWith(`"'`), JSON.stringify(bad)).toBe(true);
+    }
+    expect(csvCell("Mia = me")).toBe('"Mia = me"');
+    expect(csvCell("\nline")).toBe('"\nline"');
+  });
   test("keeps line breaks inside a quoted cell and ends rows with CRLF", () => {
     expect(toCsv(["a", "b"], [["line1\nline2", 3]])).toBe('"a","b"\r\n"line1\nline2","3"\r\n');
   });

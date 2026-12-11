@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { sql } from "drizzle-orm";
 import { createCoalescer } from "@/lib/coalesce";
-import { checkReadiness, type Readiness } from "@/lib/readiness";
+import { checkReadiness, publicChecks, readinessDetailAllowed, type Readiness } from "@/lib/readiness";
 import { db } from "@/lib/server";
 
 /**
@@ -42,5 +42,8 @@ export async function GET(request: Request) {
   const r = result.value;
   // Degraded counts as not ready only for a strict caller; the cached checks are the same.
   const status = r.status === "degraded" && strict ? "not_ready" : r.status;
-  return Response.json({ status, checks: r.checks }, { status: status === "not_ready" ? 503 : 200, headers: { "cache-control": "no-store" } });
+  // Strangers learn which part is down, not why or how slow (audit 06 follow-up, N10); the operator
+  // on the server itself (no proxy in between) sees the reasons, as the runbook expects.
+  const shown = readinessDetailAllowed(request.headers.get("x-forwarded-for"), process.env.TRUST_PROXY_HEADERS) ? r.checks : publicChecks(r.checks);
+  return Response.json({ status, checks: shown }, { status: status === "not_ready" ? 503 : 200, headers: { "cache-control": "no-store" } });
 }

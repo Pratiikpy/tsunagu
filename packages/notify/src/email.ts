@@ -12,7 +12,7 @@ type Db = NodePgDatabase<typeof schema>;
  * - SMTP_URL=smtp://user:pass@host:587 (STARTTLS) or smtps://user:pass@host:465 (TLS from the start)
  *   and EMAIL_FROM="Tsunagu <hello@example.com>" send real mail;
  * - EMAIL_TRANSPORT=dev writes every message to the email_outbox table only, for development and
- *   the end-to-end suite, which reads it there.
+ *   the end-to-end suite, which reads it there. It is ignored on an https RP_ORIGIN (a public server).
  * Every message, sent or not, is recorded in email_outbox with what happened.
  */
 export interface EmailConfig { kind: "smtp"; url: URL; from: string }
@@ -20,7 +20,9 @@ export type EmailTransport = EmailConfig | { kind: "dev"; from: string } | null;
 
 export function emailTransport(env: NodeJS.ProcessEnv = process.env): EmailTransport {
   const from = env.EMAIL_FROM?.trim() || "Tsunagu <no-reply@tsunagu.invalid>";
-  if (env.EMAIL_TRANSPORT === "dev") return { kind: "dev", from };
+  // The dev outbox keeps every message, codes included, readable in the database: never on a public
+  // (https) deployment, where it would make anyone's address "verified" by whoever reads the table.
+  if (env.EMAIL_TRANSPORT === "dev" && !env.RP_ORIGIN?.trim().toLowerCase().startsWith("https://")) return { kind: "dev", from };
   const raw = env.SMTP_URL?.trim();
   if (!raw || !env.EMAIL_FROM?.trim()) return null;
   try {
@@ -126,9 +128,12 @@ export function normaliseEmail(raw: unknown): string | null {
  * Send (or, with the dev transport, only record) one email, always leaving a row in the outbox.
  * Never throws: a failure is recorded and reported back as false.
  */
-export async function sendEmail(db: Db, t: EmailTransport, m: { userId: string | null; to: string; subject: string; text: string }, onError?: (e: unknown) => void): Promise<boolean> {
+export async function sendEmail(db: Db, t: EmailTransport, m: { userId: string | null; to: string; subject: string; text: string; secret?: string }, onError?: (e: unknown) => void): Promise<boolean> {
   if (!t) return false;
-  const [row] = await db.insert(emailOutbox).values({ userId: m.userId, toAddress: m.to, subject: m.subject, text: m.text, transport: t.kind }).returning({ id: emailOutbox.id });
+  // A one-time code is mailed but not kept: the outbox row of a real send says it was withheld, so the
+  // table can't be read to verify an address (follow-up N6). The dev outbox keeps it: that is its job.
+  const keep = (x: string) => (m.secret && t.kind === "smtp" ? x.split(m.secret).join("[code withheld]") : x);
+  const [row] = await db.insert(emailOutbox).values({ userId: m.userId, toAddress: m.to, subject: keep(m.subject), text: keep(m.text), transport: t.kind }).returning({ id: emailOutbox.id });
   if (!row) return false;
   if (t.kind === "dev") { await db.update(emailOutbox).set({ sentAt: new Date() }).where(eq(emailOutbox.id, row.id)); return true; }
   try {

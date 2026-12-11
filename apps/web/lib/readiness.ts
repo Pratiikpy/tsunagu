@@ -118,3 +118,19 @@ export async function checkReadiness(deps: ReadinessDeps, strict = false): Promi
   const status = !requiredOk ? "not_ready" : allOk ? "ready" : strict ? "not_ready" : "degraded";
   return { status, checks };
 }
+
+/**
+ * Whether a readiness caller may see each check's reason and timing (audit 06 follow-up, N10). Behind
+ * the proxy (TRUST_PROXY_HEADERS set) only a request that didn't come through it, so has no
+ * X-Forwarded-For (the operator's curl on the server, the compose health check), sees them; a local
+ * server with no proxy shows them to everyone.
+ */
+export function readinessDetailAllowed(forwardedFor: string | null, trust: string | undefined): boolean {
+  if (trust !== "1" && trust !== "true") return true;
+  return !forwardedFor?.trim();
+}
+
+/** The checks as a stranger sees them: which passed, nothing about why or how fast. */
+export function publicChecks(checks: Readonly<Record<string, Check>>): Record<string, { ok: boolean; required: boolean }> {
+  return Object.fromEntries(Object.entries(checks).map(([k, c]) => [k, { ok: c.ok, required: c.required }]));
+}

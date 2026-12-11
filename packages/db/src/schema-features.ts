@@ -86,7 +86,7 @@ export const clubPosts = pgTable("club_posts", {
   imageId: uuid("image_id").references(() => images.id, { onDelete: "set null" }),
   mediaAssetId: uuid("media_asset_id").references(() => mediaAssets.id, { onDelete: "set null" }),
   ...stamps,
-}, (t) => [index("club_posts_block_idx").on(t.blockId, t.createdAt), check("club_posts_body_length", sql`char_length(${t.body}) BETWEEN 1 AND 4000`)]);
+}, (t) => [index("club_posts_block_idx").on(t.blockId, t.createdAt), index("club_posts_image_idx").on(t.imageId), check("club_posts_body_length", sql`char_length(${t.body}) BETWEEN 1 AND 4000`)]);
 
 /** An email address a person chose to add (ADR-196), verified by a six-digit code. */
 export const emailAddresses = pgTable("email_addresses", {

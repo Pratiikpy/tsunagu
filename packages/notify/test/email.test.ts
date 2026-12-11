@@ -9,6 +9,13 @@ describe("email settings (ADR-196)", () => {
     expect(emailTransport({ SMTP_URL: "smtp://u:p@mail.example:587", EMAIL_FROM: "Tsunagu <hi@example.com>" })).toMatchObject({ kind: "smtp", from: "Tsunagu <hi@example.com>" });
     expect(emailTransport({ SMTP_URL: "http://nope", EMAIL_FROM: "x@y.z" })).toBeNull();
     expect(emailTransport({ EMAIL_TRANSPORT: "dev" })).toMatchObject({ kind: "dev" });
+    expect(emailTransport({ EMAIL_TRANSPORT: "dev", RP_ORIGIN: "http://localhost:3000" })).toMatchObject({ kind: "dev" });
+  });
+
+  test("the dev outbox is never used on a public (https) server, where its codes would be readable (follow-up N6)", () => {
+    expect(emailTransport({ EMAIL_TRANSPORT: "dev", RP_ORIGIN: "https://tsunagu.example" })).toBeNull();
+    // Real mail set up beside it still goes out.
+    expect(emailTransport({ EMAIL_TRANSPORT: "dev", RP_ORIGIN: "HTTPS://tsunagu.example", SMTP_URL: "smtp://u:p@mail.example:587", EMAIL_FROM: "x@y.z" })).toMatchObject({ kind: "smtp" });
   });
 
   test("addresses are checked as typed", () => {

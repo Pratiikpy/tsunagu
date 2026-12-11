@@ -1,6 +1,6 @@
 import { aliasedTable, and, desc, eq, inArray, or } from "drizzle-orm";
 import { assetOf, ASSET_INFO, exportDirection, exportTimestamp, exportWorth, formatUnits, toCsv, worthInCurrency, type AssetId } from "@tsunagu/core";
-import { paymentRequests, receipts, users } from "@tsunagu/db";
+import { paymentRequests, receipts, shopOrderDetails, shopOrders, users } from "@tsunagu/db";
 import { purposeLabel } from "@/lib/purposes";
 import { RATE_CURRENCIES, type RateCurrency, type Rates } from "@/lib/rates";
 import { db, jsonError, requireUser } from "@/lib/server";
@@ -35,10 +35,14 @@ export async function GET(request: Request) {
     asset: paymentRequests.assetId, amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee, quote: paymentRequests.quote,
     hash: paymentRequests.paymentHash, payeeUserId: paymentRequests.payeeUserId,
     payerHandle: payer.handle, payeeHandle: payee.handle, payerLabel: receipts.payerLabel, slug: receipts.publicSlug,
+    choice: shopOrderDetails.variantLabel, code: shopOrderDetails.discountCode, off: shopOrderDetails.discountAmount,
   }).from(paymentRequests)
     .leftJoin(receipts, eq(receipts.paymentRequestId, paymentRequests.id))
     .leftJoin(payer, eq(payer.id, paymentRequests.payerUserId))
     .leftJoin(payee, eq(payee.id, paymentRequests.payeeUserId))
+    // A shop order's choice and discount code (ADR-220, ADR-221), empty for everything else.
+    .leftJoin(shopOrders, eq(shopOrders.paymentRequestId, paymentRequests.id))
+    .leftJoin(shopOrderDetails, eq(shopOrderDetails.orderId, shopOrders.id))
     .where(and(or(eq(paymentRequests.payeeUserId, user.id), eq(paymentRequests.payerUserId, user.id)), inArray(paymentRequests.status, ["paid", "refunded", "held"])))
     .orderBy(desc(paymentRequests.updatedAt)).limit(EXPORT_LIMIT);
 
@@ -48,7 +52,7 @@ export async function GET(request: Request) {
   const zone = await savedZoneOf(user.id);
   const csv = toCsv(
     // Amounts are in each row's own asset (the last column), so their headers name none.
-    [`Date (${zone})`, "Direction", "What", "With", "Amount", "Tsunagu fee", "Net", `Worth when paid (${code})`, "Status", "Receipt", "Payment hash", "Asset"],
+    [`Date (${zone})`, "Direction", "What", "With", "Amount", "Tsunagu fee", "Net", `Worth when paid (${code})`, "Status", "Receipt", "Payment hash", "Asset", "Choice", "Discount code", "Discount"],
     rows.map((r) => {
       const received = r.payeeUserId === user.id;
       const gross = r.amount + r.fee;
@@ -61,6 +65,7 @@ export async function GET(request: Request) {
         received ? (r.payerLabel ?? r.payerHandle ?? "Someone") : (r.payeeHandle ?? "Someone"),
         plain(gross, asset), plain(r.fee, asset), plain(received ? r.amount : gross, asset), worth,
         r.status === "paid" ? "Paid" : r.status === "held" ? "Held" : "Refunded", r.slug ? `${origin}/r/${r.slug}` : "", r.hash, ASSET_INFO[asset].symbol,
+        r.choice ?? "", r.code ?? "", r.off !== null ? plain(r.off, asset) : "",
       ];
     }),
   );

@@ -43,6 +43,7 @@ export default async function ShopOrdersPage() {
         {received.length > 0 && <section className="block-list" aria-label="Received"><span className="sub">Received · {received.length}</span><ol>{received.map(row)}</ol></section>}
         {refunded.length > 0 && <section className="block-list" aria-label="Refunded"><span className="sub">Refunded · {refunded.length}</span><ol>{refunded.map(row)}</ol></section>}
         <Link href="/home/discounts" className="see-all" data-testid="discounts-link">Discount codes for your shop</Link>
+        {orders.length > 0 && <a href="/api/shop/orders/export" className="btn second plain" download data-testid="shop-orders-export">Download orders as a spreadsheet</a>}
         {orders.length > 0 && <p className="hint">Can&apos;t send one? Open it and refund it in full from your pocket. Buyers with a pocket see Sent, with your note, the moment you mark it. Someone who paid with Lightning has no account: reach them the way their note says, and mark it received once they have it.</p>}
       </main>
       <CreatorNav current="home" handle={user.handle} />

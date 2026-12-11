@@ -149,6 +149,14 @@ test("a shop item with sizes and discount codes charges exactly the discounted t
   await expect(creator.page.getByTestId("discount-code").filter({ hasText: "ONCE" })).toContainText("Used up");
   await creator.page.goto("/home/shop-orders");
   await expect(creator.page.getByTestId("order-to-send").filter({ hasText: "(L)" })).toContainText("with code TEN");
+  // Both spreadsheets name the choice and the code (the seller's orders, and her money records).
+  const sheet = (await (await creator.page.request.get("/api/shop/orders/export")).text()).trim().split("\r\n");
+  expect(sheet[0]).toContain('"Choice","How many","Delivery","Note","Before discount","Discount code","Discount","Paid"');
+  expect(sheet.find((l) => l.includes('"TEN"'))).toMatch(/"Bunny tee","L","2","Meet-up","","12","TEN","1\.2","10\.8","CKB","To send"/);
+  expect(sheet.find((l) => l.includes('"ONCE"'))).toMatch(/"Bunny tee","S","1",.*"5","ONCE","1","4","CKB"/);
+  const money = (await (await creator.page.request.get("/api/money/export")).text()).trim().split("\r\n");
+  expect(money[0]).toMatch(/"Asset","Choice","Discount code","Discount"$/);
+  expect(money.find((l) => l.includes('"TEN"'))).toMatch(/"CKB","L","TEN","1\.2"$/);
 
   stop();
   expect(errors).toEqual([]);

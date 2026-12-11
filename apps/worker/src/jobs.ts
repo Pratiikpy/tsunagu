@@ -1,10 +1,11 @@
 import { sweepExpired } from "@tsunagu/auth";
 import type { schema } from "@tsunagu/db";
 import type { Gateway } from "@tsunagu/gateway";
-import { runNotifications, type Sender } from "@tsunagu/notify";
-import type { Payments } from "@tsunagu/payments";
+import { dispatchNotifications, recordActivity, runNotifications, type Sender } from "@tsunagu/notify";
+import type { CchOrderStatusReader, Payments } from "@tsunagu/payments";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import type { Job } from "./schedule.js";
+import { checkOrderRoom, sweepLightning, sweepMintingKeepsakes } from "./sweeps.js";
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -106,8 +107,14 @@ export async function hubTokens(gateway: Gateway, token: Script): Promise<bigint
 }
 
 /** The jobs that today's features need (LLD §7). Campaign, ask and membership jobs arrive with them. */
-export function buildJobs(deps: { db: NodePgDatabase<typeof schema>; gateway: Gateway; payments: Payments; idleEvictMs: number; push: Sender | null; onPushError?: (error: unknown) => void }): Job[] {
+export function buildJobs(deps: {
+  db: NodePgDatabase<typeof schema>; gateway: Gateway; payments: Payments; idleEvictMs: number; push: Sender | null; onPushError?: (error: unknown) => void;
+  /** The CCH order reader when Lightning is on (CCH_RPC_URL). */
+  readCch?: CchOrderStatusReader | undefined;
+  log?: (event: string, detail: Record<string, unknown>) => void;
+}): Job[] {
   const { db, gateway, payments } = deps;
+  const log = deps.log ?? (() => undefined);
   return [
     // Web Push: a payment waiting, a request to deliver or delivered, a renewal open (only when set up).
     // Logs what it did (sent, retrying, failed, muted) whenever it did anything (QA area F, E4).
@@ -120,6 +127,25 @@ export function buildJobs(deps: { db: NodePgDatabase<typeof schema>; gateway: Ga
     // Group orders: fill, deadline and settlement are all recomputed from hub reads (LLD §5.2).
     { name: "campaign.reconcile", everyMs: MINUTE, run: () => payments.reconcileCampaigns() },
     { name: "auth.sweep", everyMs: 60 * MINUTE, run: async () => { await sweepExpired(db); return undefined; } },
+    // A keepsake mint nobody looked at again is settled from the chain, never left minting for good (audit 05, P2-6).
+    { name: "keepsake.sweep", everyMs: 5 * MINUTE, run: () => sweepMintingKeepsakes(db, (m, p) => gateway.ckb(m, p), new Date(), log) },
+    // Lightning checkouts and take-outs nobody is watching follow the bridge (audit 05, P2-12).
+    ...(deps.readCch ? [{ name: "lightning.sweep", everyMs: 2 * MINUTE, run: () => sweepLightning(db, deps.readCch as CchOrderStatusReader) }] : []),
+    {
+      // LLD §7 liquidity.check: an order its creator's pocket can no longer take in full is reported to her.
+      name: "liquidity.check", everyMs: 10 * MINUTE,
+      run: async () => {
+        const due = await checkOrderRoom(db, {
+          listTenants: async () => (await gateway.listTenants()) as { tenants: Array<{ tenant_id: string; invoice_pubkey?: string }> },
+          peerChannels: (pubkey) => gateway.peerChannels(pubkey),
+          feeBasisPoints: Number(process.env.PLATFORM_FEE_BP ?? "100"), rusd: rusdScript(),
+        });
+        if (!due.length) return { short: 0 };
+        if (deps.push) await dispatchNotifications(db, deps.push, due, new Date(), deps.onPushError);
+        else await recordActivity(db, due);
+        return { short: due.length };
+      },
+    },
     {
       name: "hub.health", everyMs: MINUTE,
       run: async () => {

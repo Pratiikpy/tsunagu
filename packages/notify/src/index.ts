@@ -4,9 +4,11 @@ import { aliasedTable, and, between, eq, gt, gte, inArray, isNotNull, isNull, lt
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { generateRequestDetails } from "web-push";
 import { fanDue, recordActivity, type FanKind } from "./fan.js";
+import { poolLowDue } from "./creator.js";
 import { EMAIL_KINDS, emailTransport, notificationEmail, sendEmail, verifiedEmails } from "./email.js";
 
 export * from "./fan.js";
+export * from "./creator.js";
 export * from "./email.js";
 
 /** Consecutive failed sends after which a push subscription is dropped. */
@@ -36,7 +38,7 @@ export interface PushMessage {
 }
 
 export type NotificationKind = "payment.waiting" | "payment.expiring" | "sale.new" | "request.new" | "request.closing" | "request.delivered" | "membership.renew"
-  | "order.filled" | "order.closing" | "supporters.daily" | "pocket.signin" | FanKind | "test";
+  | "order.filled" | "order.closing" | "supporters.daily" | "pocket.signin" | "pocket.pool_low" | "order.room_short" | FanKind | "test";
 
 export interface Due {
   readonly userId: string;
@@ -350,6 +352,7 @@ export async function dueNotifications(db: Db, now: Date, since: Date = new Date
   }
   // What happened to the money of people who paid (ADR-194).
   out.push(...(await fanDue(db, now, since)));
+  out.push(...(await poolLowDue(db, now)));
   return out;
 }
 
@@ -456,6 +459,18 @@ export interface RunSummary {
 export async function runNotifications(db: Db, send: Sender, now = new Date(), onError?: (error: unknown) => void): Promise<RunSummary> {
   const [mark] = await db.select({ at: workerState.at }).from(workerState).where(eq(workerState.key, NOTIFY_WATERMARK_KEY));
   const due = await dueNotifications(db, now, notifyWindowStart(now, mark?.at ?? null));
+  const summary = await dispatchNotifications(db, send, due, now, onError);
+  // Only a run that got through everything moves the watermark, to the moment it started reading.
+  await db.insert(workerState).values({ key: NOTIFY_WATERMARK_KEY, at: now })
+    .onConflictDoUpdate({ target: workerState.key, set: { at: sql`greatest(${workerState.at}, excluded.at)` } });
+  return summary;
+}
+
+/**
+ * Send notifications worked out elsewhere (from the database here, or from hub reads by a worker
+ * job): each is kept in the person's activity list, then sent once, by their preferences.
+ */
+export async function dispatchNotifications(db: Db, send: Sender, due: readonly Due[], now: Date, onError?: (error: unknown) => void): Promise<RunSummary> {
   // Every due notification is also kept in the person's activity list, sent or not (ADR-194).
   await recordActivity(db, due).catch((e: unknown) => onError?.(e));
   // Each person's preferences decide: send now, hold for quiet hours (a later run), or not at all.
@@ -490,9 +505,6 @@ export async function runNotifications(db: Db, send: Sender, now = new Date(), o
     else if (outcome === "retry") retrying++;
     else if (outcome === "failed") failed++;
   }
-  // Only a run that got through everything moves the watermark, to the moment it started reading.
-  await db.insert(workerState).values({ key: NOTIFY_WATERMARK_KEY, at: now })
-    .onConflictDoUpdate({ target: workerState.key, set: { at: sql`greatest(${workerState.at}, excluded.at)` } });
   return { due: due.length, sent, retrying, failed, muted };
 }
 

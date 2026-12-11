@@ -110,6 +110,15 @@ export type LightningPayerReader = (paymentHash: string) => Promise<HubObservati
  * undefined when Lightning is off. Shared by the web app and the worker, which both reconcile.
  */
 export function cchLightningPayer(env: NodeJS.ProcessEnv, fetchImpl: typeof fetch = fetch): LightningPayerReader | undefined {
+  const read = cchOrderStatusReader(env, fetchImpl);
+  return read ? async (paymentHash) => cchPayerStatus(await read(paymentHash)) : undefined;
+}
+
+/** A CCH order's raw status (Pending, IncomingAccepted, …, Success, Failed), or null when the bridge has none. */
+export type CchOrderStatusReader = (paymentHash: string) => Promise<string | null>;
+
+/** The reader for the operator's CCH node (CCH_RPC_URL, CCH_RPC_TOKEN), or undefined when Lightning is off. */
+export function cchOrderStatusReader(env: NodeJS.ProcessEnv, fetchImpl: typeof fetch = fetch): CchOrderStatusReader | undefined {
   const url = env.CCH_RPC_URL?.trim();
   if (!url) return undefined;
   const token = env.CCH_RPC_TOKEN?.trim();
@@ -120,7 +129,7 @@ export function cchLightningPayer(env: NodeJS.ProcessEnv, fetchImpl: typeof fetc
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "get_cch_order", params: [{ payment_hash: paymentHash }] }),
     });
     const body = (await res.json().catch(() => null)) as { result?: { status?: string } } | null;
-    return cchPayerStatus(body?.result?.status);
+    return typeof body?.result?.status === "string" ? body.result.status : null;
   };
 }
 

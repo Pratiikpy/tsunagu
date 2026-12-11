@@ -108,6 +108,9 @@ importers:
       '@tsunagu/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@tsunagu/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@tsunagu/db':
         specifier: workspace:*
         version: link:../../packages/db

@@ -1,10 +1,8 @@
-import { cookies } from "next/headers";
 import { endSession } from "@tsunagu/auth";
-import { db, SESSION_COOKIE } from "@/lib/server";
+import { clearSession, db, sessionToken } from "@/lib/server";
 
 export async function POST() {
-  const jar = await cookies();
-  await endSession(db, jar.get(SESSION_COOKIE)?.value);
-  jar.delete(SESSION_COOKIE);
+  await endSession(db, await sessionToken());
+  await clearSession();
   return Response.json({ ok: true });
 }

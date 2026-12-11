@@ -4,7 +4,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { eq } from "drizzle-orm";
 import pg from "pg";
 import { schema, sessions, stepUpGrants, users, webauthnChallenges } from "@tsunagu/db";
-import { AuthError, beginLogin, beginRegistration, beginStepUp, endSession, finishLogin, finishRegistration, finishStepUp, handleAvailable, stepUpIssuedAt, sweepExpired, userForSession } from "../src/index.js";
+import { AuthError, SESSION_IDLE_MS, SESSION_TTL_MS, slidSessionEnd, beginLogin, beginRegistration, beginStepUp, endSession, finishLogin, finishRegistration, finishStepUp, handleAvailable, stepUpIssuedAt, sweepExpired, userForSession } from "../src/index.js";
 
 const ADMIN = process.env.DATABASE_URL ?? "postgres://tsunagu:tsunagu-dev-only@127.0.0.1:55432/tsunagu";
 const NAME = `tsunagu_auth_${Date.now()}`;
@@ -109,8 +109,8 @@ describe("step-up: a fresh passkey check of the signed-in person (audit 06, M1 a
 
   test("a stolen session alone has no grant: none is live until a check is passed", async () => {
     const a = await signedIn("Stepper A");
-    expect(await stepUpIssuedAt(db, a.userId, undefined)).toBeNull();
-    expect(await stepUpIssuedAt(db, a.userId, "made-up")).toBeNull();
+    expect(await stepUpIssuedAt(db, a.userId, undefined, a.token)).toBeNull();
+    expect(await stepUpIssuedAt(db, a.userId, "made-up", a.token)).toBeNull();
   });
 
   test("a check's challenge is bound to the person it was issued to", async () => {
@@ -134,9 +134,65 @@ describe("step-up: a fresh passkey check of the signed-in person (audit 06, M1 a
     const b = await signedIn("Stepper F");
     const { createHash } = await import("node:crypto");
     await db.insert(stepUpGrants).values({ userId: a.userId, sessionId: a.sessionId, tokenHash: createHash("sha256").update("grant-e").digest("hex"), expiresAt: new Date(Date.now() + 60_000) });
-    expect(await stepUpIssuedAt(db, a.userId, "grant-e")).toBeInstanceOf(Date);
-    expect(await stepUpIssuedAt(db, b.userId, "grant-e")).toBeNull();
+    expect(await stepUpIssuedAt(db, a.userId, "grant-e", a.token)).toBeInstanceOf(Date);
+    expect(await stepUpIssuedAt(db, b.userId, "grant-e", b.token)).toBeNull();
     await endSession(db, a.token);
-    expect(await stepUpIssuedAt(db, a.userId, "grant-e")).toBeNull();
+    expect(await stepUpIssuedAt(db, a.userId, "grant-e", a.token)).toBeNull();
+  });
+
+  test("a grant counts only in the session it was made in, not another session of the same person (follow-up N8)", async () => {
+    const a = await signedIn("Stepper G");
+    const { createHash, randomBytes } = await import("node:crypto");
+    const other = randomBytes(32).toString("base64url");
+    await db.insert(sessions).values({ userId: a.userId, tokenHash: createHash("sha256").update(other).digest("hex"), expiresAt: new Date(Date.now() + 60_000) });
+    await db.insert(stepUpGrants).values({ userId: a.userId, sessionId: a.sessionId, tokenHash: createHash("sha256").update("grant-g").digest("hex"), expiresAt: new Date(Date.now() + 60_000) });
+    expect(await stepUpIssuedAt(db, a.userId, "grant-g", a.token)).toBeInstanceOf(Date);
+    expect(await stepUpIssuedAt(db, a.userId, "grant-g", other)).toBeNull();
+    expect(await stepUpIssuedAt(db, a.userId, "grant-g", undefined)).toBeNull();
+  });
+
+  test("a grant stops counting once its session has lapsed, even before the grant's own end", async () => {
+    const a = await signedIn("Stepper H");
+    const { createHash } = await import("node:crypto");
+    await db.insert(stepUpGrants).values({ userId: a.userId, sessionId: a.sessionId, tokenHash: createHash("sha256").update("grant-h").digest("hex"), expiresAt: new Date(Date.now() + 3_600_000) });
+    await db.update(sessions).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(sessions.id, a.sessionId));
+    expect(await stepUpIssuedAt(db, a.userId, "grant-h", a.token)).toBeNull();
+  });
+});
+
+describe("session lifetime (audit 06, L10; ADR-210)", () => {
+  const DAY = 24 * 3_600_000;
+  test("a session ends after two idle weeks, and never later than 30 days after it began", () => {
+    const start = new Date("2026-12-01T00:00:00Z");
+    expect(slidSessionEnd(start, start).getTime()).toBe(start.getTime() + SESSION_IDLE_MS);
+    const day20 = new Date(start.getTime() + 20 * DAY);
+    expect(slidSessionEnd(start, day20).getTime()).toBe(start.getTime() + SESSION_TTL_MS);
+  });
+
+  test("use moves the idle end forward, at most once a day, never past the absolute end", async () => {
+    const [u] = await db.insert(users).values({ displayName: "Slider" }).returning();
+    const { createHash, randomBytes } = await import("node:crypto");
+    const token = randomBytes(32).toString("base64url");
+    const createdAt = new Date(Date.now() - 5 * DAY);
+    const stale = new Date(Date.now() + 3 * DAY);
+    const [s] = await db.insert(sessions).values({ userId: u!.id, tokenHash: createHash("sha256").update(token).digest("hex"), expiresAt: stale, createdAt }).returning();
+    expect((await userForSession(db, token))?.id).toBe(u!.id);
+    const [after] = await db.select().from(sessions).where(eq(sessions.id, s!.id));
+    expect(after!.expiresAt.getTime()).toBeGreaterThan(Date.now() + 13 * DAY);
+    expect(after!.expiresAt.getTime()).toBeLessThanOrEqual(createdAt.getTime() + SESSION_TTL_MS);
+    const old = new Date(Date.now() - 29 * DAY);
+    const t2 = randomBytes(32).toString("base64url");
+    const [s2] = await db.insert(sessions).values({ userId: u!.id, tokenHash: createHash("sha256").update(t2).digest("hex"), expiresAt: new Date(Date.now() + DAY / 2), createdAt: old }).returning();
+    await userForSession(db, t2);
+    const [capped] = await db.select().from(sessions).where(eq(sessions.id, s2!.id));
+    expect(capped!.expiresAt.getTime()).toBeLessThanOrEqual(old.getTime() + SESSION_TTL_MS);
+  });
+
+  test("an idle session is refused once its idle end has passed", async () => {
+    const [u] = await db.insert(users).values({ displayName: "Idler" }).returning();
+    const { createHash, randomBytes } = await import("node:crypto");
+    const token = randomBytes(32).toString("base64url");
+    await db.insert(sessions).values({ userId: u!.id, tokenHash: createHash("sha256").update(token).digest("hex"), expiresAt: new Date(Date.now() - 1000), createdAt: new Date(Date.now() - 15 * DAY) });
+    expect(await userForSession(db, token)).toBeNull();
   });
 });

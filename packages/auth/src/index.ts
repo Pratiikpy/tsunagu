@@ -30,7 +30,20 @@ export interface RelyingParty {
 }
 
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
-export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/**
+ * Sessions (audit 06, L10; ADR-210): a session ends after SESSION_IDLE_MS without use, and in any
+ * case SESSION_TTL_MS after it began. Use slides the idle end forward, at most once a day.
+ */
+export const SESSION_TTL_MS = 30 * DAY_MS;
+export const SESSION_IDLE_MS = 14 * DAY_MS;
+/** How stale the idle end may get before a use moves it forward (one write a day at most). */
+const SESSION_SLIDE_MS = DAY_MS;
+
+/** When a session used now should end: the idle window from now, never past its absolute end. */
+export function slidSessionEnd(createdAt: Date, now: Date): Date {
+  return new Date(Math.min(createdAt.getTime() + SESSION_TTL_MS, now.getTime() + SESSION_IDLE_MS));
+}
 
 export class AuthError extends Error {
   constructor(public readonly code: "challenge" | "verification" | "unknown_credential" | "counter" | "handle", message: string) {
@@ -76,8 +89,9 @@ function challengeOf(response: { response: { clientDataJSON: string } }): string
 
 async function newSession(db: Db, userId: string): Promise<{ token: string; expiresAt: Date }> {
   const token = randomBytes(32).toString("base64url");
-  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
-  await db.insert(sessions).values({ userId, tokenHash: sha256(token), expiresAt });
+  const now = new Date();
+  const expiresAt = slidSessionEnd(now, now);
+  await db.insert(sessions).values({ userId, tokenHash: sha256(token), expiresAt, createdAt: now });
   return { token, expiresAt };
 }
 
@@ -171,8 +185,9 @@ export async function finishLogin(db: Db, rp: RelyingParty, response: Authentica
 /**
  * How long a step-up grant can last. A pocket screen asks the passkey (with user verification) when
  * it opens, and keeps the grant in memory for that screen's recovery-kit saves (audit 06, M2): an
- * always-on helper may run for days, so the grant lives as long as the session it was made in, which
- * ends it on sign-out. Attaching a pocket asks for a fresher one (STEP_UP_FRESH_MS).
+ * always-on helper may run for days, so the grant lives as long as the session it was made in (up
+ * to that session's absolute end; signing out or the session lapsing ends it with it), and it only
+ * counts on that same session. Attaching a pocket asks for a fresher one (STEP_UP_FRESH_MS).
  */
 export const STEP_UP_TTL_MS = SESSION_TTL_MS;
 /** A grant younger than this counts as a fresh passkey check, for attaching a pocket (audit 06, M1). */
@@ -198,7 +213,7 @@ export async function beginStepUp(db: Db, rp: RelyingParty, userId: string): Pro
  * stored). A stolen session cookie alone can never produce one.
  */
 export async function finishStepUp(db: Db, rp: RelyingParty, sessionToken: string | undefined, response: AuthenticationResponseJSON): Promise<{ token: string; expiresAt: Date }> {
-  const [session] = sessionToken ? await db.select({ id: sessions.id, userId: sessions.userId, expiresAt: sessions.expiresAt }).from(sessions)
+  const [session] = sessionToken ? await db.select({ id: sessions.id, userId: sessions.userId, createdAt: sessions.createdAt }).from(sessions)
     .where(and(eq(sessions.tokenHash, sha256(sessionToken)), gt(sessions.expiresAt, new Date()))) : [];
   if (!session) throw new AuthError("challenge", "Please sign in again.");
   const userId = session.userId;
@@ -215,29 +230,43 @@ export async function finishStepUp(db: Db, rp: RelyingParty, sessionToken: strin
   if (key.signCount > 0 && next <= key.signCount) throw new AuthError("counter", "This passkey's counter went backwards. It was refused for your safety.");
   await db.update(passkeys).set({ signCount: next }).where(eq(passkeys.id, key.id));
   const token = randomBytes(32).toString("base64url");
-  const expiresAt = new Date(Math.min(Date.now() + STEP_UP_TTL_MS, session.expiresAt.getTime()));
+  const expiresAt = new Date(Math.min(Date.now() + STEP_UP_TTL_MS, session.createdAt.getTime() + SESSION_TTL_MS));
   await db.insert(stepUpGrants).values({ userId, sessionId: session.id, tokenHash: sha256(token), expiresAt });
   return { token, expiresAt };
 }
 
 /**
- * When the person's step-up grant was made, if `token` is a live grant of theirs; null otherwise.
- * Callers decide how fresh it must be.
+ * When the person's step-up grant was made, if `token` is a live grant of theirs made in the session
+ * this request comes with (`sessionToken`), and that session is live; null otherwise. A grant lifted
+ * from one session is worth nothing in another (audit 06 follow-up, N8). Callers decide how fresh it
+ * must be.
  */
-export async function stepUpIssuedAt(db: Db, userId: string, token: string | null | undefined): Promise<Date | null> {
-  if (!token || token.length > 100) return null;
+export async function stepUpIssuedAt(db: Db, userId: string, token: string | null | undefined, sessionToken: string | null | undefined): Promise<Date | null> {
+  if (!token || token.length > 100 || !sessionToken) return null;
+  const now = new Date();
   const [g] = await db.select({ createdAt: stepUpGrants.createdAt }).from(stepUpGrants)
-    .where(and(eq(stepUpGrants.tokenHash, sha256(token)), eq(stepUpGrants.userId, userId), gt(stepUpGrants.expiresAt, new Date())));
+    .innerJoin(sessions, eq(sessions.id, stepUpGrants.sessionId))
+    .where(and(eq(stepUpGrants.tokenHash, sha256(token)), eq(stepUpGrants.userId, userId), gt(stepUpGrants.expiresAt, now),
+      eq(sessions.tokenHash, sha256(sessionToken)), gt(sessions.expiresAt, now)));
   return g?.createdAt ?? null;
 }
 
-/** The signed-in user for a session cookie token, or null. */
+/**
+ * The signed-in user for a session cookie token, or null. A session in use has its idle end moved
+ * forward (at most once a day), never past its absolute end (ADR-210).
+ */
 export async function userForSession(db: Db, token: string | undefined) {
   if (!token) return null;
-  const [row] = await db.select({ id: users.id, handle: users.handle, displayName: users.displayName })
+  const now = new Date();
+  const [row] = await db.select({ id: users.id, handle: users.handle, displayName: users.displayName, sessionId: sessions.id, createdAt: sessions.createdAt, expiresAt: sessions.expiresAt })
     .from(sessions).innerJoin(users, eq(sessions.userId, users.id))
-    .where(and(eq(sessions.tokenHash, sha256(token)), gt(sessions.expiresAt, new Date())));
-  return row ?? null;
+    .where(and(eq(sessions.tokenHash, sha256(token)), gt(sessions.expiresAt, now)));
+  if (!row) return null;
+  const next = slidSessionEnd(row.createdAt, now);
+  if (next.getTime() - row.expiresAt.getTime() >= SESSION_SLIDE_MS) {
+    await db.update(sessions).set({ expiresAt: next }).where(eq(sessions.id, row.sessionId));
+  }
+  return { id: row.id, handle: row.handle, displayName: row.displayName };
 }
 
 export async function endSession(db: Db, token: string | undefined): Promise<void> {

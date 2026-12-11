@@ -7,7 +7,7 @@ export async function POST(request: Request) {
   if (!body || !isCredential(body.response)) return jsonError(400, "Missing passkey response");
   try {
     const s = await finishLogin(db, rp, body.response as never);
-    await setSession(s.token, s.expiresAt);
+    await setSession(s.token);
     // A person who never saved a time zone gets this browser's; one already saved is kept.
     await rememberTimeZone(s.userId, body.timeZone, "if-missing");
     return Response.json({ ok: true });

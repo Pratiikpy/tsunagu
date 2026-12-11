@@ -1,6 +1,5 @@
-import { cookies } from "next/headers";
 import { AuthError, finishStepUp } from "@tsunagu/auth";
-import { db, jsonError, requireUser, rp, SESSION_COOKIE } from "@/lib/server";
+import { db, jsonError, requireUser, rp, sessionToken } from "@/lib/server";
 
 /**
  * Finish a passkey check of the signed-in person and return a step-up grant. The pocket screen keeps
@@ -13,7 +12,7 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as { response?: unknown } | null;
   if (!body || !isAssertion(body.response)) return jsonError(400, "Missing passkey response");
   try {
-    const grant = await finishStepUp(db, rp, (await cookies()).get(SESSION_COOKIE)?.value, body.response as never);
+    const grant = await finishStepUp(db, rp, await sessionToken(), body.response as never);
     return Response.json({ grant: grant.token, expiresAt: grant.expiresAt.toISOString() }, { headers: { "cache-control": "no-store" } });
   } catch (e) {
     if (e instanceof AuthError) return jsonError(401, e.message);

@@ -47,19 +47,48 @@ export const rp: RelyingParty = {
   get origin() { return required("RP_ORIGIN"); },
 };
 
-export const SESSION_COOKIE = "tsunagu_session";
+/** The session cookie's name before ADR-210, still read so nobody is signed out by the change. */
+export const LEGACY_SESSION_COOKIE = "tsunagu_session";
 
-export async function setSession(token: string, expiresAt: Date): Promise<void> {
-  (await cookies()).set(SESSION_COOKIE, token, {
-    httpOnly: true, sameSite: "lax", secure: rp.origin.startsWith("https://"), path: "/", expires: expiresAt, maxAge: SESSION_TTL_MS / 1000,
+/**
+ * The session cookie's name. On https it carries the `__Host-` prefix, which the browser accepts only
+ * when it is Secure, has Path=/ and no Domain: no subdomain or plain-http page can set or shadow it
+ * (audit 06, L10; ADR-210). A local http server keeps the plain name.
+ */
+export function sessionCookieName(): string {
+  return rp.origin.startsWith("https://") ? "__Host-tsunagu_session" : LEGACY_SESSION_COOKIE;
+}
+
+/** The session token this request carries, under the current name or the one before it. */
+export async function sessionToken(): Promise<string | undefined> {
+  const jar = await cookies();
+  return jar.get(sessionCookieName())?.value ?? jar.get(LEGACY_SESSION_COOKIE)?.value;
+}
+
+/**
+ * Set the session cookie. It lives as long as the session can (SESSION_TTL_MS); the server ends the
+ * session sooner when it goes unused (SESSION_IDLE_MS), so the cookie's own expiry is only the cap.
+ */
+export async function setSession(token: string): Promise<void> {
+  const jar = await cookies();
+  jar.set(sessionCookieName(), token, {
+    httpOnly: true, sameSite: "lax", secure: rp.origin.startsWith("https://"), path: "/", maxAge: SESSION_TTL_MS / 1000,
   });
+  if (sessionCookieName() !== LEGACY_SESSION_COOKIE) jar.delete(LEGACY_SESSION_COOKIE);
+}
+
+/** Forget the session cookie, under either name. */
+export async function clearSession(): Promise<void> {
+  const jar = await cookies();
+  jar.delete(sessionCookieName());
+  jar.delete(LEGACY_SESSION_COOKIE);
 }
 
 /**
  * The signed-in person, read once per request: a screen's layout (the creator frame's sidebar) and
  * the screen itself share one read.
  */
-export const currentUser = cache(async () => userForSession(db, (await cookies()).get(SESSION_COOKIE)?.value));
+export const currentUser = cache(async () => userForSession(db, await sessionToken()));
 
 /** Uniform JSON errors: the message is safe to show; internals are never leaked. */
 export function jsonError(status: number, message: string): Response {

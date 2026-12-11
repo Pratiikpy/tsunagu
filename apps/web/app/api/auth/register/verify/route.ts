@@ -10,7 +10,7 @@ export async function POST(request: Request) {
     const handle = body.handle.trim().toLowerCase();
     const displayName = typeof body.displayName === "string" ? body.displayName.trim().slice(0, 60) : handle;
     const s = await finishRegistration(db, rp, body.response as never, { displayName, handle });
-    await setSession(s.token, s.expiresAt);
+    await setSession(s.token);
     // Quiet hours hold pushes until morning where this person is, from the first day.
     await rememberTimeZone(s.userId, body.timeZone, "set");
     // Accounts the suites make are left out of the operator's numbers (PLAN 10.3).

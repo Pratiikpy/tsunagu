@@ -75,7 +75,10 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
   // What the fan picked and typed, kept while they sign up or open a pocket and come back (ADR-171).
   const fallbackPick = firstLightning ?? offered[Math.min(1, offered.length - 1)];
   const [draft, setDraft, clearDraft] = useDraft(`treat:${jar.id}`, { picked: fallbackPick === undefined ? "own" : fallbackPick.toString(), own: "", note: "", anonymous: "", privateNote: "" });
-  const picked: bigint | "own" = draft.picked === "own" ? "own" : offered.find((a) => a.toString() === draft.picked) ?? fallbackPick ?? "own";
+  const drafted: bigint | "own" = draft.picked === "own" ? "own" : offered.find((a) => a.toString() === draft.picked) ?? fallbackPick ?? "own";
+  // Sent here to pay with Lightning: an amount kept from an earlier visit that Lightning isn't offered
+  // for gives way to the smallest one it is, or the page would open on a choice its only button refuses.
+  const picked: bigint | "own" = firstLightning !== undefined && drafted !== "own" && belowLightningFloor(drafted, lightningMin) ? firstLightning : drafted;
   const setPicked = (p: bigint | "own") => setDraft({ picked: p === "own" ? "own" : p.toString() });
   const own = draft.own;
   const setOwn = (v: string) => setDraft({ own: v });

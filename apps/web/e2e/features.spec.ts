@@ -90,6 +90,8 @@ test("every live block shares a short pay link and QR; public pages preview them
   test.skip(info.project.name !== "phone", "one run per suite");
   test.setTimeout(600_000);
   const errors: string[] = [];
+  // Opening the creator's pocket needs blocks; the dev chain mines only on request.
+  const stopMining = startMining();
   const ctx = await browser.newContext(info.project.use);
   const creator = await person(ctx, "sh", errors);
   await addTipJar(creator.page);
@@ -128,6 +130,7 @@ test("every live block shares a short pay link and QR; public pages preview them
   const blockId = (await creator.page.url()).split("/").pop();
   await embed.goto(`/embed/${creator.handle}/${blockId}`);
   await expect(embed.getByRole("link", { name: "Send a treat" })).toHaveAttribute("href", new RegExp(`/${creator.handle}/treat\\?b=`));
+  await stopMining();
   expect(errors).toEqual([]);
 });
 

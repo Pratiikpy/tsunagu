@@ -268,7 +268,7 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel, lastK
             {held.count > 0 && (
               <Link href="/pocket/held" className="held-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="held-link">
                 <span className="dot"><Svg svg={POCKET[1]} /></span>
-                <span className="grow"><strong>Held {formatTotals(totalsFromStrings(held.totals))} in {held.count} {held.count === 1 ? "thing" : "things"}</strong><span className="sub">Not sent yet. Each is released back if its condition isn&apos;t met.</span></span>
+                <span className="grow"><strong>Held {formatTotals(totalsFromStrings(held.totals))} in {held.count} {held.count === 1 ? "thing" : "things"}</strong><span className="sub">Not sent yet. Each goes back if its condition isn&apos;t met.</span></span>
                 <Svg svg={POCKET[2]} />
               </Link>
             )}

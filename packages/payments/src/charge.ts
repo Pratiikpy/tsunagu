@@ -44,7 +44,7 @@ const MIN_INVOICE_TTL_S = 30;
 
 /** Refused because the payer already has too many payments under way. */
 export class ChargeLimitError extends Error {
-  constructor() { super(`You have ${MAX_OPEN_REQUESTS_PER_PAYER} payments waiting already. Let them finish, then try again.`); }
+  constructor(message = `You have ${MAX_OPEN_REQUESTS_PER_PAYER} payments waiting already. Let them finish, then try again.`) { super(message); }
 }
 
 /** The payee's pocket is open but every one of its hashes is in use right now; retrying shortly works. */
@@ -122,12 +122,33 @@ export async function roomLeftOf(q: Tx | Db, payeeUserId: string, pocket: Pocket
   return room > 0n ? room : 0n;
 }
 
-/** Refuse when one payer already has MAX_OPEN_REQUESTS_PER_PAYER payments under way (docs/SECURITY.md §3.5). */
+/**
+ * How many payments one signed-in payer may start in a minute (audit 05, P3-3). Each start reads the
+ * hub and claims one of a creator's payment slots, and payments that finish at once don't count
+ * toward the open cap, so a loop of tiny paid tips could otherwise hammer the hub. Thirty a minute is
+ * far past any person buying chapters or tipping during a stream.
+ */
+export const MAX_REQUESTS_PER_PAYER_PER_MINUTE = 30;
+
+/** Refused because one payer started too many payments in the last minute. */
+export class ChargeRateError extends ChargeLimitError {
+  constructor() { super("That's a lot of payments in a minute. Wait a moment, then try again. Nothing was taken."); }
+}
+
+/**
+ * Refuse when one payer already has MAX_OPEN_REQUESTS_PER_PAYER payments under way (docs/SECURITY.md
+ * §3.5), or started MAX_REQUESTS_PER_PAYER_PER_MINUTE in the last minute, finished or not. The routes
+ * answer either with 429 (both are a ChargeLimitError). Uses the payer's index on payment_requests.
+ */
 export async function assertPayerCap(tx: Tx, payerUserId: string | null): Promise<void> {
   if (!payerUserId) return;
-  const [open] = await tx.select({ n: count() }).from(paymentRequests)
-    .where(and(eq(paymentRequests.payerUserId, payerUserId), inArray(paymentRequests.status, ["open", "waiting"]), gt(paymentRequests.expiresAt, new Date())));
-  if ((open?.n ?? 0) >= MAX_OPEN_REQUESTS_PER_PAYER) throw new ChargeLimitError();
+  const [n] = await tx.select({
+    open: sql<number>`count(*) filter (where ${inArray(paymentRequests.status, ["open", "waiting"])} and ${gt(paymentRequests.expiresAt, new Date())})::int`,
+    recent: sql<number>`count(*) filter (where ${gt(paymentRequests.createdAt, new Date(Date.now() - 60_000))})::int`,
+  }).from(paymentRequests).where(and(eq(paymentRequests.payerUserId, payerUserId),
+    or(inArray(paymentRequests.status, ["open", "waiting"]), gt(paymentRequests.createdAt, new Date(Date.now() - 60_000)))));
+  if ((n?.recent ?? 0) >= MAX_REQUESTS_PER_PAYER_PER_MINUTE) throw new ChargeRateError();
+  if ((n?.open ?? 0) >= MAX_OPEN_REQUESTS_PER_PAYER) throw new ChargeLimitError();
 }
 
 /** Refused because the creator's pocket already has as many held payments as it can safely carry. */

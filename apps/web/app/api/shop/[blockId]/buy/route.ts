@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { DELIVERY_NOTE_MAX } from "@tsunagu/core";
 import { blocks, paymentRequests, shopOrders, users } from "@tsunagu/db";
-import { chargeContext, chargeErrorResponse, createInstantCharge, ensureInvoice, receivingPocket, retryOnRetiredSlot, sleepIfAway } from "@/lib/charge";
+import { chargeBody, chargeContext, chargeErrorResponse, createInstantCharge, ensureInvoice, receivingPocket, retryOnRetiredSlot, sleepIfAway } from "@/lib/charge";
 import { db, jsonError, requireUser } from "@/lib/server";
 import { releaseStaleCheckouts, shopBlock, unitsInCheckout, unitsLeft, unitsTaken } from "@/lib/shop";
 import { priced, RatesUnavailableError } from "@/lib/local-pricing";
@@ -21,7 +21,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
     const [o] = await db.select({ id: shopOrders.id }).from(shopOrders).where(eq(shopOrders.paymentRequestId, already.id));
     try {
       const issued = await ensureInvoice(already, "Shop order");
-      return Response.json({ id: issued.id, orderId: o?.id, invoice: issued.invoiceAddress, paymentHash: issued.paymentHash, price: (issued.assetAmount + issued.platformFee).toString(), payAsset: issued.assetId });
+      return Response.json(chargeBody(issued, { orderId: o?.id }));
     } catch (e) {
       const answer = chargeErrorResponse(e, "shop_hub_error");
       if (answer) return answer;

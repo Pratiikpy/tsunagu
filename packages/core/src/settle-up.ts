@@ -82,6 +82,16 @@ export function simplify(bal: ReadonlyMap<string, bigint>): Settlement[] {
 }
 
 /**
+ * What a settle-up payment clears from the tab: the part of the debt it was asked for (audit 05,
+ * P3-5). The payer covers the fee by paying the smallest price whose payee amount reaches that part,
+ * so rounding can give the receiver a shannon or two more; counting what arrived instead left a
+ * one-shannon debt the other way that nobody could pay. Never more than what actually arrived.
+ */
+export function settledAmount(asked: bigint, delivered: bigint): bigint {
+  return delivered < asked ? delivered : asked;
+}
+
+/**
  * Why a settle-up payment of `amount` (what the receiver gets) toward a debt of `owed` is refused, or
  * null. Any part of the debt may be paid: a debt larger than the receiver's pocket can take in one
  * payment is cleared in parts, and the tab counts each part exactly (QA area E, finding 1).

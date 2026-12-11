@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { grossForNet, platformFee } from "../src/money.js";
-import { balances, naivePaymentCount, sharesRefusal, simplify, type LedgerEntry } from "../src/settle-up.js";
+import { balances, naivePaymentCount, settledAmount, sharesRefusal, simplify, type LedgerEntry } from "../src/settle-up.js";
 
 const ckb = (n: number) => BigInt(Math.round(n * 100)) * 1_000_000n;
 const sum = (m: Map<string, bigint>) => [...m.values()].reduce((a, b) => a + b, 0n);
@@ -74,6 +74,25 @@ describe("covering the network fee", () => {
       expect(platformFee(g, 100).payeeAmount).toBeGreaterThanOrEqual(net);
       if (g > 1n) expect(platformFee(g - 1n, 100).payeeAmount).toBeLessThan(net);
     }
+  });
+});
+
+describe("what a settle-up payment clears (audit 05, P3-5)", () => {
+  test("the part asked for, even when rounding gives the receiver a shannon more, so the tab ends at exactly zero", () => {
+    const owed = 333_333_333n;
+    let delivered = 0n;
+    for (const bp of [100, 250, 333, 999]) {
+      delivered = platformFee(grossForNet(owed, bp), bp).payeeAmount;
+      expect(delivered).toBeGreaterThanOrEqual(owed);
+      const cleared = settledAmount(owed, delivered);
+      expect(cleared).toBe(owed);
+      const after = balances(["a", "b"], [{ paidBy: "b", amount: owed * 2n, sharedBy: ["a", "b"] }], [{ from: "a", to: "b", amount: cleared }]);
+      expect(after.get("a")).toBe(0n);
+      expect(after.get("b")).toBe(0n);
+    }
+  });
+  test("never more than what actually arrived", () => {
+    expect(settledAmount(100n, 99n)).toBe(99n);
   });
 });
 

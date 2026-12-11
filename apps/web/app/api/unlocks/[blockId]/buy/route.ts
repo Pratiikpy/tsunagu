@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { paymentRequests, users } from "@tsunagu/db";
-import { chargeContext, chargeErrorResponse, createInstantCharge, ensureInvoice, liveOrPaid, lockPurchase, receivingPocket, retryOnRetiredSlot, sleepIfAway } from "@/lib/charge";
+import { chargeBody, chargeContext, chargeErrorResponse, createInstantCharge, ensureInvoice, liveOrPaid, lockPurchase, receivingPocket, retryOnRetiredSlot, sleepIfAway } from "@/lib/charge";
 import { db, jsonError, requireUser } from "@/lib/server";
 import { paidUnlock, unlockBlock } from "@/lib/unlocks";
 import { priced, RatesUnavailableError } from "@/lib/local-pricing";
@@ -18,7 +18,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
   if (already) {
     try {
       const issued = await ensureInvoice(already, "Unlock");
-      return Response.json({ id: issued.id, invoice: issued.invoiceAddress, paymentHash: issued.paymentHash, price: (issued.assetAmount + issued.platformFee).toString(), payAsset: issued.assetId });
+      return Response.json(chargeBody(issued));
     } catch (e) {
       const answer = chargeErrorResponse(e, "unlock_hub_error");
       if (answer) return answer;
@@ -65,7 +65,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
     const created = out.req;
     if (!created) return jsonError(409, `${creator?.name || creator?.handle} needs to open Tsunagu before this can be unlocked`);
     await sleepIfAway(creatorPocket);
-    return Response.json({ id: created.id, invoice: created.invoiceAddress, paymentHash: created.paymentHash, price: (created.assetAmount + created.platformFee).toString(), payAsset: created.assetId });
+    return Response.json(chargeBody(created));
   } catch (e) {
     const answer = chargeErrorResponse(e, "unlock_hub_error");
     if (answer) return answer;

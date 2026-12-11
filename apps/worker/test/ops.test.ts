@@ -26,7 +26,10 @@ describe("worker settings", () => {
   });
   test("token scripts must be JSON scripts; the heartbeat path absolute", () => {
     expect(workerSettingsProblems({ ...base, WBTC_TYPE_SCRIPT: "{bad" }).map((p) => p.name)).toEqual(["WBTC_TYPE_SCRIPT"]);
-    expect(workerSettingsProblems({ ...base, RUSD_TYPE_SCRIPT: JSON.stringify({ codeHash: "0x1", hashType: "type", args: "0x" }) })).toEqual([]);
+    // The shape jobs.ts and the web app read (Fiber's JSON: code_hash, hash_type, args), as in .env.example.
+    expect(workerSettingsProblems({ ...base, RUSD_TYPE_SCRIPT: JSON.stringify({ code_hash: "0x1", hash_type: "type", args: "0x" }) })).toEqual([]);
+    // A camelCase script would load, then be read as a script with no code hash: refused at start.
+    expect(workerSettingsProblems({ ...base, RUSD_TYPE_SCRIPT: JSON.stringify({ codeHash: "0x1", hashType: "type", args: "0x" }) }).map((p) => p.name)).toEqual(["RUSD_TYPE_SCRIPT"]);
     expect(workerSettingsProblems({ ...base, WORKER_HEARTBEAT_FILE: "run/hb.json" }).map((p) => p.name)).toEqual(["WORKER_HEARTBEAT_FILE"]);
   });
 });

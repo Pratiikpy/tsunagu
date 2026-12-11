@@ -1,6 +1,6 @@
 import "server-only";
 import { and, eq, gt, inArray, or, sql, type SQL } from "drizzle-orm";
-import { assetOf, hubSendRoom, type AssetId } from "@tsunagu/core";
+import { assetOf, hubSendRoom, isFinal, type AssetId } from "@tsunagu/core";
 import { paymentRequests, type pockets } from "@tsunagu/db";
 import { HubError } from "@tsunagu/gateway";
 import { ChargeLimitError, createCharges, isConnected, PayeeBusyError, ReceiveLimitError, recordInstantCharge, roomLeftOf, type ChargeRequest } from "@tsunagu/payments";
@@ -219,5 +219,23 @@ export async function retireLapsedAttempt(requestId: string | null | undefined):
   if (!requestId) return;
   const [prev] = await db.select({ status: paymentRequests.status, expiresAt: paymentRequests.expiresAt }).from(paymentRequests).where(eq(paymentRequests.id, requestId));
   if (!prev || prev.status !== "open" || prev.expiresAt > new Date()) return;
-  await payments.abandonUnpaid(requestId).catch(() => undefined);
+  await payments.abandonUnpaid(requestId).catch(log.failed("lapsed_attempt_retire_failed", { requestId }));
+}
+
+/**
+ * The earlier attempt for one thing (a bill, a club month, a share), read inside the caller's locked
+ * transaction after retireLapsedAttempt ran: `reuse` while it can still be paid or is already on its
+ * way (never charge twice), `on_its_way` when it is past its time yet not given up (the hub still
+ * showed something of it), or null when there is none or it is finished.
+ */
+export async function priorAttempt(tx: Tx, requestId: string | null | undefined): Promise<{ kind: "reuse" | "on_its_way"; req: typeof paymentRequests.$inferSelect } | null> {
+  if (!requestId) return null;
+  const [prev] = await tx.select().from(paymentRequests).where(eq(paymentRequests.id, requestId));
+  if (!prev || isFinal(prev.status)) return null;
+  return { kind: prev.status !== "open" || prev.expiresAt > new Date() ? "reuse" : "on_its_way", req: prev };
+}
+
+/** What every instant-charge route answers: the request, its invoice and hash, what the payer pays, in what. */
+export function chargeBody(req: { id: string; invoiceAddress: string | null; paymentHash: string; assetAmount: bigint; platformFee: bigint; assetId: string }, extra: Record<string, unknown> = {}) {
+  return { id: req.id, invoice: req.invoiceAddress, paymentHash: req.paymentHash, price: (req.assetAmount + req.platformFee).toString(), payAsset: req.assetId, ...extra };
 }

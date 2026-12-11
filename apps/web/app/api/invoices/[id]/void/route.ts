@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { isFinal } from "@tsunagu/core";
 import { invoices, paymentRequests } from "@tsunagu/db";
 import { invoiceForIssuer } from "@/lib/invoices";
-import { db, jsonError, payments, requireUser } from "@/lib/server";
+import { db, jsonError, log, payments, requireUser } from "@/lib/server";
 
 /**
  * Cancel an unpaid invoice; its link then says so and cannot be paid (audit 05, P1-5). A payment
@@ -18,7 +18,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   if (!view) return jsonError(404, "No such invoice");
   if (view.state === "paid") return jsonError(409, "It's already paid");
   const [current] = await db.select({ requestId: invoices.paymentRequestId }).from(invoices).where(eq(invoices.id, view.id));
-  if (current?.requestId) await payments.abandonUnpaid(current.requestId).catch(() => undefined);
+  if (current?.requestId) await payments.abandonUnpaid(current.requestId).catch(log.failed("void_attempt_cancel_failed", { requestId: current.requestId }));
   const outcome = await db.transaction(async (tx) => {
     const [inv] = await tx.select().from(invoices).where(eq(invoices.id, view.id)).for("update");
     if (!inv) return "gone" as const;

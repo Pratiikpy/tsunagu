@@ -37,6 +37,13 @@ export interface AskView {
    * is held and the asker may hold it again.
    */
   state: "waiting" | "held" | "answered" | "refunded" | "failed";
+  /**
+   * "refunded" while the money is still on its way back: giving a hold back needs the creator's pocket
+   * to sign it, so it waits for her to open Tsunagu, or for the hold's own lock time (ADR-202).
+   */
+  returning: boolean;
+  /** While returning: the latest moment it goes back by itself, from the hub's record of the hold; null when unknown. */
+  returnsBy: string | null;
   askerId: string | null;
   askerName: string;
   creatorId: string;
@@ -75,7 +82,7 @@ export async function askView(id: string): Promise<AskView | null> {
   const [file] = row.a.deliveryAssetId
     ? await db.select({ id: mediaAssets.id, fileName: mediaAssets.fileName, mime: mediaAssets.mime, bytes: mediaAssets.bytes, creatorWrap: mediaAssets.creatorWrap }).from(mediaAssets).where(eq(mediaAssets.id, row.a.deliveryAssetId))
     : [];
-  const [req] = row.a.paymentRequestId ? await db.select({ hash: paymentRequests.paymentHash, status: paymentRequests.status }).from(paymentRequests).where(eq(paymentRequests.id, row.a.paymentRequestId)) : [];
+  const [req] = row.a.paymentRequestId ? await db.select({ hash: paymentRequests.paymentHash, status: paymentRequests.status, lockExpiresAt: paymentRequests.lockExpiresAt }).from(paymentRequests).where(eq(paymentRequests.id, row.a.paymentRequestId)) : [];
   // Open with nothing on its way: the hold was never started, or the hub read it as failed.
   const nothingHeld = !req || req.status === "failed" || req.status === "expired";
   const state = status === "complete" ? "answered" : status === "refunded" || status === "closing" ? "refunded" : status === "filled" || status === "settling" || status === "partial" ? "held"
@@ -86,6 +93,8 @@ export async function askView(id: string): Promise<AskView | null> {
     paymentHash: req?.hash ?? null,
     deliveryWrap: row.a.deliveryWrap, campaignId: row.c.id, paymentRequestId: row.a.paymentRequestId, question: row.a.question, answer: row.a.answer, askedAt: row.a.createdAt.toISOString(),
     answeredAt: row.a.answeredAt?.toISOString() ?? null, deadline: row.a.answerDeadlineAt.toISOString(), price: (row.c.unitPriceMinor ?? 0n).toString(), assetId: assetOf(row.currency), state,
+    returning: status === "closing" && (req?.status === "held" || req?.status === "waiting"),
+    returnsBy: status === "closing" && req?.lockExpiresAt ? req.lockExpiresAt.toISOString() : null,
     askerId: row.a.payerUserId, askerName: asker?.name || asker?.handle || "Someone",
     creatorId: row.creatorId, creatorHandle: creator?.handle ?? "", creatorName: creator?.name || creator?.handle || "",
   };

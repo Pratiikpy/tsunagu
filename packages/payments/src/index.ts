@@ -91,7 +91,40 @@ export function hubDeadline(raw: string | number | undefined): Date | null {
   }
 }
 
-export function isConnected(p: { lastSeenAt: Date | null }, now = Date.now()): boolean {
+/**
+ * Presence is written and judged on the database's clock (audit 05, P3-7): `last_seen_at` is set with
+ * the database's `now()`, and each process keeps its offset from the database so "seen in the last
+ * 25 s" means the same on a web host and a worker host whose clocks differ.
+ */
+let dbClockOffsetMs = 0;
+let dbClockSyncedAt = 0;
+const DB_CLOCK_SYNC_MS = 60_000;
+
+/** Now, on the database's clock, as this process best knows it. */
+export function dbNow(): number {
+  return Date.now() + dbClockOffsetMs;
+}
+
+/** Measure this process's offset from the database's clock; returns it (ms, database minus local). */
+export async function syncDbClock(db: Db): Promise<number> {
+  const before = Date.now();
+  const r = await db.execute<{ ms: string | number }>(sql`select extract(epoch from clock_timestamp()) * 1000 as ms`);
+  const after = Date.now();
+  const ms = Number(r.rows[0]?.ms);
+  if (Number.isFinite(ms)) {
+    dbClockOffsetMs = Math.round(ms - (before + after) / 2);
+    dbClockSyncedAt = after;
+  }
+  return dbClockOffsetMs;
+}
+
+/** For tests: pretend this host's clock is off from the database's by `ms` (database minus local). */
+export function setDbClockOffsetForTest(ms: number): void {
+  dbClockOffsetMs = ms;
+  dbClockSyncedAt = Date.now();
+}
+
+export function isConnected(p: { lastSeenAt: Date | null }, now = dbNow()): boolean {
   return p.lastSeenAt !== null && now - p.lastSeenAt.getTime() < CONNECTED_MS;
 }
 
@@ -110,6 +143,15 @@ export type LightningPayerReader = (paymentHash: string) => Promise<HubObservati
  * undefined when Lightning is off. Shared by the web app and the worker, which both reconcile.
  */
 export function cchLightningPayer(env: NodeJS.ProcessEnv, fetchImpl: typeof fetch = fetch): LightningPayerReader | undefined {
+  const read = cchOrderStatusReader(env, fetchImpl);
+  return read ? async (paymentHash) => cchPayerStatus(await read(paymentHash)) : undefined;
+}
+
+/** A CCH order's raw status (Pending, IncomingAccepted, …, Success, Failed), or null when the bridge has none. */
+export type CchOrderStatusReader = (paymentHash: string) => Promise<string | null>;
+
+/** The reader for the operator's CCH node (CCH_RPC_URL, CCH_RPC_TOKEN), or undefined when Lightning is off. */
+export function cchOrderStatusReader(env: NodeJS.ProcessEnv, fetchImpl: typeof fetch = fetch): CchOrderStatusReader | undefined {
   const url = env.CCH_RPC_URL?.trim();
   if (!url) return undefined;
   const token = env.CCH_RPC_TOKEN?.trim();
@@ -120,8 +162,23 @@ export function cchLightningPayer(env: NodeJS.ProcessEnv, fetchImpl: typeof fetc
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "get_cch_order", params: [{ payment_hash: paymentHash }] }),
     });
     const body = (await res.json().catch(() => null)) as { result?: { status?: string } } | null;
-    return cchPayerStatus(body?.result?.status);
+    return typeof body?.result?.status === "string" ? body.result.status : null;
   };
+}
+
+/**
+ * The routing fee in the payer's own record of a payment (`get_payment`'s `fee`, a u128 the hub sends
+ * as hex), from a move's evidence; null when there is none or it can't be read.
+ */
+export function routingFeeFrom(evidence: Record<string, unknown>): bigint | null {
+  const raw = (evidence.payment as { fee?: unknown } | null | undefined)?.fee;
+  if (typeof raw !== "string" && typeof raw !== "number") return null;
+  try {
+    const fee = BigInt(raw);
+    return fee >= 0n ? fee : null;
+  } catch {
+    return null;
+  }
 }
 
 export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCipher; log?: (event: string, detail: Record<string, unknown>) => void; lightningPayer?: LightningPayerReader | undefined }) {
@@ -130,18 +187,27 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
 
   /** A user's working pocket of one role: "main" (their phone) or "helper" (an always-on computer). */
   async function activePocket(userId: string, role: PocketRole = "main") {
+    await freshClock();
     const [p] = await db.select().from(pockets).where(and(eq(pockets.userId, userId), eq(pockets.status, "active"), eq(pockets.role, role)));
     return p ?? null;
   }
 
+  /** Keep this process's view of the database's clock fresh (at most once a minute; a failure keeps the last offset). */
+  async function freshClock(): Promise<void> {
+    if (Date.now() - dbClockSyncedAt < DB_CLOCK_SYNC_MS) return;
+    dbClockSyncedAt = Date.now();
+    await syncDbClock(db).catch((e: unknown) => log("db_clock_sync_failed", { error: String(e) }));
+  }
+
   async function pocketById(id: string) {
+    await freshClock();
     const [p] = await db.select().from(pockets).where(eq(pockets.id, id));
     return p ?? null;
   }
 
   /** Record that one of the user's pockets talked to the hub through us (at most every 10 s). */
   async function touchPocket(userId: string, role: PocketRole = "main"): Promise<void> {
-    await db.update(pockets).set({ lastSeenAt: new Date(), tenantEvictedAt: null })
+    await db.update(pockets).set({ lastSeenAt: sql`now()`, tenantEvictedAt: null })
       .where(and(eq(pockets.userId, userId), eq(pockets.status, "active"), eq(pockets.role, role),
         sql`(${pockets.lastSeenAt} IS NULL OR ${pockets.lastSeenAt} < now() - interval '10 seconds' OR ${pockets.tenantEvictedAt} IS NOT NULL)`));
   }
@@ -262,7 +328,10 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
    */
   async function moveRequest(tx: Tx, req: RequestRow, next: PaymentRequestState, why: { actor: string; evidence: Record<string, unknown> }): Promise<void> {
     const committed = next === "held" || next === "paid";
-    const updated = await tx.update(paymentRequests).set({ status: next, nextCheckAt: null, ...(committed && !req.heldAt ? { heldAt: new Date() } : {}) })
+    // The fee the payer really paid, from their own record of the payment, replaces the estimate made
+    // when the request was created (audit 05, P3-4): the hub's routing fee need not match it.
+    const fee = next === "paid" ? routingFeeFrom(why.evidence) ?? req.platformFee : req.platformFee;
+    const updated = await tx.update(paymentRequests).set({ status: next, nextCheckAt: null, ...(committed && !req.heldAt ? { heldAt: new Date() } : {}), ...(fee !== req.platformFee ? { platformFee: fee } : {}) })
       .where(and(eq(paymentRequests.id, req.id), eq(paymentRequests.status, req.status))).returning({ id: paymentRequests.id });
     if (!updated.length) return; // another reader already moved it
     await tx.insert(auditLog).values({ actor: why.actor, action: "payment_status", subject: `payment_request:${req.id}`,
@@ -304,7 +373,7 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
       paymentRequestId: req.id, publicSlug: randomBytes(9).toString("base64url"),
       // The name the payer chose before their link (a fan has no handle, ADR-170).
       payerLabel: hidden?.anonymous ? "Someone" : payerUser?.displayName || payerUser?.handle || "Someone", payeeHandle: payeeUser?.handle ?? "",
-      summary: { amount: req.assetAmount.toString(), fee: req.platformFee.toString(), asset: req.assetId, purpose: req.purpose, paidAt: paidAt.toISOString() },
+      summary: { amount: req.assetAmount.toString(), fee: fee.toString(), asset: req.assetId, purpose: req.purpose, paidAt: paidAt.toISOString() },
     }).onConflictDoNothing();
   }
 
@@ -457,29 +526,39 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
       .where(and(inArray(paymentRequests.id, rows.map((r) => r.rid)), or(isNotNull(paymentRequests.heldAt), inArray(paymentRequests.status, ["held", "paid"]))))).map((r) => r.id) : []);
     // Counted in units, not people: one joiner may hold several places (ADR-192).
     const count = (s: PaymentRequestState) => rows.reduce((n, r, i) => (states[i] === s ? n + r.units : n), 0);
-    const settling = c.status === "settling" || c.status === "partial";
-    // Holds that could not be taken at settlement: money that was held, then not taken: a pledge
-    // that did not open (its blame proof), or, once the order is settling, a hold that ended returned
-    // (the proof may land a moment later). They count toward what was held, so the order reads partial.
-    const failedToSettle = rows.filter((r, i) => committed.has(r.rid) && (r.blamed !== null || (settling && (states[i] === "refunded" || states[i] === "failed" || states[i] === "expired")))).reduce((n, r) => n + r.units, 0);
-    // A goal fills on the amount supporters hold (what they pay, fee included), not on people.
-    const heldAmount = rows.reduce((sum, r, i) => (states[i] === "held" || (settling && states[i] === "paid") ? sum + BigInt(r.gross) : sum), 0n);
-    const facts = {
-      ...(c.kind === "goal" && c.targetAmount !== null ? { heldAmount, targetAmount: c.targetAmount } : {}),
-      heldCount: settling ? count("held") + count("paid") + failedToSettle : count("held"),
-      // A question is a one-person hold; it is "filled" once that one payment is held.
-      targetCount: c.targetCount ?? (c.kind === "ask" ? 1 : Number.MAX_SAFE_INTEGER),
-      deadlinePassed: now >= c.deadlineAt.getTime(),
-      creatorConfirmed: c.confirmedAt !== null,
-      // Closed before its deadline by the creator: an order closed early, or a request declined.
-      closedEarly: c.closedReason !== null && c.closedReason !== "deadline",
-      holdsPaid: count("paid"),
-      holdsSettling: count("held"),
-      holdsFailedToSettle: failedToSettle,
-      holdsReturned: rows.filter((r, i) => committed.has(r.rid) && (states[i] === "refunded" || states[i] === "failed" || states[i] === "expired")).length,
-      holdsOpen: count("held") + count("waiting") + count("open"),
+    // The facts as one state reads them: settling counts what was taken as well as what is held.
+    const factsFor = (status: CampaignState) => {
+      const settling = status === "settling" || status === "partial";
+      // Holds that could not be taken at settlement: money that was held, then not taken: a pledge
+      // that did not open (its blame proof), or, once the order is settling, a hold that ended returned
+      // (the proof may land a moment later). They count toward what was held, so the order reads partial.
+      const failedToSettle = rows.filter((r, i) => committed.has(r.rid) && (r.blamed !== null || (settling && (states[i] === "refunded" || states[i] === "failed" || states[i] === "expired")))).reduce((n, r) => n + r.units, 0);
+      // A goal fills on the amount supporters hold (what they pay, fee included), not on people.
+      const heldAmount = rows.reduce((sum, r, i) => (states[i] === "held" || (settling && states[i] === "paid") ? sum + BigInt(r.gross) : sum), 0n);
+      return {
+        ...(c.kind === "goal" && c.targetAmount !== null ? { heldAmount, targetAmount: c.targetAmount } : {}),
+        heldCount: settling ? count("held") + count("paid") + failedToSettle : count("held"),
+        // A question is a one-person hold; it is "filled" once that one payment is held.
+        targetCount: c.targetCount ?? (c.kind === "ask" ? 1 : Number.MAX_SAFE_INTEGER),
+        deadlinePassed: now >= c.deadlineAt.getTime(),
+        creatorConfirmed: c.confirmedAt !== null,
+        // Closed before its deadline by the creator: an order closed early, or a request declined.
+        closedEarly: c.closedReason !== null && c.closedReason !== "deadline",
+        holdsPaid: count("paid"),
+        holdsSettling: count("held"),
+        holdsFailedToSettle: failedToSettle,
+        holdsReturned: rows.filter((r, i) => committed.has(r.rid) && (states[i] === "refunded" || states[i] === "failed" || states[i] === "expired")).length,
+        holdsOpen: count("held") + count("waiting") + count("open"),
+      };
     };
-    const next = nextCampaignState(c.status, facts);
+    // Every move the facts allow, in one reconcile: an order closed with nobody in it goes from open
+    // through closing to refunded at once, so the page refreshed after closing shows where it ended.
+    let next = c.status;
+    for (let step = 0; step < 4; step++) {
+      const after = nextCampaignState(next, factsFor(next));
+      if (after === next) break;
+      next = after;
+    }
     // The participants' mirrors, the order's move and its audit row land together, and the audit row
     // only when the move actually happened (audit 05, P2-17): another reader may have moved it first.
     if (!mirrors.length && next === c.status) return next;
@@ -587,10 +666,12 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     const live = await db.select({ id: campaigns.id, status: campaigns.status }).from(campaigns)
       .where(inArray(campaigns.status, ["open", "filled", "settling", "partial", "closing"]));
     let moved = 0;
-    for (const c of live) {
+    // A few orders at a time, as request.reconcile does (audit 05, scale): one slow order's hub reads
+    // no longer hold up every other order behind it.
+    await inParallel(live, RECONCILE_CONCURRENCY, async (c) => {
       const next = await reconcileCampaign(c.id).catch((e: unknown) => { log("campaign_reconcile_failed", { id: c.id, error: String(e) }); return c.status; });
       if (next !== c.status) moved++;
-    }
+    });
     return { checked: live.length, moved };
   }
 

@@ -178,8 +178,9 @@ export function AskThread({ view, role, hasTreat, settings, rpId, feedback = nul
       onRetry={() => { void handleHoldAgain(); }} progress={step} error={error} testId="ask-failed" />;
   }
 
-  const badge = view.state === "answered" ? ["Paid", "支払済", "ok"] : view.state === "refunded" ? ["Refunded", "返金済", ""] : view.state === "held" ? ["Held", "預かり", ""] : ["On its way", "送金中", ""];
+  const badge = view.state === "answered" ? ["Paid", "支払済", "ok"] : view.state === "refunded" && view.returning ? ["Coming back", "返金中", ""] : view.state === "refunded" ? ["Refunded", "返金済", ""] : view.state === "held" ? ["Held", "預かり", ""] : ["On its way", "送金中", ""];
   const heading = view.state === "answered" ? (role === "creator" ? `You ${w.delivered}` : `${view.creatorName} ${w.delivered}`)
+    : view.state === "refunded" && view.returning ? (view.declined ? (role === "creator" ? "You declined, so it goes back" : `${view.creatorName} couldn't do it, so your money is coming back`) : "The money is going back")
     : view.state === "refunded" ? (view.declined ? (role === "creator" ? "You declined, so it went back" : `${view.creatorName} couldn't do it, so your money is back`) : "The money went back")
     : role === "creator" ? `${other} ${w.asked} you`
     // The money is what is held, not the question (fan audit F-31).
@@ -225,14 +226,16 @@ export function AskThread({ view, role, hasTreat, settings, rpId, feedback = nul
           <div className="how-list">
             <ol>
               <li><span className="dot-icon matcha"><Svg svg={HOW.paid} /></span><span>{view.kind === "booking" ? `The session happens: your ${price} is paid to ${view.creatorName}.` : `${view.creatorName} ${w.delivered}: your ${price} is paid.`}</span></li>
-              <li><span className="dot-icon fuji"><Svg svg={HOW.back} /></span><span>Nothing by {when(view.deadline)}: it is released back to you, and your pocket takes it in the next time you open Tsunagu.</span></li>
+              <li><span className="dot-icon fuji"><Svg svg={HOW.back} /></span><span>Nothing by {when(view.deadline)}: it goes back to you as soon as {view.creatorName} opens Tsunagu, or by itself a few days later. Nobody can take it.</span></li>
             </ol>
           </div>
         </>
       )}
-      {view.state === "waiting" && role === "asker" && <p className="hint" data-testid="ask-on-its-way">Your {price} is set aside and on its way to {view.creatorName}. It is held for {view.creatorName} once {view.creatorName} opens Tsunagu, within a day at most; if not, it goes back. Nothing by {when(view.deadline)}: it is released back to you, and your pocket takes it in the next time you open Tsunagu.</p>}
-      {view.state === "refunded" && role === "asker" && <div className="info-row dashed" data-testid="ask-refunded"><span className="dot-icon matcha"><Svg svg={HOW.back} /></span><p><strong className="display" style={{ fontWeight: 400, fontSize: 16 }}>{price} back in your pocket</strong><br /><span className="sub">Your pocket took it back in. Nothing to claim.</span></p></div>}
-      {view.state === "refunded" && role === "creator" && <p className="hint" data-testid="ask-refunded">{view.declined ? `${other}'s ${price} went back.` : <>Not {w.delivered} by <LocalTime iso={view.deadline} style="date" />, so {other}&apos;s {price} went back.</>}</p>}
+      {view.state === "waiting" && role === "asker" && <p className="hint" data-testid="ask-on-its-way">Your {price} is set aside and on its way to {view.creatorName}. It is held for {view.creatorName} once {view.creatorName} opens Tsunagu, within a day at most; if not, it goes back. Nothing by {when(view.deadline)}: it goes back to you as soon as {view.creatorName} opens Tsunagu, or by itself a few days later.</p>}
+      {view.state === "refunded" && view.returning && role === "asker" && <div className="info-row dashed" data-testid="ask-returning"><span className="dot-icon fuji"><Svg svg={HOW.back} /></span><p><strong className="display" style={{ fontWeight: 400, fontSize: 16 }}>{price} is coming back to you</strong><br /><span className="sub">It goes back as soon as {view.creatorName} opens Tsunagu, or by itself {view.returnsBy ? <>by <LocalTime iso={view.returnsBy} /> at the latest</> : "within a few days"}. Nobody can take it.</span></p></div>}
+      {view.state === "refunded" && view.returning && role === "creator" && <p className="hint" data-testid="ask-returning">{other}&apos;s {price} goes back once your pocket gives it back: it does that the next time your pocket is open{view.returnsBy ? <>, or it goes back by itself by <LocalTime iso={view.returnsBy} /></> : ""}.</p>}
+      {view.state === "refunded" && !view.returning && role === "asker" && <div className="info-row dashed" data-testid="ask-refunded"><span className="dot-icon matcha"><Svg svg={HOW.back} /></span><p><strong className="display" style={{ fontWeight: 400, fontSize: 16 }}>{price} back in your pocket</strong><br /><span className="sub">Your pocket took it back in. Nothing to claim.</span></p></div>}
+      {view.state === "refunded" && !view.returning && role === "creator" && <p className="hint" data-testid="ask-refunded">{view.declined ? `${other}'s ${price} went back.` : <>Not {w.delivered} by <LocalTime iso={view.deadline} style="date" />, so {other}&apos;s {price} went back.</>}</p>}
       {view.state === "failed" && role === "creator" && <p className="hint" data-testid="ask-not-held">{other}&apos;s money didn&apos;t reach you, so nothing is held and there is nothing to answer yet. If {other} holds it again, it shows on your home.</p>}
       {view.state === "answered" && <p className="hint" data-testid="ask-paid">{role === "creator" ? `${received} paid to you on delivery (${price} less Tsunagu's ${settings.platformFeeBasisPoints / 100}% fee).` : `${price} paid to ${view.creatorName} on delivery.`}</p>}
       {role === "creator" && open && (

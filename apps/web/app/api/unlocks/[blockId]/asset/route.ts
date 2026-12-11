@@ -2,7 +2,7 @@ import { and, eq, gte, inArray } from "drizzle-orm";
 import { UNLOCK_MAX_BYTES, unlockConfigToJson, unlockKindOf } from "@tsunagu/core";
 import { blocks, mediaAssets, paymentRequests } from "@tsunagu/db";
 import { deleteCiphertext, dropReplacedAsset, headerText, safeMime, storeUpload, UploadRefused } from "@/lib/media-store";
-import { db, jsonError, requireUser } from "@/lib/server";
+import { db, jsonError, log, requireUser } from "@/lib/server";
 import { keptLocal, storedBlockVersion } from "@/lib/block-version";
 import { unlockBlock } from "@/lib/unlocks";
 
@@ -48,7 +48,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
   await db.update(blocks).set({ config: { ...unlockConfigToJson({ ...block.config, assetId: asset.id, kind, fileName: name, bytes: plainBytes }), ...(await keptLocal(block.id)) } })
     .where(and(eq(blocks.id, block.id), eq(blocks.userId, user.id)));
   // The file it replaced goes, unless someone bought the block since it was uploaded (they keep it).
-  if (replaced && replaced !== asset.id) await dropReplacedAsset(replaced, user.id, (uploadedAt) => soldSince(block.id, uploadedAt)).catch(() => undefined);
+  if (replaced && replaced !== asset.id) await dropReplacedAsset(replaced, user.id, (uploadedAt) => soldSince(block.id, uploadedAt)).catch(log.failed("replaced_unlock_drop_failed", { asset: replaced }));
   return Response.json({ assetId: asset.id, version: await storedBlockVersion(user.id, block.id) }, { status: 201 });
 }
 

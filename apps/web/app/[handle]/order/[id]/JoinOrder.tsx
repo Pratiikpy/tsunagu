@@ -211,8 +211,8 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, hasPocket =
             <div className="info-row dashed">
               <span className="dot-icon matcha"><Svg svg={JOIN[7]} /></span>
               <p><strong className="display" style={{ fontWeight: 400, fontSize: 16 }}>{fmt(yours)} {heldButClosed ? "on its way back to your pocket" : "back in your pocket"}</strong><br />
-                <span className="sub">{heldButClosed
-                  ? `You won't be charged. ${view.creatorName}'s pocket gives it back the next time it opens, and it shows in yours after that.`
+                <span className="sub" data-testid="join-returns-by">{heldButClosed
+                  ? <>You won&apos;t be charged. {view.creatorName}&apos;s pocket gives it back the next time it opens; if it doesn&apos;t, it comes back by itself {closed?.facts.returnsBy ? <>by <LocalTime iso={closed.facts.returnsBy} /> at the latest</> : "within a few days"}. Nobody can take it.</>
                   : "You weren't charged. It shows there as soon as you next open your pocket."}</span></p>
             </div>
           )}

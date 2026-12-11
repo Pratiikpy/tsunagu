@@ -1,7 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { assetOf, isFinal, refundQuote, refundReason, refundRefusal } from "@tsunagu/core";
 import { lightningOrders, paymentRequests, refunds, users } from "@tsunagu/db";
-import { chargeContext, chargeErrorResponse, createInstantCharge, ensureInvoice, receivingPocket, retireLapsedAttempt, retryOnRetiredSlot, sleepIfAway } from "@/lib/charge";
+import { chargeBody, chargeContext, chargeErrorResponse, createInstantCharge, ensureInvoice, receivingPocket, retireLapsedAttempt, retryOnRetiredSlot, sleepIfAway } from "@/lib/charge";
 import { refundView } from "@/lib/refunds";
 import { db, jsonError, pocketSettings, requireUser } from "@/lib/server";
 
@@ -80,7 +80,7 @@ export async function POST(request: Request) {
       return { req: await ensureInvoice(recorded.req, "Refund") };
     });
     if (payerPocket) await sleepIfAway(payerPocket);
-    return Response.json({ id: out.req.id, invoice: out.req.invoiceAddress, paymentHash: out.req.paymentHash, price: (out.req.assetAmount + out.req.platformFee).toString(), payAsset: out.req.assetId });
+    return Response.json(chargeBody(out.req));
   } catch (e) {
     if (e instanceof Refused) return jsonError(e.status, e.message);
     // The buyer's pocket can't take it now, the payer has too many open, or the hub refused: said in words, nothing sent.

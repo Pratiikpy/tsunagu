@@ -11,9 +11,10 @@ export const REQUIRED_WORKER_SETTINGS = ["DATABASE_URL", "HUB_RPC_URL", "LSP_OPE
 const WHOLE_NUMBER_SETTINGS = [
   "HUB_MIN_FUNDS_CKB", "HUB_MIN_COINS", "HUB_MIN_TOKEN_POCKETS", "HUB_POCKET_CONTRIBUTION_CKB",
   "HUB_AUTO_ACCEPT_SHANNONS", "HUB_POCKET_TOKEN_CONTRIBUTION", "HUB_POCKET_WBTC_CONTRIBUTION", "TENANT_IDLE_MS",
+  "PLATFORM_FEE_BP", "DB_POOL_MAX", "DB_STATEMENT_TIMEOUT_MS", "DB_IDLE_IN_TRANSACTION_MS", "DB_CONNECT_TIMEOUT_MS",
 ] as const;
 
-/** Optional, but when set they must be a JSON script ({ codeHash, hashType, args }). */
+/** Optional, but when set they must be a JSON script as Fiber writes it ({ code_hash, hash_type, args }): jobs.ts and the web app read that shape. */
 const SCRIPT_SETTINGS = ["RUSD_TYPE_SCRIPT", "WBTC_TYPE_SCRIPT"] as const;
 
 export interface SettingsProblem {
@@ -35,9 +36,9 @@ export function workerSettingsProblems(env: NodeJS.ProcessEnv): SettingsProblem[
     if (!raw) continue;
     try {
       const s = JSON.parse(raw) as Record<string, unknown>;
-      if (typeof s.codeHash !== "string" || typeof s.hashType !== "string" || typeof s.args !== "string") throw new Error("shape");
+      if (typeof s.code_hash !== "string" || typeof s.hash_type !== "string" || typeof s.args !== "string") throw new Error("shape");
     } catch {
-      problems.push({ name, problem: "must be JSON like {\"codeHash\":\"0x…\",\"hashType\":\"type\",\"args\":\"0x…\"}" });
+      problems.push({ name, problem: "must be JSON like {\"code_hash\":\"0x…\",\"hash_type\":\"type\",\"args\":\"0x…\"}" });
     }
   }
   const heartbeat = env.WORKER_HEARTBEAT_FILE?.trim();

@@ -91,7 +91,8 @@ export function PayBill({ view, signedIn, hasPocket = true, isIssuer, isPayer, s
         <div className="ticket-body"><span className="sub">From {view.issuerName}</span><Bill view={view} /></div>
         <Svg svg={RECEIPT[5]} />
       </article>
-      <img src="/art/boardv3receipt-1.svg" alt="" className="receipt-art" />
+      {/* The payer's finish draws its own tied thread; the friends' strip would repeat it. */}
+      {!(view.state === "paid" && isPayer) && <img src="/art/boardv3receipt-1.svg" alt="" className="receipt-art" />}
       <div className="receipt-actions">
         {view.state === "void" && <p className="hint">{view.issuerName} cancelled this bill. Nothing is owed.</p>}
         {/* Paid by the person reading it: the same tied-thread finish as a treat, and what to do next (fan audit F-18). */}

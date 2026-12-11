@@ -241,7 +241,7 @@ export function GuidedStart({ initial, settings, rpId, next, lightningHref, plac
             <p className="lead">{fan ? "You can pay anyone on Tsunagu now, and only your passkey can move your money." : "People can pay you now, and you can pay anyone on Tsunagu. Money lands in your pocket straight away, and only your key can move it."}</p>
             {/* Back to exactly where they were, with what they typed still there (ADR-171). */}
             {next
-              ? <><Link href={next} className="btn" data-testid="guide-return">{place ? `Back to ${place.what} to ${place.verb}` : "Back to where I was"}</Link><Link href="/pocket" className="btn second">Go to my pocket</Link></>
+              ? <><Link href={next} className="btn" data-testid="guide-return">{place ? `Back to ${place.what}` : "Back to where I was"}</Link><Link href="/pocket" className="btn second">Go to my pocket</Link></>
               : <><Link href="/pocket" className="btn">Go to my pocket</Link><Link href="/home" className="btn second">Back home</Link></>}
           </section>
         )}

@@ -3,7 +3,7 @@
 import type { LastKnown } from "@/lib/pocket-snapshot";
 import { LastKnownCard } from "../LastKnownCard";
 import { tileVar } from "../../_ui/SceneArt";
-import { CKB_EXCHANGES, FAUCET_PAGE, formatCkb, SHANNONS_PER_CKB } from "@tsunagu/core";
+import { CKB_EXCHANGES, FAUCET_PAGE, formatBalance, formatCkb, SHANNONS_PER_CKB } from "@tsunagu/core";
 import { SetUpPocket } from "../../_ui/SetUpPocket";
 import { NO_POCKET } from "@/lib/no-pocket";
 import { LocalTime } from "../../_ui/LocalTime";
@@ -133,7 +133,7 @@ export function AddMoney({ settings, rpId, lastKnown = null, network = "dev", in
                       {inFlight.map((f, i) => <li key={i}>{f.what}{f.until ? <>: settles by <LocalTime iso={f.until} /> at the latest</> : null}</li>)}
                     </ul>
                   )}
-                  <p style={{ margin: "6px 0 0" }}>Until then you can still pay from the {formatCkb(view.current)} CKB you have.</p>
+                  <p style={{ margin: "6px 0 0" }}>Until then you can still pay from the {formatBalance(view.current, "ckb")} you have.</p>
                 </div>
               </div>
             )}
@@ -146,10 +146,10 @@ export function AddMoney({ settings, rpId, lastKnown = null, network = "dev", in
               </div>
             </div>
             <div className="card">
-              <div className="kv"><span>In your pocket now</span><strong data-testid="add-current">{formatCkb(view.current)} CKB</strong></div>
+              <div className="kv"><span>In your pocket now</span><strong data-testid="add-current">{formatBalance(view.current, "ckb")}</strong></div>
               <div className="kv"><span>You add</span><strong>{formatCkb(extra)} CKB</strong></div>
               <hr className="rule" />
-              <div className="kv"><span>Your new pocket</span><span className="display" data-testid="add-total">{formatCkb(view.current + extra)} CKB</span></div>
+              <div className="kv"><span>Your new pocket</span><span className="display" data-testid="add-total">{formatBalance(view.current + extra, "ckb")}</span></div>
             </div>
             {!settings.devChain && <WalletPanel funding={walletFunding} settings={settings} amount={extra} />}
             <div className="note-row dashed"><p><strong>One approval from your wallet.</strong> Your current money passes through your wallet for a few minutes, which costs two tiny network fees.</p></div>

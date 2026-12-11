@@ -84,6 +84,10 @@ export function FanStart({ returnTo, what, creator, verb }: Props) {
           </div>
           <p id="fan-name-note" className="field-note">What {who} see{creator ? "s" : ""} beside your treats and notes. You can still send anonymously each time.</p>
         </div>
+        {error && <div className="alert" role="alert">{error}</div>}
+        <button type="button" className="btn" onClick={makeKey} disabled={busy || !ok}>
+          <Art name="keyButton" />{busy ? "Making your passkey…" : "Make my passkey"}
+        </button>
         <div className="card">
           <span className="label">Your passkey</span>
           <ul className="points">
@@ -91,10 +95,6 @@ export function FanStart({ returnTo, what, creator, verb }: Props) {
             <li><span className="tile"><Art name="listHeld" /></span>Only your passkey can move your money, so even Tsunagu can&apos;t.</li>
           </ul>
         </div>
-        {error && <div className="alert" role="alert">{error}</div>}
-        <button type="button" className="btn" onClick={makeKey} disabled={busy || !ok}>
-          <Art name="keyButton" />{busy ? "Making your passkey…" : "Make my passkey"}
-        </button>
         <Link href={`/signin?next=${encodeURIComponent(returnTo)}`} className="btn second"><Art name="signIn" />I already use Tsunagu</Link>
         <p className="hint">Want your own page to get paid? <Link href={`/start?creator=1&next=${encodeURIComponent(returnTo)}`}>Make a creator page instead</Link>.</p>
       </main>

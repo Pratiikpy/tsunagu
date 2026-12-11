@@ -279,7 +279,7 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, hasPocket =
           <JoinQuestions ask={{ ...joinAsk, maxPerJoiner: 1 }} left={1} quantity={1} setQuantity={() => undefined} option={option} setOption={setOption} contact={contact} setContact={setContact} />
           <HoldCovers creatorName={view.creatorName} closes={closes} record={record} />
           {feedback}
-          <div className="status-actions pay-bar">
+          <div className="status-actions">
             {payingFrom}
             {action}
             <p className="hint">{view.creatorName} is paid only if the goal is reached.</p>

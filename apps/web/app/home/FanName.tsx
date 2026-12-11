@@ -32,7 +32,7 @@ export function FanName({ initial }: { initial: string }) {
   return (
     <section className="card" aria-labelledby="fan-name-title" data-testid="fan-name">
       <label id="fan-name-title" htmlFor="fan-name-input" className="label">Your name</label>
-      <div className="field-row">
+      <div className="fan-name-row">
         <input id="fan-name-input" value={name} maxLength={NAME_MAX} onChange={(e) => { setName(e.target.value); setState("idle"); }} autoComplete="nickname" />
         <button type="button" className="btn small" onClick={save} disabled={!changed || trimmed.length === 0 || state === "saving"}>
           {state === "saving" ? "Saving…" : state === "saved" && !changed ? "Saved" : "Save"}

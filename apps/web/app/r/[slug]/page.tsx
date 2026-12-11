@@ -86,7 +86,8 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
     ["Item", item],
     ["Paid", byApp ? `At most ${formatAmount(total, asset)}` : formatAmount(total, asset)],
     ["Tsunagu fee", byApp ? `At most ${formatAmount(BigInt(s.fee), asset)}, as routing` : formatAmount(BigInt(s.fee), asset)],
-    ["From", r.payerLabel],
+    // The payer sees it is them, and how others see them (fan audit F-15).
+    ["From", isPayer ? (r.payerLabel === "Someone" ? "You (shown to others without your name)" : `You (${r.payerLabel})`) : r.payerLabel],
     ["To", payeeName],
     // In the reader's own time zone (ADR-49).
     ["Time", <LocalTime key="t" iso={new Date(s.paidAt).toISOString()} style="fullDateTime" />],
@@ -159,7 +160,6 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
         <ShareButton name={`Receipt for ${payeeName}`} icon={RECEIPT[6]} label="Share receipt" wide />
         {viewer && viewer.handle !== r.payeeHandle && <Link href="/purchases" className="btn second" data-testid="receipt-purchases">My purchases</Link>}
         <Link href={`/${r.payeeHandle}`} className="btn second">Done</Link>
-        {isPayer && <Link href="/purchases" className="see-all" style={{ alignSelf: "center" }} data-testid="receipt-purchases">All my purchases</Link>}
       </div>
     </div>
   );

@@ -39,3 +39,18 @@
 .proof-details > summary::after { content: "+"; font-weight: 900; font-size: 18px; }
 .proof-details[open] > summary::after { content: "−"; }
 .proof-details[open] > summary { margin-bottom: 8px; }
+
+/* The fan's name and its Save button side by side, the field taking the room (fan home). */
+.fan-name-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.fan-name-row input { height: 46px; border: var(--outline); border-radius: 14px; padding: 0 12px; font: inherit; font-weight: 700; background: var(--white); min-width: 0; }
+.fan-name-row .btn { width: auto; min-width: 88px; height: 46px; }
+
+/* The desktop phone card clips its corners with overflow: hidden, which makes it the sticky pay bar's
+   scroll box and lets the bar scroll away. clip keeps the corners without that (fan audit F-21). */
+@media (min-width: 600px) {
+  .phone:has(.pay-bar) { overflow: clip; }
+}
+
+/* A payment waiting for its creator, on the fan home: amount and item, then a line that wraps. */
+.fan-waiting-row { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fan-waiting-row .sub { white-space: normal; overflow-wrap: anywhere; }

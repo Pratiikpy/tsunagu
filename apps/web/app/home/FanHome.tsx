@@ -61,9 +61,9 @@ export async function FanHome({ user }: { user: { id: string; displayName: strin
           <section className="card" aria-labelledby="fan-waiting-title" data-testid="fan-waiting">
             <h2 id="fan-waiting-title" className="label">On its way</h2>
             {waiting.map((w) => (
-              <div key={w.id} className="kv" style={{ alignItems: "flex-start" }}>
-                <span>{w.what} for {w.creator}<span className="sub" style={{ display: "block" }}>Waits for {w.creator} to come online{w.returnsAt ? <>; released back to you if not accepted by <LocalTime iso={w.returnsAt} /></> : ""}</span></span>
-                <strong>{formatAmount(BigInt(w.amount), w.assetId)}</strong>
+              <div key={w.id} className="fan-waiting-row">
+                <strong>{formatAmount(BigInt(w.amount), w.assetId)} · {w.what}</strong>
+                <span className="sub">Waits for {w.creator} to come online{w.returnsAt ? <>; released back to you if not accepted by <LocalTime iso={w.returnsAt} /></> : ""}.</span>
               </div>
             ))}
           </section>

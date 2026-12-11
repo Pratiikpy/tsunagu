@@ -8,7 +8,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { and, eq } from "drizzle-orm";
 import pg from "pg";
-import { asks, blocks, campaigns, invoices, notificationLog, paymentRequests, pushSubscriptions, receipts, schema, users } from "@tsunagu/db";
+import { asks, blocks, campaigns, invoices, notificationLog, paymentRequests, pockets, pushSubscriptions, receipts, schema, users } from "@tsunagu/db";
 import { dueNotifications, runNotifications, type Sender } from "../src/index.js";
 
 const ADMIN = process.env.DATABASE_URL ?? "postgres://tsunagu:tsunagu-dev-only@127.0.0.1:55432/tsunagu";
@@ -147,5 +147,28 @@ describe("each person's choices decide what is sent", () => {
     expect(await outcomes(sale)).toEqual(["sent"]);
     expect(await outcomes(muted)).toEqual(["muted"]);
     expect(sent.filter((t) => t === "fan_q sent you a 5 CKB treat")).toHaveLength(1);
+  });
+});
+
+describe("a pocket whose sign-in lapses soon is reminded to open (audit 09 P1-6)", () => {
+  test("within a week of expiry, once per token; not earlier, not after, not for a closed pocket", async () => {
+    const now = new Date();
+    const soon = await person("signin_soon");
+    const later = await person("signin_later");
+    const gone = await person("signin_gone");
+    const lapsed = await person("signin_lapsed");
+    const pocket = async (userId: string, days: number, status: "active" | "closed" = "active") => {
+      const [p] = await db.insert(pockets).values({ userId, role: "main", rootSignerPubkey: `02${userId.replace(/-/g, "")}`, tenantId: `t-${userId}`, tokenExpiresAt: new Date(now.getTime() + days * 24 * HOUR), status })
+        .returning({ id: pockets.id });
+      return p!.id;
+    };
+    const soonId = await pocket(soon, 3);
+    await pocket(later, 20);
+    await pocket(gone, 3, "closed");
+    await pocket(lapsed, -1);
+    const due = (await dueNotifications(db, now)).filter((d) => d.kind === "pocket.signin");
+    expect(due.map((d) => d.userId)).toEqual([soon]);
+    expect(due[0]?.subject).toMatch(new RegExp(`^${soonId}:`));
+    expect(due[0]?.message.url).toBe("/pocket");
   });
 });

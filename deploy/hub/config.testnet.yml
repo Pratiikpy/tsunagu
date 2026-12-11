@@ -6,6 +6,9 @@ fiber:
     - "/ip4/54.179.226.154/tcp/8228/p2p/Qmes1EBD4yNo9Ywkfe6eRw9tG1nVNGLDmMud1xJMsoYFKy"
     - "/ip4/16.163.7.105/tcp/8228/p2p/QmdyQWjPtbK4NWWsvy8s69NGJaQULwgeQDT5ZpNDrTNaeV"
   announce_listening_addr: true
+  # The hub holds every pocket's channel state: each store write waits for the disk, so a power loss
+  # can't bring it back with an older state (fiber-lib config.rs; audit 09 P1-3).
+  store_sync_writes: true
   chain: testnet
   scripts:
     - name: FundingLock

@@ -73,6 +73,9 @@ describe("hub token funds", () => {
     expect(rusdScript({ RUSD_TYPE_SCRIPT: JSON.stringify(token) } as NodeJS.ProcessEnv)?.hash_type).toBe("type");
     expect(hubPocketContribution({} as NodeJS.ProcessEnv)).toBe(100_000_000_000n);
     expect(hubPocketContribution({ HUB_AUTO_ACCEPT_SHANNONS: "30000000000" } as NodeJS.ProcessEnv)).toBe(30_000_000_000n);
+    // Auto-accept off (ADR-156): sized for the largest contribution the app gives, a creator's.
+    expect(hubPocketContribution({ HUB_AUTO_ACCEPT_SHANNONS: "0" } as NodeJS.ProcessEnv)).toBe(100_000_000_000n);
+    expect(hubPocketContribution({ HUB_AUTO_ACCEPT_SHANNONS: "0", HUB_POCKET_CREATOR_MAX_CKB: "600" } as NodeJS.ProcessEnv)).toBe(60_000_000_000n);
     expect(hubPocketContribution({ HUB_POCKET_CONTRIBUTION_CKB: "200", HUB_AUTO_ACCEPT_SHANNONS: "30000000000" } as NodeJS.ProcessEnv)).toBe(20_000_000_000n);
   });
 });

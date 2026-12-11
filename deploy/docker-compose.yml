@@ -25,8 +25,13 @@ x-app-env: &app-env
   VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
   VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
   VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+  # The hub accepts each pocket's CKB opening through the app, by what the pocket is for (ADR-156):
+  # creators get room to be paid, fans who only pay get little. The hub's own auto-accept is off.
+  HUB_ACCEPTS_CKB_OPENINGS: ${HUB_ACCEPTS_CKB_OPENINGS:-true}
+  HUB_POCKET_CREATOR_MAX_CKB: ${HUB_POCKET_CREATOR_MAX_CKB:-1000}
+  HUB_POCKET_FAN_MAX_CKB: ${HUB_POCKET_FAN_MAX_CKB:-200}
   # The worker sizes its hub-funds alerts from these (the hub service reads the first one too).
-  HUB_AUTO_ACCEPT_SHANNONS: ${HUB_AUTO_ACCEPT_SHANNONS:-100000000000}
+  HUB_AUTO_ACCEPT_SHANNONS: ${HUB_AUTO_ACCEPT_SHANNONS:-0}
   HUB_MIN_FUNDS_CKB: ${HUB_MIN_FUNDS_CKB:-10000}
   HUB_MIN_COINS: ${HUB_MIN_COINS:-5}
   HUB_MIN_TOKEN_POCKETS: ${HUB_MIN_TOKEN_POCKETS:-10}
@@ -58,7 +63,7 @@ services:
       HUB_BISCUIT_PUBLIC_KEY: ${HUB_BISCUIT_PUBLIC_KEY}
       HUB_BISCUIT_PRIVATE_KEY: ${HUB_BISCUIT_PRIVATE_KEY}
       FIBER_SECRET_KEY_PASSWORD: ${FIBER_SECRET_KEY_PASSWORD}
-      HUB_AUTO_ACCEPT_SHANNONS: ${HUB_AUTO_ACCEPT_SHANNONS:-100000000000}
+      HUB_AUTO_ACCEPT_SHANNONS: ${HUB_AUTO_ACCEPT_SHANNONS:-0}
     ports: ["${HUB_P2P_PORT:-8228}:8228"]
     volumes: [hub:/data]
 

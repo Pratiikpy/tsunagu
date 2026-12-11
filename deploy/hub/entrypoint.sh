@@ -12,7 +12,10 @@ mkdir -p /data/ckb
 printf '%s' "$HUB_BISCUIT_PRIVATE_KEY" > /data/biscuit.key
 cp /etc/fiber/config.yml /data/config.yml
 export FIBER_SECRET_KEY_PASSWORD
+# Auto-accept is off by default (0): the app accepts each pocket's opening with a contribution that
+# fits the pocket (ADR-156, apps/web/lib/ckb-accept.ts). A non-zero value restores Fiber's fixed
+# contribution to every opening.
 exec fnn -c /data/config.yml -d /data \
-  --fiber-auto-accept-channel-ckb-funding-amount "${HUB_AUTO_ACCEPT_SHANNONS:-100000000000}" \
+  --fiber-auto-accept-channel-ckb-funding-amount "${HUB_AUTO_ACCEPT_SHANNONS:-0}" \
   --rpc-biscuit-public-key "$HUB_BISCUIT_PUBLIC_KEY" \
   --rpc-biscuit-private-key-path /data/biscuit.key

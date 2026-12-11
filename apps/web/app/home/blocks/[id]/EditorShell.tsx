@@ -1,5 +1,6 @@
 "use client";
 
+import { BlockShareTools } from "./BlockShare";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createContext, useContext, type ReactNode } from "react";
@@ -52,7 +53,7 @@ function EditorPreview({ handle }: { handle: string }) {
 export function EditorShell({ art, title, jp, backIcon, children }: Props) {
   const pane = useContext(EditorPaneContext);
   const handle = useShellHandle();
-  if (pane) return <div className="pane-form">{children}</div>;
+  if (pane) return <div className="pane-form">{children}<BlockShareTools /></div>;
   return (
     <div className="phone editor-page">
       <header className="edit-scene" style={tileVar(art)}>
@@ -61,7 +62,7 @@ export function EditorShell({ art, title, jp, backIcon, children }: Props) {
         <div className="edit-title"><h1 className="display">{title}</h1><span lang="ja">{jp}</span></div>
       </header>
       <main className="pocket-body editor-main" style={{ borderTop: 0 }}>
-        <div className="editor-form">{children}</div>
+        <div className="editor-form">{children}<BlockShareTools /></div>
         {handle && <EditorPreview handle={handle} />}
       </main>
     </div>

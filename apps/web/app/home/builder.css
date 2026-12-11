@@ -43,7 +43,11 @@
   .desk-skeleton span { border: 2px dashed color-mix(in srgb, var(--ink) 18%, transparent); border-radius: 28px; }
 
   .desk-builder { display: grid; grid-template-columns: minmax(280px, 1.2fr) minmax(320px, 1.1fr) minmax(250px, .85fr);
-    grid-template-areas: "head head head" "error error error" "blocks editor preview"; gap: 0 26px; align-items: start; }
+    grid-template-areas: "head head head" "needs needs needs" "error error error" "blocks editor preview"; gap: 0 26px; align-items: start; }
+  /* What needs her sits under the header, side by side, never below the fold (creator audit P1-6). */
+  .db-needs { grid-area: needs; display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 14px; margin-bottom: 22px; }
+  .db-needs:empty { display: none; }
+  .has-builder .phone-needs { display: none; }
 
   .db-head { grid-area: head; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 0 -32px 24px; padding: 18px 32px; border-bottom: var(--outline); background: var(--washi); }
   .db-head h1 { margin: 0; font-size: 32px; line-height: 1.2; }

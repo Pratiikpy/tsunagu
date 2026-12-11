@@ -4,12 +4,11 @@ import Link from "next/link";
 import { INSTANT_WAIT_WORDS } from "@/lib/away-copy";
 import { redirect } from "next/navigation";
 import { and, desc, eq, inArray } from "drizzle-orm";
-import { avatarOf, formatAmount, formatTotals, isZeroTotals, savedTimeZone, sumByAsset, themeOf } from "@tsunagu/core";
+import { avatarOf, formatTotals, isZeroTotals, savedTimeZone, sumByAsset, themeOf } from "@tsunagu/core";
 import { TotalsLocal, TotalsText } from "../_ui/TotalsText";
 import { paymentRequests, users } from "@tsunagu/db";
 import { earningsBetween } from "@/lib/money";
 import { openAsksFor } from "@/lib/asks";
-import { LocalTime } from "../_ui/LocalTime";
 import { ordersToSend } from "@/lib/shop";
 import { campaignView, liveCampaignIds } from "@/lib/campaigns";
 import { builderBlocks } from "@/lib/page-blocks";
@@ -35,6 +34,8 @@ import { OverlayLink } from "./OverlayLink";
 import { NotifyCard } from "../_ui/NotifyCard";
 import { WaitingAlert } from "../_ui/WaitingAlert";
 import { SignOut } from "./SignOut";
+import { needsYou } from "@/lib/needs-you";
+import { NeedsYou } from "./NeedsYou";
 
 export const metadata: Metadata = { title: "Your page" };
 
@@ -90,6 +91,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const [shopOrders, questions] = await Promise.all([ordersToSend(user.id), openAsksFor(user.id)]);
   const toSend = shopOrders.filter((o) => o.status === "new").length;
   const hasShop = deskBlocks.some((b) => b.type === "shop_item");
+  const needs = needsYou({ asks: questions, orders, ordersToSend: toSend, now: Date.now() });
+  // Shown at the top on a phone and under the builder's header on a desktop: never below the fold.
+  const needsBlock = <><WaitingAlert userId={user.id} read={{ asks: questions, orders }} /><NeedsYou rows={needs} /></>;
   const hasBlocks = deskBlocks.length > 0;
   const name = user.displayName || user.handle;
   // Someone who came to pay a creator and has no page of their own yet: Home leads with what a fan
@@ -129,7 +133,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             <div className="desk-skeleton" aria-hidden="true"><span /><span /><span /></div>
             <DeskBuilder handle={user.handle} lookName={LOOK_NAME[themeOf(profile?.theme)]} avatarSvg={avatarArt(avatarOf(profile?.avatar))}
               blocks={deskBlocks} selectedId={desk.selected?.id ?? null} editor={desk.editor}
-              earned={<TotalsText totals={total} />} earnedNote={earnedNote} />
+              earned={<TotalsText totals={total} />} earnedNote={earnedNote} needs={needsBlock} />
           </div>
         )}
         <div className="home-title">
@@ -149,8 +153,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             </div>
           </section>
         )}
-        {/* Money waiting for her (C_Accept), or going back soon (C_Expiring). */}
-        <WaitingAlert userId={user.id} read={{ asks: questions, orders }} />
+        {/* Money waiting for her (C_Accept), or going back soon (C_Expiring), then what only she can do. */}
+        <div className="phone-needs">{needsBlock}</div>
         <div className="earned">
           <span className="dot"><Svg svg={HOME[1]} /></span>
           <span className="grow"><strong>Earned so far</strong><span className="sub" data-testid="earned-note">{earnedNote}</span></span>
@@ -168,18 +172,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               </li>
             ))}
           </ol>
-        )}
-        {questions.length > 0 && (
-          <section className="block-list" aria-labelledby="questions-title">
-            <h2 id="questions-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Questions to answer</h2>
-            <ol>{questions.map((q) => (
-              <li key={q.id}><Link href={`/asks/${q.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="home-question">
-                <span className="grow"><strong>{q.question.length > 60 ? `${q.question.slice(0, 60)}…` : q.question}</strong>
-                  <span className="sub">{formatAmount(BigInt(q.price), q.assetId)} {q.waiting ? "waiting for you" : "held"} · answer by <LocalTime iso={q.deadline} style="date" /></span></span>
-                <span className="stamp">Answer</span>
-              </Link></li>
-            ))}</ol>
-          </section>
         )}
         {hasBlocks && <div className="home-blocks"><BlockList blocks={deskBlocks} /></div>}
         {/* Her tools, each with what it does in a line, like every other row here (visual audit P2 #7). */}

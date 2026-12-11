@@ -33,6 +33,12 @@ export const HUB_MIN_COINS = Number(process.env.HUB_MIN_COINS ?? "5");
 /** A coin worth funding a pocket from: its contribution plus 10 CKB for fees and change. */
 const USABLE_COIN_SHANNONS = HUB_POCKET_CONTRIBUTION_SHANNONS + 10n * 100_000_000n;
 
+/**
+ * Pages of 100 cells read when totalling the hub's wallet: 10,000 cells. Stopping at 1,000 made a
+ * well-split hub look low on funds and raised false alerts (audit 05, P3-8).
+ */
+const MAX_CELL_PAGES = 100;
+
 /** The hub's spendable funds and how many coins can fund an opening. */
 export async function hubFunds(gateway: Gateway): Promise<{ total: bigint; coins: number }> {
   const { default_funding_lock_script: lock } = await gateway.hubNodeInfo();
@@ -40,7 +46,7 @@ export async function hubFunds(gateway: Gateway): Promise<{ total: bigint; coins
   let total = 0n;
   let coins = 0;
   let cursor: string | null = null;
-  for (let page = 0; page < 10; page++) {
+  for (let page = 0; page < MAX_CELL_PAGES; page++) {
     const res = (await gateway.ckb("get_cells", [search, "asc", "0x64", cursor])) as { objects: Array<{ output: { capacity: string } }>; last_cursor: string };
     for (const c of res.objects) {
       const capacity = BigInt(c.output.capacity);
@@ -83,7 +89,7 @@ export async function hubTokens(gateway: Gateway, token: Script): Promise<bigint
   const { default_funding_lock_script: lock } = await gateway.hubNodeInfo();
   let total = 0n;
   let cursor: string | null = null;
-  for (let page = 0; page < 10; page++) {
+  for (let page = 0; page < MAX_CELL_PAGES; page++) {
     const res = (await gateway.ckb("get_cells", [{ script: lock, script_type: "lock", filter: { script: token } }, "asc", "0x64", cursor])) as { objects: Array<{ output_data: string }>; last_cursor: string };
     for (const c of res.objects) {
       const hex = c.output_data.slice(2, 34);
@@ -107,6 +113,8 @@ export function buildJobs(deps: { db: NodePgDatabase<typeof schema>; gateway: Ga
     ...(deps.push ? [{ name: "notify.send", everyMs: MINUTE, run: async () => { const { sent, retrying, failed, muted } = await runNotifications(db, deps.push as Sender, new Date(), deps.onPushError); return { sent, retrying, failed, muted }; } }] : []),
     { name: "request.reconcile", everyMs: 30 * SECOND, run: () => payments.reconcileOpen({ all: false }) },
     { name: "request.reconcile-all", everyMs: 60 * MINUTE, run: () => payments.reconcileOpen({ all: true }) },
+    // Unpaid requests past their time: closed by the hub's word, their open invoice cancelled (audit 05, P2-1).
+    { name: "request.expire", everyMs: 5 * MINUTE, run: () => payments.expireLapsed() },
     { name: "tenant.sweep", everyMs: MINUTE, run: () => payments.sweepIdleTenants(deps.idleEvictMs) },
     // Group orders: fill, deadline and settlement are all recomputed from hub reads (LLD §5.2).
     { name: "campaign.reconcile", everyMs: MINUTE, run: () => payments.reconcileCampaigns() },

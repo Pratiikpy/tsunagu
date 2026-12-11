@@ -1,4 +1,5 @@
 import "server-only";
+import { VIEW_RECONCILE_MS } from "@tsunagu/payments";
 import { and, asc, eq, gt, inArray, isNotNull, isNull } from "drizzle-orm";
 import { asks, blocks, campaigns, mediaAssets, paymentRequests, users } from "@tsunagu/db";
 import { assetOf, type AssetId, type RequestKind } from "@tsunagu/core";
@@ -102,7 +103,7 @@ export async function openAsksFor(creatorId: string): Promise<Array<{ id: string
     .orderBy(asc(asks.answerDeadlineAt));
   const out = [];
   for (const r of rows) {
-    const status = await payments.reconcileCampaign(r.campaignId).catch(() => null);
+    const status = await payments.reconcileCampaign(r.campaignId, Date.now(), { maxAgeMs: VIEW_RECONCILE_MS }).catch(() => null);
     // A hold the hub read as failed never reached her: nothing waits, so there is nothing to answer.
     const [req] = status === "open" && r.requestId ? await db.select({ status: paymentRequests.status }).from(paymentRequests).where(eq(paymentRequests.id, r.requestId)) : [];
     if (req && (req.status === "failed" || req.status === "expired")) continue;

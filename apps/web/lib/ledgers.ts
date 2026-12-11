@@ -49,18 +49,25 @@ async function settlementStatus(reqId: string, dbStatus: RequestStatus, createdA
   return after === "not_yours" ? now : after;
 }
 
-/** Everything about one tab, with settlement payments recomputed from the hub first. */
-export async function ledgerView(ledgerId: string): Promise<LedgerView | null> {
-  const [l] = await db.select().from(ledgers).where(eq(ledgers.id, ledgerId));
+/** The database, or a transaction on it. */
+type Queryable = Pick<typeof db, "select">;
+
+/**
+ * Everything about one tab, with settlement payments recomputed from the hub first (`live`). With
+ * `live` false it reads only what is stored, through `q`: that is how a settle-up reads the tab inside
+ * its locked transaction, on its own connection and with no hub call (audit 05, P2-4).
+ */
+export async function ledgerView(ledgerId: string, q: Queryable = db, live = true): Promise<LedgerView | null> {
+  const [l] = await q.select().from(ledgers).where(eq(ledgers.id, ledgerId));
   if (!l) return null;
-  const members = await db.select({ id: users.id, handle: users.handle, name: users.displayName }).from(ledgerMembers)
+  const members = await q.select({ id: users.id, handle: users.handle, name: users.displayName }).from(ledgerMembers)
     .innerJoin(users, eq(ledgerMembers.userId, users.id)).where(eq(ledgerMembers.ledgerId, l.id)).orderBy(asc(ledgerMembers.createdAt));
-  const entries = await db.select().from(ledgerEntries).where(eq(ledgerEntries.ledgerId, l.id)).orderBy(desc(ledgerEntries.createdAt));
-  const settleRows = await db.select({ s: ledgerSettlements, status: paymentRequests.status, reqId: paymentRequests.id, reqAt: paymentRequests.createdAt }).from(ledgerSettlements)
+  const entries = await q.select().from(ledgerEntries).where(eq(ledgerEntries.ledgerId, l.id)).orderBy(desc(ledgerEntries.createdAt));
+  const settleRows = await q.select({ s: ledgerSettlements, status: paymentRequests.status, reqId: paymentRequests.id, reqAt: paymentRequests.createdAt }).from(ledgerSettlements)
     .innerJoin(paymentRequests, eq(ledgerSettlements.paymentRequestId, paymentRequests.id)).where(eq(ledgerSettlements.ledgerId, l.id)).orderBy(desc(ledgerSettlements.createdAt));
   const settlements = [];
   for (const r of settleRows) {
-    const status = await settlementStatus(r.reqId, r.status, r.reqAt);
+    const status = live ? await settlementStatus(r.reqId, r.status, r.reqAt) : r.status;
     settlements.push({ id: r.s.id, from: r.s.fromUserId, to: r.s.toUserId, amount: r.s.amount.toString(), at: r.s.createdAt.toISOString(),
       status: status === "paid" ? "paid" as const : ["open", "waiting", "held"].includes(status) ? "paying" as const : "failed" as const });
   }

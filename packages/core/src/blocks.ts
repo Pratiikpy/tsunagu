@@ -3,7 +3,7 @@
  * with their features. Every rule here is enforced again by the server before money moves.
  */
 import { SHANNONS_PER_CKB } from "./money.js";
-import { MAX_HOLD_DAYS, MAX_HOLD_DEADLINE_MS, type Check } from "./rules.js";
+import { MAX_HOLD_DAYS, MAX_HOLD_DEADLINE_MS, MAX_OPEN_HOLDS_PER_CREATOR, type Check } from "./rules.js";
 
 export const THEMES = ["sticker", "mochi", "notebook"] as const;
 export type Theme = (typeof THEMES)[number];
@@ -144,7 +144,7 @@ export function validateGroupOrderDraft(d: GroupOrderDraft, nowMs: number, symbo
   if (d.description.length > GROUP_ORDER_DESCRIPTION_MAX) return fail("description", `Keep the description under ${GROUP_ORDER_DESCRIPTION_MAX + 1} characters`);
   if (d.unitPrice < TIP_MIN) return fail("unitPrice", `Each person pays at least 1 ${symbol}`);
   if (d.unitPrice > TIP_MAX) return fail("unitPrice", `Each person pays at most 100,000 ${symbol}`);
-  if (!Number.isInteger(d.target) || d.target < 2 || d.target > 500) return fail("target", "Between 2 and 500 people");
+  if (!Number.isInteger(d.target) || d.target < 2 || d.target > MAX_OPEN_HOLDS_PER_CREATOR) return fail("target", `Between 2 and ${MAX_OPEN_HOLDS_PER_CREATOR} people`);
   const ahead = d.deadlineMs - nowMs;
   if (ahead < HOUR_MS) return fail("deadline", "The deadline must be at least an hour away");
   if (ahead > MAX_HOLD_DEADLINE_MS) return fail("deadline", `The deadline can be at most ${MAX_HOLD_DAYS} days away`);

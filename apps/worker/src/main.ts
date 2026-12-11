@@ -13,6 +13,7 @@ const { cchLightningPayer, createPayments, IDLE_EVICT_MS, tokenCipher } = await 
 const { vapidSubject, webPushSender } = await import("@tsunagu/notify");
 const { buildJobs } = await import("./jobs.js");
 const { startJobs } = await import("./schedule.js");
+const { becomeLeader } = await import("./leader.js");
 type Sender = import("@tsunagu/notify").Sender;
 
 const env = (name: string): string => process.env[name] as string; // checked above
@@ -46,6 +47,11 @@ if (process.env.VAPID_PUBLIC_KEY && !subject) log("error", "notify.no_subject", 
 const push: Sender | null = vapid ? webPushSender(vapid) : null;
 // The heartbeat file /api/ready and the compose healthcheck read (WORKER_HEARTBEAT_FILE).
 const heartbeat = startHeartbeat(process.env.WORKER_HEARTBEAT_FILE?.trim(), (reason) => log("error", "worker.heartbeat_failed", { reason }));
+// One worker at a time: a second replica waits here until the first stops (audit 05, P2-12).
+const leadership = await becomeLeader(pool, {
+  onWaiting: () => log("info", "worker.waiting_for_lock", {}),
+  onLost: (e) => { log("error", "worker.lock_lost", { error: e.message }); process.exit(1); },
+});
 const jobs = startJobs(buildJobs({ db, gateway, payments, idleEvictMs, push, onPushError: (e) => log("error", "notify.send_failed", { error: String((e as { body?: string }).body ?? e) }) }), log,
   () => heartbeat.jobSettled());
 log("info", "worker.started", { idleEvictMs, notifications: push !== null, alerts: ops.enabled, heartbeat: Boolean(process.env.WORKER_HEARTBEAT_FILE?.trim()) });
@@ -54,6 +60,6 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
     log("info", "worker.stopping", { signal });
     heartbeat.stop();
-    void jobs.stop().then(() => pool.end()).then(() => process.exit(0));
+    void jobs.stop().then(() => leadership.release()).then(() => pool.end()).then(() => process.exit(0));
   });
 }

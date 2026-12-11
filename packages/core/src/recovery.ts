@@ -176,3 +176,19 @@ export function reserveTopUp(reason: string): bigint {
   const wholeCkb = ((missing + 99_999_999n) / 100_000_000n) * 100_000_000n;
   return wholeCkb > RESERVE_TOP_UP ? wholeCkb : RESERVE_TOP_UP;
 }
+
+/**
+ * How far one recovery-kit save may move the version ahead of the saved one. The pocket counts a save
+ * before it is acknowledged, so a few failed saves leave gaps; a version far ahead would refuse every
+ * later honest save, which is how a stolen session could destroy the backup (audit 06, M2).
+ */
+export const MAX_KIT_VERSION_STEP = 64;
+
+/** Why a kit version is refused against the stored one (null: no kit yet), or null when it is accepted. */
+export function kitVersionRefusal(stored: number | null, next: number): string | null {
+  if (!Number.isSafeInteger(next) || next < 0) return "Malformed backup";
+  const floor = stored ?? 0;
+  if (stored !== null && next <= stored) return "A newer backup is already saved";
+  if (next > floor + MAX_KIT_VERSION_STEP) return "This backup's version is too far ahead of the saved one";
+  return null;
+}

@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { UNLOCK_MAX_BYTES } from "@tsunagu/core";
 import { asks, mediaAssets } from "@tsunagu/db";
 import { askView } from "@/lib/asks";
-import { getCiphertext, putCiphertext } from "@/lib/media-store";
+import { deleteCiphertext, dropReplacedAsset, getCiphertext, headerText, safeMime, storeUpload, UploadRefused } from "@/lib/media-store";
 import { db, jsonError, requireUser } from "@/lib/server";
 
 /** Ciphertext overhead: a 16-byte header and a 16-byte tag per 1 MiB chunk. */
@@ -20,22 +20,35 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!view || view.creatorId !== user.id || view.kind !== "commission") return jsonError(404, "No such commission");
   if (view.answer || (view.state !== "held" && view.state !== "waiting")) return jsonError(409, "This commission isn't waiting for delivery");
   const wrap = request.headers.get("x-creator-wrap") ?? "";
-  const name = decodeURIComponent(request.headers.get("x-file-name") ?? "").slice(0, 200);
-  const mime = (request.headers.get("x-file-type") ?? "application/octet-stream").slice(0, 100);
+  const name = headerText(request.headers.get("x-file-name"))?.slice(0, 200) ?? null;
+  if (name === null) return jsonError(400, "The file's name couldn't be read");
+  // Only types that are safe to hand to a fan's browser are kept (audit 06, L8).
+  const mime = safeMime(request.headers.get("x-file-type"));
   const plainBytes = Number(request.headers.get("x-plain-bytes"));
   if (!/^[A-Za-z0-9_-]{60,80}$/.test(wrap) || !name || !Number.isInteger(plainBytes) || plainBytes < 1 || plainBytes > UNLOCK_MAX_BYTES) {
     return jsonError(400, "Missing file details (files up to 100 MB)");
   }
-  const body = new Uint8Array(await request.arrayBuffer());
-  if (body.length > plainBytes + OVERHEAD || body.length < 32 || String.fromCharCode(...body.subarray(0, 4)) !== "TSU1") {
+  // Streamed to disk under a hard cap and the creator's quota, never buffered whole (audit 06, M4).
+  let stored;
+  try {
+    stored = await storeUpload(request, { userId: user.id, maxBytes: plainBytes + OVERHEAD, plainBytes });
+  } catch (e) {
+    if (e instanceof UploadRefused) return jsonError(e.status, e.message);
+    throw e;
+  }
+  if (stored.length < 32 || stored.head !== "TSU1") {
+    await deleteCiphertext(stored.key);
     return jsonError(400, "That file wasn't encrypted by Tsunagu");
   }
-  const storageKey = await putCiphertext(body);
+  const storageKey = stored.key;
   const [asset] = await db.insert(mediaAssets).values({
     userId: user.id, kind: "commission", storageKey, contentKeyId: `ask:${view.id}`, bytes: plainBytes, creatorWrap: wrap, mime, fileName: name,
-  }).returning({ id: mediaAssets.id });
+  }).returning({ id: mediaAssets.id }).catch(async (e: unknown) => { await deleteCiphertext(storageKey); throw e; });
   if (!asset) return jsonError(500, "The file couldn't be saved");
+  const [before] = await db.select({ replaced: asks.deliveryAssetId }).from(asks).where(eq(asks.id, view.id));
   await db.update(asks).set({ deliveryAssetId: asset.id, deliveryWrap: null }).where(eq(asks.id, view.id));
+  // A delivery replaced before it was sent is never seen by the asker: its file goes.
+  if (before?.replaced && before.replaced !== asset.id) await dropReplacedAsset(before.replaced, user.id, async () => false).catch(() => undefined);
   return Response.json({ assetId: asset.id }, { status: 201 });
 }
 

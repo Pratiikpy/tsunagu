@@ -13,7 +13,7 @@ type Check = { name: string; available: boolean; reason?: string };
  * sign-up uses, and Claim hands it to the sign-up flow, which asks for a passkey. What a link can't
  * carry (spaces, capitals, symbols) is turned into the name it becomes, and the hint says so.
  */
-export function ClaimLink({ id }: { id: string }) {
+export function ClaimLink({ id, minPocket }: { id: string; minPocket: string }) {
   const router = useRouter();
   const [handle, setHandle] = useState("");
   const [check, setCheck] = useState<Check | null>(null);
@@ -35,11 +35,13 @@ export function ClaimLink({ id }: { id: string }) {
   }, [clean, valid]);
 
   const known = valid && check?.name === clean ? check : null;
+  // What it takes to get paid, said before the passkey step rather than after (site audit P2 #20).
+  const toGetPaid = `To get paid, you'll open a pocket with ${minPocket} CKB of your own.`;
   const becomes = changed && clean ? `Links use only a–z, 0–9 and _, so this becomes tsunagu/${clean}. ` : "";
   const hint = handle && !valid ? (becomes ? `${becomes}A link needs 3 to 30 of them.` : "3 to 30 letters, numbers or _")
     : known && !known.available ? `${becomes}${known.reason ?? "Someone already has this name. Try another."}`
-    : known ? `${becomes}${becomes ? "It's" : `tsunagu/${known.name} is`} free to claim. Setting up takes a passkey and one top-up.`
-    : becomes || "Free to claim. Setting up takes a passkey and one top-up.";
+    : known ? `${becomes}${becomes ? "It's" : `tsunagu/${known.name} is`} free to claim. ${toGetPaid}`
+    : becomes || `Free to claim. ${toGetPaid}`;
 
   function handleSubmit() {
     const q = new URLSearchParams();

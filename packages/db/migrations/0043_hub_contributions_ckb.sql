@@ -1,0 +1,2 @@
+ALTER TABLE "hub_contributions" DROP CONSTRAINT "hub_contributions_token";--> statement-breakpoint
+ALTER TABLE "hub_contributions" ADD CONSTRAINT "hub_contributions_token" CHECK ("hub_contributions"."token" IN ('ckb', 'rusd', 'wbtc'));

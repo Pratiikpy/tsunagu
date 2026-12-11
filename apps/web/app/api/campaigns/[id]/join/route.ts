@@ -1,19 +1,20 @@
-import { and, eq, gt, inArray, or, sql } from "drizzle-orm";
+import { and, count, eq, gt, inArray, or, sql } from "drizzle-orm";
 import { formatAmount, holdFinalExpiryDelta, parseJoinInput, platformFee, TIP_MAX } from "@tsunagu/core";
 import { joinSetupOf, saveJoinDetails, unitsOf } from "@/lib/join-details";
-import { asks, campaignParticipants, paymentRequests } from "@tsunagu/db";
-import { HubError } from "@tsunagu/gateway";
+import { asks, campaignParticipants, campaigns, paymentRequests } from "@tsunagu/db";
+import { assertHoldRoom, assertPayerCap, HoldLimitError } from "@tsunagu/payments";
 import { campaignView, releaseDeadJoins } from "@/lib/campaigns";
-import { activePocket, isConnected } from "@/lib/payments";
-import { quoteFor } from "@/lib/rates";
-import { db, decryptToken, gateway, jsonError, log, payments, pocketSettings, requireUser } from "@/lib/server";
-import { AssetUnavailableError, HOLD_ROOM_WINDOW_MS, ReceiveLimitError, reserveRoom, udtScriptFor } from "@/lib/charge";
+import { activePocket } from "@/lib/payments";
+import { db, jsonError, payments, pocketSettings, requireUser } from "@/lib/server";
+import { chargeContext, chargeErrorResponse, ensureInvoice, HOLD_ROOM_WINDOW_MS, isDuplicate, reserveRoom, sleepIfAway, SlotRetiredError } from "@/lib/charge";
 
 const hex64 = /^[0-9a-f]{64}$/;
 
 const ORDER_FULL = "This order is full. Nothing was taken from you.";
 const ORDER_FULL_FOR_NOW = "Every place in this order is taken right now. If someone's payment doesn't go through, a place opens again. Nothing was taken from you.";
 class OrderFullError extends Error {}
+/** The order was confirmed, closed or past its deadline by the time the join took its lock. */
+class OrderClosedError extends Error {}
 
 /**
  * A place in a group order is taken by money held (or paid) for it, money on its way to an away
@@ -39,7 +40,21 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const idem = request.headers.get("idempotency-key");
   if (!idem || idem.length > 100) return jsonError(400, "Missing Idempotency-Key");
   const [already] = await db.select().from(paymentRequests).where(and(eq(paymentRequests.payerUserId, user.id), eq(paymentRequests.idempotencyKey, idem)));
-  if (already) return Response.json({ id: already.id, invoice: already.invoiceAddress, paymentHash: already.paymentHash, price: (already.assetAmount + already.platformFee).toString(), assetId: already.assetId });
+  if (already) {
+    // A repeat of a join whose invoice the first tap is still making (or never made): finish it, and
+    // say the lock time it was made with.
+    const deadlineMs = already.holdDeadlineAt?.getTime() ?? already.expiresAt.getTime();
+    const delta = holdFinalExpiryDelta(deadlineMs, Date.now());
+    try {
+      const issued = await ensureInvoice(already, "Group order", delta);
+      return Response.json({ id: issued.id, invoice: issued.invoiceAddress, paymentHash: issued.paymentHash, price: (issued.assetAmount + issued.platformFee).toString(), assetId: issued.assetId,
+        ...(already.invoiceAddress ? {} : { deadlineMs, finalExpiryDeltaMs: delta }) });
+    } catch (e) {
+      const answer = e instanceof SlotRetiredError ? jsonError(409, "This join couldn't be started. Nothing was taken; start it again.") : chargeErrorResponse(e, "join_hub_error");
+      if (answer) return answer;
+      throw e;
+    }
+  }
 
   const c = await campaignView((await params).id);
   if (!c) return jsonError(404, "No such order");
@@ -99,9 +114,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const deadline = Date.parse(c.deadline);
   const now = Date.now();
   const finalExpiryDeltaMs = holdFinalExpiryDelta(deadline, now);
-  const quote = await quoteFor();
+  const description = `${c.title} (${c.kind === "ask" ? "question" : c.kind === "goal" ? "goal" : "group order"})`;
   try {
+    // The hub is read before the transaction and written after it (audit 05, P1-1 and P2-3): the
+    // creator's room first, then the join is recorded under the locks, then its hold invoice is made.
+    const context = await chargeContext(creatorPocket, asset);
     const created = await db.transaction(async (tx) => {
+      // The order is read again under its row lock: a join never lands after a confirm, a close or
+      // the deadline (audit 05, P2-8).
+      const [order] = await tx.select({ status: campaigns.status, deadlineAt: campaigns.deadlineAt, confirmedAt: campaigns.confirmedAt, closedReason: campaigns.closedReason })
+        .from(campaigns).where(eq(campaigns.id, c.id)).for("update");
+      if (!order || (order.status !== "open" && order.status !== "filled") || order.confirmedAt || order.closedReason || order.deadlineAt.getTime() <= Date.now()) throw new OrderClosedError();
       // The places are counted and taken under one lock per order, so two fans can't both take the last one.
       if (c.kind === "group_order") {
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`campaign-join:${c.id}`}))`);
@@ -110,20 +133,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           .where(and(eq(campaignParticipants.campaignId, c.id), placeTaken(new Date())));
         if ((taken?.n ?? 0) + units > c.target) throw new OrderFullError();
       }
+      await assertPayerCap(tx, user.id);
       // Held money also has to fit what the creator's pocket can receive (with the holds already in
-      // it, and joins asked for a moment ago that haven't arrived yet).
-      await reserveRoom(tx, c.creatorId, creatorPocket, payeeAmount, asset);
-      const udt = udtScriptFor(asset);
-      const invoice = (await gateway.tenant("new_invoice", [{
-        amount: `0x${payeeAmount.toString(16)}`, currency: pocketSettings.invoiceCurrency, description: `${c.title} (${c.kind === "ask" ? "question" : c.kind === "goal" ? "goal" : "group order"})`,
-        expiry: `0x${Math.max(60, Math.floor((deadline - now) / 1000)).toString(16)}`, allow_trampoline_routing: true,
-        final_expiry_delta: `0x${finalExpiryDeltaMs.toString(16)}`, payment_hash: `0x${hash}`, hash_algorithm: "sha256",
-        ...(udt ? { udt_type_script: udt } : {}),
-      }], decryptToken(creatorPocket.tokenCiphertext as string))) as { invoice_address: string };
+      // it, and joins asked for a moment ago that haven't arrived yet), and the number of payments
+      // held in her pocket stays under the cap, whatever kind of order they are for (P1-2). The room
+      // lock taken here serialises every hold to her pocket, so the count can't be raced past.
+      await reserveRoom(tx, c.creatorId, creatorPocket, payeeAmount, asset, context.limit);
+      await assertHoldRoom(tx, c.creatorId);
       const [req] = await tx.insert(paymentRequests).values({
         payeeUserId: c.creatorId, payerUserId: user.id, blockId: c.blockId, purpose: c.kind, paymentHash: `0x${hash}`, hashAlgorithm: "sha256",
-        invoiceAddress: invoice.invoice_address, assetId: asset, assetAmount: payeeAmount, kind: "hold", holdDeadlineAt: new Date(deadline),
-        expiresAt: new Date(deadline), platformFee: fee, idempotencyKey: idem, quote,
+        invoiceAddress: null, assetId: asset, assetAmount: payeeAmount, kind: "hold", holdDeadlineAt: new Date(deadline),
+        expiresAt: new Date(deadline), platformFee: fee, idempotencyKey: idem, quote: context.quote,
       }).returning();
       if (!req) throw new Error("payment request insert returned nothing");
       const [placed] = await tx.insert(campaignParticipants).values({ campaignId: c.id, payerUserId: user.id, paymentRequestId: req.id, status: "joining", pledge: pledge as object, quantity: units }).returning({ id: campaignParticipants.id });
@@ -132,17 +152,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       if (c.kind === "ask") await tx.update(asks).set({ paymentRequestId: req.id }).where(and(eq(asks.campaignId, c.id), eq(asks.payerUserId, user.id)));
       return req;
     });
+    const issued = await ensureInvoice(created, description, finalExpiryDeltaMs);
     // T-16: while the creator is away, keep her runtime asleep so the payment waits, bounded.
-    if (!isConnected(creatorPocket)) {
-      await gateway.evictTenant(creatorPocket.tenantId).then(() => payments.markEvicted(creatorPocket.id)).catch((e: unknown) => log.error("evict_failed", { error: String(e) }));
-    }
-    return Response.json({ id: created.id, invoice: created.invoiceAddress, paymentHash: created.paymentHash, price: price.toString(), deadlineMs: deadline, finalExpiryDeltaMs, assetId: asset });
+    await sleepIfAway(creatorPocket);
+    return Response.json({ id: issued.id, invoice: issued.invoiceAddress, paymentHash: issued.paymentHash, price: price.toString(), deadlineMs: deadline, finalExpiryDeltaMs, assetId: asset });
   } catch (e) {
     if (e instanceof OrderFullError) return jsonError(409, ORDER_FULL_FOR_NOW);
-    if (e instanceof ReceiveLimitError) return jsonError(409, e.message);
-    if (e instanceof AssetUnavailableError) return jsonError(409, e.message);
-    if (e instanceof HubError) { log.error("join_hub_error", { error: e.message }); return jsonError(502, "The hub could not start this payment. Nothing was taken; try again."); }
-    if (String((e as { code?: string }).code) === "23505") return jsonError(409, "That payment is already in progress");
+    if (e instanceof OrderClosedError) return jsonError(409, "This order has closed. Nothing was taken from you.");
+    if (e instanceof HoldLimitError) return jsonError(409, e.message);
+    // The fan's hash already carried a different invoice: this join can't use it.
+    if (e instanceof SlotRetiredError) return jsonError(409, "This join couldn't be started. Nothing was taken; start it again.");
+    if (isDuplicate(e)) return jsonError(409, "That payment is already in progress");
+    const answer = chargeErrorResponse(e, "join_hub_error");
+    if (answer) return answer;
     throw e;
   }
 }

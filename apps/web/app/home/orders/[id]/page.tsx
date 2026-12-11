@@ -1,3 +1,4 @@
+import { VIEW_RECONCILE_MS } from "@tsunagu/payments";
 import { signInPath } from "@/lib/sign-in";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
@@ -15,7 +16,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   if (!user) redirect(await signInPath());
   const { id } = await params;
   if (/^[0-9a-f-]{36}$/.test(id)) await releaseDeadJoins({ campaignId: id }).catch(() => undefined);
-  await payments.reconcileCampaign(id).catch(() => null);
+  await payments.reconcileCampaign(id, Date.now(), { maxAgeMs: VIEW_RECONCILE_MS }).catch(() => null);
   const view = await campaignView(id);
   if (!view || view.creatorId !== user.id) notFound();
   // The organizer's tools (ADR-192): quantities, choices, answers, letting one go, marking sent, the sheet.

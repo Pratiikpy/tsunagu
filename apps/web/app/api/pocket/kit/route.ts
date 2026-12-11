@@ -1,6 +1,9 @@
-import { and, eq, lt } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
+import { STEP_UP_TTL_MS } from "@tsunagu/auth";
+import { kitVersionRefusal } from "@tsunagu/core";
 import { pocketKits, pockets } from "@tsunagu/db";
 import { pocketRole } from "@/lib/payments";
+import { hasStepUp, STEP_UP_NEEDED } from "@/lib/step-up";
 import { db, jsonError, requireUser } from "@/lib/server";
 
 /** The calling pocket: each pocket, main or helper, keeps its own recovery kit. */
@@ -26,23 +29,35 @@ export async function GET(request: Request) {
   return kit ? Response.json({ version: kit.version, iv: kit.iv, ciphertext: kit.ciphertext }) : jsonError(404, "No backup yet");
 }
 
-/** Save a newer kit. An older version is refused, so a stale kit can never replace a fresh one. */
+/**
+ * Save a newer kit (audit 06, M2). It needs the pocket screen's passkey check (a step-up grant): a
+ * session cookie alone can't overwrite the backup. The version only moves forward, by at most
+ * MAX_KIT_VERSION_STEP, so no single save can lock out every later one; an older version is
+ * refused, so a stale kit can never replace a fresh one. Decided under the kit row's lock.
+ */
 export async function PUT(request: Request) {
   const { user, error } = await requireUser();
   if (!user) return error;
   const pocket = await myPocket(user.id, pocketRole(request));
   if (!pocket) return jsonError(404, "No pocket yet");
+  if (!(await hasStepUp(request, user.id, STEP_UP_TTL_MS))) return jsonError(403, STEP_UP_NEEDED);
   const body = (await request.json().catch(() => null)) as { version?: unknown; iv?: unknown; ciphertext?: unknown } | null;
   if (!body || !Number.isSafeInteger(body.version) || typeof body.iv !== "string" || typeof body.ciphertext !== "string" || body.ciphertext.length > 4_000_000) {
     return jsonError(400, "Malformed backup");
   }
   const version = body.version as number;
-  const inserted = await db.insert(pocketKits).values({ pocketId: pocket.id, version, iv: body.iv, ciphertext: body.ciphertext })
-    .onConflictDoNothing().returning({ v: pocketKits.version });
-  if (inserted.length === 0) {
-    const updated = await db.update(pocketKits).set({ version, iv: body.iv, ciphertext: body.ciphertext })
-      .where(and(eq(pocketKits.pocketId, pocket.id), lt(pocketKits.version, version))).returning({ v: pocketKits.version });
-    if (updated.length === 0) return jsonError(409, "A newer backup is already saved");
-  }
+  const iv = body.iv;
+  const ciphertext = body.ciphertext;
+  const refusal = await db.transaction(async (tx) => {
+    // One writer per pocket's kit at a time: the version is checked and moved under this lock.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`kit:${pocket.id}`}))`);
+    const [stored] = await tx.select({ version: pocketKits.version }).from(pocketKits).where(eq(pocketKits.pocketId, pocket.id));
+    const why = kitVersionRefusal(stored?.version ?? null, version);
+    if (why) return why;
+    if (stored) await tx.update(pocketKits).set({ version, iv, ciphertext }).where(eq(pocketKits.pocketId, pocket.id));
+    else await tx.insert(pocketKits).values({ pocketId: pocket.id, version, iv, ciphertext });
+    return null;
+  });
+  if (refusal) return jsonError(refusal === "Malformed backup" ? 400 : 409, refusal);
   return Response.json({ ok: true, version });
 }

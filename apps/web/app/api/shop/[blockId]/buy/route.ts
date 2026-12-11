@@ -1,9 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import { DELIVERY_NOTE_MAX, shopTotal } from "@tsunagu/core";
 import { blocks, paymentRequests, shopOrders, users } from "@tsunagu/db";
-import { HubError } from "@tsunagu/gateway";
-import { PayeeBusyError, ChargeLimitError, createInstantCharge, receivingPocket, sleepIfAway , ReceiveLimitError} from "@/lib/charge";
-import { db, jsonError, log, requireUser } from "@/lib/server";
+import { chargeContext, chargeErrorResponse, createInstantCharge, ensureInvoice, receivingPocket, retryOnRetiredSlot, sleepIfAway } from "@/lib/charge";
+import { db, jsonError, requireUser } from "@/lib/server";
 import { releaseStaleCheckouts, shopBlock, unitsInCheckout, unitsLeft, unitsTaken } from "@/lib/shop";
 import { priced, RatesUnavailableError } from "@/lib/local-pricing";
 
@@ -19,7 +18,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
   const [already] = await db.select().from(paymentRequests).where(and(eq(paymentRequests.payerUserId, user.id), eq(paymentRequests.idempotencyKey, idem)));
   if (already) {
     const [o] = await db.select({ id: shopOrders.id }).from(shopOrders).where(eq(shopOrders.paymentRequestId, already.id));
-    return Response.json({ id: already.id, orderId: o?.id, invoice: already.invoiceAddress, paymentHash: already.paymentHash, price: (already.assetAmount + already.platformFee).toString(), payAsset: already.assetId });
+    try {
+      const issued = await ensureInvoice(already, "Shop order");
+      return Response.json({ id: issued.id, orderId: o?.id, invoice: issued.invoiceAddress, paymentHash: issued.paymentHash, price: (issued.assetAmount + issued.platformFee).toString(), payAsset: issued.assetId });
+    } catch (e) {
+      const answer = chargeErrorResponse(e, "shop_hub_error");
+      if (answer) return answer;
+      throw e;
+    }
   }
   const block = await shopBlock((await params).blockId);
   if (!block || block.status !== "live") return jsonError(404, "This isn't for sale right now");
@@ -44,20 +50,24 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
   // Checkouts nobody paid give their units back first, so stock reflects what is really sold.
   await releaseStaleCheckouts(block.id);
   try {
-    const created = await db.transaction(async (tx) => {
-      await tx.select({ id: blocks.id }).from(blocks).where(eq(blocks.id, block.id)).for("update");
-      const left = unitsLeft(block.config, await unitsTaken(block.id, tx));
-      if (left !== null && left < quantity) return { soldOut: left, inCheckout: await unitsInCheckout(block.id, tx) } as const;
-      const req = await createInstantCharge(tx, {
-        payeeUserId: block.userId, payeePocket: creatorPocket, payerUserId: user.id, blockId: block.id, purpose: "shop_item", price: total,
-        description: `${block.title} × ${quantity}`, idempotencyKey: idem, asset: block.asset,
+    const created = await retryOnRetiredSlot(async () => {
+      const context = await chargeContext(creatorPocket, block.asset);
+      const recorded = await db.transaction(async (tx) => {
+        await tx.select({ id: blocks.id }).from(blocks).where(eq(blocks.id, block.id)).for("update");
+        const left = unitsLeft(block.config, await unitsTaken(block.id, tx));
+        if (left !== null && left < quantity) return { soldOut: left, inCheckout: await unitsInCheckout(block.id, tx) } as const;
+        const req = await createInstantCharge(tx, {
+          payeeUserId: block.userId, payeePocket: creatorPocket, payerUserId: user.id, blockId: block.id, purpose: "shop_item", price: total, idempotencyKey: idem, asset: block.asset, context,
+        });
+        if (!req) return null;
+        const [order] = await tx.insert(shopOrders).values({
+          blockId: block.id, buyerUserId: user.id, paymentRequestId: req.id, quantity,
+          delivery: { id: delivery.id, kind: delivery.kind, label: delivery.label, fee: delivery.fee.toString() }, deliveryNote: note || null,
+        }).returning({ id: shopOrders.id });
+        return { req, orderId: order?.id };
       });
-      if (!req) return null;
-      const [order] = await tx.insert(shopOrders).values({
-        blockId: block.id, buyerUserId: user.id, paymentRequestId: req.id, quantity,
-        delivery: { id: delivery.id, kind: delivery.kind, label: delivery.label, fee: delivery.fee.toString() }, deliveryNote: note || null,
-      }).returning({ id: shopOrders.id });
-      return { req, orderId: order?.id };
+      if (recorded === null || "soldOut" in recorded) return recorded;
+      return { req: await ensureInvoice(recorded.req, `${block.title} × ${quantity}`), orderId: recorded.orderId };
     });
     if (created === null) return jsonError(409, `${creator?.name || creator?.handle} needs to open Tsunagu before this can be bought`);
     if ("soldOut" in created) {
@@ -69,10 +79,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
     await sleepIfAway(creatorPocket);
     return Response.json({ id: created.req.id, orderId: created.orderId, invoice: created.req.invoiceAddress, paymentHash: created.req.paymentHash, price: total.toString(), payAsset: created.req.assetId });
   } catch (e) {
-    if (e instanceof ChargeLimitError) return jsonError(429, e.message);
-    if (e instanceof ReceiveLimitError) return jsonError(409, e.message);
-    if (e instanceof PayeeBusyError) return jsonError(503, e.message);
-    if (e instanceof HubError) { log.error("shop_hub_error", { error: e.message }); return jsonError(502, "The network couldn't create this payment. Nothing was charged. Please try again."); }
+    const answer = chargeErrorResponse(e, "shop_hub_error");
+    if (answer) return answer;
     throw e;
   }
 }

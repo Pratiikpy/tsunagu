@@ -12,7 +12,8 @@ const NOT_FOUND: Metadata = { title: "Not found", robots: { index: false } };
 export async function creatorMetadata(handle: string): Promise<Metadata> {
   const c = await findCreator(handle);
   if (!c) return NOT_FOUND;
-  return previewMetadata({ title: `${c.name} on Tsunagu`, description: c.bio || `Support ${c.name} on Tsunagu: tips, shop, unlocks, clubs and group orders.`,
+  // The words are the site's own (its name; the template adds " · Tsunagu"); the plumbing is ADR-197.
+  return previewMetadata({ title: c.name, description: c.bio || `Support ${c.name} on Tsunagu.`,
     path: `/${c.handle}`, image: ogImagePath("creator", { h: c.handle }), type: "profile" });
 }
 

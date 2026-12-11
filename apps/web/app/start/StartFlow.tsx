@@ -145,7 +145,7 @@ export function StartFlow({ initialHandle = "", typed = "", returnTo = null }: {
         </div>
         <ul className="points">
           <li><span className="tile"><Art name="listPage" /></span>Tips, unlocks, group orders and more on one page.</li>
-          <li><span className="tile"><Art name="listHeld" /></span>Group order money waits safely, and goes back by itself if the order doesn&apos;t fill.</li>
+          <li><span className="tile"><Art name="listHeld" /></span>Group order money waits safely, and is released back to each joiner if the order doesn&apos;t fill.</li>
           <li><span className="tile"><Art name="listClock" /></span>Your page is live in about a minute.</li>
         </ul>
         <button type="button" className="btn" disabled={avail.state !== "ok"} onClick={() => setStep(2)}>

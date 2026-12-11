@@ -9,7 +9,7 @@ import { MotionFigure } from "./MotionFigure";
  */
 const CAPTIONS = [
   { n: 1, title: "A fan taps Pay", body: "On your page, from their own pocket. The price and fee are shown first." },
-  { n: 2, title: "It moves over Fiber", body: "Straight to your pocket, usually in a few seconds. Nobody holds it in between." },
+  { n: 2, title: "It moves over Fiber", body: "Straight to your pocket, usually in a few seconds. Nobody holds it on the way." },
   { n: 3, title: "You get it, they get a thank-you", body: "You both get a receipt, and a tip's note can appear on your thank-you wall." },
 ] as const;
 

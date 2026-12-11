@@ -45,6 +45,9 @@ export async function POST(request: Request) {
   const [open] = await db.select({ n: count() }).from(paymentRequests)
     .where(and(eq(paymentRequests.payeeUserId, user.id), eq(paymentRequests.kind, "hold"), inArray(paymentRequests.status, ["open", "waiting", "held"])));
   if (isGoal) {
+    // Each supporter of a goal is one more payment waiting in the pocket: none can start once the
+    // creator's pocket is at its limit (joins are capped one by one, audit 05 P1-2).
+    if ((open?.n ?? 0) >= MAX_OPEN_HOLDS_PER_CREATOR) return jsonError(400, `${MAX_OPEN_HOLDS_PER_CREATOR} payments are already waiting in your pocket. Let an order or goal finish first.`);
     // A goal must fit in the creator's receiving room as a whole.
     if ((draft.targetAmount as bigint) > room) return jsonError(400, `Your pocket can receive at most ${formatAmount(room, asset)} at once, so a ${formatAmount(draft.targetAmount as bigint, asset)} goal can't be reached in it. Lower the target.`);
   } else {

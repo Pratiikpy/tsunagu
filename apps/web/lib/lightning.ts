@@ -8,10 +8,10 @@ import {
 import { hashPool, lightningOrders, paymentRequests, receipts, users, type pockets } from "@tsunagu/db";
 import { isConnected } from "@tsunagu/payments";
 import { cchSettings, getCchOrder, receiveBtc, swapPreimage } from "./cch";
-import { PayeeBusyError, reserveRoom, sleepIfAway, udtScriptFor } from "./charge";
+import { abandonRecorded, chargeContext, ensureInvoice, PayeeBusyError, reserveRoom, sleepIfAway } from "./charge";
 import { CHARGE_RATE_MAX_AGE_MS } from "./local-pricing";
 import { currentRates } from "./rates";
-import { db, decryptToken, gateway, log, payments, pocketSettings } from "./server";
+import { db, gateway, log, payments, pocketSettings } from "./server";
 
 /**
  * Pay with Bitcoin Lightning (PLAN 10.1), server side. A fan with any Lightning wallet, and no
@@ -181,9 +181,13 @@ export async function startLightning(s: LightningStart): Promise<LightningCreate
   const key = randomBytes(24).toString("base64url");
   const now = new Date();
   const openLightning = and(eq(paymentRequests.status, "open"), gt(paymentRequests.expiresAt, now));
-  let slotId: string | null = null;
-  try {
-    const id = await db.transaction(async (tx) => {
+  // Every hub and bridge call is made outside the transaction (audit 05, P2-3): the creator's room
+  // and the rates are read first; the checkout is recorded under its locks; then the invoice is made
+  // and the bridge asked. A step that fails after the commit gives the request up (its invoice
+  // cancelled first), so its hash is never handed out again.
+  const context = await chargeContext(s.payeePocket, "wbtc");
+  const { expirySeconds, finalExpiryDeltaMs } = settings.terms;
+  const recorded = await db.transaction(async (tx) => {
       const [mine] = await tx.select({ n: count() }).from(lightningOrders).innerJoin(paymentRequests, eq(lightningOrders.paymentRequestId, paymentRequests.id))
         .where(and(eq(lightningOrders.clientKey, clientKey), openLightning, isNull(lightningOrders.fanPaidAt)));
       if ((mine?.n ?? 0) >= MAX_OPEN_LIGHTNING_PER_CLIENT) throw new LightningUnavailableError(`${MAX_OPEN_LIGHTNING_PER_CLIENT} Lightning invoices from this connection are still waiting to be paid. Pay one you have open, or try again once they expire (within the hour). Nothing was taken.`, 429);
@@ -205,41 +209,41 @@ export async function startLightning(s: LightningStart): Promise<LightningCreate
         if (isConnected(s.payeePocket)) throw new PayeeBusyError();
         throw new LightningUnavailableError("This creator needs to open Tsunagu once before Lightning payments can reach them. Nothing was taken.");
       }
-      slotId = slot.id;
-      await reserveRoom(tx, s.payeeUserId, s.payeePocket, sats, "wbtc");
-      const { expirySeconds, finalExpiryDeltaMs } = settings.terms;
-      const invoice = (await gateway.tenant("new_invoice", [{
-        amount: `0x${sats.toString(16)}`, currency: pocketSettings.invoiceCurrency, description: s.description.slice(0, 120), expiry: `0x${expirySeconds.toString(16)}`,
-        udt_type_script: udtScriptFor("wbtc"), allow_trampoline_routing: true, final_expiry_delta: `0x${finalExpiryDeltaMs.toString(16)}`, payment_hash: slot.hash, hash_algorithm: "sha256",
-      }], decryptToken(s.payeePocket.tokenCiphertext as string))) as { invoice_address: string };
-      const quote = await currentRates().catch(() => null);
+      await reserveRoom(tx, s.payeeUserId, s.payeePocket, sats, "wbtc", context.limit);
       const [req] = await tx.insert(paymentRequests).values({
         payeeUserId: s.payeeUserId, payeePocketId: s.payeePocket.role === "helper" ? s.payeePocket.id : null, payerUserId: null, blockId: s.blockId, purpose: s.purpose,
-        paymentHash: slot.hash, hashAlgorithm: "sha256", invoiceAddress: invoice.invoice_address, assetId: "wbtc", assetAmount: sats, kind: "instant",
-        expiresAt: new Date(Date.now() + expirySeconds * 1000), platformFee: 0n, idempotencyKey: `lightning:${randomBytes(12).toString("hex")}`, quote,
+        paymentHash: slot.hash, hashAlgorithm: "sha256", invoiceAddress: null, assetId: "wbtc", assetAmount: sats, kind: "instant",
+        expiresAt: new Date(Date.now() + expirySeconds * 1000), platformFee: 0n, idempotencyKey: `lightning:${randomBytes(12).toString("hex")}`, quote: context.quote,
       }).returning();
       if (!req) throw new Error("payment request insert returned nothing");
       await tx.update(hashPool).set({ usedByRequestId: req.id }).where(eq(hashPool.id, slot.id));
       if (s.record) await s.record(tx, req.id);
-      // An away creator's runtime is put to sleep before the fan can pay, so the payment waits at the
-      // hub for her (gate a, asleep run) instead of being handed to a runtime with no page to sign.
-      await sleepIfAway(s.payeePocket);
-      const order = await receiveBtc(invoice.invoice_address);
-      const problem = cchOrderProblem(order, { paymentHash: slot.hash, sats, maxFeeSats: cchFee(sats, settings.maxBaseFeeSats, settings.maxFeeRatePerMillion) });
-      if (problem) {
-        log.error("lightning_order_refused", { problem, paymentHash: slot.hash });
-        throw new LightningUnavailableError("The Lightning bridge offered terms Tsunagu doesn't accept, so nothing was created. Please try again later.", 502);
-      }
+      // The checkout counts toward the per-client and per-creator caps from this commit on; the
+      // bridge's invoice and terms are filled in once it answers.
       await tx.insert(lightningOrders).values({
-        paymentRequestId: req.id, accessKeyHash: keyHash(key), clientKey, bolt11: order.incoming_invoice?.Lightning as string,
-        amountSats: BigInt(order.amount_sats), feeSats: BigInt(order.fee_sats), cchStatus: order.status, priceAsset: s.priceAsset, priceAmount: s.priceAmount,
+        paymentRequestId: req.id, accessKeyHash: keyHash(key), clientKey, bolt11: "", amountSats: sats, feeSats: 0n, cchStatus: "Pending",
+        priceAsset: s.priceAsset, priceAmount: s.priceAmount,
       });
-      return req.id;
+      return req;
     });
-    return { id, key };
+  try {
+    const issued = await ensureInvoice(recorded, s.description, finalExpiryDeltaMs);
+    // An away creator's runtime is put to sleep before the fan can pay, so the payment waits at the
+    // hub for her (gate a, asleep run) instead of being handed to a runtime with no page to sign.
+    await sleepIfAway(s.payeePocket);
+    const order = await receiveBtc(issued.invoiceAddress);
+    const problem = cchOrderProblem(order, { paymentHash: issued.paymentHash, sats, maxFeeSats: cchFee(sats, settings.maxBaseFeeSats, settings.maxFeeRatePerMillion) });
+    if (problem) {
+      log.error("lightning_order_refused", { problem, paymentHash: issued.paymentHash });
+      throw new LightningUnavailableError("The Lightning bridge offered terms Tsunagu doesn't accept, so nothing was created. Please try again later.", 502);
+    }
+    await db.update(lightningOrders).set({
+      bolt11: order.incoming_invoice?.Lightning as string, amountSats: BigInt(order.amount_sats), feeSats: BigInt(order.fee_sats), cchStatus: order.status, updatedAt: new Date(),
+    }).where(eq(lightningOrders.paymentRequestId, issued.id));
+    return { id: issued.id, key };
   } catch (e) {
-    // Its hash may already carry an invoice at the hub: never hand it out again.
-    if (slotId) await db.delete(hashPool).where(and(eq(hashPool.id, slotId), isNull(hashPool.usedByRequestId))).catch(() => undefined);
+    // Nothing is offered to the fan: the request is given up, its hub invoice cancelled if it was made.
+    await abandonRecorded(recorded, "the Lightning checkout could not be completed").catch(() => undefined);
     throw e;
   }
 }

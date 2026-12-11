@@ -14,7 +14,7 @@ import { jsonError, log } from "@/lib/server";
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body || typeof body !== "object") return jsonError(400, "Send what you are paying for");
-  const address = clientAddressFrom(request.headers.get("x-forwarded-for"), request.headers.get("x-real-ip"), process.env.TRUST_PROXY_HEADERS);
+  const address = clientAddressFrom(request.headers.get("x-forwarded-for"), process.env.TRUST_PROXY_HEADERS);
   try {
     const created = await startLightningCheckout(body, address);
     return Response.json(created, { status: 201 });

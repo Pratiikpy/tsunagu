@@ -262,6 +262,55 @@
       "breakpoints": true
     },
     {
+      "idx": 37,
+      "version": "7",
+      "when": 1796946401062,
+      "tag": "0037_two_phase_charge",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796947259725,
+      "tag": "0038_payment_attempt_subject",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796947801396,
+      "tag": "0039_step_up_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796947979280,
+      "tag": "0040_hub_contributions",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796948403309,
+      "tag": "0041_indexes_and_constraints",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796948445649,
+      "tag": "0042_reconcile_backoff",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796949759388,
+      "tag": "0043_hub_contributions_ckb",
+      "breakpoints": true
+    },
+    {
       "idx": 50,
       "version": "7",
       "when": 1797000000000,

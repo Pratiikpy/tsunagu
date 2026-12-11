@@ -14,8 +14,8 @@
  * Proven step by step in the T-17 spike (testnet/wsl/t17.js); this is the product version.
  */
 import { openKit, type SealedKit } from "./kit.js";
-import { FIBER_TESTNET } from "./runtime.js";
-import { normalizeScript, sighashDep, TESTNET_SIGHASH_DEP, tokenBalanceAt, trustedAssetsJson, type PocketAsset, type Script } from "./assets.js";
+import { deployedDeps, NETWORKS, type PocketChain } from "./network.js";
+import { normalizeScript, sighashDep, tokenBalanceAt, trustedAssetsJson, type PocketAsset, type Script } from "./assets.js";
 
 export type { Script } from "./assets.js";
 
@@ -42,40 +42,17 @@ export interface RecoveryWasm {
   configureAssets?(assetsJson: string): Promise<unknown>;
 }
 
-/**
- * Fiber's testnet deployment (fiber-scripts deployment/testnet, as the hub's config names it): the
- * two locks are type-id contracts, found by their type-id args; ckb_auth is pinned by out point and
- * code hash (read from testnet on 6 Dec, 150,904 bytes).
- */
+/** Fiber's testnet deployment, kept under its old name for callers (see network.ts). */
+const TESTNET = NETWORKS.testnet.deployment as NonNullable<typeof NETWORKS.testnet.deployment>;
 export const FIBER_TESTNET_DEPLOYMENT = {
-  fundingLockTypeIdArgs: "0x3cb7c0304fe53f75bb5727e2484d0beae4bd99d979813c6fc97c3cca569f10f6",
-  commitmentLockTypeIdArgs: "0xf7e458887495cf70dd30d1543cad47dc1dfe9d874177bf19291e4db478d5751b",
-  auth: { tx_hash: "0x12c569a258dd9c5bd99f632bb8314b1263b90921ba31496467580d6b79dd14a7", index: 0, data_hash: "0x24cbc0576afd0bb1e73871363d4724d5a09f428c16090a0f2cb71de6a4221372" },
+  fundingLockTypeIdArgs: TESTNET.fundingLockTypeIdArgs,
+  commitmentLockTypeIdArgs: TESTNET.commitmentLockTypeIdArgs,
+  auth: TESTNET.auth,
 } as const;
-const TYPE_ID_CODE_HASH = "0x00000000000000000000000000000000000000000000000000545950455f4944";
 
-/** The live cell of a type-id contract, so its out point can be pinned (and verified in WASM). */
-async function typeIdCell(ckb: RecoveryApi["ckb"], args: string): Promise<{ tx_hash: string; index: number }> {
-  const res = (await ckb("get_cells", [{ script: { code_hash: TYPE_ID_CODE_HASH, hash_type: "type", args }, script_type: "type" }, "asc", "0x2"])) as { objects: Array<{ out_point: { tx_hash: string; index: string } }> };
-  const only = res.objects.length === 1 ? res.objects[0] : undefined;
-  if (!only) throw new Error("The network's channel contract couldn't be found; try again later.");
-  const op = only.out_point;
-  return { tx_hash: op.tx_hash, index: Number(op.index) };
-}
-
-/**
- * Funding and settlement dep lists for configureDeployed, on testnet. The settlement list ends with
- * the sighash dep group, which the fee reserve's lock needs when the reserve pays a settlement.
- */
-export async function testnetDeps(ckb: RecoveryApi["ckb"]): Promise<{ funding: unknown[]; settlement: unknown[] }> {
-  const d = FIBER_TESTNET_DEPLOYMENT;
-  const [funding, commitment] = await Promise.all([typeIdCell(ckb, d.fundingLockTypeIdArgs), typeIdCell(ckb, d.commitmentLockTypeIdArgs)]);
-  const auth = { ...d.auth, dep_type: 0 };
-  const sighash = { tx_hash: TESTNET_SIGHASH_DEP.out_point.tx_hash, index: 0, dep_type: 1 };
-  return {
-    funding: [{ ...funding, dep_type: 0, type_hash: FIBER_TESTNET.fundingLock.codeHash }, auth],
-    settlement: [{ ...commitment, dep_type: 0, type_hash: FIBER_TESTNET.commitmentLock.codeHash }, auth, sighash],
-  };
+/** Funding and settlement dep lists for configureDeployed, on testnet (see `deployedDeps`). */
+export function testnetDeps(ckb: RecoveryApi["ckb"]): Promise<{ funding: unknown[]; settlement: unknown[] }> {
+  return deployedDeps("testnet", ckb);
 }
 
 /** One channel the kit can recover: where its money goes and what it holds (null = CKB). */
@@ -233,11 +210,11 @@ export class RecoveryPocket {
     private readonly tracked: Tracked[],
     /** With a token channel, CKB arrivals count plain cells only (see RecoveryChannelStart). */
     private readonly plainCkbOnly: boolean,
-    private readonly chain: "dev" | "testnet",
+    private readonly chain: PocketChain,
   ) {}
 
   /** Open the kit, restore it recovery-only, and have the server close the channels (or resume). */
-  static async begin(wasm: RecoveryWasm, api: RecoveryApi, kitKey: CryptoKey, lspNodeId: string, chain: "dev" | "testnet"): Promise<RecoveryPocket> {
+  static async begin(wasm: RecoveryWasm, api: RecoveryApi, kitKey: CryptoKey, lspNodeId: string, chain: PocketChain): Promise<RecoveryPocket> {
     const plain = await openKit(await api.kit(), kitKey);
     const { kit, channelId, destination, channels } = parseKitPayload(plain);
     const wallet = await wasm.TsunaguWallet.restoreForRecovery(kit);
@@ -246,7 +223,7 @@ export class RecoveryPocket {
       const contracts = await api.contracts();
       await wasm.configureChain(contracts.auth, contracts.fundingLock, contracts.commitmentLock);
     } else {
-      const deps = await testnetDeps((m, p) => api.ckb(m, p));
+      const deps = await deployedDeps(chain, (m, p) => api.ckb(m, p));
       await wasm.configureDeployed(JSON.stringify(deps.funding), JSON.stringify(deps.settlement));
     }
     const assets = channels.map((c) => c.asset).filter((a): a is PocketAsset => !!a);

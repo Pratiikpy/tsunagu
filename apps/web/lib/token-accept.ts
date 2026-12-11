@@ -2,6 +2,7 @@ import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import { pockets } from "@tsunagu/db";
 import { pocketFundingRefusal } from "@tsunagu/core";
+import { contributionAllowed, recordContribution } from "./hub-contribution";
 import { db, gateway, log, pocketSettings, type ChainScript } from "./server";
 
 /**
@@ -165,7 +166,10 @@ export async function acceptTokenOpening(userId: string, role: "main" | "helper"
           log.error("token_opening_refused", { reason: `pocket already has a live ${TOKEN_NAME[token]} channel`, temporaryChannelId: opening.channel_id, others: others.map((c) => ({ id: c.channel_id, state: c.state.state_name })) });
           return false;
         }
-        await acceptWithContribution(opening.channel_id, contribution);
+        const given = contribution > 0n && (await contributionAllowed(tx, userId, token)) ? contribution : 0n;
+        if (contribution > 0n && given === 0n) log.error("token_contribution_capped", { token, userId, temporaryChannelId: opening.channel_id });
+        const put = await acceptWithContribution(opening.channel_id, given);
+        await recordContribution(tx, { userId, role, asset: token, temporaryChannelId: opening.channel_id, amount: put });
         return true;
       });
       return accepted ? opening.channel_id : null;
@@ -183,9 +187,11 @@ export async function acceptTokenOpening(userId: string, role: "main" | "helper"
   return null;
 }
 
-async function acceptWithContribution(temporaryChannelId: string, contribution: bigint): Promise<void> {
+/** Accept the opening with the hub's contribution; returns what the hub actually put in. */
+async function acceptWithContribution(temporaryChannelId: string, contribution: bigint): Promise<bigint> {
   try {
     await gateway.acceptChannel(temporaryChannelId, contribution);
+    return contribution;
   } catch (e) {
     if (contribution === 0n) throw e;
     // The hub could not put its tokens in (its wallet ran low): still open the pocket, so the
@@ -193,5 +199,6 @@ async function acceptWithContribution(temporaryChannelId: string, contribution: 
     // the pocket reopened.
     log.error("token_opening_contribution_failed", { temporaryChannelId, contribution: contribution.toString(), error: String(e) });
     await gateway.acceptChannel(temporaryChannelId, 0n);
+    return 0n;
   }
 }

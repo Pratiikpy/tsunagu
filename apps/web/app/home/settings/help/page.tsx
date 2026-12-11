@@ -14,7 +14,7 @@ export default function HelpPage() {
           <ul className="check-list">
             <li>When someone joins a group order, backs a goal or asks you a paid question, their money is held in their own pocket, not sent.</li>
             <li>It moves to you only when the condition is met: the order fills, the goal is reached, or you deliver the answer.</li>
-            <li>If it isn&apos;t met by the deadline, it goes back to them by itself. Nobody has to ask for a refund.</li>
+            <li>If it isn&apos;t met by the deadline, it is released back to them, and their pocket takes it in the next time they open Tsunagu. Nobody has to ask for a refund.</li>
             <li>Anyone can check that an order really filled: the order page shows the proof, checked in their own browser.</li>
           </ul>
         </section>

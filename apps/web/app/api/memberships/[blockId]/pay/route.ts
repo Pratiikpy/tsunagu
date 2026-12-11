@@ -1,10 +1,10 @@
-import { eq } from "drizzle-orm";
-import { RENEW_OPENS_MS } from "@tsunagu/core";
+import { and, eq } from "drizzle-orm";
+import { isFinal, RENEW_OPENS_MS } from "@tsunagu/core";
 import { memberships, paymentRequests, users } from "@tsunagu/db";
-import { HubError } from "@tsunagu/gateway";
+import { subjectOf } from "@tsunagu/payments";
 import { membershipBlock, memberView } from "@/lib/memberships";
-import { PayeeBusyError, ChargeLimitError, createInstantCharge, receivingPocket, sleepIfAway , ReceiveLimitError} from "@/lib/charge";
-import { db, jsonError, log, requireUser } from "@/lib/server";
+import { chargeContext, chargeErrorResponse, createInstantCharge, ensureInvoice, receivingPocket, retireLapsedAttempt, retryOnRetiredSlot, sleepIfAway } from "@/lib/charge";
+import { db, jsonError, requireUser } from "@/lib/server";
 import { priced, RatesUnavailableError } from "@/lib/local-pricing";
 
 /**
@@ -36,35 +36,47 @@ export async function POST(_request: Request, { params }: { params: Promise<{ bl
     throw e;
   }
   const price = config.price;
+  const description = `${block.title} (one month)`;
   try {
-    const out = await db.transaction(async (tx) => {
-      const [m] = await tx.insert(memberships).values({ blockId: block.id, memberUserId: user.id })
-        .onConflictDoUpdate({ target: [memberships.blockId, memberships.memberUserId], set: { updatedAt: new Date() } }).returning();
-      if (!m) throw new Error("membership upsert returned nothing");
-      const [locked] = await tx.select().from(memberships).where(eq(memberships.id, m.id)).for("update");
-      if (locked?.renewalRequestId) {
-        const [prev] = await tx.select().from(paymentRequests).where(eq(paymentRequests.id, locked.renewalRequestId));
-        if (prev && ["open", "waiting", "held"].includes(prev.status) && prev.expiresAt > new Date()) return { req: prev };
-      }
-      const req = await createInstantCharge(tx, {
-        payeeUserId: block.userId, payeePocket: creatorPocket, payerUserId: user.id, blockId: block.id, purpose: "membership", price,
-        description: `${block.title} (one month)`, idempotencyKey: `membership:${m.id}:${crypto.randomUUID()}`, asset: block.asset,
+    const out = await retryOnRetiredSlot(async () => {
+      // An earlier attempt past its time is settled with the hub first, outside the lock (audit 05, P1-3).
+      const [existing] = await db.select({ requestId: memberships.renewalRequestId }).from(memberships)
+        .where(and(eq(memberships.blockId, block.id), eq(memberships.memberUserId, user.id)));
+      await retireLapsedAttempt(existing?.requestId);
+      const context = await chargeContext(creatorPocket, block.asset);
+      const recorded = await db.transaction(async (tx) => {
+        const [m] = await tx.insert(memberships).values({ blockId: block.id, memberUserId: user.id })
+          .onConflictDoUpdate({ target: [memberships.blockId, memberships.memberUserId], set: { updatedAt: new Date() } }).returning();
+        if (!m) throw new Error("membership upsert returned nothing");
+        const [locked] = await tx.select().from(memberships).where(eq(memberships.id, m.id)).for("update");
+        if (locked?.renewalRequestId) {
+          const [prev] = await tx.select().from(paymentRequests).where(eq(paymentRequests.id, locked.renewalRequestId));
+          if (prev && !isFinal(prev.status)) {
+            if (prev.status !== "open" || prev.expiresAt > new Date()) return { req: prev };
+            return { refuse: "Your last payment for this club is still on its way. Wait for it to land or come back." } as const;
+          }
+        }
+        const req = await createInstantCharge(tx, {
+          payeeUserId: block.userId, payeePocket: creatorPocket, payerUserId: user.id, blockId: block.id, purpose: "membership", price,
+          idempotencyKey: `membership:${m.id}:${crypto.randomUUID()}`, asset: block.asset, subject: subjectOf("membership", m.id), context,
+        });
+        if (!req) return null;
+        // Approving again resumes a member who had stopped.
+        await tx.update(memberships).set({ renewalRequestId: req.id, status: "active" }).where(eq(memberships.id, m.id));
+        return { req };
       });
-      if (!req) return null;
-      // Approving again resumes a member who had stopped.
-      await tx.update(memberships).set({ renewalRequestId: req.id, status: "active" }).where(eq(memberships.id, m.id));
-      return { req };
+      if (recorded === null || "refuse" in recorded) return recorded;
+      return { req: await ensureInvoice(recorded.req, description) };
     });
     if (out === null) return jsonError(409, `${creator?.name || creator?.handle} needs to open Tsunagu before you can join`);
+    if ("refuse" in out) return jsonError(409, out.refuse ?? "This club can't be paid now");
     await sleepIfAway(creatorPocket);
     // The price and asset of the request being paid: a reused one keeps what it was made for, even if
     // the club's price or the exchange rate moved since.
     return Response.json({ id: out.req.id, invoice: out.req.invoiceAddress, paymentHash: out.req.paymentHash, price: (out.req.assetAmount + out.req.platformFee).toString(), payAsset: out.req.assetId });
   } catch (e) {
-    if (e instanceof ChargeLimitError) return jsonError(429, e.message);
-    if (e instanceof ReceiveLimitError) return jsonError(409, e.message);
-    if (e instanceof PayeeBusyError) return jsonError(503, e.message);
-    if (e instanceof HubError) { log.error("membership_hub_error", { error: e.message }); return jsonError(502, "The network couldn't create this payment. Nothing was charged. Please try again."); }
+    const answer = chargeErrorResponse(e, "membership_hub_error");
+    if (answer) return answer;
     throw e;
   }
 }

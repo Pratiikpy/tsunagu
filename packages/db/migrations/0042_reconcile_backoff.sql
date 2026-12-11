@@ -1,0 +1,2 @@
+ALTER TABLE "payment_requests" ADD COLUMN "next_check_at" timestamp with time zone;--> statement-breakpoint
+CREATE INDEX "payment_requests_open_next_check_idx" ON "payment_requests" USING btree ("next_check_at") WHERE "payment_requests"."status" IN ('open', 'waiting', 'held');

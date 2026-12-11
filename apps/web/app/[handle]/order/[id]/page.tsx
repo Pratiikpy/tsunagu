@@ -4,8 +4,8 @@ import { notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { formatAmount } from "@tsunagu/core";
 import { blocks } from "@tsunagu/db";
-import { campaignView, closedFacts, myPlace, otherOpenCampaigns, releaseDeadJoins, type CampaignView } from "@/lib/campaigns";
-import { currentUser, db, payments, pocketSettings, rp } from "@/lib/server";
+import { campaignView, closedFacts, myPlace, otherOpenCampaigns, type CampaignView } from "@/lib/campaigns";
+import { currentUser, db, pocketSettings, rp } from "@/lib/server";
 import { findCreator } from "../../data";
 import { listAskBlocks, listBlocks } from "@/lib/blocks";
 import { FillProof } from "./FillProof";
@@ -13,6 +13,7 @@ import { JoinOrder } from "./JoinOrder";
 import { joinSetupOf, myJoinDetails, trackRecord } from "@/lib/join-details";
 import { trackRecordLine } from "@tsunagu/core";
 import { resolveCampaignRef } from "@/lib/short-ref";
+import { refreshOrderForView } from "@/lib/order-refresh";
 import type { ClosedOrderData, NextStep } from "./ClosedOrder";
 
 type Props = { params: Promise<{ handle: string; id: string }> };
@@ -79,9 +80,8 @@ export default async function OrderPage({ params }: Props) {
   // A shared link may carry a short reference instead of the full id (QA visual audit #26).
   const id = await resolveCampaignRef(c.id, ref);
   if (!id) notFound();
-  // A join cut off before its payment left the fan's pocket is given up first, so it reads as failed.
-  if (/^[0-9a-f-]{36}$/.test(id)) await releaseDeadJoins({ campaignId: id }).catch(() => undefined);
-  await payments.reconcileCampaign(id).catch(() => null);
+  // Up to date with the hub, shared between views and capped in time (lib/order-refresh.ts).
+  await refreshOrderForView(id);
   const view = await campaignView(id);
   if (!view || view.creatorId !== c.id) notFound();
   const user = await currentUser();

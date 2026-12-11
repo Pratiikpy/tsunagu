@@ -3,7 +3,7 @@ import { assetOf, type AssetId, type LocalPricing } from "@tsunagu/core";
 import { localOf, todayPrices } from "./local-pricing";
 import { and, asc, eq, ne } from "drizzle-orm";
 import { hasPerks, membershipConfigFromJson, membershipState, nextPeriodEnd, type MembershipConfig, type MembershipState } from "@tsunagu/core";
-import { blocks, memberships, paymentRequests } from "@tsunagu/db";
+import { blocks, memberships, paymentRequests, receipts } from "@tsunagu/db";
 import { db, payments } from "./server";
 
 export interface MembershipBlockView { id: string; title: string; status: "draft" | "live" | "hidden"; config: MembershipConfig; local?: LocalPricing | null; userId: string;
@@ -37,15 +37,25 @@ export interface MemberView {
 type Row = typeof memberships.$inferSelect;
 
 /**
- * Apply a pending payment once: when the hub reads it paid, the month is added and the request is
+ * Settle the membership's pending payment: a landed one is applied once (by the reconciler for
+ * payments that name their membership, here for older ones), a failed one releases the pointer.
+ * When the hub reads it paid, the month is added and the request is
  * cleared in one conditional update, so a second reader cannot add the month twice.
  */
 async function applyPending(row: Row): Promise<{ row: Row; paying: boolean }> {
   if (!row.renewalRequestId) return { row, paying: false };
-  const status = (await payments.reconcile(row.renewalRequestId).catch(() => null))
-    ?? (await db.select({ s: paymentRequests.status }).from(paymentRequests).where(eq(paymentRequests.id, row.renewalRequestId)))[0]?.s;
-  if (status === "paid") {
-    const end = nextPeriodEnd(row.currentPeriodEnd?.getTime() ?? null, Date.now());
+  const reconciled = await payments.reconcile(row.renewalRequestId).catch(() => null);
+  // A payment that names its membership is applied when it lands, by whoever sees it land (the
+  // reconciler included), from the time it was paid (audit 05, P2-7): read the row as it is now.
+  const [fresh] = await db.select().from(memberships).where(eq(memberships.id, row.id));
+  if (fresh && fresh.renewalRequestId !== row.renewalRequestId) return { row: fresh, paying: false };
+  const [req] = await db.select({ s: paymentRequests.status, subject: paymentRequests.subject }).from(paymentRequests).where(eq(paymentRequests.id, row.renewalRequestId));
+  const status = reconciled ?? req?.s;
+  if (status === "paid" && !req?.subject) {
+    // Paid before payments named their subject: applied here once, from the receipt's time.
+    const [receipt] = await db.select({ summary: receipts.summary }).from(receipts).where(eq(receipts.paymentRequestId, row.renewalRequestId));
+    const paidAt = Date.parse((receipt?.summary as { paidAt?: string } | undefined)?.paidAt ?? "") || Date.now();
+    const end = nextPeriodEnd(row.currentPeriodEnd?.getTime() ?? null, paidAt);
     const [updated] = await db.update(memberships).set({ currentPeriodEnd: new Date(end), monthsPaid: row.monthsPaid + 1, renewalRequestId: null, status: "active" })
       .where(and(eq(memberships.id, row.id), eq(memberships.renewalRequestId, row.renewalRequestId))).returning();
     return { row: updated ?? (await db.select().from(memberships).where(eq(memberships.id, row.id)))[0] ?? row, paying: false };

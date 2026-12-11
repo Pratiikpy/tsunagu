@@ -150,7 +150,7 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
       : closed?.facts.reason === "closed_early" ? <>{view.creatorName} closed it early,<br />so your {fmt(yours)} {isBack}.</>
       : closed?.facts.reason === "filled" ? <>Your {fmt(yours)} couldn&apos;t<br />be taken, so it&apos;s back.</>
       : <>It didn&apos;t {isGoal ? "reach its goal" : "fill"},<br />so your {fmt(yours)} {isBack}.</>;
-    const heldLine = onItsWay ? `${view.joined} of ${view.target} linked · yours joins when ${view.creatorName} next opens Tsunagu`
+    const heldLine = onItsWay ? `${view.joined} of ${view.target} linked · yours joins if ${view.creatorName} opens Tsunagu within a day`
       : `${view.joined} of ${view.target} linked${onThread ? " · you're the red circle" : ""}`;
     return (
       <>
@@ -176,12 +176,12 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
           </div>
           {mine === "joining" && kind === "held" && (
             <div className="info-row yuzu" data-testid="order-on-its-way">
-              <p>Your money is set aside and on its way to {view.creatorName}. It counts as soon as {view.creatorName} next opens Tsunagu; if it can&apos;t reach {view.creatorName} in time, it comes back by itself.</p>
+              <p>Your money is set aside and on its way to {view.creatorName}. It counts once {view.creatorName} opens Tsunagu, which must happen within a day at most (the network holds it for up to 24 hours); if {view.creatorName} doesn&apos;t, it is released back to you, and your pocket takes it in the next time you open Tsunagu.</p>
             </div>
           )}
           {kind === "held" && <p className="hint">{full
-            ? `${isGoal ? "The goal is reached" : `All ${view.target} places are taken`}. When ${view.creatorName} confirms, everyone is charged together. If ${view.creatorName} doesn't, your ${fmt(yours)} comes back by itself.`
-            : `If ${isGoal ? "the goal is reached" : `${view.target} people join`}, everyone is charged together. If not, your ${fmt(yours)} comes back by itself.`}</p>}
+            ? `${isGoal ? "The goal is reached" : `All ${view.target} places are taken`}. When ${view.creatorName} confirms, everyone is charged together. If ${view.creatorName} doesn't, your ${fmt(yours)} is released back to you.`
+            : `If ${isGoal ? "the goal is reached" : `${view.target} people join`}, everyone is charged together. If not, your ${fmt(yours)} is released back to you.`}</p>}
           {kind === "paid" && delivery && view.kind === "group_order" && <DeliveryStep campaignId={view.id} delivery={delivery} creatorName={view.creatorName} />}
           {kind === "paid" && (
             <div className="breakdown">
@@ -229,7 +229,7 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
       <ol>
         <li><span className="dot-icon yuzu"><Svg svg={JOIN[5]} /></span><span><strong>Held now.</strong> Set aside, not sent to {view.creatorName}.</span></li>
         <li><span className="dot-icon matcha"><Svg svg={JOIN[6]} /></span><span><strong>{isGoal ? `${fmt(BigInt(view.targetAmount as string))} reached,` : `${view.target} people join,`}</strong> everyone is charged together.</span></li>
-        <li><span className="dot-icon fuji"><Svg svg={JOIN[7]} /></span><span><strong>Not enough by {closes},</strong> it comes back by itself.</span></li>
+        <li><span className="dot-icon fuji"><Svg svg={JOIN[7]} /></span><span><strong>Not enough by {closes},</strong> it is released back to you; your pocket takes it in the next time you open Tsunagu.</span></li>
       </ol>
     </div>
   );

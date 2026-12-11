@@ -38,11 +38,15 @@ function chain(upTo: number, extra: { deposit?: boolean } = {}): CkbRpc {
 
 describe("following a force-closed channel's settlement on chain (ADR-35)", () => {
   it("is complete only after the last step, and counts what that step paid the owner", async () => {
-    expect(await settlementOf(chain(0), COMMITMENT, fixture.destination, null)).toEqual({ complete: false, arrived: 0n, steps: 0 });
+    expect(await settlementOf(chain(0), COMMITMENT, fixture.destination, null)).toEqual({ complete: false, arrived: 0n, steps: 0, paidBy: [] });
     // After the hub's own step a successor commitment cell is still live: the pocket's share,
     // reserve included, is still on chain and needs the recovering device's signature.
-    expect(await settlementOf(chain(1), COMMITMENT, fixture.destination, null)).toEqual({ complete: false, arrived: 0n, steps: 1 });
-    expect(await settlementOf(chain(2), COMMITMENT, fixture.destination, null)).toEqual({ complete: true, arrived: 50_494_998_543n, steps: 2 });
+    expect(await settlementOf(chain(1), COMMITMENT, fixture.destination, null)).toEqual({ complete: false, arrived: 0n, steps: 1, paidBy: [] });
+    const done = await settlementOf(chain(2), COMMITMENT, fixture.destination, null);
+    expect(done).toMatchObject({ complete: true, arrived: 50_494_998_543n, steps: 2 });
+    // The proof the screen links: exactly the settlement step that paid the owner.
+    expect(done.paidBy).toHaveLength(1);
+    expect(fixture.prefixTransactions.objects.map((o) => o.tx_hash.toLowerCase())).toContain(done.paidBy[0]);
   });
 
   it("counts only the settlement's own payments: the hub's share went elsewhere, a deposit is not counted", async () => {
@@ -53,14 +57,14 @@ describe("following a force-closed channel's settlement on chain (ADR-35)", () =
 
   it("a commitment that is not on chain yet is not complete", async () => {
     const empty: CkbRpc = async (method) => (method === "get_transactions" ? { objects: [], last_cursor: "0x" } : null);
-    expect(await settlementOf(empty, COMMITMENT, fixture.destination, null)).toEqual({ complete: false, arrived: 0n, steps: 0 });
+    expect(await settlementOf(empty, COMMITMENT, fixture.destination, null)).toEqual({ complete: false, arrived: 0n, steps: 0, paidBy: [] });
   });
 
   it("a mutual close (more than one output) settles at once", async () => {
     const close = { inputs: [{ previous_output: { tx_hash: "0xfunding", index: "0x0" } }], outputs: [
       { capacity: "0x2540be400", lock: fixture.destination, type: null }, { capacity: "0x2540be400", lock: HUB_PAYOUT, type: null }], outputs_data: ["0x", "0x"] };
     const rpc: CkbRpc = async (method) => (method === "get_transaction" ? { transaction: close, tx_status: { status: "committed" } } : { objects: [], last_cursor: "0x" });
-    expect(await settlementOf(rpc, "0xclose", fixture.destination, null)).toEqual({ complete: true, arrived: 10_000_000_000n, steps: 0 });
+    expect(await settlementOf(rpc, "0xclose", fixture.destination, null)).toEqual({ complete: true, arrived: 10_000_000_000n, steps: 0, paidBy: ["0xclose"] });
   });
 
   it("an unrelated transaction under the same lock prefix that spends nothing of the channel is ignored", async () => {
@@ -72,7 +76,7 @@ describe("following a force-closed channel's settlement on chain (ADR-35)", () =
       if (method === "get_transactions") return { ...(r as object), objects: [...(r as { objects: unknown[] }).objects, { tx_hash: "0xdecoy", io_type: "input", io_index: "0x0" }] };
       return r;
     };
-    expect(await settlementOf(rpc, COMMITMENT, fixture.destination, null)).toEqual({ complete: false, arrived: 0n, steps: 1 });
+    expect(await settlementOf(rpc, COMMITMENT, fixture.destination, null)).toEqual({ complete: false, arrived: 0n, steps: 1, paidBy: [] });
   });
 });
 

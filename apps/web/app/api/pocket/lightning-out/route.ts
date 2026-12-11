@@ -1,4 +1,4 @@
-import { and, count, eq, gt, inArray } from "drizzle-orm";
+import { and, count, desc, eq, gt, inArray, or } from "drizzle-orm";
 import { cchFee, cchNumber, formatAmount, grossForNet } from "@tsunagu/core";
 import { lightningPayouts } from "@tsunagu/db";
 import { CchError, cchSettings, getCchOrder, sendBtc } from "@/lib/cch";
@@ -16,6 +16,10 @@ const MAX_QUOTES_PER_WINDOW = 10;
 const QUOTE_WINDOW_MS = 10 * 60_000;
 /** The bridge's states for an order whose wBTC has reached it: her pocket paid, and the payout is still moving. */
 const UNDER_WAY = ["IncomingAccepted", "OutgoingInFlight"];
+/** How long a take-out quote can still be paid into: a quote older than this never starts. */
+const QUOTE_LIFETIME_MS = 24 * 60 * 60_000;
+/** The most rows read from the bridge per check: those under way plus the newest quotes. */
+const MAX_PAYOUTS_READ = 20;
 
 /**
  * Take-outs really under way: the bridge holds her wBTC and hasn't finished. A quote she only
@@ -23,8 +27,12 @@ const UNDER_WAY = ["IncomingAccepted", "OutgoingInFlight"];
  * are read fresh from the bridge first, since nothing else updates a take-out nobody is watching.
  */
 async function payoutsUnderWay(userId: string): Promise<number> {
+  // Bounded (audit 05, P2-10): rows under way, and quotes young enough that her pocket could still
+  // pay them; a quote older than a day can no longer start, so it is never read again.
   const rows = await db.select({ id: lightningPayouts.id, hash: lightningPayouts.paymentHash, status: lightningPayouts.cchStatus }).from(lightningPayouts)
-    .where(and(eq(lightningPayouts.userId, userId), inArray(lightningPayouts.cchStatus, ["Pending", ...UNDER_WAY])));
+    .where(and(eq(lightningPayouts.userId, userId), or(inArray(lightningPayouts.cchStatus, UNDER_WAY),
+      and(eq(lightningPayouts.cchStatus, "Pending"), gt(lightningPayouts.createdAt, new Date(Date.now() - QUOTE_LIFETIME_MS))))))
+    .orderBy(desc(lightningPayouts.createdAt)).limit(MAX_PAYOUTS_READ);
   let n = 0;
   for (const row of rows) {
     const order = await getCchOrder(row.hash).catch(() => null);

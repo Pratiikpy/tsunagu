@@ -119,22 +119,36 @@ export interface ClosedFacts {
   closedAt: string;
   /** Held money is still on its way back to the people who joined (not every hold is cancelled yet). */
   returning: boolean;
+  /**
+   * While it is on its way back: the latest moment every hold returns by itself, from the hub's own
+   * record of each hold (ADR-202); sooner as soon as the creator opens Tsunagu. Null when not known.
+   */
+  returnsBy: string | null;
+}
+
+/** The latest return-by time among an order's holds still on their way back (ADR-202), or null. */
+async function latestReturnBy(campaignId: string): Promise<string | null> {
+  const [r] = await db.select({ at: sql<string | null>`max(${paymentRequests.lockExpiresAt})` }).from(campaignParticipants)
+    .innerJoin(paymentRequests, eq(campaignParticipants.paymentRequestId, paymentRequests.id))
+    .where(and(eq(campaignParticipants.campaignId, campaignId), inArray(paymentRequests.status, ["held", "waiting"])));
+  return r?.at ? new Date(r.at).toISOString() : null;
 }
 
 export async function closedFacts(view: CampaignView): Promise<ClosedFacts> {
   const [c] = await db.select({ closedReason: campaigns.closedReason, confirmedAt: campaigns.confirmedAt, updatedAt: campaigns.updatedAt }).from(campaigns).where(eq(campaigns.id, view.id));
   if (view.status === "settling" || view.status === "partial" || view.status === "complete") {
-    return { reason: "filled", closedAt: (c?.confirmedAt ?? new Date(view.deadline)).toISOString(), returning: false };
+    return { reason: "filled", closedAt: (c?.confirmedAt ?? new Date(view.deadline)).toISOString(), returning: false, returnsBy: null };
   }
   const returning = view.status !== "refunded";
+  const returnsBy = returning ? await latestReturnBy(view.id) : null;
   if (c?.closedReason && c.closedReason !== "deadline") {
     // When it was closed: the reconciler's record of the move to closing, made by the close call itself.
     const [moved] = await db.select({ at: auditLog.createdAt }).from(auditLog)
       .where(and(eq(auditLog.subject, `campaign:${view.id}`), eq(auditLog.action, "campaign_status"), sql`${auditLog.after}->>'status' = 'closing'`))
       .orderBy(asc(auditLog.createdAt)).limit(1);
-    return { reason: "closed_early", closedAt: (moved?.at ?? c.updatedAt).toISOString(), returning };
+    return { reason: "closed_early", closedAt: (moved?.at ?? c.updatedAt).toISOString(), returning, returnsBy };
   }
-  return { reason: "unfilled", closedAt: view.deadline, returning };
+  return { reason: "unfilled", closedAt: view.deadline, returning, returnsBy };
 }
 
 /** The creator's other group orders and goals still taking joins, soonest to close first. */

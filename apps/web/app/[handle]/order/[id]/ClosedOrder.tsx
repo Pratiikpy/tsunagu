@@ -63,13 +63,17 @@ function CalendarDate({ iso }: { iso: string }) {
 export function ClosedOrder({ data, title, kind, creatorName, handle, outsider, isCreator, orderId }: Props) {
   const { facts } = data;
   const thing = kind === "goal" ? "goal" : "group order";
-  const back = facts.returning ? "is released back to them" : "went back";
+  // Giving held money back needs the creator's pocket to sign it; until then it waits, and it returns
+  // by itself only once each hold's lock time runs out (ADR-202). Never "went back" before it did.
+  const back = facts.returning
+    ? <>goes back as soon as {creatorName} opens Tsunagu, or by itself {facts.returnsBy ? <>by <LocalTime iso={facts.returnsBy} /> at the latest</> : "within a few days"}. Nobody can take it</>
+    : <>went back</>;
   const why = facts.reason === "filled"
     ? (kind === "goal" ? "It reached its goal" : "It filled")
     : facts.reason === "closed_early" ? `${creatorName} closed it early` : (kind === "goal" ? "It didn't reach its goal" : "It didn't fill");
   const note = facts.reason === "filled"
-    ? `Joined before it closed? ${why}, so everyone in it was charged together.`
-    : `Joined before it closed? ${why}, so everyone's money ${back}.`;
+    ? <>Joined before it closed? {why}, so everyone in it was charged together.</>
+    : <>Joined before it closed? {why}, so everyone&apos;s money {back}.</>;
   return (
     <>
       <Scene height={320} bg="#EFE8E1" patternArt="/art/f_expired-1.svg" art="/art/f_expired-2.svg"

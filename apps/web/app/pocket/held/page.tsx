@@ -47,12 +47,23 @@ export default async function HeldPage() {
         {held.map((h) => (
           <Link key={h.campaignId} href={`/${h.handle}/order/${h.campaignId}`} className="card press" style={{ textDecoration: "none", color: "var(--ink)", gap: 6 }} data-testid="held-item">
             <div className="kv"><strong style={{ textAlign: "left" }}>{h.title}</strong><span className="display">{formatAmount(BigInt(h.paid), h.assetId)}</span></div>
-            <span className="stamp" style={{ alignSelf: "flex-start" }}>{h.status === "held" ? "Held" : "On its way"}</span>
-            <span className="sub">{h.kind === "goal" ? `${h.joined} supporter${h.joined === 1 ? "" : "s"} · waits for the goal to be reached` : h.kind === "ask" ? "Waits for an answer" : `${h.joined} of ${h.target} joined · waits for ${h.target} people to join`}</span>
-            <span className="sub">Else released back <LocalTime iso={new Date(Date.parse(h.deadline)).toISOString()} /></span>
+            {h.closed ? (
+              <>
+                {/* Closed without going ahead: it goes back when the creator's pocket signs it, or at the hold's own lock time (ADR-202). */}
+                <span className="stamp" style={{ alignSelf: "flex-start" }} data-testid="held-returning">Coming back</span>
+                <span className="sub">{h.kind === "ask" ? "Not answered in time" : "Didn't go ahead"} · goes back as soon as {h.handle} opens Tsunagu</span>
+                <span className="sub" data-testid="held-returns-by">{h.returnsBy ? <>Or by itself by <LocalTime iso={h.returnsBy} /> at the latest</> : "Or by itself within a few days"}</span>
+              </>
+            ) : (
+              <>
+                <span className="stamp" style={{ alignSelf: "flex-start" }}>{h.status === "held" ? "Held" : "On its way"}</span>
+                <span className="sub">{h.kind === "goal" ? `${h.joined} supporter${h.joined === 1 ? "" : "s"} · waits for the goal to be reached` : h.kind === "ask" ? "Waits for an answer" : `${h.joined} of ${h.target} joined · waits for ${h.target} people to join`}</span>
+                <span className="sub">If not, it goes back after <LocalTime iso={new Date(Date.parse(h.deadline)).toISOString()} />, once {h.handle} opens Tsunagu or a few days later by itself</span>
+              </>
+            )}
           </Link>
         ))}
-        <p className="hint">Every deadline is at most {MAX_HOLD_DAYS} days away. Money not used by its deadline is released back to whoever paid.</p>
+        <p className="hint">Every deadline is at most {MAX_HOLD_DAYS} days away. Money not used by its deadline goes back to whoever paid: as soon as the creator opens Tsunagu, or by itself a few days later. Nobody can take it.</p>
       </main>
     </div>
   );

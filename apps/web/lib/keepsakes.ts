@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { ccc } from "@ckb-ccc/core";
 import { spore } from "@ckb-ccc/spore";
 import { packRawSporeData } from "@ckb-ccc/spore/advanced";
-import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, lte, or } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import {
   assetOf, encodeKeepsakeContent, keepsakeCapacity, keepsakeProportionate, paidInShannons, keepsakeChallengeMessage, keepsakeChallengeProblem, keepsakeItemDescriptor,
   KEEPSAKE_CHALLENGE_TTL_MS, KEEPSAKE_CONTENT_TYPE, nextPeriodEnd, sha256Hex, shopConfigFromJson, unlockConfigFromJson, type KeepsakeKind,

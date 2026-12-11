@@ -13,7 +13,7 @@ import { MAX_OPEN_HOLDS_PER_CREATOR } from "@tsunagu/core";
 import { blocks, campaigns, hashPool, invoices, memberships, paymentRequests, pockets, receipts, schema, splitPayouts, users } from "@tsunagu/db";
 import { HubError, type Gateway } from "@tsunagu/gateway";
 import {
-  assertHoldRoom, createCharges, createPayments, HoldLimitError, reconcileBackoffMs, recordInstantCharge, retryOnRetiredSlot, SlotRetiredError, subjectOf, tokenCipher,
+  assertHoldRoom, assertPayerCap, ChargeLimitError, ChargeRateError, createCharges, MAX_REQUESTS_PER_PAYER_PER_MINUTE, createPayments, HoldLimitError, reconcileBackoffMs, recordInstantCharge, retryOnRetiredSlot, SlotRetiredError, subjectOf, tokenCipher,
 } from "../src/index.js";
 
 const ADMIN = process.env.DATABASE_URL ?? "postgres://tsunagu:tsunagu-dev-only@127.0.0.1:55432/tsunagu";
@@ -352,5 +352,26 @@ describe("a confirm that races the deadline never signs for a closing order (P1-
     const s = await payments.beginSettlement(id);
     await payments.undoSettlement(id, s.confirmedAt!);
     expect(await orderRow(id)).toMatchObject({ status: "filled", confirmedAt: null });
+  });
+});
+
+describe("one payer can start only so many payments a minute (audit 05, P3-3)", () => {
+  test("past MAX_REQUESTS_PER_PAYER_PER_MINUTE the next is refused with nothing claimed, whatever finished meanwhile", async () => {
+    const payer = await person("rate_payer");
+    const creatorHashes: string[] = [];
+    // Payments created in the last minute that already finished still count toward the rate.
+    for (let i = 0; i < MAX_REQUESTS_PER_PAYER_PER_MINUTE; i++) {
+      const h = hash();
+      creatorHashes.push(h);
+      await db.insert(paymentRequests).values({
+        payeeUserId: payer.id, payerUserId: payer.id, purpose: "tip", paymentHash: h, invoiceAddress: "fibd1", assetId: "ckb", assetAmount: 1n,
+        kind: "instant", status: "paid", expiresAt: new Date(Date.now() + 3_600_000), platformFee: 0n, idempotencyKey: `rate-${h}`,
+      });
+    }
+    await expect(db.transaction((tx) => assertPayerCap(tx, payer.id))).rejects.toBeInstanceOf(ChargeRateError);
+    await expect(db.transaction((tx) => assertPayerCap(tx, payer.id))).rejects.toBeInstanceOf(ChargeLimitError);
+    // A minute later the rate has room again.
+    await db.update(paymentRequests).set({ createdAt: new Date(Date.now() - 61_000) }).where(eq(paymentRequests.payerUserId, payer.id));
+    await expect(db.transaction((tx) => assertPayerCap(tx, payer.id))).resolves.toBeUndefined();
   });
 });

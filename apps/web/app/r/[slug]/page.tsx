@@ -139,7 +139,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
         <Svg svg={RECEIPT[5]} />
       </article>
       {refund && refundRole && (refundRole === "creator" || refund.state !== "none") && (
-        <section className="receipt-refund" aria-label="Refund" style={{ display: "grid", gap: 8, padding: "0 16px" }}>
+        <section className="receipt-refund" aria-label="Refund" style={{ display: "grid", gap: 8, margin: "0 30px", position: "relative" }}>
           <RefundPanel view={refund} role={refundRole} {...(refundRole === "creator" ? { settings: pocketSettings, rpId: rp.id } : {})} />
         </section>
       )}

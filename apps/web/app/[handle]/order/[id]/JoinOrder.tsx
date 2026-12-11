@@ -302,10 +302,11 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, isCreator, 
         {view.description && <p className="hint" style={{ textAlign: "left" }}>{view.description}</p>}
         {!full && <JoinQuestions ask={joinAsk} left={left} quantity={units} setQuantity={setQuantity} option={option} setOption={setOption} contact={contact} setContact={setContact} />}
         {!full && howMoney}
-        {!full && <HoldCovers creatorName={view.creatorName} closes={closes} record={record} />}
         {payingFrom}
         {feedback}
         {action}
+        {/* Under the button so it stays on screen on a phone; read before the pocket asks to pay. */}
+        {!full && <HoldCovers creatorName={view.creatorName} closes={closes} record={record} />}
         {full
           ? <Link href={pageHref} className="btn second">See {view.creatorName}&apos;s page</Link>
           : <p className="hint" data-testid="join-total">Total {units} × {fmt(minShare)} = {fmt(price)}. {view.creatorName} is paid only if all {view.target} places are taken.</p>}

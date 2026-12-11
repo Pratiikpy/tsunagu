@@ -92,12 +92,11 @@ export function ShopEditor({ asset: initialAsset, rusdAvailable, assetLocked = n
         {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} lockedReason={assetLocked} legend="Buyers pay in" />}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
         {pu.select}
-          {hasVariants
-            ? <p className="hint" style={{ alignSelf: "end", margin: 0 }}>Each choice has its own price, below.</p>
-            : <label className="form-field"><span>Price ({pu.label})</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>}
+          {!hasVariants && <label className="form-field"><span>Price ({pu.label})</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>}
           {!hasVariants && pu.today(price) && <p className="hint">{pu.today(price)}</p>}
           <label className="form-field"><span>Most per order</span><input inputMode="numeric" value={maxPerOrder} onChange={(e) => setMaxPerOrder(e.target.value)} max={SHOP_MAX_PER_ORDER} /></label>
         </div>
+        {hasVariants && <p className="hint" style={{ margin: 0 }}>Each choice has its own price, below.</p>}
         <fieldset className="form-field" style={{ gap: 8 }} data-testid="shop-variants">
           <legend>Choices (optional)</legend>
           <p className="hint" style={{ margin: 0 }}>Sizes, colours or versions. Each has its own price and stock, and buyers pick one.</p>

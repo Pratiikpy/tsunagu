@@ -1,7 +1,7 @@
 "use client";
 
 import { SceneImg, tileVar } from "../../../_ui/SceneArt";
-import { amountInputProblem, ASSET_INFO, formatAmount, MAX_HOLD_DAYS, formatCkb, parseJoinSetup, platformFee, validateGroupOrderDraft, wholeNumberProblem, type AssetId } from "@tsunagu/core";
+import { formatLocalMinor, formatLocalMoney, parseLocal, amountInputProblem, ASSET_INFO, formatAmount, MAX_HOLD_DAYS, formatCkb, parseJoinSetup, platformFee, validateGroupOrderDraft, wholeNumberProblem, type AssetId } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -50,6 +50,9 @@ export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpI
   const typed = (pu.unit === "ckb" ? amountInputProblem(price) : ckb(price) === null ? pu.problem : null) ?? wholeNumberProblem(target) ?? ("error" in joinCheck ? joinCheck.error : null);
   const check = typed ? { ok: false as const, reason: typed } : validateGroupOrderDraft({ title, description, unitPrice, target: Number.isFinite(people) ? people : 0, deadlineMs }, Date.now(), sym);
   const total = Number.isFinite(people) && unitPrice > 0n ? unitPrice * BigInt(people) : 0n;
+  const ownMinor = (() => { try { return pu.unit === "ckb" ? null : parseLocal(price, pu.unit); } catch { return null; } })();
+  const own = (m: bigint) => formatLocalMoney(Number(formatLocalMinor(m, pu.unit)), pu.unit, "en-GB");
+  const ownTotal = ownMinor !== null && total > 0n ? `${people} × ${own(ownMinor)} = ${own(ownMinor * BigInt(people))}` : null;
   const youGet = total > 0n ? platformFee(total, settings.platformFeeBasisPoints).payeeAmount : 0n;
   const closes = <LocalTime iso={new Date(Math.floor(deadlineMs / 60_000) * 60_000).toISOString()} style="weekdayDateTime" />;
 
@@ -116,7 +119,9 @@ export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpI
         </fieldset>
         <div className="card" style={{ gap: 6 }}>
           <span className="sub">If it fills, you get</span>
-          <strong className="display" style={{ fontSize: 20 }} data-testid="order-total">{total > 0n ? `${people} × ${formatCkb(unitPrice)} = ${fmt(total)}` : "—"}</strong>
+          {/* Priced in her own money, the sum leads in it; the asset amount follows, as it will be fixed. */}
+          {ownTotal && <strong className="display" style={{ fontSize: 20 }} data-testid="order-total-own">{ownTotal}</strong>}
+          <strong className={ownTotal ? undefined : "display"} style={{ fontSize: ownTotal ? 14 : 20 }} data-testid="order-total">{total > 0n ? `${people} × ${formatCkb(unitPrice)} = ${fmt(total)}` : "—"}</strong>
           {total > 0n && <span className="sub" data-testid="order-total-local"><LocalPrice shannons={total} asset={asset} suffix=" today" /></span>}
           {youGet > 0n && <span className="sub">{fmt(youGet)} after the {settings.platformFeeBasisPoints / 100}% fee · closes {closes}</span>}
         </div>

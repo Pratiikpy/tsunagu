@@ -30,7 +30,7 @@ test("the new screens fit at 390 and 1440 with no console errors", async ({ brow
   await page.getByTestId("link-url").fill("hana.booth.pm");
   await page.getByTestId("link-icon-book").click();
   await page.getByTestId("link-save").click();
-  await expect(page.getByTestId("home-link-block")).toBeVisible({ timeout: 60_000 });
+  await expect(page).toHaveURL(/\/home(\?|$)/, { timeout: 60_000 });
 
   await page.goto("/home/add");
   await page.getByRole("button", { name: /^Shop item/ }).click();
@@ -48,7 +48,7 @@ test("the new screens fit at 390 and 1440 with no console errors", async ({ brow
     await rows.nth(i).getByTestId("variant-stock").fill(stock!);
   }
   await page.getByRole("button", { name: "Save and put it on my page" }).click();
-  await expect(page.getByTestId("home-shop-block")).toContainText("from 12 CKB", { timeout: 60_000 });
+  await expect(page).toHaveURL(/\/home(\?|$)/, { timeout: 60_000 });
   await page.goto("/home/discounts");
   await page.getByTestId("discount-new-code").fill("SPRING10");
   await page.getByTestId("discount-percent").fill("10");

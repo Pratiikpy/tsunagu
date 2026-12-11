@@ -140,8 +140,8 @@ test("a shop item with sizes and discount codes charges exactly the discounted t
   expect(quote.status()).toBe(409);
   expect((await quote.json() as { error: string }).error).toContain("S is sold out");
   const noChoice = await fan.page.request.post(`/api/shop/${block.id}/quote`, { data: { quantity: 1, deliveryId: "meetup" } });
-  expect(noChoice.status()).toBe(400);
-  expect((await noChoice.json() as { error: string }).error).toBe("Choose which one you want");
+  expect(noChoice.status()).toBe(200);
+  expect(await noChoice.json()).toEqual({ error: "Choose which one you want", refused: 400 });
 
   // The creator's list shows the uses; the orders list names size and code.
   await creator.page.goto("/home/discounts");

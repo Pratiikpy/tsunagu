@@ -245,7 +245,7 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
             {!paid && <li><span className="dot-icon yuzu"><Svg svg={FILE_SMALL} /></span>{fileName}</li>}
           </ul>
         )}
-        {paid && (receipt ?? paidReceipt ?? lnPurchase?.receipt) && <Link href={`/r/${receipt ?? paidReceipt ?? lnPurchase?.receipt}`} className="btn second plain" data-testid="unlock-receipt">See your receipt, and keep it on chain</Link>}
+        {paid && (receipt ?? paidReceipt ?? lnPurchase?.receipt) && <Link href={`/r/${receipt ?? paidReceipt ?? lnPurchase?.receipt}`} className="btn second plain" data-testid="unlock-receipt">See your receipt</Link>}
         {withLightning && !opened && (
           <LightningCheckout name={name} what={`${title} (unlock)`} request={{ kind: "unlock", blockId }} onBack={() => setWithLightning(false)} onPaid={(v) => { void onLightningPaid(v); }} />
         )}

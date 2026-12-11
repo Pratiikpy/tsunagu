@@ -7,7 +7,7 @@ import { spore } from "@ckb-ccc/spore";
 import { packRawSporeData } from "@ckb-ccc/spore/advanced";
 import { and, asc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import {
-  assetOf, encodeKeepsakeContent, keepsakeCapacity, keepsakeChallengeMessage, keepsakeChallengeProblem, keepsakeItemDescriptor,
+  assetOf, encodeKeepsakeContent, keepsakeCapacity, keepsakeProportionate, paidInShannons, keepsakeChallengeMessage, keepsakeChallengeProblem, keepsakeItemDescriptor,
   KEEPSAKE_CHALLENGE_TTL_MS, KEEPSAKE_CONTENT_TYPE, nextPeriodEnd, sha256Hex, shopConfigFromJson, unlockConfigFromJson, type KeepsakeKind,
 } from "@tsunagu/core";
 import { blocks, hashPool, keepsakeChallenges, keepsakeClusters, keepsakeEvents, keepsakes, mediaAssets, paymentRequests, receipts, shopOrders, users } from "@tsunagu/db";
@@ -16,6 +16,7 @@ import {
   publicScripts, scriptJson, sporeInfo, type ChainScriptInfo, type KeepsakeChainConfig,
 } from "./keepsake-chain";
 import { db, decryptToken, encryptToken, gateway, log, payments, pocketSettings } from "./server";
+import { currentRates } from "./rates";
 
 /**
  * Owned receipts (PLAN 10.4), the server's side: the issuer key that owns every creator's cluster,
@@ -289,6 +290,14 @@ async function receiptBySlug(slug: string): Promise<(ReceiptRow & { req: typeof 
   return req ? { ...(r as ReceiptRow), req } : null;
 }
 
+/** Does a keepsake locking `lock` shannons stay in proportion to what this payment cost (ADR-174)? */
+async function proportionate(req: typeof paymentRequests.$inferSelect, lock: bigint): Promise<boolean> {
+  const asset = assetOf(req.assetId);
+  const rates = asset === "ckb" ? null : await currentRates().catch(() => null);
+  const paid = paidInShannons(req.assetAmount + req.platformFee, asset, { usdPerCkb: rates?.perCkb.usd ?? null, usdPerBtc: rates?.perBtc?.usd ?? null });
+  return keepsakeProportionate(lock, paid);
+}
+
 /** Which kind of keepsake a paid request can become, or null: never a tip or anything else. */
 async function keepsakeKindOf(req: typeof paymentRequests.$inferSelect): Promise<KeepsakeKind | null> {
   if (!req.blockId) return null;
@@ -406,10 +415,13 @@ export async function keepsakeView(slug: string, viewerId: string | null): Promi
   const shown = fresh && !(fresh.row.status === "preparing" || fresh.row.status === "failed") ? fresh : null;
   const client = serverClient(cfg);
   const contentBytes = kind === "unlock" ? 89 : kind === "membership" ? 93 : 99;
+  const estimate = keepsakeCapacity(20, contentBytes);
+  const viewersPaid = viewerId !== null && viewerId === r.req.payerUserId && r.req.status === "paid";
   return {
     enabled: true, kind, chain: cfg.chain,
-    canKeep: viewerId !== null && viewerId === r.req.payerUserId && r.req.status === "paid" && !shown,
-    estimate: keepsakeCapacity(20, contentBytes).toString(),
+    // Offered only where its lock is in proportion to the price (ADR-174).
+    canKeep: viewersPaid && !shown && await proportionate(r.req, estimate),
+    estimate: estimate.toString(),
     keepsake: shown ? {
       id: shown.row.id, status: shown.row.status as NonNullable<KeepsakeView["keepsake"]>["status"], sporeId: shown.row.sporeId, mintTxHash: shown.row.mintTxHash,
       capacity: shown.row.capacity.toString(), lastTxHash: shown.row.lastTxHash, lastAction: shown.row.lastAction, lastTxStatus: shown.lastTxStatus,
@@ -447,6 +459,11 @@ export async function prepareMint(slug: string, userId: string, buyerLockLike: u
   try { buyerLock = ccc.Script.from(buyerLockLike as ccc.ScriptLike); } catch { throw new KeepsakeError(400, "That wallet address isn't a CKB lock."); }
   if (ccc.bytesFrom(buyerLock.args).length > 64) throw new KeepsakeError(400, "That wallet's lock is too large to keep a receipt under.");
   const r = await ownedPaidReceipt(slug, userId);
+  // Refused before anything touches the chain (the creator's collection included) when even the
+  // smallest keepsake would lock more than the purchase cost; checked again below at its exact size.
+  if (!(await proportionate(r.req, keepsakeCapacity(ccc.bytesFrom(buyerLock.args).length, 89)))) {
+    throw new KeepsakeError(400, "This keepsake would lock more CKB than the purchase cost, so it isn't offered for it.");
+  }
   const [existing] = await db.select().from(keepsakes).where(eq(keepsakes.paymentRequestId, r.req.id));
   if (existing && existing.status !== "preparing" && existing.status !== "failed") {
     const fresh = await refresh(cfg, existing);
@@ -469,6 +486,7 @@ export async function prepareMint(slug: string, userId: string, buyerLockLike: u
   });
   const secretCiphertext = r.kind === "unlock" ? encryptToken(await unlockSecret(r.req)) : null;
   const capacity = keepsakeCapacity(ccc.bytesFrom(buyerLock.args).length, content.length);
+  if (!(await proportionate(r.req, capacity))) throw new KeepsakeError(400, "This keepsake would lock more CKB than the purchase cost, so it isn't offered for it.");
 
   const proxy = await reserveProxy(cfg);
   if (!proxy) return null;

@@ -38,7 +38,7 @@ export function OrderPane({ order, split }: { order: CampaignView; split: Array<
       <div className="pane-note">
         <span className="pane-note-icon"><Svg svg={DB[27]} /></span>
         <div><strong>{goal ? "Everyone's money goes back if it isn't reached" : "Everyone's money goes back if it doesn't fill"}</strong>
-          <span>Always on. {goal ? "If the goal isn't reached by the close" : `If ${order.target} haven't joined by the close`}, your pocket gives everyone their money back the next time you open Tsunagu; if you don&apos;t, it goes back by itself a few days later.</span></div>
+          <span>Always on. {goal ? "If the goal isn't reached by the close" : `If ${order.target} haven't joined by the close`}, your pocket gives everyone their money back the next time you open Tsunagu; if you don&apos;t, it is released a few days later when the holds end.</span></div>
       </div>
       {split.length > 0 && (
         <div className="form-field">

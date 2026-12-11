@@ -3,6 +3,9 @@ import { asks, blocks, campaigns, invoices, memberships, messages, notificationL
 import { aliasedTable, and, between, eq, gt, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { generateRequestDetails } from "web-push";
+import { fanDue, recordActivity, type FanKind } from "./fan.js";
+
+export * from "./fan.js";
 
 /** Consecutive failed sends after which a push subscription is dropped. */
 export const MAX_PUSH_FAILURES = 10;
@@ -29,7 +32,7 @@ export interface PushMessage {
 }
 
 export type NotificationKind = "payment.waiting" | "payment.expiring" | "sale.new" | "request.new" | "request.closing" | "request.delivered" | "membership.renew"
-  | "order.filled" | "order.closing" | "supporters.daily" | "test";
+  | "order.filled" | "order.closing" | "supporters.daily" | FanKind | "test";
 
 export interface Due {
   readonly userId: string;
@@ -137,6 +140,7 @@ function waitingWhat(w: { purpose: string; kind: string; title: string | null; a
     case "goal": return `held ${sent} for ${w.title ?? "your goal"}`;
     case "ask": return `held ${sent} for ${w.askKind === "commission" ? "a commission" : w.askKind === "booking" ? "a booking" : "a question"}`;
     case "tip": return `sent you a ${sent} treat`;
+    case "refund": return `is refunding you ${sent}`;
     default: return w.kind === "hold" ? `held ${sent} for ${w.title ?? "you"}` : `sent you ${sent}`;
   }
 }
@@ -301,6 +305,8 @@ export async function dueNotifications(db: Db, now: Date): Promise<Due[]> {
       message: { title: `${s.n} ${s.n === 1 ? "supporter" : "supporters"} left you a note yesterday`, body: "See them on your thank-you wall.", url: s.handle ? `/${s.handle}/wall` : "/home/supporters", tag: "supporters" },
     });
   }
+  // What happened to the money of people who paid (ADR-164).
+  out.push(...(await fanDue(db, now, since)));
   return out;
 }
 
@@ -402,6 +408,8 @@ export interface RunSummary {
  */
 export async function runNotifications(db: Db, send: Sender, now = new Date(), onError?: (error: unknown) => void): Promise<RunSummary> {
   const due = await dueNotifications(db, now);
+  // Every due notification is also kept in the person's activity list, sent or not (ADR-164).
+  await recordActivity(db, due).catch((e: unknown) => onError?.(e));
   // Each person's preferences decide: send now, hold for quiet hours (a later run), or not at all.
   const ids = [...new Set(due.map((d) => d.userId))];
   const prefRows = ids.length ? await db.select({ id: users.id, prefs: users.notifyPrefs }).from(users).where(inArray(users.id, ids)) : [];

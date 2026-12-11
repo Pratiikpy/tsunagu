@@ -136,6 +136,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
       <img src="/art/boardv3receipt-1.svg" alt="" className="receipt-art" />
       <div className="receipt-actions">
         <ShareButton name={`Receipt for ${payeeName}`} icon={RECEIPT[6]} label="Share receipt" wide />
+        {viewer && viewer.handle !== r.payeeHandle && <Link href="/purchases" className="btn second" data-testid="receipt-purchases">My purchases</Link>}
         <Link href={`/${r.payeeHandle}`} className="btn second">Done</Link>
       </div>
     </div>

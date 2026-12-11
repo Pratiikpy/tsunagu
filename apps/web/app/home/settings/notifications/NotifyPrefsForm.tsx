@@ -12,7 +12,7 @@ const ROWS: Array<{ group: NotifyGroup; title: string; sub: string }> = [
   { group: "deadlines", title: "Deadlines", sub: "A day before an order, goal or request closes" },
   { group: "requests", title: "New paid questions and requests", sub: "So you can answer in time" },
   { group: "supporters", title: "New supporters", sub: "One summary a day" },
-  { group: "yours", title: "Things you paid for", sub: "Answers delivered and renewals to approve" },
+  { group: "yours", title: "Things you paid for", sub: "Orders you joined filling or giving your money back, answers and declines, parcels sent, club months, refunds" },
 ];
 
 /**

@@ -655,10 +655,12 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
     const live = await db.select({ id: campaigns.id, status: campaigns.status }).from(campaigns)
       .where(inArray(campaigns.status, ["open", "filled", "settling", "partial", "closing"]));
     let moved = 0;
-    for (const c of live) {
+    // A few orders at a time, as request.reconcile does (audit 05, scale): one slow order's hub reads
+    // no longer hold up every other order behind it.
+    await inParallel(live, RECONCILE_CONCURRENCY, async (c) => {
       const next = await reconcileCampaign(c.id).catch((e: unknown) => { log("campaign_reconcile_failed", { id: c.id, error: String(e) }); return c.status; });
       if (next !== c.status) moved++;
-    }
+    });
     return { checked: live.length, moved };
   }
 

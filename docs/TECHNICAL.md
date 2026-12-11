@@ -1,213 +1,197 @@
 # Tsunagu: technical breakdown
 
-Tsunagu is one personal link that takes every kind of payment a creator or a small community
-needs, each settled over [Fiber](https://www.fiber.world/) directly between the payer's and the
-payee's own channels. This document explains how it is built, where Fiber does the work, what the
-security model is and what it does not cover, and what has been proven, with the evidence.
+How Tsunagu is built, where Fiber does the work and why the product needs it, what the trust and
+security model is and what it does not cover, and what has been proven. Decisions are cited as
+ADR-n ([DECISIONS.md](DECISIONS.md)); the threat model is [SECURITY.md](SECURITY.md); proof a reader can check is in [evidence/](evidence/); every
+unproven claim is in [NOT-VERIFIED.md](NOT-VERIFIED.md).
 
 ## 1. Architecture
 
+```mermaid
+flowchart LR
+  subgraph Device["Each person's browser"]
+    UI["Next.js pages"]
+    PK["Pocket: fiber-lsp-sdk (Rust) as WebAssembly<br/>keys in IndexedDB, opened by a passkey"]
+    W["CKB wallet (CCC: JoyID and others)<br/>signs the funding of a pocket"]
+  end
+  subgraph Server["Tsunagu's server"]
+    API["Next.js API: payment requests, hash pool,<br/>receipts, tenant-call relay, chain-read proxy"]
+    WK["Worker: reconcile, sleep idle pockets,<br/>deadlines, sweeps, notifications"]
+    OR["Oracle: signs 'order X filled'"]
+    DB[("PostgreSQL")]
+  end
+  subgraph Fiber["Fiber and CKB"]
+    HUB["Tsunagu's hub: fnn v0.11.0-rc2<br/>hosted LSP, one tenant per pocket,<br/>watchtower"]
+    CCH["Cross-Chain Hub + LND<br/>(Lightning; dev chain only)"]
+    NET["Other Fiber nodes<br/>(e.g. public node bottle)"]
+    CKB[("CKB chain")]
+  end
+  APP["An app or AI agent<br/>with its own Fiber node"]
+  UI --> API
+  PK -- "signatures, via the relay" --> API
+  API -- "operator and tenant RPC" --> HUB
+  WK --> HUB
+  API --> DB
+  WK --> DB
+  API --> OR
+  PK -. "chain reads, cross-checked<br/>with a public CKB node" .-> CKB
+  W --> CKB
+  HUB --- CKB
+  HUB --- NET
+  CCH --- HUB
+  APP -- "HTTP 402, then send_payment" --> NET
 ```
- Browser (fan or creator)                         Tsunagu servers                     Fiber / CKB
- ┌───────────────────────────────┐   HTTPS   ┌──────────────────────────┐   RPC   ┌──────────────────┐
- │ Next.js pages                 │──────────▶│ Next.js API (app server) │────────▶│ Hub: fnn 0.11.0  │
- │ Pocket: fiber-lsp-sdk (Rust)  │           │  - payment requests      │         │ with hosted LSP  │
- │  compiled to WASM, keys in    │           │  - hash pool, receipts   │         │ (one tenant per  │
- │  IndexedDB, opened by passkey │           │  - chain reads (allowlist│         │  pocket)         │
- │ Wallet: CCC (JoyID) for the   │           │ Worker: reconcile, sleep │         └────────┬─────────┘
- │  one-time funding signature   │           │  idle tenants, push      │                  │
- └───────────────────────────────┘           │ Oracle: signs "filled"   │           CKB (testnet)
-                                             │ PostgreSQL               │
-                                             └──────────────────────────┘
-```
 
-- **The pocket** is the payer's and the payee's own channel signer. It is `fiber-lsp-sdk` from the
-  Fiber v0.11.0-rc2 tag, compiled to WebAssembly (2.6 MB) and run in the browser. Its keys live in
-  IndexedDB; a recovery kit is encrypted under a passkey PRF key before any channel signature leaves
-  the device, so a lost device can settle the channel on chain to the person's own address.
-- **The hub** is a Fiber node running the hosted LSP service. Each pocket is a tenant with a private
-  channel to it. The hub routes payments between pockets and charges Tsunagu's 1% as its routing fee.
-- **The app server** never holds keys or payment secrets. It creates payment requests, keeps
-  receipts and pages, and proxies the pocket's tenant calls with the tenant's own token.
-- **The worker** reconciles every request and order against the hub, puts idle tenants to sleep,
-  and sends Web Push notifications.
-- **The oracle** is a separate binary holding one key. It signs exactly one statement per order:
-  "order X reached its target by its deadline".
+- **The pocket** is each person's own channel signer: `fiber-lsp-sdk` from the Fiber v0.11.0-rc2
+  tag, modified (NOTICE.md) and compiled to WebAssembly (2.6 MB). Its keys live in the browser's
+  IndexedDB. Before any channel signature leaves the device it saves a recovery kit, encrypted
+  under a passkey PRF key, so a lost phone can still settle the channel on chain to the owner's
+  address. The browser checks the pocket's JavaScript and WebAssembly against SHA-256 hashes pinned
+  in the app bundle before running them.
+- **The hub** is a Fiber node running the hosted LSP service. Each pocket is a tenant with private
+  channels to it: one CKB channel, and one per token (RUSD, wBTC) when used (ADR-96). The hub routes
+  payments between pockets, and between pockets and the rest of the Fiber network.
+- **The server** creates payment requests, keeps receipts and pages, relays a pocket's tenant calls
+  with the pocket's own token, and proxies the pocket's read-only chain reads. It holds no channel
+  keys. It does learn each payment's secret once that payment completes (§4).
+- **The worker** reconciles every request and order against the hub, puts idle pockets to sleep,
+  moves orders past their deadline, records when held money will come back (ADR-202), runs sweeps
+  (keepsake mints, Lightning orders, liquidity, payment slots; ADR-203) and sends notifications.
+- **The oracle** is a separate binary holding one key. It signs one statement per order: "order X
+  reached its target by its deadline".
 
-## 2. Where Fiber does the work
+## 2. Where Fiber does the work, and why the product needs it
 
-| Feature | Fiber mechanism |
-|---|---|
-| Treats, shop items, unlocks, invoices, memberships, chapters, settle-up, split payouts | Instant payments: `new_invoice` on the payee's tenant with a hash from the payee pocket's pool, paid with `send_payment`, settled by the payee's pocket |
-| Group orders, goals, questions, commissions, bookings | Hold invoices with the payer's hash (provable holds, §3): held in the channel, settled by the creator only with the oracle's signature, or cancelled to refund |
-| Pay per chapter, unlocks, commissions | The payment's secret derives the key that decrypts the content (the official encrypted-data pattern), so paying is what opens it |
-| Apps and AI agents | HTTP 402: the endpoint answers with an invoice; a retry with the preimage gets the result (L402 pattern) |
-| Always-open sellers | A helper pocket (a second tenant) on a computer left on receives while the phone is away. A pocket counts as present while it talks to the hub (25 s window) and reports itself away the moment its page is hidden, closed or left, so a sale is never sent to a phone that has just gone |
-| Opening a pocket | `open_channel_with_external_funding`: the hub builds the funding transaction from the person's own wallet cells; the wallet signs only the witnesses. At least 200 CKB: Fiber sets 100 CKB aside for the closing cell (99 CKB occupied with the 58-byte commitment-lock args, plus 1 CKB shutdown fee) and the hub auto-accepts only openings that bring 100 CKB after that (`open_channel_auto_accept_min_ckb_funding_amount`). Smaller openings are refused by the app and its API before the hub sees them (`MIN_POCKET_FUNDING_SHANNONS`) |
-| RUSD | A second channel per pocket in the xUDT token (`funding_udt_type_script`), beside the CKB channel. Invoices carry `udt_type_script`. Fiber auto-accepts a token channel with nothing on the hub's side, so the hub's RUSD whitelist entry has no auto-accept amount and the app accepts each opening with `accept_channel`, putting `HUB_POCKET_TOKEN_CONTRIBUTION` of the hub's own tokens on the pocket's receiving side (ADR-24) |
+| Product feature | Fiber mechanism | Why Fiber, not a ledger or a card |
+|---|---|---|
+| **Money that waits**: group orders, goals, questions, commissions, bookings | **Hold invoices** with the payer's own hash (provable holds, §3). The payer's money is locked in the payer's channel, released to the creator only with the oracle's signature, or cancelled back to the payer | A payment that is locked but not sent, and released or returned by a condition, is what an HTLC is. Without it, "nobody's charged until the order fills" needs an escrow account someone holds |
+| **Pockets for people who never ran a node** | **Hosted LSP tenants with external signing**: the hub runs each pocket's channel runtime, the browser holds the keys and signs every commitment | The pocket can receive while its owner is away (the hub buffers the payment, ADR-157) without Tsunagu ever holding a key that can spend it |
+| **Instant payments**: treats, shop, unlocks, invoices, memberships, chapters, settle-up, split payouts, refunds | `new_invoice` on the payee's tenant with a hash from the payee pocket's pool, paid with `send_payment`, settled by the payee's pocket | A few seconds from tap to paid (3 to 6 s on the dev chain), at a 1% routing fee, for amounts too small for an on-chain transaction |
+| **Payments between pockets and to outside nodes** | **Trampoline routing through the hub** (`trampoline_hops: [hub]`; pockets are private, so invoices carry the hub as their route hint) | Pockets need no channel graph of their own. Payments from outside nodes reach a pocket across the public network (evidence/public-network.md) |
+| **Tsunagu's 1% fee** | The payer's routing budget (`max_fee_amount`, `max_fee_rate`), which Tsunagu's hub collects as its trampoline fee | The fee is paid inside the payment, not by a separate charge; an app's quote names both values so it never pays more than the price |
+| **RUSD and Bitcoin** | **UDT channels**: a second channel per pocket in the token (`funding_udt_type_script`), invoices with `udt_type_script`. The app accepts each token opening with `accept_channel`, putting the hub's own tokens on the receiving side (ADR-24) | A dollar price and a Bitcoin balance in the same pocket, on the same rails |
+| **Pay with Bitcoin Lightning** | Fiber's **Cross-Chain Hub (CCH)** swaps a BOLT11 payment into a wBTC payment to the pocket (sha256 pool hashes, ADR-93); take-out pays a Lightning invoice through the CCH | A fan with only a Lightning wallet can pay; either the creator is paid or the fan's wallet keeps the money. Dev chain and regtest only today (ADR-104) |
+| **Opening a pocket** | `open_channel_with_external_funding`: the hub builds the funding transaction from the person's own wallet cells and the wallet signs only the witnesses. At least 200 CKB: Fiber sets 100 CKB aside for the closing cell | The money comes from the person's wallet straight into their own channel; Tsunagu never receives it |
+| **Taking money out; a closed pocket** | Cooperative `shutdown_channel` to the person's own lock. After a hub **force close**, the pocket answers the hub's watchtower with its own settlement signature, to the exit script recorded at opening (ADR-152) | The money goes back on chain to the address it came from, with the transaction shown |
+| **Apps and AI agents** | HTTP 402: the endpoint answers with a Fiber invoice; a retry with the preimage gets the answer (L402 pattern) | Pay per request with no account and no API key |
+| **Unlocks, chapters, commission files** | The payment's secret derives the key that decrypts the content (Fiber's encrypted-data pattern), so paying is what opens it | No separate entitlement server to trust for the key |
 
 ## 3. Money that waits: provable holds
 
-A group order must charge fans only if it fills, and refund them otherwise without anyone having to
-ask, without any single party able to release the money early. Tsunagu builds Fiber's documented "provable
-condition" pattern:
+A group order must charge people only if it fills, and release their money otherwise, with no single
+party able to take it early. Tsunagu builds Fiber's documented "provable condition" pattern:
 
-1. Each fan's pocket makes its own secret and holds the payment against its hash.
-2. The fan gives the creator that secret encrypted so it opens only with the creator's key **and**
-   the oracle's Schnorr signature on the order's statement.
-3. The oracle pre-commits its nonce when the order opens and signs only once the hub shows the
-   order filled. The creator's pocket then opens each pledge and settles. A pledge that doesn't
-   open yields a blame proof anyone can check, and that fan is refunded.
-4. An order that doesn't fill closes at its deadline (or when the creator closes it early); the
-   creator's pocket cancels each hold the next time it opens, and each fan's pocket signs the last
-   step of its refund when it next opens. A hold is not released by its expiry alone (ADR-4): what
-   happens when the creator never opens Tsunagu again, or a fan is away at settlement, is the T-4 and
-   T-5 run on the public testnet (PENDING).
-5. A group order takes no one past its target: its places are counted under a lock per order, so two
-   fans pressing Hold for the last place get one place between them (ADR-34).
+1. Each joiner's pocket makes its own secret and holds the payment against its hash.
+2. The joiner gives the organizer that secret encrypted so it opens only with the organizer's key
+   **and** the oracle's Schnorr signature on the order's statement.
+3. The oracle commits to its nonce when the order opens and signs only once the hub shows the order
+   filled. The organizer's pocket then opens each pledge and settles. A pledge that doesn't open
+   yields a blame proof anyone can check, and that joiner's money is released back.
+4. An order that doesn't fill closes at its deadline (at most 12 days away, ADR-228) or when the
+   organizer closes it early. The held money is released back to each joiner as soon as the
+   organizer opens Tsunagu, or when the hold's own lock runs out at the latest (never more than 14
+   days after joining, Fiber's cap). Nothing on the hub's side can release it sooner, because
+   failing a held payment needs the organizer's signature (ADR-202). The joiner's pocket takes it
+   in the next time the joiner opens Tsunagu. The joiner's screen shows the latest date.
+5. Places are counted under a lock per order, so two people pressing Hold for the last place get
+   one place between them (ADR-34).
 
-Neither the creator alone nor Tsunagu alone can settle, and Tsunagu never learns a fan's secret.
-**Limit:** the creator and Tsunagu together could. Anyone can check that an order filled: the
-order page verifies the oracle's signature in the reader's browser with the pockets' own Rust code.
+Neither the organizer alone nor Tsunagu alone can settle a hold before the order fills, and Tsunagu
+does not learn a joiner's secret before the payment completes. **Limit:** the organizer and Tsunagu
+together could. Anyone can check that an order filled: the order page verifies the oracle's
+signature in the reader's browser with the pocket's own Rust code.
 
-This needs one addition to `fiber-lsp-sdk`: `authorize_hold_invoice`, about 20 lines, letting a
-pocket authorize an inbound payment by hash without its preimage. It is carried in this repository
-(see NOTICE.md) and has not been proposed upstream.
+This needs an addition to `fiber-lsp-sdk`, `authorize_hold_invoice` (about 20 lines), letting a
+pocket authorize an inbound payment by hash without its preimage. The fork carries about 335
+non-test lines in all: the hold authorization, bounded signer state with revocation archiving (store
+format 7, about 300 lines), and the `snapshot` feature for recovery-only kits (NOTICE.md). None of it
+has been reviewed or proposed upstream.
 
-## 4. Security model
+## 4. Trust model: what Tsunagu and its hub can and cannot do
 
-- **Non-custodial.** Keys and payment secrets stay on devices. The database holds tenant tokens
-  encrypted with AES-GCM, payment hashes, and records.
-- **Web layer.** A strict Content Security Policy with per-request nonces, a cross-site request
-  check on every mutating request, per-client rate limits on unauthenticated endpoints, a cap of 20
-  open payment requests per payer, and ownership checks on every private route.
-- **Content.** Unlock, chapter and commission files are encrypted on the creator's device; the
-  server stores only ciphertext. The key reaches a buyer wrapped under their own payment secret,
-  which their pocket learns only when the payment succeeds.
-- **Receiving room.** The server refuses a payment the payee's pocket could not receive and counts every payment already promised but not yet in the hub's view of the channel, under a per-pocket lock, so two payments cannot be promised the same room (ADR-23, ADR-25; `e2e/not-enough.spec.ts`).
-- **Recovery is proven by the chain.** A lost-phone recovery counts as done only when Fiber's settlement of the channel is over on chain: the server follows it forward from the commitment transaction, step by step through the transactions that spent each commitment cell, until a step leaves no successor cell under the commitment lock. What arrived is summed from those transactions alone, so a deposit from anywhere else never counts (ADR-35, which replaced ADR-26's backward walk). Until then the new device keeps signing, so the pocket's channel reserve and a hold that came back are claimed too. The walk is tested against the real testnet recovery, including a decoy under the same lock prefix (`packages/core`).
-- **Pictures.** Shop photos and unlock covers are shrunk in the browser (covers blurred before upload, so the stored file cannot reveal the paid content), accepted only as JPEG or WebP by their bytes, at most 1.5 MB, and only on the owner's own blocks. They are stored unencrypted on the `media` volume; unlock files there are ciphertext.
-- **Test wallets.** The funded QA wallet is served only when `QA_WALLET_KEYS` is set, never on mainnet, and on an https origin only when `QA_TEST_WALLETS_PUBLIC=1`. No automated test covers this guard.
-- **Outbound requests.** The worker sends push notifications only to the browsers' own push
-  services (no request forgery), and chain reads go through a read-only allowlist.
-- **Pocket code integrity.** The browser checks the pocket's JavaScript and WebAssembly against
-  SHA-256 hashes pinned in the app bundle before running them; a changed byte is refused. CI checks
-  the pins match the committed files.
-- **Hub access.** Each deployment makes its own RPC signing key pair; the operator token carries
-  only the rights Tsunagu calls (no dev, profiling, backup or cross-chain rights). The hub's RPC is
-  never published; only its peer-to-peer port is.
-- **Lost phone.** The recovery kit opens only with the person's passkey, restores in a mode that
-  refuses every channel signature, and can only pay the pocket's balance to the address it was
-  filled from. The server accepts a recovery only from the pocket's own root key. A settlement step
-  that can't pay its own network fee (a hold that came back needs a second input) is shown, and the
-  person can put CKB in the old pocket's fee reserve from their wallet; what isn't used is sent
-  back to the same wallet when the recovery finishes.
+Non-custodial, not trustless. In Fiber's own words, external signing alone does not make a hosted
+service trustless (fiber `docs/lsp.md`).
+
+- **Tsunagu can't spend your money.** Every channel signature comes from the person's own pocket.
+- **The hub can pause a pocket by closing it on chain.** The money then waits a safety period (one
+  epoch, about 4 hours on testnet), and the pocket signs it home the next time its owner opens
+  Tsunagu, with the on-chain transaction shown (ADR-152; evidence/force-close.md). The hub does this
+  by itself about 160 minutes before a held payment's lock expires while a party is away (T-4 and
+  T-5, 8 Dec).
+- **While a pocket stays closed longer than the safety period, its owner relies on the hub's
+  honesty.** The hub is each pocket's only watchtower; Fiber rc2 gives a hosted pocket no revocation
+  path of its own (ADR-154).
+- **Tsunagu's hub and server learn a payment's secret once the payment completes.** Nobody can
+  settle a hold or open a paid file before then; after a sale the operator could open that file
+  (ADR-150). A kept unlock (ADR-107) and a file on a club post (ADR-224) are kept openable by
+  Tsunagu on purpose, and the screens say so. A 402 preimage is a bearer proof also known to the
+  nodes on the route.
+- **A payment to someone who is away** waits at the hub up to 24 hours, less if the request
+  expires sooner (an hour for most). If they don't open Tsunagu by then, it is released back to the
+  payer.
+- **If a condition isn't met, the money is released back to the payer; the payer's pocket takes it
+  in the next time they open Tsunagu.** It never comes back "by itself" while the payer is away.
+- **Pockets renew their own sign-in to the hub** (30-day tokens) whenever they are opened; a
+  reminder goes out a week before it lapses (ADR-151).
+- **The pocket checks the chain** through Tsunagu's proxy and cross-checks the reads its safety rests
+  on with a public CKB node Tsunagu doesn't run; if that node is unreachable it trusts the proxy
+  (ADR-153).
+- **The hub sees** every payment's parties and amount.
+
+## 5. Security model
+
+The full threat model is [SECURITY.md](SECURITY.md) (draft 3, 11 Dec); this is its summary.
+
+- **Keys.** Channel keys stay in the browser. The recovery kit is AES-GCM under a passkey PRF key,
+  saved before every signature; a restored kit runs recovery-only and can only settle to the
+  owner's address. Starting a recovery needs a fresh passkey check and revokes the lost device's hub
+  token (ADR-212).
+- **Server data.** Hub tokens are encrypted at rest (AES-GCM, `TOKEN_KEY`). Unlock, chapter and
+  commission files are encrypted on the creator's device; the server stores ciphertext.
+- **Sessions and step-up.** Passkeys only. Sessions end after 14 idle days and at most 30 days, in a
+  `__Host-` cookie on https (ADR-210). Attaching a pocket, saving its kit and starting a recovery
+  need a passkey check made in the same session (ADR-124); every payment and take-out asks for the
+  passkey (ADR-159).
+- **Web layer.** A strict Content Security Policy with per-request nonces; an origin check on every
+  mutating request; per-client rate limits; a public deployment refuses to start without trusted
+  proxy headers (ADR-125); uploads streamed under a cap with a per-creator quota (ADR-126, ADR-211);
+  ownership checks on every private route.
+- **Money paths.** A charge is recorded before the hub is called and each attempt is idempotent
+  (ADR-122). The server refuses a payment the payee's pocket could not receive, counting held and
+  promised payments, under a per-pocket lock (ADR-23, ADR-25). Held payments are capped per creator
+  (ADR-123). The hub's own liquidity is capped per account and per day (ADR-121, ADR-217). The only
+  transaction the server relays for a pocket is its fee-reserve sweep (ADR-217).
+- **Hub access.** Each deployment makes its own RPC signing key pair; the operator token carries only
+  the rights Tsunagu calls. The hub's RPC is never published; only its peer-to-peer port is.
 - **Known limits.** The page code is served by Tsunagu, so a compromised server could serve a
-  malicious page (and new pins with it); reproducible builds and an audited client are the
-  mitigation, not yet in place.
+  malicious page and new pins with it; reproducible builds and an audited client are the
+  mitigation, not yet in place. A crowd of throwaway accounts can use up a day's hub contributions.
+  The `elliptic` advisory in `@joyid/ckb` has no patched release. Early settlement by an organizer
+  together with Tsunagu is detectable, not preventable.
 
-## 5. Evidence
+## 6. Evidence
 
-**Automated tests.** 294 unit tests passed when this was last run (7 Dec night): core rules 169,
-pocket runtime 53 (3 more are live dev-chain tests that skip without a chain), payments 25, gateway
-15, notify 10, auth 7, worker 7, db 6, oracle 2; the database-backed ones ran against PostgreSQL 17,
-each on a fresh database with every migration applied. The Rust
-crates' own tests (holds, the SDK and the chain crate) were not re-run for this count; their last
-recorded results are in BUILD-LOG. There are 60 end-to-end spec files in `apps/web/e2e`. They drive
-real pockets in Chromium with a virtual passkey authenticator, on a Fiber dev chain and on the public
-testnet, and check every amount against the hub or the chain. A spec marked dev-chain-only skips
-itself on testnet.
-
-**Two independent audits** read the whole product against its requirements; their findings were fixed
-and re-tested (commits 525c3cb to a062c3e, then ce14907). Among them: split payouts in RUSD were
-invoiced in RUSD but paid from the owner's CKB channel, with the error hidden; the receiving room
-promised to unpaid requests expired too early (ADR-25); a recovery counted unrelated deposits to its
-destination (ADR-26); one-time purchases could be double-bought by concurrent requests; the QA wallet
-could be served on a public https site. A third code audit (7 Dec evening) found, and these are fixed
-with tests: a recovery could be marked done before the channel reserve or a returning hold was
-claimed (ADR-35); one failed join left an order "partial" for ever (ADR-34); orders took joins past
-their target (ADR-34); paid app requests skipped their receipt and split shares; a settle-up debt
-could be paid twice by two taps at once; quiet hours ran on UTC, and sales had no push (ADR-36). The testing
-around them also found that apps paid only half of Tsunagu's fee, because Fiber's default fee budget
-is 0.5% (the quote now names `maxFeeAmount` and `maxFeeRate`, proven in `e2e/rusd-api.spec.ts`), and
-that a testnet app picked up the dev chain's token as RUSD and crashed the pocket page (commit
-77dbe11).
-
-**RUSD** (dev chain, with the chain's own xUDT standing in for RUSD). Each spec reads the hub's
-channel balances: `e2e/rusd.spec.ts` (fan -5 RUSD, creator +4.95 RUSD exactly, receipt and wall say
-RUSD, 14.95 RUSD arrives on chain at the creator's wallet on take-out, the pocket's CKB channel
-stays open), `e2e/rusd-blocks.spec.ts` (a group order of 2 x 2 RUSD fills and settles; one closed
-early refunds exactly; a shop sale; a split share sent in RUSD; one RUSD channel per pocket and a 1
-RUSD minimum), `e2e/rusd-flows.spec.ts` (goal, question, unlock, club, invoice, chapters) and
-`e2e/rusd-api.spec.ts` (an outside node pays a RUSD quote and gets one answer per payment). **Open
-finding:** in about 2 of 12 dev openings a RUSD pocket stalled at "not confirmed yet". The hub log
-shows the hub aborting the opening after refusing its own funding transaction ("peer-added input has
-the local funding source lock args"); the planning notes (ADR-27) trace it to a race in Fiber's
-shared chain actor, from the source and the log's timing, not reproduced in a Fiber test. The first
-retry (commit 82b35eb) waited for the pocket's channel to read Closed, which an aborted opening never
-does (the pocket's half keeps waiting once its signed funding is submitted), so it could not fire;
-the 18 of 18 RUSD passes after it met no abort. Since commit 98eeb28 both CKB and RUSD openings wait
-on the hub's own failure record, a RUSD pocket replaces the failed opening, and each opening is tried
-up to three times. The retry logic is tested against a stand-in pocket and hub record
-(`e2e/rusd-open-retry.spec.ts`) and the replacement rule in `packages/pocket`
-(`token-runtime.test.ts`); the abort cannot be caused on a real hub on demand, so the retry against
-the real hub's abort is NOT VERIFIED.
-
-**Public CKB testnet** (Tsunagu's own hub, a release build of Fiber v0.11.0-rc2 with the LSP,
-funded from the Nervos faucet):
-
-- Two wallets filled 200 CKB pockets; a 5 CKB treat landed; the fan took 95 CKB out. Funding
-  transactions `0x8e79c255…feed26` and `0xeb1487a5…0f36f4`; the closing transaction
-  `0x13fbbbfb…9ba4ff` paid 194.99999472 CKB (95 + the 100 CKB reserve − 0.0000053 fee) to the
-  fan's own wallet.
-- A three-person group order: holds held with nothing reaching the creator, settled, creator
-  +3 × 19.8 CKB and each fan −20 CKB on the hub.
-- An encrypted unlock sold for 3 CKB (opened byte for byte) and a 10 CKB commission held,
-  delivered with an encrypted file, paid on delivery and opened by the fan.
-- Every other feature in the list passes on testnet too (the specs of the same names, logs in
-  `testnet/results/2026-12-06-*.log`): questions, goals, bookings, the shop, invoices, memberships,
-  splits, settle-up, chapters, stats, the stream overlay, adding money, a price set in US dollars,
-  the receive limit, and the apps API paid over HTTP 402 by an outside Fiber node with its own
-  channel to the hub. **Not run on testnet:** RUSD, push delivery, the 21-payment timing run, and the
-  pledge-refund edge case. The first full testnet run had 12 passed, 5 failed and 1 skipped; each
-  failure was diagnosed and its rerun passed.
-
-**Lost phone.** On the dev chain, a pocket holding 404.95 CKB is "lost" (the browser's pocket
-storage wiped, only the passkey kept): the new device restores the kit recovery-only, the hub
-force-closes, and the destination address gains the pocket's balance less a sub-0.01 CKB fee, read
-from the chain. On the public testnet (6 Dec) the old pocket closed on chain and its owner's wallet
-received 504.94998543 CKB: the 404.95 balance plus the 100 CKB set-aside, less a 0.0000146 CKB fee.
-
-**Speed.** A treat takes 3–6 s from tap to paid on the dev chain; 21 treats in a row from one pocket
-stay as fast as the first (`e2e/timing.spec.ts`).
-
-**Release builds.** Lock times are checked against a release build of Fiber, where the minimum
-forwarding delta is 160 minutes rather than the debug build's ~1 second; hold margins derive from
-Fiber's own trampoline formula (core rules, tested).
-
-**Load.** Ten fans at once: exactly one wins the last unit of an item, nine are refused with
-nothing taken, ten simultaneous treats all land exactly (p95 27 s; `e2e/load.spec.ts`, dev chain,
-run with `TSUNAGU_LOAD=1`). More than ten at once and a sustained load were not tested.
-
-**Page speed and accessibility.** First-landing pages are measured on a throttled mid-range phone
-profile (`e2e/speed.spec.ts`); axe-core finds no serious or critical WCAG 2.2 AA issue on the
-screens in `e2e/a11y.spec.ts`, and `e2e/keyboard.spec.ts` claims a link and sends a treat with the
-keyboard alone. No real screen reader was used.
-
-## 6. What is not done
-
-| Item | Status |
-|---|---|
-| RUSD on testnet | **Built, not run.** Proven on the dev chain's own xUDT only. The Stable++ testnet faucet fails for everyone (RUSD type script, error code 26), so no testnet RUSD could be obtained; the organizers confirmed the bug. The testnet RUSD script comes from Fiber's testnet config and has never been exercised. Mainnet RUSD is not configured |
-| RUSD, parts without proof | A settlement paid from the fee reserve on chain (unit-tested only); settle-up in RUSD (it stays in CKB); a stalled RUSD opening against a real hub abort (see section 5). A lost phone's pocket holding CKB and RUSD is recovered through the app on the dev chain (`e2e/recovery-rusd.spec.ts`) |
-| Cash-out to local money | Not built: no partner route to build against |
-| JoyID's own window on testnet | Built and tested with a CCC key signer on the same path; JoyID refuses automated passkeys, so its window was never run |
-| Money held in an order when the phone is lost | Built; the dev-chain long run (`e2e/recovery-holds.spec.ts`, the hold expires 9 Dec) has not finished. Putting CKB in the old pocket's fee reserve when a step needs it is built and unit-tested, not run end to end |
-| Cross-device passkey recovery | Tested with one browser's passkey; real synced passkeys on two devices not run |
-| Push on a real phone | Built and tested against a stand-in push service (`e2e/notify.spec.ts`, the waiting push end to end; every kind's content, windows and the person's choices in `packages/notify` tests); needs a hosted https origin |
-| Hosting | A tested Docker deployment (deploy/); no public server yet |
-| Hub receiving room on testnet | The testnet hub still adds 200 CKB per pocket; it switches to 1,000 CKB after the T-4/T-5 held-money experiment ends (about 9 Dec; ADR-23) |
-| Upstream SDK change | Carried in this repository; not proposed to Fiber |
-| Membership perks | Described by the creator, not enforced: there are no members-only posts |
-| Editing a published group order or goal | Its description can be edited; its name, price, target and closing time cannot, by design: people hold money against the terms they saw (ADR-30) |
-| Screen reader, mainnet | Not tested |
+- **Unit and database tests:** 758 pass on `2f8705e` (core 391, pocket 94, payments 58, notify 50,
+  web 78, db 26, gateway 23, worker 21, auth 17). The database tests run against PostgreSQL 17 on a
+  fresh database with every migration applied.
+- **End to end:** 81 spec files (about 158 tests) in `apps/web/e2e` drive real pockets in Chromium
+  with a virtual passkey, on the dev chain and the public testnet, and check every amount against the
+  hub or the chain. A spec marked dev-chain-only skips itself on testnet. Full regression on
+  `2f8705e`: PENDING at the time of writing; the last complete one (10 Dec) passed every spec.
+- **Public testnet:** wallet funding, treats, take-out, adding money, group orders (filled, closed
+  early, past the deadline), goals, questions, commissions, bookings, unlocks, the shop, invoices,
+  memberships, splits, settle-up, chapters, stats, the stream overlay, a price in US dollars, the
+  receive limit, lost-phone recovery and the apps API paid by an outside node, each by its spec on
+  6 Dec; the three testnet journeys again on 10 Dec. Transactions: [evidence/testnet.md](evidence/testnet.md).
+- **Across Fiber's public network:** [evidence/public-network.md](evidence/public-network.md).
+- **A hub force close recovered by the pocket:** [evidence/force-close.md](evidence/force-close.md).
+- **Release builds.** Lock times are checked against a release build of Fiber, where the minimum
+  forwarding delta is 160 minutes rather than the debug build's one second; hold margins come from
+  Fiber's trampoline formula (core rules, tested).
+- **Load.** Ten people at once: exactly one wins the last unit of an item, nine are refused with
+  nothing taken; ten simultaneous treats all land (p95 27 s; `e2e/load.spec.ts`, dev chain). More
+  than ten at once and sustained load were not tested.
+- **Accessibility and speed.** axe-core finds no serious or critical WCAG 2.2 AA issue on the
+  screens in `e2e/a11y.spec.ts` and on every public page; `e2e/keyboard.spec.ts` claims a link and
+  sends a treat with the keyboard alone. No real screen reader was used.
+- **QA and audits:** [evidence/qa-and-audits.md](evidence/qa-and-audits.md).

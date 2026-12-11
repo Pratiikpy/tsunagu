@@ -1,51 +1,61 @@
 # Tsunagu: roadmap
 
-What comes next, in order. Each step names what it unlocks. What is already built and proven is in
-[TECHNICAL.md](TECHNICAL.md), including the exact list of what is not done.
+What comes next, in order, with what each step unlocks. Group-order organizers are the first
+audience; creators come second. The fee stays 1% until real users show a reason to change it. What
+is built and proven is in [TECHNICAL.md](TECHNICAL.md); what is not proven is in
+[NOT-VERIFIED.md](NOT-VERIFIED.md).
 
-## 1. Public host and real devices
+## 1. Real people on the public testnet
 
-- Host the app and its worker on a public https origin beside Tsunagu's testnet hub. The Docker
-  deployment is tested (see [deploy/README.md](../deploy/README.md)); there is no public server yet.
-- Switch the testnet hub to a 1,000 CKB contribution per pocket once the held-money experiment on it
-  has ended (ADR-23), so a new pocket can take a payment of about $1.80 instead of about $0.36.
-- Run Web Push on real phones (Android, and an iPhone with the page added to the Home Screen), and
-  the JoyID funding window with a person's own passkey. Both are built and have only been run
-  against stand-ins.
+**Business**
+- Host it on a public https address (the deployment and its go-live checklist are in `deploy/`).
+- Interview 15 group-order organizers about their last order: how they collected, what went wrong,
+  what a joiner asked before paying.
+- Run concierge dress rehearsals with organizers from the CKB, Nervos and Fiber community, who
+  already hold CKB, and their real joiners: real accounts, real fills and releases.
+- Report only real accounts (the operator page already excludes test accounts): organizers who ran
+  an order to a fill or a release, fill rate and time to fill, joiners per order, how far joiners get
+  in setting up a pocket, joiners who start an order of their own, repeat organizers.
 
-## 2. RUSD on the public testnet
+**Engineering**
+- Size hub room by role in the running hubs (built, ADR-156; the running hubs still auto-accept).
+- Web Push on real phones and JoyID's own window with a person's passkey; Safari and Firefox.
+- A testnet rerun of the force-close recovery and of a payer coming back after a long absence.
 
-RUSD is built for every block that takes payment except settle-up, and proven on the dev chain with
-its own test token (`e2e/rusd*.spec.ts`). What is left:
+## 2. Paying without crypto
 
-- Run it on testnet the day the Stable++ faucet works: fund the hub with RUSD, add RUSD to a pocket
-  through a wallet, and repeat the RUSD specs against the testnet hub. Until then the testnet script
-  taken from Fiber's testnet config has never been exercised.
-- Report to Fiber the race that makes its hub sometimes abort an opening after refusing its own
-  funding transaction (45 of 1,577 dev openings; the analysis is in the planning notes, ADR-27, and
-  was not reproduced in a Fiber test). The app's automatic retry is tested against a stand-in pocket only, not against a real abort.
-- Prove recovery of a lost phone's pocket that holds RUSD through the app, and a settlement paid from
-  the fee reserve on chain.
-- Let settle-up run in RUSD, and configure RUSD for mainnet (its script is not set there).
-- Group orders and goals stay in a fixed CKB or RUSD price. A price in local money would need a rule
-  for rate changes while money is held; the honest options are a stablecoin price (now possible with
-  RUSD) or a rate fixed when the hold starts.
+The largest adoption blocker: a joiner needs a CKB wallet and CKB.
+- **Lightning on testnet** (gate b): a Cross-Chain Hub beside the hub with testnet wrapped BTC, then
+  the Lightning specs against it. Lightning pays instant blocks today; held payments cannot use it,
+  because a Lightning payment can be held for about a day only.
+- **An on-ramp partner** for card or bank top-up into a pocket, chosen with a legal review of the
+  first market. Some markets restrict paying with crypto at all (Indonesia's rupiah-only law).
+- **RUSD on testnet** the day the Stable++ faucet works, so prices can be held in dollars.
 
 ## 3. Trust, upstream and audit
 
-- Propose `authorize_hold_invoice` (the ~20-line hash-only hold authorization the provable holds
-  need) to `fiber-lsp-sdk`, or move to an upstream equivalent if Fiber adds one.
-- Reproducible builds of the web client and subresource integrity for the pocket's WASM, so a
-  person can check the code their pocket runs.
+- Propose the hash-only hold authorization (`authorize_hold_invoice`) and the bounded signer state
+  to Fiber's `fiber-lsp-sdk`, or move to an upstream equivalent.
+- Ask Fiber for a tenant flag that holds a payment at the hub until the pocket's signer is
+  connected (the away-payee race, ADR-157) and for a revocation path of a hosted pocket's own
+  (ADR-154).
+- Reproducible builds of the web client, so a person can check the pocket code they run.
 - An external security review of the pocket runtime, the oracle and the payment paths.
 
-## 4. Getting money in and out locally
+## 4. Mainnet
 
-- Cash-out to local money through a partner, and top-up from local payment methods, so people who
-  hold no crypto can use Tsunagu end to end. The partner route is not yet chosen.
+- Fiber's stable release with the hosted LSP, then a mainnet hub with liquidity sized from the
+  testnet measurements. A pinned mainnet profile exists (ADR-155); a store-migration rehearsal, token
+  pins and the review above remain.
+- Tips and the shop first; held money once the SDK change is upstream.
+- Terms of service, a privacy policy, a content policy and a takedown process, per launch country.
 
-## 5. Mainnet
+## 5. Business model
 
-- Fiber's stable release with the hosted LSP, then mainnet hubs with liquidity sized from the
-  testnet load measurements (each pocket's inbound room bounds how much it can hold at once; RUSD
-  pockets need the hub to hold RUSD as well).
+- The fee is 1% of each payment, collected as the hub's routing fee; Lightning payments currently
+  earn nothing. Pricing changes the audits proposed (a success fee on filled orders, an organizer
+  plan) wait for evidence from real organizers.
+- Track: volume moved, fee revenue, the hub capital tied up per active organizer, and support
+  requests per 100 orders.
+- Later, on evidence: paid receiving room for heavy sellers, and a referral share from the on-ramp
+  partner.

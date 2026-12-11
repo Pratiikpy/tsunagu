@@ -2,7 +2,7 @@
 
 import { POCKET_INTEGRITY } from "./pocket-integrity";
 import type { FundingSource, WalletNetwork } from "./wallet";
-import { crossCheckedCkb, devTokenAsset, installHost, KIT_PRF_SALT, kitKeyFromPrf, networkProfile, openSignerStore, Pocket, sameScript, TenantTokenExpired, TESTNET_RUSD, type AssetChoice, type PayOutcome, type PocketApi, type PocketAsset, type RequestTerms, type Script, type WasmModule } from "@tsunagu/pocket";
+import { crossCheckedCkb, devTokenAsset, installHost, KIT_PRF_SALT, KitVersionAhead, kitKeyFromPrf, networkProfile, openSignerStore, Pocket, sameScript, TenantTokenExpired, TESTNET_RUSD, type AssetChoice, type PayOutcome, type PocketApi, type PocketAsset, type RequestTerms, type Script, type WasmModule } from "@tsunagu/pocket";
 import { formatAmount, pocketFundingRefusal, type AssetId } from "@tsunagu/core";
 import { PersonError } from "./person-error";
 
@@ -82,6 +82,10 @@ function makeApi(role: PocketRole): PocketApi {
     async saveKit(sealed) {
       const r = await fetch("/api/pocket/kit", { method: "PUT", headers: { ...headers, ...stepUpHeader() }, body: JSON.stringify(sealed) });
       if (r.status === 403) throw new PersonError("Confirm with your passkey again to keep your backup up to date. Nothing was signed.");
+      if (r.status === 409) {
+        const j = (await r.json().catch(() => null)) as { storedVersion?: unknown } | null;
+        if (typeof j?.storedVersion === "number") throw new KitVersionAhead(j.storedVersion);
+      }
       if (!r.ok) throw new PersonError("Your backup could not be saved, so nothing was signed. Please try again.");
     },
     async uploadHashes(hashes, algorithm) {

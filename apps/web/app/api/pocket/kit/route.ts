@@ -53,11 +53,16 @@ export async function PUT(request: Request) {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`kit:${pocket.id}`}))`);
     const [stored] = await tx.select({ version: pocketKits.version }).from(pocketKits).where(eq(pocketKits.pocketId, pocket.id));
     const why = kitVersionRefusal(stored?.version ?? null, version);
-    if (why) return why;
+    if (why) return { why, stored: stored?.version ?? 0 };
     if (stored) await tx.update(pocketKits).set({ version, iv, ciphertext }).where(eq(pocketKits.pocketId, pocket.id));
     else await tx.insert(pocketKits).values({ pocketId: pocket.id, version, iv, ciphertext });
     return null;
   });
-  if (refusal) return jsonError(refusal === "Malformed backup" ? 400 : 409, refusal);
+  if (refusal) {
+    if (refusal.why === "Malformed backup") return jsonError(400, refusal.why);
+    // The saved version is told, so a pocket whose failed saves ran its counter ahead saves the next
+    // one instead of being refused for ever (follow-up N12). It is no secret: the pocket made it.
+    return Response.json({ error: refusal.why, storedVersion: refusal.stored }, { status: 409 });
+  }
   return Response.json({ ok: true, version });
 }

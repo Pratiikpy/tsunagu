@@ -6,7 +6,7 @@
  */
 import { beforeEach, describe, expect, test } from "vitest";
 import { installHost } from "../src/host.js";
-import { kitKeyFromPrf, openKit, type SealedKit } from "../src/kit.js";
+import { KitVersionAhead, kitKeyFromPrf, openKit, type SealedKit } from "../src/kit.js";
 import { LIGHTNING_POOL_TARGET, Pocket, tokenBalanceOf, type PocketApi, type RequestTerms, type WasmModule, type WasmWallet } from "../src/runtime.js";
 import { devTokenAsset, TOKEN_FEE_RESERVE_SHANNONS, type Script } from "../src/assets.js";
 import type { SignerStore } from "../src/idb-store.js";
@@ -362,5 +362,35 @@ describe("a pocket holding RUSD and wBTC side by side (PLAN 10.1)", () => {
     const legacy = await Pocket.open(made.wasm, made.api, old, { lspNodeId: "02aa", platformFeeBasisPoints: 100, chain: "dev", kitKey: key });
     expect(legacy?.tokenChannelIdOf(asset)).toBe(TOKEN_CH);
     expect(await legacy?.exitScript(asset)).toEqual(exit);
+  });
+});
+
+describe("a backup whose version ran ahead of the saved one (audit 06 follow-up, N12)", () => {
+  test("is saved as the server's next version, never refused for ever", async () => {
+    const hub: Hub = { rpc: [], channels: [], terms: new Map(), reserve: 0n, kits: [], uploads: [] };
+    const { wasm, api } = setup(hub, [], { message: null });
+    const stored = 5;
+    api.saveKit = async (k) => {
+      if (k.version > stored + 64) throw new KitVersionAhead(stored);
+      hub.kits.push(k);
+    };
+    const key = await kitKeyFromPrf(new Uint8Array(32).fill(4));
+    const pocket = await Pocket.create(wasm, api, memoryStore(), { lspNodeId: "02aa", platformFeeBasisPoints: 100, chain: "dev", kitKey: key });
+    const inner = pocket as unknown as { kitVersion: number; saveKit(): Promise<void> };
+    inner.kitVersion = 200;
+    await inner.saveKit();
+    expect(hub.kits.at(-1)?.version).toBe(stored + 1);
+    expect(inner.kitVersion).toBe(stored + 1);
+    await inner.saveKit();
+    expect(hub.kits.at(-1)?.version).toBe(stored + 2);
+  });
+
+  test("any other refusal still stops the save, so nothing is signed without a backup", async () => {
+    const hub: Hub = { rpc: [], channels: [], terms: new Map(), reserve: 0n, kits: [], uploads: [] };
+    const { wasm, api } = setup(hub, [], { message: null });
+    api.saveKit = async () => { throw new Error("Your backup could not be saved"); };
+    const key = await kitKeyFromPrf(new Uint8Array(32).fill(5));
+    const pocket = await Pocket.create(wasm, api, memoryStore(), { lspNodeId: "02aa", platformFeeBasisPoints: 100, chain: "dev", kitKey: key });
+    await expect((pocket as unknown as { saveKit(): Promise<void> }).saveKit()).rejects.toThrow(/could not be saved/);
   });
 });

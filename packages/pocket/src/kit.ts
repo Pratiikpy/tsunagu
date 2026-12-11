@@ -73,3 +73,13 @@ export async function openKit(sealed: SealedKit, key: CryptoKey): Promise<string
   const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(sealed.iv), additionalData: aad(sealed.version) }, key, fromB64(sealed.ciphertext));
   return decompressKit(new Uint8Array(plain));
 }
+
+/**
+ * The server refused a kit because its version ran too far ahead of the saved one: failed saves had
+ * each moved the pocket's counter on (audit 06 follow-up, N12). `stored` is the server's version;
+ * the pocket saves again as `stored + 1`, so a run of failed saves can never freeze the backup.
+ */
+export class KitVersionAhead extends Error {
+  override readonly name = "KitVersionAhead";
+  constructor(public readonly stored: number) { super("The backup's version ran ahead of the saved one"); }
+}

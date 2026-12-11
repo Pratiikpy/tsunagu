@@ -13,7 +13,7 @@ import { closingTransaction, lockTimes, MIN_POCKET_FUNDING_SHANNONS, platformFee
 import { deployedDeps, networkProfile, type PocketChain } from "./network.js";
 import { closureStage, safetyWaitEndsAt, type ChannelClosure } from "./closure.js";
 import { ccc } from "@ckb-ccc/core";
-import { sealKit, type SealedKit } from "./kit.js";
+import { sealKit, type KitVersionAhead, type SealedKit } from "./kit.js";
 import { channelReserve, decideRemoval, displayedBalance, movingPayments, onSignerRefusal, SETTLED_INBOUND, type ChannelView, type DisplayedBalance, type PendingTlcView } from "./rules.js";
 import type { SignerStore } from "./idb-store.js";
 export type { ChannelClosure, ClosureStage } from "./closure.js";
@@ -579,7 +579,18 @@ export class Pocket {
     }
     const kit = await this.call((w) => w.exportRecoveryKit());
     const payload = JSON.stringify({ v: 3, kit, exit, exits: [exit, ...tokenExits].filter((e) => !!e) });
-    await this.api.saveKit(await sealKit(payload, this.config.kitKey, this.kitVersion));
+    try {
+      await this.api.saveKit(await sealKit(payload, this.config.kitKey, this.kitVersion));
+    } catch (e) {
+      // Failed saves each moved the counter on; once it runs too far ahead of the server's kit, the
+      // server says which version it holds, and this kit is saved as the next one (follow-up N12).
+      if (!(e instanceof Error) || e.name !== "KitVersionAhead") throw e;
+      const stored = (e as KitVersionAhead).stored;
+      if (!Number.isSafeInteger(stored) || stored < 0 || stored + 1 >= this.kitVersion) throw e;
+      this.kitVersion = stored + 1;
+      await this.meta.put(utf8("kit_version"), utf8(String(this.kitVersion)));
+      await this.api.saveKit(await sealKit(payload, this.config.kitKey, this.kitVersion));
+    }
   }
 
   /**

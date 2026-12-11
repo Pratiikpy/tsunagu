@@ -20,7 +20,8 @@ export const dynamic = "force-dynamic";
 const LOOK_NAME: Record<string, string> = { sticker: "Sticker", mochi: "Mochi", notebook: "Notebook", washi: "Sticker" };
 
 /** Settings (design board C_Settings): the creator's profile, page and safety, in one place. */
-export default async function SettingsPage() {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ saved?: string }> }) {
+  const saved = (await searchParams).saved === "profile";
   const user = await currentUser();
   if (!user) redirect(await signInPath());
   if (!user.handle) redirect("/start");
@@ -48,6 +49,7 @@ export default async function SettingsPage() {
         <span lang="ja" className="sub-jp" aria-hidden="true">せってい</span>
       </header>
       <main className="pocket-body" style={{ borderTop: 0, gap: 12 }}>
+        {saved && <p className="note-row ok saved-note" role="status" data-testid="profile-saved">Saved: fans see your name and picture at the top of your page.</p>}
         <div className="profile-card" data-testid="settings-profile">
           <CreatorAvatar avatar={avatarOf(me?.avatar)} label="Your picture" size="small" />
           <span className="who"><strong>{name}</strong><span>{me?.bio || "Add a line about what you make"}</span></span>

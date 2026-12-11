@@ -7,7 +7,8 @@ type Style = "dateTime" | "date" | "weekdayDateTime" | "fullDateTime";
 const OPTIONS: Record<Style, Intl.DateTimeFormatOptions> = {
   dateTime: { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" },
   date: { day: "numeric", month: "short" },
-  weekdayDateTime: { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" },
+  // Deadlines ("Closes Wed 16 Dec, 05:01 GMT+9"): a fan elsewhere sees whose clock it is (fan audit F-28).
+  weekdayDateTime: { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZoneName: "short" },
   fullDateTime: { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" },
 };
 
@@ -32,6 +33,8 @@ export function LocalTime({ iso, style = "dateTime" }: { iso: string; style?: St
   const options = date.getUTCFullYear() === new Date().getUTCFullYear() ? OPTIONS[style] : { ...OPTIONS[style], year: "numeric" as const };
   const text = onClient
     ? date.toLocaleString(HOUSE_LOCALE, options)
-    : `${date.toLocaleString(HOUSE_LOCALE, { ...options, timeZone: "UTC" })}${style === "date" ? "" : " UTC"}`;
-  return <time dateTime={iso}>{text}</time>;
+    : `${date.toLocaleString(HOUSE_LOCALE, { ...options, timeZone: "UTC" })}${style === "date" || style === "weekdayDateTime" ? "" : " UTC"}`;
+  // Every moment names its zone on hover or long-press, in the viewer's own words.
+  const zone = onClient ? Intl.DateTimeFormat().resolvedOptions().timeZone : "UTC";
+  return <time dateTime={iso} title={`Your time (${zone})`}>{text}</time>;
 }

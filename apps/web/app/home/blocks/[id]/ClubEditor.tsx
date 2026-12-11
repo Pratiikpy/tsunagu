@@ -40,7 +40,7 @@ export function ClubEditor({ asset: initialAsset, rusdAvailable, assetLocked = n
   }
 
   return (
-    <EditorShell art="/art/boardceditclub-1.svg" title="Membership" jp="なかま" backIcon={EDIT[0]}>
+    <EditorShell art="/art/boardceditclub-1.svg" title="Membership" jp="なかま" backIcon={EDIT[0]} onPage={status === "live"}>
         <label className="form-field"><span>Club name</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
         {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} lockedReason={assetLocked} legend="Members pay in" />}
         {pu.select}

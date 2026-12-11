@@ -11,6 +11,7 @@ import { ICONS as NEW } from "../../../_boards/V3NewOrder";
 import { AssetChoice } from "../../../_ui/AssetChoice";
 import { Svg } from "../../../_ui/Svg";
 import { friendlyError, PersonError } from "@/lib/person-error";
+import { LocalPrice } from "../../../_ui/LocalPrice";
 
 const DAYS = [3, 7, 10, 12];
 const DAY_MS = 86_400_000;
@@ -67,7 +68,8 @@ export function NewGoalForm({ settings, rpId }: { settings: PocketSettings; rpId
           <textarea rows={2} maxLength={280} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
         {settings.rusd && <AssetChoice asset={asset} onChange={setAsset} legend="Supporters pay in" />}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-          <label className="form-field"><span>Target ({sym})</span><input inputMode="decimal" value={target} placeholder="250" onChange={(e) => setTarget(e.target.value)} /></label>
+          <label className="form-field"><span>Target ({sym})</span><input inputMode="decimal" value={target} placeholder="250" onChange={(e) => setTarget(e.target.value)} />
+            {ckb(target) !== null && (ckb(target) as bigint) > 0n && <span className="sub" data-testid="goal-target-local"><LocalPrice shannons={ckb(target) as bigint} asset={asset} suffix=" today" /></span>}</label>
           <label className="form-field"><span>Smallest share ({sym})</span><input inputMode="decimal" value={minShare} onChange={(e) => setMinShare(e.target.value)} /></label>
         </div>
         <fieldset className="form-field">

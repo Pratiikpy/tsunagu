@@ -36,7 +36,8 @@ test("a creator edits their name and line, chooses notifications, and checks the
   await page.getByLabel("Name on your page").fill("Hana's Stickers");
   await page.getByLabel("One line about you").fill("Stickers and washi tape from Quezon City");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page).toHaveURL(/\/home\/settings$/);
+  await expect(page).toHaveURL(/\/home\/settings\?saved=profile$/);
+  await expect(page.getByTestId("profile-saved")).toBeVisible();
   await expect(page.getByTestId("settings-profile")).toContainText("Hana's Stickers");
   await page.goto(`/${handle}`);
   await expect(page.getByText("Stickers and washi tape from Quezon City")).toBeVisible();

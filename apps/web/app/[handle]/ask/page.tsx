@@ -10,6 +10,7 @@ import { findCreator } from "../data";
 import { AskForm } from "./AskForm";
 import { resolveBlockRef } from "@/lib/short-ref";
 import { CreatorAvatar } from "../../_ui/CreatorAvatar";
+import { hasPocket } from "@/lib/fan";
 
 type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ b?: string }> };
 
@@ -57,7 +58,7 @@ export default async function AskPage({ params, searchParams }: Props) {
         <div className="sheet-avatar"><CreatorAvatar avatar={c.avatar} label={`${c.name}'s picture`} /></div>
         <AskForm handle={c.handle} name={c.name} blockId={block.id} title={block.title} price={block.config.price.toString()} asset={block.asset} days={block.config.daysToAnswer}
         kind={block.config.kind} sessionMinutes={block.config.sessionMinutes} slots={slots}
-        signedIn={Boolean(user)} isCreator={user?.id === c.id} settings={pocketSettings} rpId={rp.id} />
+        signedIn={Boolean(user)} hasPocket={user ? await hasPocket(user.id) : false} isCreator={user?.id === c.id} settings={pocketSettings} rpId={rp.id} />
       </section>
     </div>
   );

@@ -4,11 +4,13 @@ import { startRegistration, WebAuthnError } from "@simplewebauthn/browser";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { formatCkb, MIN_POCKET_FUNDING_SHANNONS } from "@tsunagu/core";
 import { browserTimeZone } from "@/lib/browser-time-zone";
 import { Art } from "../Art";
 import { friendlyError, PersonError } from "@/lib/person-error";
+import { checkHandle } from "@/lib/handle-check";
 
-type Availability = { state: "idle" | "checking" } | { state: "ok" } | { state: "no"; reason: string };
+type Availability = { state: "idle" | "checking" } | { state: "ok" } | { state: "no"; reason: string } | { state: "unknown"; retryInMs: number };
 
 /** Friendly words for what went wrong; never a stack trace. */
 function explain(e: unknown): string {
@@ -36,7 +38,8 @@ function linkSafe(raw: string): string {
  * Step 1 (claim the link) and step 2 (make the key). `typed` is what someone typed on the landing
  * page before it was made link-safe, so this screen can say what it became and why.
  */
-export function StartFlow({ initialHandle = "", typed = "", returnTo = null }: { initialHandle?: string; typed?: string; /** Where to go once the look is picked (an invite opened signed out). */ returnTo?: string | null }) {
+export function StartFlow({ initialHandle = "", typed = "", returnTo = null, claimOnly = false }: { initialHandle?: string; typed?: string; /** Where to go once the look is picked (an invite opened signed out). */ returnTo?: string | null;
+  /** Signed in already, as a fan: becoming a creator claims the link for this account, no new passkey (ADR-170). */ claimOnly?: boolean }) {
   const router = useRouter();
   const [step, setStep] = useState<1 | 2>(1);
   const [handle, setHandle] = useState(initialHandle);
@@ -49,12 +52,18 @@ export function StartFlow({ initialHandle = "", typed = "", returnTo = null }: {
   useEffect(() => {
     if (!handle) { setAvail({ state: "idle" }); return; }
     setAvail({ state: "checking" });
-    const t = setTimeout(async () => {
-      const r = await fetch(`/api/handles?h=${encodeURIComponent(handle)}`).then((x) => x.json() as Promise<{ available: boolean; reason?: string }>).catch(() => null);
-      if (!r) setAvail({ state: "no", reason: "Could not check right now" });
-      else setAvail(r.available ? { state: "ok" } : { state: "no", reason: r.reason ?? "Not available" });
-    }, 300);
-    return () => clearTimeout(t);
+    // Only the server's answer for this exact name counts: a slower answer for an earlier keystroke
+    // is aborted, and a busy or unreachable server is retried, never shown as "Not available".
+    const ctl = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const run = async (attempt: number) => {
+      const r = await checkHandle(handle, attempt, ctl.signal).catch(() => null);
+      if (!r || ctl.signal.aborted) return;
+      setAvail(r);
+      if (r.state === "unknown") timer = setTimeout(() => void run(attempt + 1), r.retryInMs);
+    };
+    timer = setTimeout(() => void run(1), 300);
+    return () => { ctl.abort(); clearTimeout(timer); };
   }, [handle]);
 
   async function makeKey() {
@@ -66,6 +75,18 @@ export function StartFlow({ initialHandle = "", typed = "", returnTo = null }: {
       router.push(returnTo ? `/look?next=${encodeURIComponent(returnTo)}` : "/look");
     } catch (e) {
       setError(explain(e));
+      setBusy(false);
+    }
+  }
+
+  /** Becoming a creator from a fan account: the link is claimed for the account already signed in. */
+  async function claimForMe() {
+    setBusy(true); setError(null);
+    try {
+      await post("/api/me/handle", { handle });
+      router.push(returnTo ? `/look?next=${encodeURIComponent(returnTo)}` : "/look");
+    } catch (e) {
+      setError(friendlyError(e, "Something went wrong. Your link is still free; please try again."));
       setBusy(false);
     }
   }
@@ -111,11 +132,14 @@ export function StartFlow({ initialHandle = "", typed = "", returnTo = null }: {
       <header className="scene">
         <img src="/art/claim-header.svg" alt="" />
         <div className="top-left"><Link href="/" aria-label="つなぐ, Tsunagu home" className="home-pill press"><span lang="ja">つなぐ</span></Link></div>
-        <div className="top-right"><span className="chip"><Art name="step1" />Step 1 of 3</span></div>
+        <div className="top-right"><span className="chip"><Art name="step1" />{claimOnly ? "Step 1 of 2" : "Step 1 of 3"}</span></div>
         <span className="scene-tate" lang="ja" aria-hidden="true">はじめまして</span>
       </header>
       <main className="body">
-        <h1 className="title">One link. Every way to get paid. Straight to you.</h1>
+        <div>
+          <h1 className="title">Nobody&apos;s charged until the order fills.</h1>
+          <p className="lead" style={{ margin: "4px 0 0" }}>{claimOnly ? "Make your own page: one link, every way to get paid." : "One link. Every way to get paid."}</p>
+        </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
           <label htmlFor="claim-handle" className="label">Claim your link</label>
           <div className="field">
@@ -133,25 +157,28 @@ export function StartFlow({ initialHandle = "", typed = "", returnTo = null }: {
               aria-describedby="claim-status" placeholder="yourname" />
             <span aria-hidden="true">
               {avail.state === "ok" && <span className="pill ok"><Art name="tick" />Available</span>}
-              {avail.state === "checking" && <span className="pill wait">Checking…</span>}
+              {(avail.state === "checking" || avail.state === "unknown") && <span className="pill wait">Checking…</span>}
               {avail.state === "no" && <span className="pill no">Not available</span>}
             </span>
           </div>
           {/* The reason goes under the field so it never squeezes what the person typed. */}
           <p id="claim-status" className="field-note" aria-live="polite">
-            {avail.state === "ok" ? <span className="sr-only">Available</span> : avail.state === "no" ? avail.reason : avail.state === "checking" ? <span className="sr-only">Checking…</span> : "Letters, numbers and underscores."}
+            {avail.state === "ok" ? <span className="sr-only">Available</span> : avail.state === "no" ? avail.reason : avail.state === "unknown" ? `Couldn't check just now; trying again in ${Math.max(1, Math.round(avail.retryInMs / 1000))} s. You can claim it anyway: it's checked again as you do.` : avail.state === "checking" ? <span className="sr-only">Checking…</span> : "Letters, numbers and underscores."}
           </p>
           {changedNote && <p className="field-note" data-testid="claim-changed">{changedNote}</p>}
         </div>
         <ul className="points">
           <li><span className="tile"><Art name="listPage" /></span>Tips, unlocks, group orders and more on one page.</li>
-          <li><span className="tile"><Art name="listHeld" /></span>Group order money waits safely, and is released back to each joiner if the order doesn&apos;t fill.</li>
-          <li><span className="tile"><Art name="listClock" /></span>Your page is live in about a minute.</li>
+          <li><span className="tile"><Art name="listHeld" /></span>Group order money is held in each joiner&apos;s own pocket, and released back if the order doesn&apos;t fill.</li>
+          <li><span className="tile"><Art name="listClock" /></span>Your page is live in about a minute. To get paid, you&apos;ll open a pocket with {formatCkb(MIN_POCKET_FUNDING_SHANNONS)} CKB of your own.</li>
         </ul>
-        <button type="button" className="btn" disabled={avail.state !== "ok"} onClick={() => setStep(2)}>
-          {handle ? `Claim tsunagu/${handle}` : "Claim your link"}
+        {error && claimOnly && <div className="alert" role="alert">{error}</div>}
+        <button type="button" className="btn" disabled={(avail.state !== "ok" && avail.state !== "unknown") || busy} onClick={() => (claimOnly ? void claimForMe() : setStep(2))}>
+          {busy ? "Claiming…" : handle ? `Claim tsunagu/${handle}` : "Claim your link"}
         </button>
-        <Link href={returnTo ? `/signin?next=${encodeURIComponent(returnTo)}` : "/signin"} className="btn second"><Art name="signIn" />I already have a page</Link>
+        {claimOnly
+          ? <Link href="/home" className="btn second">Not now</Link>
+          : <Link href={returnTo ? `/signin?next=${encodeURIComponent(returnTo)}` : "/signin"} className="btn second"><Art name="signIn" />I already have a page</Link>}
       </main>
     </div>
   );

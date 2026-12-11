@@ -13,7 +13,7 @@ type Props = { me: string; initial: { recipients: Array<{ handle: string; percen
 /** Split with friends (C_EditSplit): who shares, how much, and on which blocks. */
 export function SplitEditor({ me, initial, blocks }: Props) {
   const router = useRouter();
-  const [people, setPeople] = useState(initial.recipients.length ? initial.recipients.map((r) => ({ handle: r.handle, percent: String(r.percent) })) : [{ handle: "", percent: "30" }]);
+  const [people, setPeople] = useState(initial.recipients.length ? initial.recipients.map((r) => ({ handle: r.handle, percent: String(r.percent) })) : [{ handle: "", percent: "" }]);
   const [picked, setPicked] = useState<Set<string>>(new Set(initial.blockIds));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,14 +38,14 @@ export function SplitEditor({ me, initial, blocks }: Props) {
 
   return (
     <div className="phone">
-      <EditHeader art="/art/boardceditsplit-1.svg" bg="var(--fuji-light)" back={{ href: "/home", label: "Back to My page" }} title="Split with friends" jp="わける" />
+      <EditHeader art="/art/boardceditsplit-1.svg" bg="var(--fuji-light)" back={{ href: "/home", label: "Back to My page" }} title="Split earnings" jp="わける" />
       <main className="pocket-body" style={{ gap: 14, borderTop: 0 }}>
         <div className="card" style={{ gap: 10 }}>
-          <div className="kv"><span><strong>{me} (you)</strong><span className="sub" style={{ display: "block" }}>Paid to this pocket</span></span><strong data-testid="split-mine">{mine}%</strong></div>
+          <div className="kv"><span><strong>{me} (you)</strong><span className="sub" style={{ display: "block" }}>Paid to this pocket</span></span><strong data-testid="split-mine">{shared > 0 ? `${mine}%` : "All of it"}</strong></div>
           {people.map((p, i) => (
             <div key={i} style={{ display: "grid", gridTemplateColumns: "1fr 116px auto", gap: 8, alignItems: "end" }}>
-              <label className="form-field"><span>Collaborator&apos;s Tsunagu name</span><input aria-label={`Collaborator ${i + 1}`} value={p.handle} placeholder="yui" onChange={(e) => set(i, { handle: e.target.value })} /></label>
-              <label className="form-field split-share"><span>Their share</span><span className="split-percent"><input aria-label={`Share ${i + 1}`} inputMode="decimal" value={p.percent} onChange={(e) => set(i, { percent: e.target.value })} /><span aria-hidden="true">%</span></span></label>
+              <label className="form-field"><span>Collaborator&apos;s Tsunagu name</span><input aria-label={`Collaborator's Tsunagu name (${i + 1})`} value={p.handle} placeholder="yui" onChange={(e) => set(i, { handle: e.target.value })} /></label>
+              <label className="form-field split-share"><span>Their share</span><span className="split-percent"><input aria-label={`Their share (${i + 1})`} inputMode="decimal" value={p.percent} onChange={(e) => set(i, { percent: e.target.value })} /><span aria-hidden="true">%</span></span></label>
               {people.length > 1 && <button type="button" className="btn second plain small" onClick={() => setPeople(people.filter((_, j) => j !== i))}>Remove</button>}
             </div>
           ))}

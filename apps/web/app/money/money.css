@@ -165,3 +165,8 @@
   .m-tools { grid-area: tools; align-self: start; background: var(--white); border: var(--outline); border-radius: 28px; box-shadow: var(--s2); padding: 18px; }
   .m-start { grid-area: start; }
 }
+
+/* What is in her pocket, beside what she earned (creator audit P2-14). */
+.m-pocket-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 10px 14px; border: var(--outline); border-radius: 20px; background: var(--white); box-shadow: var(--s1); }
+.m-pocket-line p { margin: 0; flex: 1 1 320px; font-size: 14px; line-height: 1.45; }
+.m-pocket-links { display: flex; gap: 14px; }

@@ -20,12 +20,12 @@ test("a split tip jar sends the collaborator their share, exactly, and the recei
   // 30% of the tip jar's earnings go to yui; a made-up name is refused.
   await owner.page.goto("/home");
   await owner.page.getByTestId("split-link").click();
-  await owner.page.getByLabel("Collaborator 1").fill("nobody_here_xyz");
+  await owner.page.getByLabel("Collaborator's Tsunagu name (1)").fill("nobody_here_xyz");
   await owner.page.getByRole("checkbox").first().check();
   await owner.page.getByRole("button", { name: "Save split" }).click();
   await expect(owner.page.locator(".alert")).toContainText("No one has the name");
-  await owner.page.getByLabel("Collaborator 1").fill(yui.handle);
-  await owner.page.getByLabel("Share 1").fill("30");
+  await owner.page.getByLabel("Collaborator's Tsunagu name (1)").fill(yui.handle);
+  await owner.page.getByLabel("Their share (1)").fill("30");
   await expect(owner.page.getByTestId("split-mine")).toHaveText("70%");
   await owner.page.getByRole("button", { name: "Save split" }).click();
   await expect(owner.page.getByTestId("split-saved")).toBeVisible();

@@ -64,14 +64,14 @@ test.describe("get started (PLAN 10.2)", () => {
     // Home leads to the guide.
     await page.getByRole("link", { name: /Set up your pocket/ }).click();
     await expect(page).toHaveURL(/\/start\/pocket$/);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your test wallet is ready");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Use the test wallet");
     await expect(page.getByTestId("guide-step")).toHaveText("Pocket · 1 of 3");
     await expect(page.getByTestId("guide-wallet")).toHaveAttribute("data-state", "current");
     await expect(page.getByTestId("guide-money")).toHaveAttribute("data-state", "todo");
     await shot(page, info, "1-wallet");
     expect(await events(handle)).toEqual(expect.arrayContaining(["started:reached", "wallet:reached"]));
 
-    // Step 1: the test wallet. Step 2 is then checked live against the dev funder's balance.
+    // Step 1: the test wallet. It fills the pocket itself, so step 2 is done at once (creator audit P1-9).
     await page.getByRole("button", { name: "Use the test wallet" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Open your pocket");
     await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
@@ -92,8 +92,8 @@ test.describe("get started (PLAN 10.2)", () => {
     expect(await events(handle)).toEqual(expect.arrayContaining(["started:reached", "wallet:reached", "wallet:done", "money:done", "pocket:reached", "pocket:done"]));
 
     // The pocket screen agrees: 400 CKB to spend (500 funded, 100 set aside).
+    // It opens straight away: the guide's passkey check a moment ago is reused (ADR-159), no second prompt.
     await page.getByRole("link", { name: "Go to my pocket" }).click();
-    await page.getByRole("button", { name: "Open my pocket" }).click();
     const balance = page.getByTestId("balance");
     await expect(balance).toContainText("400 CKB", { timeout: 120_000 });
     // Source of truth: the hub's own record of the channel. Its remote side is the pocket: 400 CKB to spend.
@@ -197,7 +197,7 @@ test.describe("get started (PLAN 10.2)", () => {
     await openPocket(page);
     await hasPocketRow(handle);
     // The back link goes where she came from.
-    await expect(page.getByRole("link", { name: "Back to where I was" })).toHaveAttribute("href", `/${handle}`);
+    await expect(page.getByTestId("guide-return")).toHaveAttribute("href", `/${handle}`);
 
     // The browser logs each refused request this test made; nothing else may be logged.
     const refused = (s: string) => new RegExp(`^ge: Failed to load resource: the server responded with a status of ${s}`);

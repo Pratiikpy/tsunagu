@@ -7,6 +7,7 @@ import { findCreator } from "../data";
 import { ShopCheckout } from "./ShopCheckout";
 import { resolveBlockRef } from "@/lib/short-ref";
 import { acceptsLightning, lightningMinimum } from "@/lib/lightning";
+import { hasPocket } from "@/lib/fan";
 
 type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ b?: string }> };
 
@@ -42,7 +43,7 @@ export default async function ShopPage({ params, searchParams }: Props) {
     <div className={`phone theme-${c.theme}`}>
       <ShopCheckout asset={block.asset} handle={c.handle} name={c.name} blockId={block.id} title={block.title} description={cfg.description} photo={cfg.photo} price={cfg.price.toString()}
         maxPerOrder={cfg.maxPerOrder} left={left} inCheckout={inCheckout} delivery={cfg.delivery.map((d) => ({ ...d, fee: d.fee.toString() }))}
-        signedIn={Boolean(user)} isCreator={user?.id === c.id} settings={pocketSettings} rpId={rp.id}
+        signedIn={Boolean(user)} hasPocket={user ? await hasPocket(user.id) : false} isCreator={user?.id === c.id} settings={pocketSettings} rpId={rp.id}
         lightning={lightning} lightningMin={lightningMin?.toString() ?? null} />
     </div>
   );

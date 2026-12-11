@@ -1,5 +1,5 @@
-import { describe, expect, test } from "vitest";
-import { formatBalance, formatBalanceUnits, formatLocalMoney, formatPrice, formatPriceUnits } from "../src/display.js";
+import { describe, expect, it, test } from "vitest";
+import { formatBalance, formatBalanceUnits, formatLocalMoney, formatPrice, formatPriceUnits, roundUpToCent } from "../src/display.js";
 
 const units = (n: number) => BigInt(Math.round(n * 1e8));
 
@@ -47,5 +47,19 @@ describe("a price before paying (QA area C: local prices reached fans with eight
     expect(formatPriceUnits(4_902_297_217n)).toEqual({ text: "≈ 49.02", exact: false });
     expect(formatPriceUnits(4_902_500_000n)).toEqual({ text: "≈ 49.03", exact: false });
     expect(formatPriceUnits(1n)).toEqual({ text: "≈ 0.01", exact: false });
+  });
+});
+
+describe("roundUpToCent (fan audit F-12)", () => {
+  it("rounds a shortfall up to the next hundredth", () => {
+    expect(roundUpToCent(66_906_060_606n)).toBe(66_907_000_000n);
+  });
+  it("keeps an exact hundredth and zero", () => {
+    expect(roundUpToCent(100_000_000n)).toBe(100_000_000n);
+    expect(roundUpToCent(0n)).toBe(0n);
+    expect(roundUpToCent(-5n)).toBe(0n);
+  });
+  it("never shows a positive shortfall as nothing", () => {
+    expect(roundUpToCent(1n)).toBe(1_000_000n);
   });
 });

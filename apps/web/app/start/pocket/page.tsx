@@ -8,6 +8,7 @@ import { findCreator } from "../../[handle]/data";
 import { currentUser, pocketSettings, rp } from "@/lib/server";
 import { signInPath } from "@/lib/sign-in";
 import { GuidedStart } from "./GuidedStart";
+import { describeReturn } from "@/lib/return-to";
 
 export const metadata: Metadata = { title: "Get your pocket" };
 
@@ -24,7 +25,9 @@ export default async function GetStartedPage({ searchParams }: { searchParams: P
   await recordStep(user.id, "started", "reached");
   const view = await guideView(user.id);
   if (view.position === "wallet") await recordStep(user.id, "wallet", "reached");
-  return <GuidedStart initial={view} settings={pocketSettings} rpId={rp.id} next={next} lightningHref={await lightningOffer(next)} />;
+  const place = await describeReturn(next);
+  return <GuidedStart initial={view} settings={pocketSettings} rpId={rp.id} next={next} lightningHref={await lightningOffer(next)}
+    place={place ? { what: place.what, verb: place.verb } : null} fan={!user.handle} />;
 }
 
 /**

@@ -55,12 +55,18 @@ export interface GuideFacts {
   readonly moneyDoneBefore: boolean;
   /** The person already has an open pocket. */
   readonly pocketOpen: boolean;
+  /**
+   * The dev network's test wallet fills the pocket itself, so there is nothing to get first: its
+   * balance is the shared funder's, not the person's, and waiting on it was a dead end (creator audit P1-9).
+   */
+  readonly fundedByTestWallet?: boolean;
 }
 
 /** The step the person is on. An open pocket ends the guide, however it was opened. */
 export function guidePosition(f: GuideFacts): GuidePosition {
   if (f.pocketOpen) return "done";
   if (!f.wallet) return "wallet";
+  if (f.fundedByTestWallet) return "pocket";
   if (f.balance === null) return f.moneyDoneBefore ? "pocket" : "money";
   return f.balance >= GUIDE_READY_SHANNONS ? "pocket" : "money";
 }

@@ -164,11 +164,15 @@ export function AskThread({ view, role, hasTreat, settings, rpId }: { view: AskV
   const heading = view.state === "answered" ? (role === "creator" ? `You ${w.delivered}` : `${view.creatorName} ${w.delivered}`)
     : view.state === "refunded" ? (view.declined ? (role === "creator" ? "You declined, so it went back" : `${view.creatorName} couldn't do it, so your money is back`) : "The money went back")
     : role === "creator" ? `${other} ${w.asked} you`
-    : view.state === "waiting" ? `Your ${w.thing} is on its way` : `Your ${w.thing} is held`;
+    // The money is what is held, not the question (fan audit F-31).
+    : view.state === "waiting" ? `Your ${w.thing} is on its way` : `Sent! Your ${price} is held`;
+  const creatorTitle = view.state === "answered" || view.state === "refunded" ? heading : `${other} ${w.asked} you`;
   return (
     <>
     {role === "creator"
-      ? <TitleScene title={view.state === "answered" || view.state === "refunded" ? heading : `${other} ${w.asked} you`} jp="しつもん" height={166} bg="var(--matcha-light)" art="/art/boardcanswerask-1.svg"
+      // The kana names the kind (a commission is not a question), and a two-line title gets the room
+      // to keep its kana clear of the red thread (creator audit P3-31).
+      ? <TitleScene title={creatorTitle} jp={view.kind === "commission" ? "ちゅうもん" : view.kind === "booking" ? "よやく" : "しつもん"} height={creatorTitle.length > 16 ? 190 : 166} bg="var(--matcha-light)" art="/art/boardcanswerask-1.svg"
           back={{ href: "/money", label: "Back to Money" }} />
       : <Scene {...SCENES[view.state === "answered" ? "answered" : view.state === "refunded" ? "refunded" : "held"]} back={{ href: `/${view.creatorHandle}`, label: `Back to ${view.creatorName}'s page` }}
           {...(view.state === "waiting" ? { seal: undefined } : {})} />}

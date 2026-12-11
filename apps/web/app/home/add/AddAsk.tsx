@@ -35,7 +35,7 @@ export function AddAsk({ icon, plus, settings, rpId }: { icon: string; plus: str
     <>
       <button type="button" className="kind-row press" onClick={handleAdd} disabled={Boolean(step)}>
         <span className="tile" style={{ background: "var(--matcha-light, var(--yuzu-light))" }}><Svg svg={icon} /></span>
-        <span className="grow"><strong>Reply or refund</strong><span className="sub">{step ?? "Paid questions: answer in time or the money goes back."}</span></span>
+        <span className="grow"><strong>Reply or refund</strong><span className="sub">{step ?? "Questions, commissions or bookings: paid when you deliver in time, released back to the fan if you don't."}</span></span>
         <Svg svg={plus} />
       </button>
       {error && <div className="alert" role="alert">{error}</div>}

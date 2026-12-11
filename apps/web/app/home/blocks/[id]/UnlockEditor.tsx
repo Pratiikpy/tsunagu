@@ -70,7 +70,7 @@ export function UnlockEditor({ asset: initialAsset, rusdAvailable, assetLocked =
 
 
   return (
-    <EditorShell art="/art/boardceditunlock-1.svg" title="Unlock" jp="ひらく" backIcon={EDIT[0]}>
+    <EditorShell art="/art/boardceditunlock-1.svg" title="Unlock" jp="ひらく" backIcon={EDIT[0]} onPage={status === "live"}>
         <FilePicker label="File fans unlock" onFile={setFile} detailTestId="unlock-file"
           chosen={file ? file.name : config.assetId ? config.fileName : null}
           detail={file ? `${sizeLabel(file.size)}${file.size > UNLOCK_MAX_BYTES ? " · too big (100 MB at most)" : " · ready to upload"}`

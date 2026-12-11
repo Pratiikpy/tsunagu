@@ -12,12 +12,15 @@ import { Bill } from "../../_ui/Bill";
 import { Svg } from "../../_ui/Svg";
 import { ICONS as RECEIPT } from "../../_boards/V3Receipt";
 import { friendlyError, PersonError } from "@/lib/person-error";
+import { isNoPocket, NoPocketError } from "@/lib/no-pocket";
+import { SetUpPocket } from "../../_ui/SetUpPocket";
 import { LightningCheckout } from "../../_ui/LightningCheckout";
+import { PaidKnot } from "../../_ui/PaidKnot";
 
 const POLL_MS = 4000;
 
 /** Pay a bill from the pocket. It turns Paid for both sides, with a receipt anyone can check. */
-export function PayBill({ view, signedIn, isIssuer, isPayer, settings, rpId, lightning = false, lightningFloor = null }: { view: InvoiceView; signedIn: boolean; isIssuer: boolean; isPayer: boolean; settings: PocketSettings; rpId: string;
+export function PayBill({ view, signedIn, hasPocket = true, isIssuer, isPayer, settings, rpId, lightning = false, lightningFloor = null }: { view: InvoiceView; signedIn: boolean; hasPocket?: boolean; isIssuer: boolean; isPayer: boolean; settings: PocketSettings; rpId: string;
   /** The issuer can receive Lightning payments now: anyone with the link may pay from a Lightning wallet, no sign-up (PLAN 10.1). */
   lightning?: boolean;
   /** Lightning isn't offered because the bill is under its floor (ADR-112): the line that says so. */
@@ -45,9 +48,9 @@ export function PayBill({ view, signedIn, isIssuer, isPayer, settings, rpId, lig
   async function handlePay() {
     setError(null);
     try {
-      setStep("Unlocking your pocket…");
+      setStep("Unlocking your pocket: approve with your face, fingerprint or screen lock…");
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
-      if (!pocket?.channelId || (await pocket.isClosed())) throw new PersonError("Open your pocket and add money first.");
+      if (!pocket?.channelId || (await pocket.isClosed())) throw new NoPocketError();
       const have = await spendable(pocket, view.assetId);
       if (have < BigInt(view.total)) throw new PersonError(`Your pocket has ${formatAmount(have, view.assetId)} ready; this needs ${total}. ${view.assetId === "ckb" ? "Add money" : "Add RUSD"} first.`);
       setStep(`Paying ${total}…`);
@@ -88,9 +91,19 @@ export function PayBill({ view, signedIn, isIssuer, isPayer, settings, rpId, lig
         <div className="ticket-body"><span className="sub">From {view.issuerName}</span><Bill view={view} /></div>
         <Svg svg={RECEIPT[5]} />
       </article>
-      <img src="/art/boardv3receipt-1.svg" alt="" className="receipt-art" />
+      {/* The payer's finish draws its own tied thread; the friends' strip would repeat it. */}
+      {!(view.state === "paid" && isPayer) && <img src="/art/boardv3receipt-1.svg" alt="" className="receipt-art" />}
       <div className="receipt-actions">
         {view.state === "void" && <p className="hint">{view.issuerName} cancelled this bill. Nothing is owed.</p>}
+        {/* Paid by the person reading it: the same tied-thread finish as a treat, and what to do next (fan audit F-18). */}
+        {view.state === "paid" && isPayer && (
+          <div className="sheet-title" data-testid="bill-paid-finish">
+            <PaidKnot label={`Paid: your bill is tied to ${view.issuerName}`} />
+            <p className="lead" style={{ margin: 0 }}>{view.issuerName} has your payment, and the bill reads Paid for both of you.</p>
+            {view.receipt && <Link href={`/r/${view.receipt}`} className="btn">See the receipt</Link>}
+            <Link href={`/${view.issuerHandle}`} className="btn second">Back to {view.issuerName}&apos;s page</Link>
+          </div>
+        )}
         {watching && (paidRequest
           ? <WaitingNotice requestId={paidRequest} name={view.issuerName} amount={total} />
           : <p className="hint" role="status">The payment is on its way. This page updates when it lands.</p>)}
@@ -101,16 +114,27 @@ export function PayBill({ view, signedIn, isIssuer, isPayer, settings, rpId, lig
           </div>
         )}
         {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
-        {error && <div className="alert" role="alert">{error}</div>}
+        {error && (isNoPocket(error) ? <SetUpPocket back={`/bill/${view.slug}`} label="Set up my pocket" /> : <div className="alert" role="alert">{error}</div>)}
         {withLightning && (
           <LightningCheckout name={view.issuerName} what={`bill ${view.number}`} request={{ kind: "invoice", slug: view.slug }}
             onBack={() => setWithLightning(false)} onPaid={() => { setPaidHere(true); router.refresh(); }} />
+        )}
+        {payable && !paidHere && !withLightning && !signedIn && !isIssuer && (
+          // A client who has never heard of Tsunagu: the ways to pay, before any button (creator audit P1-7).
+          <section className="card bill-how" aria-labelledby="bill-how-title" data-testid="bill-how">
+            <h2 id="bill-how-title" className="label" style={{ margin: 0 }}>How to pay this bill</h2>
+            <ul className="bill-how-list">
+              {lightning && <li><strong>From a Bitcoin Lightning wallet.</strong> Any wallet that pays Lightning invoices; no sign-up, no account here. The amount is shown before you pay.</li>}
+              <li><strong>From a Tsunagu pocket.</strong> Make one with your face, fingerprint or screen lock (no password), add {view.assetId === "rusd" ? "RUSD" : "CKB"}, and pay. It takes a few minutes, and you come straight back here.</li>
+            </ul>
+          </section>
         )}
         {payable && !paidHere && !withLightning && (isIssuer ? <p className="hint">This is your own invoice.</p>
           : !signedIn && !lightning ? <><Link href={`/start?next=${encodeURIComponent(`/bill/${view.slug}`)}`} className="btn">Get a Tsunagu pocket to pay</Link>{lightningFloor && <p className="hint" style={{ margin: 0 }} data-testid="ln-floor" data-min={lightningFloor.min}>{lightningFloor.line}</p>}</>
           : (
             <>
-              {signedIn && <button type="button" className="btn" disabled={Boolean(step)} onClick={handlePay}>Pay {total}</button>}
+              {signedIn && hasPocket && <button type="button" className="btn" disabled={Boolean(step)} onClick={handlePay}>Pay {total}</button>}
+              {signedIn && !hasPocket && <SetUpPocket asButton back={`/bill/${view.slug}`} label={`Set up my pocket to pay ${total}`} />}
               {lightning && signedIn && <span className="ln-or" aria-hidden="true">or</span>}
               {lightning && (
                 <button type="button" className="btn lightning" data-testid="pay-lightning" disabled={Boolean(step)} onClick={() => { setError(null); setWithLightning(true); }}>

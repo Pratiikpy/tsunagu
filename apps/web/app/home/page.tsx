@@ -1,14 +1,14 @@
 import { signInPath } from "@/lib/sign-in";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { INSTANT_WAIT_WORDS } from "@/lib/away-copy";
 import { redirect } from "next/navigation";
 import { and, desc, eq, inArray } from "drizzle-orm";
-import { avatarOf, formatAmount, formatTotals, isZeroTotals, savedTimeZone, sumByAsset, themeOf } from "@tsunagu/core";
-import { TotalsText } from "../_ui/TotalsText";
-import { paymentRequests, users } from "@tsunagu/db";
+import { assetOf, avatarOf, formatAmount, formatTotals, isZeroTotals, savedTimeZone, sumByAsset, themeOf } from "@tsunagu/core";
+import { TotalsLocal, TotalsText } from "../_ui/TotalsText";
+import { blocks, campaigns, paymentRequests, users } from "@tsunagu/db";
 import { earningsBetween } from "@/lib/money";
 import { openAsksFor } from "@/lib/asks";
-import { LocalTime } from "../_ui/LocalTime";
 import { ordersToSend } from "@/lib/shop";
 import { campaignView, liveCampaignIds } from "@/lib/campaigns";
 import { builderBlocks } from "@/lib/page-blocks";
@@ -34,6 +34,12 @@ import { OverlayLink } from "./OverlayLink";
 import { NotifyCard } from "../_ui/NotifyCard";
 import { WaitingAlert } from "../_ui/WaitingAlert";
 import { SignOut } from "./SignOut";
+import { FanHome } from "./FanHome";
+import { needsYou } from "@/lib/needs-you";
+import { NeedsYou } from "./NeedsYou";
+import { LocalTime } from "../_ui/LocalTime";
+import { FirstPayment } from "./FirstPayment";
+import { purposeLabel } from "@/lib/purposes";
 
 export const metadata: Metadata = { title: "Your page" };
 
@@ -71,10 +77,11 @@ async function builderEditor(user: { id: string; handle: string | null; displayN
 }
 
 /** The creator's home: a welcome with three steps (C_EmptyHome), then their blocks (V3Builder); on a desktop, the page builder (S_DeskBuilder). */
-export default async function HomePage({ searchParams }: { searchParams: Promise<{ block?: string }> }) {
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ block?: string; saved?: string }> }) {
   const user = await currentUser();
   if (!user) redirect(await signInPath());
-  if (!user.handle) redirect("/start");
+  // A fan (no page of their own, ADR-170) gets their own home: purchases, holds, pocket.
+  if (!user.handle) return <FanHome user={user} />;
   // Every block on her page, in its order: the phone's list and the desktop builder show the same.
   const [pocket, pocketState, earnedRows, [profile], deskBlocks, resumeNote] = await Promise.all([
     activePocket(user.id),
@@ -84,11 +91,24 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     builderBlocks(user.id),
     guideResumeNote(user.id),
   ]);
-  const desk = deskBlocks.length > 0 ? await builderEditor(user, deskBlocks, (await searchParams).block) : null;
+  const query = await searchParams;
+  const desk = deskBlocks.length > 0 ? await builderEditor(user, deskBlocks, query.block) : null;
   const orders = (await Promise.all((await liveCampaignIds(user.id)).map((id) => campaignView(id)))).filter((o): o is NonNullable<typeof o> => o !== null && o.kind !== "ask");
   const [shopOrders, questions] = await Promise.all([ordersToSend(user.id), openAsksFor(user.id)]);
   const toSend = shopOrders.filter((o) => o.status === "new").length;
   const hasShop = deskBlocks.some((b) => b.type === "shop_item");
+  // Her first earning, celebrated for its first week (creator audit P2-22).
+  const firstEarning = earnedRows.length > 0 ? earnedRows.reduce((a, b) => (a.at <= b.at ? a : b)) : null;
+  const firstToCelebrate = firstEarning && Date.now() - firstEarning.at.getTime() < 7 * 86_400_000 ? firstEarning : null;
+  const needs = needsYou({ asks: questions, orders, ordersToSend: toSend, now: Date.now() });
+  // Group orders and goals that finished leave the page and the builder; they stay findable here (creator audit P2-16).
+  const finished = await db.select({ id: campaigns.id, kind: campaigns.kind, status: campaigns.status, title: blocks.title, at: campaigns.updatedAt })
+    .from(campaigns).innerJoin(blocks, eq(campaigns.blockId, blocks.id))
+    .where(and(eq(blocks.userId, user.id), inArray(campaigns.kind, ["group_order", "goal"]), inArray(campaigns.status, ["complete", "refunded"])))
+    .orderBy(desc(campaigns.updatedAt)).limit(5);
+  // Rendered once (a second copy would double the accept buttons): at the top on a phone, and moved
+  // above the builder on a desktop by CSS order, never below the fold.
+  const needsBlock = <><WaitingAlert userId={user.id} read={{ asks: questions, orders }} /><NeedsYou rows={needs} /></>;
   const hasBlocks = deskBlocks.length > 0;
   const name = user.displayName || user.handle;
   // Someone who came to pay a creator and has no page of their own yet: Home leads with what a fan
@@ -110,7 +130,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     // If the hub can't say just now, the row stands in rather than asking someone with a pocket to set one up.
     { done: pocketState === "open" || (pocketState === "unknown" && Boolean(pocket)), title: "Set up your pocket", detail: resumeNote ?? "Where your money arrives, straight to you", href: "/start/pocket", icon: HOME[6] },
     // A page that shows a name and a line about her, not the raw link name (visual audit P2 #20, ADR-113).
-    { done: Boolean(profile?.bio) || (Boolean(user.displayName) && user.displayName !== user.handle), title: "Your name and picture", detail: "What fans see at the top of your page", href: "/home/settings/profile", icon: HOME[0] },
+    { done: Boolean(profile?.bio) || (Boolean(user.displayName) && user.displayName !== user.handle), title: "Your name and picture", detail: "What fans see at the top of your page", href: "/home/settings/profile?from=home", icon: HOME[0] },
   ];
   return (
     <div className={`phone wide${desk ? " has-builder" : ""}`}>
@@ -148,12 +168,14 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             </div>
           </section>
         )}
-        {/* Money waiting for her (C_Accept), or going back soon (C_Expiring). */}
-        <WaitingAlert userId={user.id} read={{ asks: questions, orders }} />
+        {/* Money waiting for her (C_Accept), or going back soon (C_Expiring), then what only she can do. */}
+        <div className="phone-needs">{needsBlock}</div>
+        {query.saved === "profile" && <p className="note-row ok saved-note" role="status" data-testid="profile-saved">Your name and picture are saved: fans see them at the top of your page.</p>}
+        {firstToCelebrate && <FirstPayment handle={user.handle} amount={formatAmount(firstToCelebrate.amount, assetOf(firstToCelebrate.assetId))} what={purposeLabel(firstToCelebrate.purpose)} />}
         <div className="earned">
           <span className="dot"><Svg svg={HOME[1]} /></span>
           <span className="grow"><strong>Earned so far</strong><span className="sub" data-testid="earned-note">{earnedNote}</span></span>
-          <span className="display earned-total" data-testid="earned"><TotalsText totals={total} /></span>
+          <span className="earned-figure"><span className="display earned-total" data-testid="earned"><TotalsText totals={total} /></span><span className="sub earned-local"><TotalsLocal totals={total} /></span></span>
         </div>
         {steps.some((s) => !s.done) && (
           <ol className="steps">
@@ -168,19 +190,16 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             ))}
           </ol>
         )}
-        {questions.length > 0 && (
-          <section className="block-list" aria-labelledby="questions-title">
-            <h2 id="questions-title" style={{ margin: 0, fontSize: 14, fontWeight: 900 }}>Questions to answer</h2>
-            <ol>{questions.map((q) => (
-              <li key={q.id}><Link href={`/asks/${q.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid="home-question">
-                <span className="grow"><strong>{q.question.length > 60 ? `${q.question.slice(0, 60)}…` : q.question}</strong>
-                  <span className="sub">{formatAmount(BigInt(q.price), q.assetId)} {q.waiting ? "waiting for you" : "held"} · answer by <LocalTime iso={q.deadline} style="date" /></span></span>
-                <span className="stamp">Answer</span>
-              </Link></li>
-            ))}</ol>
-          </section>
-        )}
         {hasBlocks && <div className="home-blocks"><BlockList blocks={deskBlocks} /></div>}
+        {finished.length > 0 && (
+          <details className="card finished-orders" data-testid="finished-orders">
+            <summary><strong>Finished group orders and goals</strong> <span className="sub">· {finished.length === 5 ? "the latest 5" : finished.length}</span></summary>
+            <ul>{finished.map((f) => (
+              <li key={f.id}><Link href={`/home/orders/${f.id}`}>{f.title}</Link> <span className="sub">{f.kind === "goal" ? "Goal" : "Group order"} · {f.status === "complete" ? "everyone charged" : "refunded"} · <LocalTime iso={f.at.toISOString()} style="date" /></span></li>
+            ))}</ul>
+            <Link href="/money" className="see-all">All of them in Money</Link>
+          </details>
+        )}
         {/* Her tools, each with what it does in a line, like every other row here (visual audit P2 #7). */}
         <nav aria-label="Your tools" className="home-tools">
           {hasShop && <ToolRow href="/home/shop-orders" testId="orders-to-send" icon={BLOCK_ICON.shop_item} tint="var(--matcha-light)"
@@ -191,10 +210,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <CopyLink handle={user.handle} icon={HOME[4]} />
         </nav>
         <NotifyCard />
-        <OverlayLink handle={user.handle} />
+        {/* The stream overlay shows treats: offered once there is a tip jar, not on day one (creator audit P2-23). */}
+        {deskBlocks.some((b) => b.type === "tip") && <OverlayLink handle={user.handle} />}
         <div className="note-row" style={{ background: "var(--fuji-light)", alignItems: "flex-start" }}>
           <Svg svg={HOME[8]} />
-          <p>When someone pays while your app is closed, it waits for you. Open the app within its time limit to accept it, or it is released back to them.</p>
+          <p data-testid="away-note">A treat, sale or club month paid while Tsunagu is closed waits {INSTANT_WAIT_WORDS} for you to open it (Money shows the exact time), then is released back to the fan. Turn on notifications, or <Link href="/helper">set up a helper</Link> to take them while you&apos;re away.</p>
         </div>
         <div className="home-foot"><SignOut /></div>
       </main>

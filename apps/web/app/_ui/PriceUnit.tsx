@@ -1,8 +1,8 @@
 "use client";
 
-import { ASSET_INFO, formatCkb, formatLocalMinor, LOCAL_CURRENCIES, localToShannons, parseCkb, parseLocal, type AssetId, type LocalPricing } from "@tsunagu/core";
+import { ASSET_INFO, formatCkb, formatLocalMinor, formatLocalMoney, LOCAL_CURRENCIES, localToShannons, parseCkb, parseLocal, type AssetId, type LocalPricing } from "@tsunagu/core";
 import { useEffect, useState } from "react";
-import { loadRates, type Rates } from "./LocalPrice";
+import { loadRates, viewerCurrency, type Rates } from "./LocalPrice";
 
 /** One local currency per dollar, from two CKB prices; undefined if either is missing. */
 const ratio = (perCkbLocal: number | undefined, perCkbUsd: number | undefined): number | undefined =>
@@ -28,6 +28,18 @@ export function usePriceUnit(initial: LocalPricing | null | undefined, wording: 
   const [unit, setUnit] = useState<string>(initial?.currency ?? "ckb");
   const [rates, setRates] = useState<Rates | null>(null);
   useEffect(() => { void loadRates().then(setRates); }, []);
+  // The creator's own money, for the "≈ $0.60 today" beside a price typed in the block's asset.
+  const [viewer, setViewer] = useState<string | null>(null);
+  useEffect(() => {
+    const update = () => setViewer(viewerCurrency());
+    update();
+    window.addEventListener("tsunagu-currency", update);
+    return () => window.removeEventListener("tsunagu-currency", update);
+  }, []);
+  const viewerPerUnit = viewer === null ? undefined
+    : asset === "ckb" ? rates?.perCkb[viewer]
+    : viewer === "usd" ? 1
+    : ratio(rates?.perCkb[viewer], rates?.perCkb.usd);
   const perCkb = unit === "ckb" ? 1
     : asset === "ckb" ? rates?.perCkb[unit]
     : unit === "usd" ? 1
@@ -70,7 +82,14 @@ export function usePriceUnit(initial: LocalPricing | null | undefined, wording: 
   const label = code;
   /** "≈ 120 CKB today", for a price typed in a local currency. */
   function today(text: string): string | null {
-    if (unit === "ckb") return null;
+    if (unit === "ckb") {
+      // A price in the block's asset still says what it is in money the creator thinks in (creator
+      // audit P1-5: "40 CKB" read as a price when it was six cents).
+      const s = parse(text);
+      if (s === null || !viewerPerUnit || !viewer) return null;
+      const money = formatLocalMoney((Number(s) / 10 ** ASSET_INFO[asset].decimals) * viewerPerUnit, viewer);
+      return `≈ ${money} today`;
+    }
     const s = parse(text);
     if (s === null) return null;
     return asset === "rusd" && unit === "usd" ? `= ${formatCkb(s)} RUSD (1 RUSD is 1 US dollar)` : `≈ ${formatCkb(s)} ${sym} today; each payment uses the rate at that moment`;

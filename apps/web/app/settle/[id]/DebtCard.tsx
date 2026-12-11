@@ -1,11 +1,13 @@
 "use client";
 
-import { formatCkb, grossForNet, netThatFits, parseCkb, settleAmountRefusal } from "@tsunagu/core";
+import { formatBalance, formatCkb, grossForNet, netThatFits, parseCkb, roundUpToCent, settleAmountRefusal } from "@tsunagu/core";
 import Link from "next/link";
 import { useState } from "react";
 import { abandonRequest, getPocket, payRequest, spendable, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { LocalPrice } from "../../_ui/LocalPrice";
 import { friendlyError, PersonError } from "@/lib/person-error";
+import { isNoPocket, NoPocketError } from "@/lib/no-pocket";
+import { SetUpPocket } from "../../_ui/SetUpPocket";
 
 /** The pocket holds less than the payment: what it has, so the card can say what is missing. */
 class NotEnough extends Error {
@@ -19,7 +21,8 @@ type Props = {
   /** A payment of mine in this tab is still on its way: one at a time. */
   myPaying: boolean;
   settings: PocketSettings; rpId: string;
-  onPaid: () => void;
+  /** The payment landed: what reached the friend, for the tab's finish. */
+  onPaid: (amount: bigint) => void;
 };
 
 /** A hundredth of a CKB, in shannons. */
@@ -52,9 +55,9 @@ export function DebtCard({ ledgerId, to, toName, owed, fits: fitsAtLoad, myPayin
     if (amount === null || refusal || !gross) return;
     setError(null); setShort(null);
     try {
-      setStep("Unlocking your pocket…");
+      setStep("Unlocking your pocket: approve with your face, fingerprint or screen lock…");
       const pocket = await getPocket(settings, await unlockKitKey(rpId), false);
-      if (!pocket?.channelId || (await pocket.isClosed())) throw new PersonError("Open your pocket and add money first.");
+      if (!pocket?.channelId || (await pocket.isClosed())) throw new NoPocketError();
       // Checked before the payment is asked for: "not enough" never reaches the hub or the tab.
       const have = await spendable(pocket, "ckb");
       if (have < gross) throw new NotEnough(have);
@@ -75,7 +78,7 @@ export function DebtCard({ ledgerId, to, toName, owed, fits: fitsAtLoad, myPayin
         throw new PersonError("The payment didn't go through. Nothing was taken; try again.");
       }
       setStep(null);
-      onPaid();
+      onPaid(amount);
     } catch (e) {
       setStep(null);
       if (e instanceof NotEnough) { setShort({ have: e.have, gross }); return; }
@@ -106,8 +109,8 @@ export function DebtCard({ ledgerId, to, toName, owed, fits: fitsAtLoad, myPayin
       {overRoom && fits !== null && fits > 0n && <span className="sub" role="status">That&apos;s more than {toName} can take in one payment now ({formatCkb(fits)} CKB).</span>}
       {short && (
         <div className="alert" role="alert" data-testid="settle-not-enough">
-          <strong>You need {formatCkb(short.gross - short.have)} CKB more</strong>
-          <span style={{ display: "block" }}>Your pocket has {formatCkb(short.have)} CKB ready to spend. Nothing was sent.</span>
+          <strong>You need {formatBalance(roundUpToCent(short.gross - short.have), "ckb")} more</strong>
+          <span style={{ display: "block" }}>Your pocket has {formatBalance(short.have, "ckb")} ready to spend. Nothing was sent.</span>
           <span style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
             <Link href="/pocket/add" className="btn small">Add money to my pocket</Link>
             {canFit > 0n && <button type="button" className="btn second small" onClick={() => { setText(plain(canFit < owed ? canFit : owed)); setShort(null); }}>Pay {formatCkb(canFit < owed ? canFit : owed)} CKB now instead</button>}
@@ -116,9 +119,9 @@ export function DebtCard({ ledgerId, to, toName, owed, fits: fitsAtLoad, myPayin
       )}
       {myPaying && <span className="sub" data-testid="settle-wait">Your last payment in this tab is on its way. Pay is back once it lands; if it never left your pocket, it is cancelled within a minute.</span>}
       {step && <p className="hint" role="status" aria-live="polite" style={{ margin: 0 }}>{step}</p>}
-      {error && <div className="alert" role="alert">{error}</div>}
+      {error && (isNoPocket(error) ? <SetUpPocket back={`/settle/${ledgerId}`} label="Set up my pocket" /> : <div className="alert" role="alert">{error}</div>)}
       <button type="button" className="btn" disabled={Boolean(step) || myPaying || Boolean(refusal) || overRoom || fits === 0n || !gross} onClick={pay}>
-        {gross ? `Pay ${formatCkb(gross)} CKB to ${toName}` : fits === 0n ? `Pay ${toName} later` : `Pay ${toName}`}
+        {gross && amount !== null ? `Pay ${toName} ${formatCkb(amount)} CKB + 1% fee` : fits === 0n ? `Pay ${toName} later` : `Pay ${toName}`}
       </button>
     </div>
   );

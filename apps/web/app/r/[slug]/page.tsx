@@ -17,6 +17,7 @@ import { fillPattern, Svg } from "../../_ui/Svg";
 import { ReceiptCheck } from "./ReceiptCheck";
 import { LocalTime } from "../../_ui/LocalTime";
 import { itemBought } from "@/lib/receipt-item";
+import { liveItemFor } from "@/lib/fan";
 import { refundView } from "@/lib/refunds";
 import { RefundPanel } from "../../_ui/RefundPanel";
 import { rp } from "@/lib/server";
@@ -44,7 +45,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
   const s = r.summary as { amount: string; fee: string; paidAt: string; purpose?: string };
   const payouts = await payoutsFor(r.paymentRequestId);
   // What CKB was worth when this payment was asked for: shown in the reader's own money.
-  const [q] = await db.select({ quote: paymentRequests.quote, assetId: paymentRequests.assetId, paymentHash: paymentRequests.paymentHash, blockId: paymentRequests.blockId, status: paymentRequests.status }).from(paymentRequests).where(eq(paymentRequests.id, r.paymentRequestId));
+  const [q] = await db.select({ quote: paymentRequests.quote, assetId: paymentRequests.assetId, paymentHash: paymentRequests.paymentHash, blockId: paymentRequests.blockId, status: paymentRequests.status, payerUserId: paymentRequests.payerUserId }).from(paymentRequests).where(eq(paymentRequests.id, r.paymentRequestId));
   // A group order or goal share has a public fill proof; a question's hold is private (no proof).
   const [order] = await db.select({ campaignId: campaigns.id, attestation: campaigns.attestation }).from(campaignParticipants)
     .innerJoin(campaigns, eq(campaignParticipants.campaignId, campaigns.id))
@@ -64,6 +65,9 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
   const refund = viewer && s.purpose !== "refund" ? await refundView(r.paymentRequestId, viewer.id) : null;
   const refundRole = refund && viewer ? (viewer.handle === r.payeeHandle ? "creator" as const : "payer" as const) : null;
   const item = await itemBought({ id: r.paymentRequestId, purpose: s.purpose ?? "tip", blockId: q?.blockId ?? null });
+  // The payer reading their own receipt (F-15): it speaks to them, and leads back to what they bought (F-10).
+  const isPayer = Boolean(viewer && q?.payerUserId && viewer.id === q.payerUserId);
+  const live = isPayer ? await liveItemFor({ id: r.paymentRequestId, purpose: s.purpose ?? "tip", blockId: q?.blockId ?? null }, r.payeeHandle) : null;
   // An app pays from its own Fiber node, and Tsunagu's 1% is charged there as routing: what it took
   // is up to the app's node's fee settings, capped at the fee budget the quote offered. Only the cap
   // is known here, so it is named as one (QA area E, finding 7: "Paid 0.1" while the app paid 0.09999).
@@ -82,7 +86,8 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
     ["Item", item],
     ["Paid", byApp ? `At most ${formatAmount(total, asset)}` : formatAmount(total, asset)],
     ["Tsunagu fee", byApp ? `At most ${formatAmount(BigInt(s.fee), asset)}, as routing` : formatAmount(BigInt(s.fee), asset)],
-    ["From", r.payerLabel],
+    // The payer sees it is them, and how others see them (fan audit F-15).
+    ["From", isPayer ? (r.payerLabel === "Someone" ? "You (shown to others without your name)" : `You (${r.payerLabel})`) : r.payerLabel],
     ["To", payeeName],
     // In the reader's own time zone (ADR-49).
     ["Time", <LocalTime key="t" iso={new Date(s.paidAt).toISOString()} style="fullDateTime" />],
@@ -102,8 +107,13 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
         <div className="ticket-body">
           {refunded ? <div className="hanko" aria-label="Refunded" data-testid="receipt-refunded"><span className="display">Refunded</span><span lang="ja">返金済</span></div> : <div className="hanko" aria-label="Paid"><span className="display">Paid</span><span lang="ja">支払済</span></div>}
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}><Svg svg={RECEIPT[3]} /><span className="ticket-kicker">Tsunagu receipt <span lang="ja">領収書</span></span></div>
-          <p className="ticket-sub">{payeeName} received</p>
-          <h1 className="display ticket-amount" data-testid="receipt-amount">{formatAmount(BigInt(s.amount), asset)}</h1>
+          <p className="ticket-sub">{isPayer && !ln ? "You paid" : `${payeeName} received`}</p>
+          {isPayer && !ln
+            ? <>
+              <h1 className="display ticket-amount" data-testid="receipt-paid">{formatAmount(total, asset)}</h1>
+              <p className="ticket-sub">{payeeName} received <span data-testid="receipt-amount">{formatAmount(BigInt(s.amount), asset)}</span> after Tsunagu&apos;s fee</p>
+            </>
+            : <h1 className="display ticket-amount" data-testid="receipt-amount">{formatAmount(BigInt(s.amount), asset)}</h1>}
           {/* CKB's worth moves, so its rate at the time is named; RUSD is pegged to the dollar. */}
           {quote && asset === "wbtc"
             ? <p className="ticket-sub" data-testid="receipt-local"><LocalPrice shannons={BigInt(s.amount)} rates={quote} asset={asset} prefix="Worth " /> when paid, at {quote.source}&apos;s rate. Paid in Bitcoin over Lightning; received as wBTC.</p>
@@ -133,7 +143,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
         {note?.public && (
           <>
             <div className="ticket-tear" aria-hidden="true"><span /><span /><i /></div>
-            <div className="ticket-note"><span className="ticket-kicker">Their note</span><p>{note.body}</p>{note.reply && <p className="wall-reply" data-testid="receipt-reply"><span className="who">{payeeName} replied</span>{note.reply}</p>}</div>
+            <div className="ticket-note"><span className="ticket-kicker">{isPayer ? "Your note" : r.payerLabel === "Anonymous" || r.payerLabel === "Someone" ? "The note" : `${r.payerLabel}'s note`}</span><p>{note.body}</p>{note.reply && <p className="wall-reply" data-testid="receipt-reply"><span className="who">{payeeName} replied</span>{note.reply}</p>}</div>
           </>
         )}
         <Svg svg={RECEIPT[5]} />
@@ -146,6 +156,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
       {keepsake?.enabled && keepsake.kind && <Keepsake slug={slug} initial={keepsake} walletKinds={walletKinds} itemName={keepsakeItemTitle(keepsake.kind)} />}
       <img src="/art/boardv3receipt-1.svg" alt="" className="receipt-art" />
       <div className="receipt-actions">
+        {live && <Link href={live.href} className="btn" data-testid="receipt-live-item">{live.label}</Link>}
         <ShareButton name={`Receipt for ${payeeName}`} icon={RECEIPT[6]} label="Share receipt" wide />
         {viewer && viewer.handle !== r.payeeHandle && <Link href="/purchases" className="btn second" data-testid="receipt-purchases">My purchases</Link>}
         <Link href={`/${r.payeeHandle}`} className="btn second">Done</Link>

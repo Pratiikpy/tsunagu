@@ -16,8 +16,10 @@ import { clientAddressFrom } from "@tsunagu/core";
 
 const LIMITS: Array<{ prefix: string; perMinute: number }> = [
   { prefix: "/api/auth/", perMinute: 30 },
-  // No trailing slash: "/api/handles?h=" is the check strangers can hammer (QA area G).
-  { prefix: "/api/handles", perMinute: 60 },
+  // No trailing slash: "/api/handles?h=" is the check strangers can hammer (QA area G). Names are
+  // public anyway (every page is at /<name>), so the limit only stops a flood: one address is often
+  // a whole café, event or office behind one router, each person checking as they type.
+  { prefix: "/api/handles", perMinute: 240 },
   // Reading an order calls the shared hub; a person's own pocket reads a few at a time.
   { prefix: "/api/campaigns/", perMinute: 120 },
   { prefix: "/api/x/", perMinute: 60 },

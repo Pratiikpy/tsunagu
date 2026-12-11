@@ -26,7 +26,8 @@ export async function onRefundMove(tx: Tx, req: MovedRequest, next: PaymentReque
     await tx.insert(auditLog).values({ actor: "refund", action: "payment_status", subject: `payment_request:${source.id}`,
       before: { status: "paid" }, after: { status: "refunded" }, hubEvidence: { refundRequestId: req.id, refundPaymentHash: r.paymentHash } });
     if (source.purpose === "membership" && source.blockId && source.payerUserId) {
-      await tx.update(memberships).set({ status: "cancelled", currentPeriodEnd: sql`least(${memberships.currentPeriodEnd}, now())` })
+      await tx.update(memberships).set({ status: "cancelled", // Ended at this process's clock, the one every perks check reads (the database's may run seconds ahead).
+        currentPeriodEnd: sql`least(${memberships.currentPeriodEnd}, ${new Date().toISOString()}::timestamptz)` })
         .where(and(eq(memberships.blockId, source.blockId), eq(memberships.memberUserId, source.payerUserId)));
     }
     return;

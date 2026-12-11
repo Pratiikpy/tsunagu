@@ -83,8 +83,8 @@ function render(c: Card, font: Buffer | null): ImageResponse {
 }
 
 const SITE: Card = {
-  kicker: "Tsunagu", title: "One link. Every way to get paid.", tint: SAKURA,
-  lines: ["Group orders where money waits until the deal happens.", "Tips, shop, unlocks, clubs and requests, straight to your pocket."],
+  kicker: "Tsunagu", title: "Group orders where nobody's charged until it fills.", tint: SAKURA,
+  lines: ["Everyone's money waits in their own pocket and moves only when it fills.", "Tips, a shop and memberships on the same page."],
   footer: "Payments over Fiber on CKB",
 };
 

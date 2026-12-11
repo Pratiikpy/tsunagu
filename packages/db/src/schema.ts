@@ -276,7 +276,7 @@ export const paymentRequests = pgTable("payment_requests", {
   index("payment_requests_open_next_check_idx").on(t.nextCheckAt).where(sql`${t.status} IN ('open', 'waiting', 'held')`),
   index("payment_requests_block_idx").on(t.blockId),
   check("payment_requests_hash_algorithm", sql`${t.hashAlgorithm} IN ('ckb_hash', 'sha256')`),
-  check("payment_requests_purpose", sql`${t.purpose} IN ('tip', 'shop_item', 'unlock', 'invoice', 'membership', 'group_order', 'goal', 'ask', 'split_payout', 'metered', 'settle_up', 'api_call')`),
+  check("payment_requests_purpose", sql`${t.purpose} IN ('tip', 'shop_item', 'unlock', 'invoice', 'membership', 'group_order', 'goal', 'ask', 'split_payout', 'metered', 'settle_up', 'api_call', 'refund')`),
   index("payment_requests_payee_status_idx").on(t.payeeUserId, t.status),
   check("payment_requests_amount_positive", sql`${t.assetAmount} > 0`),
   check("payment_requests_fee_nonnegative", sql`${t.platformFee} >= 0`),

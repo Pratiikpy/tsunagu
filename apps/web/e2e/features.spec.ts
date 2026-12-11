@@ -36,6 +36,7 @@ test("a creator refunds a treat in full; both sides see it refunded with the ret
   await fan.page.getByRole("button", { name: "Send 5 CKB treat" }).click();
   await expect(fan.page.getByTestId("tip-paid")).toBeVisible({ timeout: 180_000 });
   await fan.page.getByRole("link", { name: "See the receipt" }).click();
+  await expect(fan.page).toHaveURL(/\/r\/[A-Za-z0-9_-]+$/);
   const receipt = fan.page.url();
   // Nameless and private: the public receipt says Someone and shows no note.
   const anon = await (await browser.newContext(info.project.use)).newPage();
@@ -67,8 +68,9 @@ test("a creator refunds a treat in full; both sides see it refunded with the ret
   await expect(fan.page.getByTestId("purchase").first()).toHaveAttribute("data-state", "Refunded");
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-features-purchases.png`, fullPage: true });
 
-  // The worker writes the refund into the fan's activity within a minute (ADR-194).
-  await expect.poll(async () => { await fan.page.goto("/activity"); return fan.page.getByTestId("activity-item").evaluateAll((els) => els.map((e) => e.getAttribute("data-kind"))); },
+  // The worker writes the refund into the fan's activity within a minute (ADR-194). Only a worker
+  // built from this branch does, so the check runs where that worker runs (FEATURES_WORKER=1).
+  if (process.env.FEATURES_WORKER === "1") await expect.poll(async () => { await fan.page.goto("/activity"); return fan.page.getByTestId("activity-item").evaluateAll((els) => els.map((e) => e.getAttribute("data-kind"))); },
     { timeout: 180_000, intervals: [10_000] }).toContain("refund.arrived");
 
   // The truth behind it: the sale is refunded, the refund paid, and both payments are recorded.
@@ -112,7 +114,11 @@ test("every live block shares a short pay link and QR; public pages preview them
   await page.screenshot({ path: `e2e-shots/${info.project.name}-features-og-block.png` });
   // Site plumbing: robots, sitemap with this creator, favicon, Apple icon.
   expect(await (await ctx.request.get("/robots.txt")).text()).toContain("Sitemap:");
-  expect(await (await ctx.request.get("/sitemap.xml")).text()).toContain(`/${creator.handle}<`);
+  // The sitemap lists the site and real creators; a suite account (this one) is left out.
+  const sitemap = await (await ctx.request.get("/sitemap.xml")).text();
+  expect(sitemap).toContain("<urlset");
+  expect(sitemap).toContain("/how-it-works<");
+  expect(sitemap).not.toContain(`/${creator.handle}<`);
   expect((await ctx.request.get("/favicon.ico")).headers()["content-type"]).toBe("image/x-icon");
   expect((await ctx.request.get("/apple-icon")).headers()["content-type"]).toBe("image/png");
   // A link that names nothing still gets the site's own picture, never an error.

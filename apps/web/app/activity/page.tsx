@@ -7,6 +7,8 @@ import { currentUser, db } from "@/lib/server";
 import { EmptyState } from "../_ui/EmptyState";
 import { LocalTime } from "../_ui/LocalTime";
 import { Scene } from "../_ui/Scene";
+import { EmailCard } from "../_ui/EmailCard";
+import { emailStatus } from "@/lib/email-status";
 
 export const metadata: Metadata = { title: "Activity", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -24,6 +26,7 @@ export default async function ActivityPage() {
   if (!user) redirect(await signInPath());
   const { items, unread } = await activityFor(db, user.id, 100);
   if (unread > 0) await markActivityRead(db, user.id);
+  const mail = await emailStatus(user.id);
   return (
     <div className="phone wide">
       <Scene height={164} bg="var(--sora-light, var(--matcha-light))" patternArt="/art/boardfshoppaid-1.svg" back={{ href: "/pocket", label: "Back to Pocket" }} tate="通知" />
@@ -55,6 +58,7 @@ export default async function ActivityPage() {
             );
           })}
         </ol>
+        {mail && <EmailCard initial={mail} />}
       </main>
     </div>
   );

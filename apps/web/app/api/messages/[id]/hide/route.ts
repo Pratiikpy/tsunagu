@@ -13,7 +13,6 @@ async function setShown(request: Request, id: string, shown: boolean) {
   const [row] = await db.select({ id: messages.id }).from(messages).innerJoin(paymentRequests, eq(messages.paymentRequestId, paymentRequests.id))
     .where(and(eq(messages.id, id), eq(paymentRequests.payeeUserId, user.id)));
   if (!row) return jsonError(404, "No such note");
-  void request;
   await db.update(messages).set({ public: shown }).where(eq(messages.id, row.id));
   return Response.json({ public: shown });
 }

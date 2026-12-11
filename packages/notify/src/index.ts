@@ -4,8 +4,10 @@ import { aliasedTable, and, between, eq, gt, gte, inArray, isNotNull, isNull, lt
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { generateRequestDetails } from "web-push";
 import { fanDue, recordActivity, type FanKind } from "./fan.js";
+import { EMAIL_KINDS, emailTransport, notificationEmail, sendEmail, verifiedEmails } from "./email.js";
 
 export * from "./fan.js";
+export * from "./email.js";
 
 /** Consecutive failed sends after which a push subscription is dropped. */
 export const MAX_PUSH_FAILURES = 10;
@@ -415,6 +417,10 @@ export async function runNotifications(db: Db, send: Sender, now = new Date(), o
   const prefRows = ids.length ? await db.select({ id: users.id, prefs: users.notifyPrefs }).from(users).where(inArray(users.id, ids)) : [];
   const prefsOf = new Map(prefRows.map((r) => [r.id, notifyPrefsFromJson(r.prefs)]));
   let sent = 0, retrying = 0, failed = 0, muted = 0;
+  // Email as well as push, for people who added and verified an address (ADR-166); off unless configured.
+  const mail = emailTransport();
+  const addresses = mail ? await verifiedEmails(db, ids) : new Map<string, string>();
+  const origin = (process.env.RP_ORIGIN ?? "").replace(/\/+$/, "");
   for (const d of due) {
     const decision = notifyDecision(prefsOf.get(d.userId) ?? notifyPrefsFromJson(null), d.kind, now);
     if (decision === "later") continue;
@@ -427,6 +433,9 @@ export async function runNotifications(db: Db, send: Sender, now = new Date(), o
     const claimed = await claim(db, d, now);
     if (!claimed) continue;
     const r = await deliverDetailed(db, send, d.userId, d.message, onError);
+    // Once per notification: on its first attempt only, never on a push retry.
+    const to = addresses.get(d.userId);
+    if (to && claimed.attempts === 1 && EMAIL_KINDS.has(d.kind)) await sendEmail(db, mail, { userId: d.userId, to, ...notificationEmail(origin, d.message) }, onError);
     const retry = r.sent === 0 && r.transient > 0 && claimed.attempts < MAX_PUSH_ATTEMPTS;
     const outcome = r.sent > 0 ? "sent" : r.devices === 0 ? "no_device" : retry ? "retry" : "failed";
     await db.update(notificationLog).set({ delivered: r.sent, outcome, retryAt: retry ? new Date(now.getTime() + retryDelayMs(claimed.attempts)) : null, updatedAt: now })

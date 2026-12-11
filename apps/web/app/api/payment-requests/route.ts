@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { formatAmount, TIP_MAX, TIP_MIN, tipAmountAllowed, validateMessage } from "@tsunagu/core";
 import { messages, paymentRequests, tipPrivacy, users } from "@tsunagu/db";
 import { liveTipBlock } from "@/lib/blocks";
-import { chargeContext, chargeErrorResponse, createInstantCharge, ensureInvoice, isDuplicate, receivingPocket, retryOnRetiredSlot, sleepIfAway, type ChargeRequest } from "@/lib/charge";
+import { chargeBody, chargeContext, chargeErrorResponse, createInstantCharge, ensureInvoice, isDuplicate, receivingPocket, retryOnRetiredSlot, sleepIfAway, type ChargeRequest } from "@/lib/charge";
 import { db, jsonError, requireUser } from "@/lib/server";
 import { priced, RatesUnavailableError } from "@/lib/local-pricing";
 
@@ -91,7 +91,7 @@ export async function POST(request: Request) {
 async function replay(req: ChargeRequest, description: string): Promise<Response> {
   try {
     const issued = await ensureInvoice(req, description);
-    return Response.json({ id: issued.id, invoice: issued.invoiceAddress, paymentHash: issued.paymentHash, price: (issued.assetAmount + issued.platformFee).toString(), payAsset: issued.assetId });
+    return Response.json(chargeBody(issued));
   } catch (e) {
     const answer = chargeErrorResponse(e, "payment_request_hub_error");
     if (answer) return answer;

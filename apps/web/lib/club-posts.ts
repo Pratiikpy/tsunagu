@@ -1,7 +1,8 @@
 import "server-only";
 import { and, desc, eq, gt, inArray, lte } from "drizzle-orm";
 import { hasPerks, membershipState } from "@tsunagu/core";
-import { blocks, clubPosts, keepsakeEvents, keepsakes, memberships, paymentRequests, users } from "@tsunagu/db";
+import { blocks, clubPosts, keepsakeEvents, keepsakes, mediaAssets, memberships, paymentRequests, users } from "@tsunagu/db";
+import type { PostFile } from "./club-post-files";
 import { db } from "./server";
 
 /** How long a proven keepsake pass keeps posts open after the holder signs (ADR-195). */
@@ -35,15 +36,17 @@ export async function postAccess(blockId: string, viewerId: string | null): Prom
   return { read: false, reason: m && m.monthsPaid > 0 ? "lapsed" : "not-member" };
 }
 
-export interface PostView { id: string; body: string; imageId: string | null; at: string }
+export interface PostView { id: string; body: string; imageId: string | null; at: string; /** An encrypted file attached to it (ADR-224). */ file: PostFile | null }
 
 /** The posts a reader may see, newest first. */
 export async function postsFor(blockId: string, access: PostAccess, limit = 30): Promise<PostView[]> {
   if (!access.read) return [];
-  const rows = await db.select().from(clubPosts)
+  const rows = await db.select({ p: clubPosts, f: { id: mediaAssets.id, fileName: mediaAssets.fileName, mime: mediaAssets.mime, bytes: mediaAssets.bytes } }).from(clubPosts)
+    .leftJoin(mediaAssets, eq(mediaAssets.id, clubPosts.mediaAssetId))
     .where(and(eq(clubPosts.blockId, blockId), access.until ? lte(clubPosts.createdAt, access.until) : undefined))
     .orderBy(desc(clubPosts.createdAt)).limit(limit);
-  return rows.map((r) => ({ id: r.id, body: r.body, imageId: r.imageId, at: r.createdAt.toISOString() }));
+  return rows.map(({ p, f }) => ({ id: p.id, body: p.body, imageId: p.imageId, at: p.createdAt.toISOString(),
+    file: f?.id ? { assetId: f.id, fileName: f.fileName ?? "file", mime: f.mime ?? "application/octet-stream", bytes: f.bytes } : null }));
 }
 
 /** How many posts a club has, for the locked teaser a non-member sees. */

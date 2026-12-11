@@ -125,8 +125,13 @@ test("a fan pays with Lightning, with no account: awake, asleep, and refunded at
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-ln-02b-floor.png`, fullPage: true });
   // ?pay=lightning starts on the smallest jar amount Lightning is offered for.
   const qualifying = offered.find((a) => a >= floorMin);
+  // A fan arriving from the guided start: a fresh tab, so no amount kept from this tab's earlier picks
+  // (ADR-171 keeps those per tab, and a kept amount Lightning takes is respected).
+  const arriving = await fan.context.newPage();
+  await arriving.goto(`/${creator.handle}/treat?pay=lightning`);
+  if (qualifying !== undefined) await expect(arriving.locator(`[data-amount="${qualifying}"]`)).toHaveAttribute("aria-pressed", "true");
+  await arriving.close();
   await fan.page.goto(`/${creator.handle}/treat?pay=lightning`);
-  if (qualifying !== undefined) await expect(fan.page.locator(`[data-amount="${qualifying}"]`)).toHaveAttribute("aria-pressed", "true");
   expect(Number((await db.query("select count(*) from lightning_orders l join payment_requests r on r.id = l.payment_request_id join users u on u.id = r.payee_user_id where u.handle = $1", [creator.handle])).rows[0].count)).toBe(0);
 
   // ---- 1. Awake: her pocket is open. ----

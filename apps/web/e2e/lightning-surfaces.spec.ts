@@ -160,6 +160,66 @@ test("an unlock, a shop item and a bill paid with Lightning by fans with no acco
   await creator.page.getByRole("button", { name: "Mark as sent" }).click();
   await creator.page.getByTestId("seller-mark-received").click();
   await expect(creator.page.getByTestId("shop-order")).toHaveAttribute("data-status", "received", { timeout: 30_000 });
+
+  // ---- Shop with choices and a discount code, paid with Lightning (ADR-220, ADR-221). ----
+  await creator.page.goto("/home/add");
+  await creator.page.getByRole("button", { name: /^Shop item/ }).click();
+  await expect(creator.page).toHaveURL(/\/home\/blocks\/[0-9a-f-]{36}$/, { timeout: 60_000 });
+  await creator.page.getByLabel("Item name").fill("Charm, by colour");
+  await creator.page.getByLabel("Price (CKB)").fill("2");
+  await creator.page.getByTestId("add-variant").click();
+  const choiceRows = creator.page.getByTestId("shop-variant");
+  await choiceRows.nth(0).getByTestId("variant-label").fill("Red");
+  await choiceRows.nth(0).getByTestId("variant-price").fill("2");
+  await choiceRows.nth(1).getByTestId("variant-label").fill("Gold");
+  await choiceRows.nth(1).getByTestId("variant-price").fill("3");
+  await choiceRows.nth(1).getByTestId("variant-stock").fill("9");
+  await creator.page.getByRole("button", { name: "Save and put it on my page" }).click();
+  await expect(creator.page.getByTestId("home-shop-block").filter({ hasText: "Charm, by colour" })).toContainText("Live", { timeout: 60_000 });
+  await creator.page.goto("/home/discounts");
+  await creator.page.getByTestId("discount-new-code").fill("LNTEN");
+  await creator.page.getByTestId("discount-percent").fill("10");
+  await creator.page.getByTestId("discount-create").click();
+  await expect(creator.page.getByTestId("discount-saved")).toContainText("LNTEN is ready");
+  const choiceShopId = (await creatorBlocks(creator.handle)).filter((b) => b.type === "shop_item").map((b) => b.id).find((id) => id !== shopId)!;
+  await serve(creator.page);
+
+  const fanC = await stranger(browser, info, errors, "choice-fan");
+  await fanC.page.goto(`/${creator.handle}/shop?b=${choiceShopId}`);
+  await fanC.page.getByTestId("variant-choice").filter({ hasText: "Gold" }).click();
+  await fanC.page.getByRole("radio", { name: /Meet-up/ }).click();
+  await fanC.page.getByTestId("code-open").click();
+  await fanC.page.getByTestId("code-input").fill("lnten");
+  await fanC.page.getByTestId("code-apply").click();
+  await expect(fanC.page.getByTestId("code-line")).toContainText("LNTEN");
+  // Under the Lightning floor the button waits; one more each time, the code re-priced each time.
+  for (let i = 0; i < 6 && await fanC.page.getByTestId("pay-lightning").isDisabled(); i++) {
+    await fanC.page.getByRole("button", { name: "One more" }).click();
+    await expect(fanC.page.getByTestId("code-line")).toContainText("LNTEN");
+  }
+  const units = Number((await fanC.page.getByTestId("quantity").textContent())!.trim());
+  const expected = 3n * 100_000_000n * BigInt(units) - (3n * 100_000_000n * BigInt(units)) / 10n;
+  await fanC.page.getByTestId("pay-lightning").click();
+  await fanC.page.getByTestId("ln-contact").fill("gold-charm@example.com");
+  await fanC.page.getByTestId("pay-lightning").click();
+  const choiceInvoice = await invoiceShown(fanC.page);
+  await shot(fanC.page, "3b-shop-choice-code-awaiting");
+  expect((await payInWallet(choiceInvoice)).status).toBe("SUCCEEDED");
+  await expect(fanC.page.getByTestId("ln-shop-next")).toBeVisible({ timeout: 120_000 });
+  // Source of truth: the order's choice and code, and the Lightning order priced at the discounted total.
+  const truth = (await db.query(`select d.variant_label, d.discount_code, d.discount_amount, d.list_total, l.price_amount, l.price_asset, r.status, rc.public_slug
+      from shop_orders o join shop_order_details d on d.order_id = o.id join payment_requests r on r.id = o.payment_request_id
+      join lightning_orders l on l.payment_request_id = r.id left join receipts rc on rc.payment_request_id = r.id where o.block_id = $1`, [choiceShopId])).rows[0] as
+    { variant_label: string; discount_code: string; discount_amount: string; list_total: string; price_amount: string; price_asset: string; status: string; public_slug: string | null };
+  expect(truth).toMatchObject({ variant_label: "Gold", discount_code: "LNTEN", price_asset: "ckb" });
+  expect(BigInt(truth.price_amount)).toBe(expected);
+  expect(BigInt(truth.list_total) - BigInt(truth.discount_amount)).toBe(expected);
+  await expect.poll(async () => (await db.query("select r.status from shop_orders o join payment_requests r on r.id = o.payment_request_id where o.block_id = $1", [choiceShopId])).rows[0]?.status, { timeout: 120_000 }).toBe("paid");
+  const slug = (await db.query("select rc.public_slug from shop_orders o join receipts rc on rc.payment_request_id = o.payment_request_id where o.block_id = $1", [choiceShopId])).rows[0]?.public_slug as string;
+  await creator.page.goto(`/r/${slug}`);
+  await expect(creator.page.getByTestId("receipt-variant")).toHaveText("Gold");
+  await expect(creator.page.locator(".ticket-row", { hasText: "Code LNTEN" })).toBeVisible();
+  await shot(creator.page, "3c-shop-choice-code-receipt");
   await serve(creator.page);
 
   // ---- Bill: paid with Lightning, and the payer's screen turns Paid without a reload (F6). ----

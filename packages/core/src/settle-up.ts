@@ -9,6 +9,21 @@ export interface LedgerEntry {
   readonly amount: bigint;
   /** Who it was for, shared equally; the payer may or may not be among them. */
   readonly sharedBy: readonly string[];
+  /**
+   * Exact shares instead of equal ones (ADR-225), in `sharedBy`'s order, adding up to `amount`. Null
+   * or missing: shared equally.
+   */
+  readonly shares?: readonly bigint[] | null;
+}
+
+/** Why these exact shares can't be used for this expense, or null when they can (ADR-225). */
+export function sharesRefusal(amount: bigint, sharedBy: readonly string[], shares: readonly bigint[]): string | null {
+  if (shares.length !== sharedBy.length) return "Give an amount for each person sharing it";
+  if (shares.some((s) => s < 0n)) return "A share can't be below zero";
+  const total = shares.reduce((a, s) => a + s, 0n);
+  if (total !== amount) return total < amount ? "The shares add up to less than the amount" : "The shares add up to more than the amount";
+  if (shares.every((s) => s === 0n)) return "Someone has to share it";
+  return null;
 }
 
 export interface Settlement { readonly from: string; readonly to: string; readonly amount: bigint }
@@ -25,6 +40,11 @@ export function balances(members: readonly string[], entries: readonly LedgerEnt
   const add = (who: string, v: bigint) => b.set(who, (b.get(who) ?? 0n) + v);
   for (const e of entries) {
     if (e.sharedBy.length === 0 || e.amount <= 0n) continue;
+    if (e.shares && sharesRefusal(e.amount, e.sharedBy, e.shares) === null) {
+      add(e.paidBy, e.amount);
+      e.sharedBy.forEach((who, i) => add(who, -(e.shares?.[i] ?? 0n)));
+      continue;
+    }
     add(e.paidBy, e.amount);
     const n = BigInt(e.sharedBy.length);
     const each = e.amount / n;
@@ -59,6 +79,16 @@ export function simplify(bal: ReadonlyMap<string, bigint>): Settlement[] {
     if (c.v === 0n) creditors.shift();
   }
   return out;
+}
+
+/**
+ * What a settle-up payment clears from the tab: the part of the debt it was asked for (audit 05,
+ * P3-5). The payer covers the fee by paying the smallest price whose payee amount reaches that part,
+ * so rounding can give the receiver a shannon or two more; counting what arrived instead left a
+ * one-shannon debt the other way that nobody could pay. Never more than what actually arrived.
+ */
+export function settledAmount(asked: bigint, delivered: bigint): bigint {
+  return delivered < asked ? delivered : asked;
 }
 
 /**
@@ -100,6 +130,6 @@ export function expenseChangeRefusal(entry: { readonly createdBy: string; readon
 /** How many payments everyone would make if each debt were paid separately, for "3 instead of 6". */
 export function naivePaymentCount(entries: readonly LedgerEntry[]): number {
   const pairs = new Set<string>();
-  for (const e of entries) for (const who of e.sharedBy) if (who !== e.paidBy) pairs.add(`${who}>${e.paidBy}`);
+  for (const e of entries) e.sharedBy.forEach((who, i) => { if (who !== e.paidBy && (e.shares?.[i] ?? 1n) !== 0n) pairs.add(`${who}>${e.paidBy}`); });
   return pairs.size;
 }

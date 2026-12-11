@@ -1,11 +1,12 @@
 "use client";
 
 import { SceneImg, tileVar } from "../../../_ui/SceneArt";
-import { amountInputProblem, ASSET_INFO, formatAmount, MAX_HOLD_DAYS, parseCkb, validateGoalDraft, type AssetId } from "@tsunagu/core";
+import { amountInputProblem, ASSET_INFO, formatAmount, MAX_HOLD_DAYS, validateGoalDraft, type AssetId } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { startGoal } from "@/lib/group-order-client";
+import { usePriceUnit } from "../../../_ui/PriceUnit";
 import { getPocket, heldToken, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { ICONS as NEW } from "../../../_boards/V3NewOrder";
 import { AssetChoice } from "../../../_ui/AssetChoice";
@@ -15,7 +16,6 @@ import { LocalPrice } from "../../../_ui/LocalPrice";
 
 const DAYS = [3, 7, 10, 12];
 const DAY_MS = 86_400_000;
-const ckb = (t: string): bigint | null => { try { return parseCkb(t); } catch { return null; } };
 
 /** Start a funding goal (design board C_EditGoal). */
 export function NewGoalForm({ settings, rpId }: { settings: PocketSettings; rpId: string }) {
@@ -27,6 +27,9 @@ export function NewGoalForm({ settings, rpId }: { settings: PocketSettings; rpId
   const [days, setDays] = useState(7);
   const [asset, setAsset] = useState<AssetId>("ckb");
   const sym = ASSET_INFO[asset].symbol;
+  // Her own money is allowed; the goal's amounts are fixed in its asset when it is published (ADR-223).
+  const pu = usePriceUnit(null, { noun: "Amounts", ckbExample: "250", payer: "Supporters", fixedAtPublish: true }, asset);
+  const ckb = (t: string): bigint | null => pu.parse(t);
   const fmt = (v: bigint) => formatAmount(v, asset);
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -34,7 +37,8 @@ export function NewGoalForm({ settings, rpId }: { settings: PocketSettings; rpId
   const min = ckb(minShare) ?? 0n;
   const deadlineMs = Date.now() + days * DAY_MS;
   // What was typed is checked as typed first, so a refusal names what is wrong with it (QA area D, L-1).
-  const typed = amountInputProblem(target) ?? amountInputProblem(minShare);
+  const typed = pu.unit === "ckb" ? amountInputProblem(target) ?? amountInputProblem(minShare)
+    : ckb(target) === null || ckb(minShare) === null ? pu.problem : null;
   const check = typed ? { ok: false as const, reason: typed } : validateGoalDraft({ title, description, target: targetAmount, minShare: min, deadlineMs }, Date.now(), sym);
 
   async function handlePublish() {
@@ -46,7 +50,7 @@ export function NewGoalForm({ settings, rpId }: { settings: PocketSettings; rpId
       if (!pocket?.channelId || (await pocket.isClosed())) throw new PersonError("Set up your pocket first: that is where the goal's money is held.");
       setStep("Publishing…");
       if (asset !== "ckb" && !heldToken(pocket, "rusd")) throw new PersonError("Add RUSD to your pocket first: that is where the goal's RUSD is held.");
-      const { id } = await startGoal(pocket, { title: title.trim(), description: description.trim(), targetAmount, minShare: min, deadlineMs, asset });
+      const { id } = await startGoal(pocket, { title: title.trim(), description: description.trim(), targetAmount, minShare: min, deadlineMs, asset, local: pu.local({ targetAmount: target, minShare }) });
       router.push(`/home/orders/${id}/share`);
     } catch (e) {
       setStep(null);
@@ -67,11 +71,13 @@ export function NewGoalForm({ settings, rpId }: { settings: PocketSettings; rpId
         <label className="form-field"><span>A few words for supporters (optional)</span>
           <textarea rows={2} maxLength={280} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
         {settings.rusd && <AssetChoice asset={asset} onChange={setAsset} legend="Supporters pay in" />}
+        {pu.select}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-          <label className="form-field"><span>Target ({sym})</span><input inputMode="decimal" value={target} placeholder="250" onChange={(e) => setTarget(e.target.value)} />
+          <label className="form-field"><span>Target ({pu.label})</span><input inputMode="decimal" value={target} placeholder="250" onChange={(e) => setTarget(e.target.value)} />
             {ckb(target) !== null && (ckb(target) as bigint) > 0n && <span className="sub" data-testid="goal-target-local"><LocalPrice shannons={ckb(target) as bigint} asset={asset} suffix=" today" /></span>}</label>
-          <label className="form-field"><span>Smallest share ({sym})</span><input inputMode="decimal" value={minShare} onChange={(e) => setMinShare(e.target.value)} /></label>
+          <label className="form-field"><span>Smallest share ({pu.label})</span><input inputMode="decimal" value={minShare} onChange={(e) => setMinShare(e.target.value)} /></label>
         </div>
+        {pu.today(target) && <p className="hint" style={{ margin: 0 }} data-testid="goal-today">{pu.today(target)}</p>}
         <fieldset className="form-field">
           <legend>Ends in</legend>
           <div className="amount-grid" role="group" aria-label="Ends in">

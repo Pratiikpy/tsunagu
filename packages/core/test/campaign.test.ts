@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { nextCampaignState, type CampaignFacts } from "../src/campaign.js";
+import { nextCampaignState, statementTarget, type CampaignFacts } from "../src/campaign.js";
+import { GOAL_TARGET_MAX } from "../src/blocks.js";
 
 const facts = (f: Partial<CampaignFacts>): CampaignFacts => ({
   heldCount: 0, targetCount: 10, deadlinePassed: false, creatorConfirmed: false, closedEarly: false,
@@ -68,5 +69,17 @@ describe("goal (fills on amount, not people)", () => {
   });
   test("a deadline passing unreached closes it", () => {
     expect(nextCampaignState("open", { ...base, heldAmount: 50n, targetAmount: 100n, deadlinePassed: true })).toBe("closing");
+  });
+});
+
+describe("an order's target in its oracle statement (audit 05, P3-6)", () => {
+  test("the largest goal fits a JSON number exactly", () => {
+    expect(statementTarget(GOAL_TARGET_MAX)).toBe(100_000_000_000_000);
+    expect(BigInt(statementTarget(GOAL_TARGET_MAX))).toBe(GOAL_TARGET_MAX);
+    expect(statementTarget(60)).toBe(60);
+  });
+  test("a target a number can't hold exactly is refused, never signed rounded", () => {
+    expect(() => statementTarget(2n ** 53n)).toThrow(RangeError);
+    expect(() => statementTarget(-1n)).toThrow(RangeError);
   });
 });

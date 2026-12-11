@@ -2,7 +2,7 @@ import "server-only";
 import { releaseDeadJoins } from "@/lib/campaigns";
 import { and, eq, inArray } from "drizzle-orm";
 import { campaignParticipants, campaigns } from "@tsunagu/db";
-import { db, payments } from "@/lib/server";
+import { db, log, payments } from "@/lib/server";
 import { createCoalescer } from "@/lib/coalesce";
 
 /**
@@ -47,7 +47,7 @@ export async function refreshOrderForView(campaignId: string): Promise<void> {
   const coalescer = (await moneyOnTheMove(campaignId).catch(() => false)) ? liveRefreshes : refreshes;
   await coalescer.run(campaignId, async () => {
     // A join cut off before its payment left the fan's pocket is given up first, so it reads as failed.
-    if (/^[0-9a-f-]{36}$/.test(campaignId)) await releaseDeadJoins({ campaignId }).catch(() => undefined);
+    if (/^[0-9a-f-]{36}$/.test(campaignId)) await releaseDeadJoins({ campaignId }).catch(log.failed("dead_joins_release_failed", { campaignId }));
     await payments.reconcileCampaign(campaignId).catch(() => null);
     return undefined;
   });

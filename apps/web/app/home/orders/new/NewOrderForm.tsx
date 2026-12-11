@@ -1,7 +1,7 @@
 "use client";
 
 import { SceneImg, tileVar } from "../../../_ui/SceneArt";
-import { amountInputProblem, ASSET_INFO, formatAmount, MAX_HOLD_DAYS, formatCkb, parseCkb, parseJoinSetup, platformFee, validateGroupOrderDraft, wholeNumberProblem, type AssetId } from "@tsunagu/core";
+import { formatLocalMinor, formatLocalMoney, parseLocal, amountInputProblem, ASSET_INFO, formatAmount, MAX_HOLD_DAYS, formatCkb, parseJoinSetup, platformFee, validateGroupOrderDraft, wholeNumberProblem, type AssetId } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -13,13 +13,11 @@ import { Svg } from "../../../_ui/Svg";
 import { LocalTime } from "../../../_ui/LocalTime";
 import { friendlyError, PersonError } from "@/lib/person-error";
 import { LocalPrice } from "../../../_ui/LocalPrice";
+import { usePriceUnit } from "../../../_ui/PriceUnit";
 
 const DAYS = [3, 5, 7, 12];
 const DAY_MS = 86_400_000;
 
-function ckb(text: string): bigint | null {
-  try { return parseCkb(text); } catch { return null; }
-}
 
 /** Start a group order (design board V3NewOrder). */
 export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpId: string }) {
@@ -36,6 +34,9 @@ export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpI
   const [contactPrompt, setContactPrompt] = useState("");
   const [maxPer, setMaxPer] = useState(1);
   const sym = ASSET_INFO[asset].symbol;
+  // Her own money is allowed; the price is fixed in the order's asset when it is published (ADR-223).
+  const pu = usePriceUnit(null, { noun: "The price", ckbExample: "35", payer: "Joiners", fixedAtPublish: true }, asset);
+  const ckb = (t: string): bigint | null => pu.parse(t);
   const fmt = (v: bigint) => formatAmount(v, asset);
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -46,9 +47,12 @@ export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpI
   // What was typed is checked as typed first, so a refusal names what is wrong with it (QA area D, L-1, L-2).
   const joinRaw = { options: optionsText.split(",").map((o) => o.trim()).filter(Boolean), optionLabel, contactPrompt, maxPerJoiner: maxPer };
   const joinCheck = parseJoinSetup(joinRaw);
-  const typed = amountInputProblem(price) ?? wholeNumberProblem(target) ?? ("error" in joinCheck ? joinCheck.error : null);
+  const typed = (pu.unit === "ckb" ? amountInputProblem(price) : ckb(price) === null ? pu.problem : null) ?? wholeNumberProblem(target) ?? ("error" in joinCheck ? joinCheck.error : null);
   const check = typed ? { ok: false as const, reason: typed } : validateGroupOrderDraft({ title, description, unitPrice, target: Number.isFinite(people) ? people : 0, deadlineMs }, Date.now(), sym);
   const total = Number.isFinite(people) && unitPrice > 0n ? unitPrice * BigInt(people) : 0n;
+  const ownMinor = (() => { try { return pu.unit === "ckb" ? null : parseLocal(price, pu.unit); } catch { return null; } })();
+  const own = (m: bigint) => formatLocalMoney(Number(formatLocalMinor(m, pu.unit)), pu.unit, "en-GB");
+  const ownTotal = ownMinor !== null && total > 0n ? `${people} × ${own(ownMinor)} = ${own(ownMinor * BigInt(people))}` : null;
   const youGet = total > 0n ? platformFee(total, settings.platformFeeBasisPoints).payeeAmount : 0n;
   const closes = <LocalTime iso={new Date(Math.floor(deadlineMs / 60_000) * 60_000).toISOString()} style="weekdayDateTime" />;
 
@@ -61,7 +65,7 @@ export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpI
       if (!pocket?.channelId || (await pocket.isClosed())) throw new PersonError("Set up your pocket first: that is where the order's money is held.");
       setStep("Publishing…");
       if (asset !== "ckb" && !heldToken(pocket, "rusd")) throw new PersonError("Add RUSD to your pocket first: that is where the order's RUSD is held.");
-      const { id } = await startGroupOrder(pocket, { title: title.trim(), description: description.trim(), unitPrice, target: people, deadlineMs, asset, join: joinRaw });
+      const { id } = await startGroupOrder(pocket, { title: title.trim(), description: description.trim(), unitPrice, target: people, deadlineMs, asset, join: joinRaw, local: pu.local({ unitPrice: price }) });
       router.push(`/home/orders/${id}/share`);
     } catch (e) {
       setStep(null);
@@ -82,12 +86,14 @@ export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpI
         <label className="form-field"><span>A few words for joiners (optional)</span>
           <textarea rows={2} maxLength={280} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
         {settings.rusd && <AssetChoice asset={asset} onChange={setAsset} legend="Joiners pay in" />}
+        {pu.select}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-          <label className="form-field"><span>Price per person ({sym})</span>
+          <label className="form-field"><span>Price per person ({pu.label})</span>
             <input inputMode="decimal" value={price} placeholder="35" onChange={(e) => setPrice(e.target.value)} /></label>
           <label className="form-field"><span>People needed</span>
             <input inputMode="numeric" value={target} onChange={(e) => setTarget(e.target.value)} /></label>
         </div>
+        {pu.today(price) && <p className="hint" style={{ margin: 0 }} data-testid="order-today">{pu.today(price)}</p>}
         <fieldset className="form-field join-ask" data-testid="join-ask">
           <legend>What you ask each joiner</legend>
           <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 2fr)", gap: 10 }}>
@@ -113,8 +119,10 @@ export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpI
         </fieldset>
         <div className="card" style={{ gap: 6 }}>
           <span className="sub">If it fills, you get</span>
-          <strong className="display" style={{ fontSize: 20 }} data-testid="order-total">{total > 0n ? `${people} × ${formatCkb(unitPrice)} = ${fmt(total)}` : "—"}</strong>
-          {total > 0n && <span className="sub" data-testid="order-total-local"><LocalPrice shannons={total} asset={asset} suffix=" today" /></span>}
+          {/* Priced in her own money, the sum leads in it; the asset amount follows, as it will be fixed. */}
+          {ownTotal && <strong className="display" style={{ fontSize: 20 }} data-testid="order-total-own">{ownTotal}</strong>}
+          <strong className={ownTotal ? undefined : "display"} style={{ fontSize: ownTotal ? 14 : 20 }} data-testid="order-total">{total > 0n ? `${people} × ${formatCkb(unitPrice)} = ${fmt(total)}` : "—"}</strong>
+          {total > 0n && !ownTotal && <span className="sub" data-testid="order-total-local"><LocalPrice shannons={total} asset={asset} suffix=" today" /></span>}
           {youGet > 0n && <span className="sub">{fmt(youGet)} after the {settings.platformFeeBasisPoints / 100}% fee · closes {closes}</span>}
         </div>
         <div className="note-row" style={{ background: "var(--fuji-light)", alignItems: "flex-start" }}>

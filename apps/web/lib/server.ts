@@ -39,7 +39,10 @@ function lazy<T extends object>(make: () => T): T {
 }
 
 const globalForDb = globalThis as unknown as { tsunaguDb?: ReturnType<typeof connect> };
-export const db = lazy(() => (globalForDb.tsunaguDb ??= connect(required("DATABASE_URL"))).db);
+const database = () => (globalForDb.tsunaguDb ??= connect(required("DATABASE_URL")));
+export const db = lazy(() => database().db);
+/** The pool behind `db`, for work that needs a connection of its own (a session lock, ADR-200). */
+export const dbPool = (): ReturnType<typeof connect>["pool"] => database().pool;
 
 export const rp: RelyingParty = {
   name: "Tsunagu",
@@ -184,6 +187,13 @@ export const log = {
   error(event: string, detail: Record<string, unknown>): void {
     process.stderr.write(`${JSON.stringify({ level: "error", event, at: new Date().toISOString(), ...detail })}
 `);
+  },
+  /**
+   * A `.catch` for best-effort work that must not fail its caller but must not vanish either
+   * (audit 05, P3: swallowed errors): the failure is logged under `event` with `detail`.
+   */
+  failed(event: string, detail: Record<string, unknown> = {}): (e: unknown) => void {
+    return (e) => log.error(event, { ...detail, error: e instanceof Error ? e.message : String(e) });
   },
 };
 

@@ -1,13 +1,13 @@
 import "server-only";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
-import { balances, naivePaymentCount, parseCkb, simplify, TIP_MAX, type LedgerEntry, type Settlement } from "@tsunagu/core";
+import { balances, naivePaymentCount, parseCkb, sharesRefusal, simplify, TIP_MAX, type LedgerEntry, type Settlement } from "@tsunagu/core";
 import { ledgerEntries, ledgerMembers, ledgers, ledgerSettlements, paymentRequests, users } from "@tsunagu/db";
 import { db, payments } from "./server";
 
 export interface LedgerView {
   id: string; title: string; inviteSlug: string; ownerId: string;
   members: Array<{ id: string; handle: string; name: string }>;
-  entries: Array<{ id: string; description: string; amount: string; paidBy: string; sharedBy: string[]; createdBy: string; at: string }>;
+  entries: Array<{ id: string; description: string; amount: string; paidBy: string; sharedBy: string[]; /** Exact shares, or null when equal (ADR-225). */ shares: string[] | null; createdBy: string; at: string }>;
   balances: Record<string, string>;
   /** The simplified payments that clear everything, after the settlements already paid. */
   plan: Array<{ from: string; to: string; amount: string }>;
@@ -72,13 +72,13 @@ export async function ledgerView(ledgerId: string, q: Queryable = db, live = tru
       status: status === "paid" ? "paid" as const : ["open", "waiting", "held"].includes(status) ? "paying" as const : "failed" as const });
   }
   const ids = members.map((m) => m.id);
-  const ledgerEntriesCore: LedgerEntry[] = entries.map((e) => ({ paidBy: e.paidByUserId, amount: e.amount, sharedBy: e.sharedBy }));
+  const ledgerEntriesCore: LedgerEntry[] = entries.map((e) => ({ paidBy: e.paidByUserId, amount: e.amount, sharedBy: e.sharedBy, shares: e.shares ? e.shares.map((s) => BigInt(s)) : null }));
   const paid: Settlement[] = settlements.filter((s) => s.status === "paid").map((s) => ({ from: s.from, to: s.to, amount: BigInt(s.amount) }));
   const bal = balances(ids, ledgerEntriesCore, paid);
   return {
     id: l.id, title: l.title, inviteSlug: l.inviteSlug, ownerId: l.ownerUserId,
     members: members.map((m) => ({ id: m.id, handle: m.handle ?? "", name: m.name || m.handle || "" })),
-    entries: entries.map((e) => ({ id: e.id, description: e.description, amount: e.amount.toString(), paidBy: e.paidByUserId, sharedBy: e.sharedBy, createdBy: e.createdByUserId, at: e.createdAt.toISOString() })),
+    entries: entries.map((e) => ({ id: e.id, description: e.description, amount: e.amount.toString(), paidBy: e.paidByUserId, sharedBy: e.sharedBy, shares: e.shares ?? null, createdBy: e.createdByUserId, at: e.createdAt.toISOString() })),
     balances: Object.fromEntries([...bal].map(([k, v]) => [k, v.toString()])),
     plan: simplify(bal).map((s) => ({ from: s.from, to: s.to, amount: s.amount.toString() })),
     naiveCount: naivePaymentCount(ledgerEntriesCore), settlements,
@@ -86,10 +86,10 @@ export async function ledgerView(ledgerId: string, q: Queryable = db, live = tru
 }
 
 /** An expense as sent by the tab screen, checked against the tab's members. */
-export type ExpenseInput = { description: string; amount: bigint; paidBy: string; sharedBy: string[] };
+export type ExpenseInput = { description: string; amount: bigint; paidBy: string; sharedBy: string[]; /** Exact shares as shannon strings in `sharedBy` order, or null when shared equally. */ shares: string[] | null };
 
 /** Read and check an expense from a request body: the expense, or the sentence saying what is wrong. */
-export async function readExpense(ledgerId: string, body: { description?: unknown; amount?: unknown; paidBy?: unknown; sharedBy?: unknown } | null): Promise<ExpenseInput | string> {
+export async function readExpense(ledgerId: string, body: { description?: unknown; amount?: unknown; paidBy?: unknown; sharedBy?: unknown; shares?: unknown } | null): Promise<ExpenseInput | string> {
   const description = typeof body?.description === "string" ? body.description.trim() : "";
   if (!description || description.length > 80) return "What was it for? Up to 80 characters";
   let amount: bigint;
@@ -100,7 +100,16 @@ export async function readExpense(ledgerId: string, body: { description?: unknow
   const sharedBy = Array.isArray(body?.sharedBy) ? [...new Set((body.sharedBy as unknown[]).filter((s): s is string => typeof s === "string"))] : [];
   if (!members.has(paidBy)) return "Who paid must be in the tab";
   if (sharedBy.length === 0 || sharedBy.some((s) => !members.has(s))) return "Pick who shares it, from the tab";
-  return { description, amount, paidBy, sharedBy };
+  // Exact amounts per person (ADR-225): typed as CKB, in the order of `sharedBy`, adding up exactly.
+  if (body?.shares === undefined || body.shares === null) return { description, amount, paidBy, sharedBy, shares: null };
+  if (!Array.isArray(body.shares)) return "Give an amount for each person sharing it";
+  const shares: bigint[] = [];
+  for (const s of body.shares as unknown[]) {
+    try { shares.push(parseCkb(String(s ?? ""))); } catch { return "Each share is a number of CKB, like 12 or 0"; }
+  }
+  const refusal = sharesRefusal(amount, sharedBy, shares);
+  if (refusal) return refusal;
+  return { description, amount, paidBy, sharedBy, shares: shares.map((s) => s.toString()) };
 }
 
 export async function myLedgers(userId: string): Promise<Array<{ id: string; title: string; members: number }>> {

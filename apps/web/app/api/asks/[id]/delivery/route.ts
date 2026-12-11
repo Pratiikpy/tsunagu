@@ -3,7 +3,7 @@ import { UNLOCK_MAX_BYTES } from "@tsunagu/core";
 import { asks, mediaAssets } from "@tsunagu/db";
 import { askView } from "@/lib/asks";
 import { deleteCiphertext, dropReplacedAsset, getCiphertext, headerText, safeMime, storeUpload, UploadRefused } from "@/lib/media-store";
-import { db, jsonError, requireUser } from "@/lib/server";
+import { db, jsonError, log, requireUser } from "@/lib/server";
 import { crossSiteRefusal } from "@/lib/upload-guard";
 
 /** Ciphertext overhead: a 16-byte header and a 16-byte tag per 1 MiB chunk. */
@@ -52,7 +52,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const [before] = await db.select({ replaced: asks.deliveryAssetId }).from(asks).where(eq(asks.id, view.id));
   await db.update(asks).set({ deliveryAssetId: asset.id, deliveryWrap: null }).where(eq(asks.id, view.id));
   // A delivery replaced before it was sent is never seen by the asker: its file goes.
-  if (before?.replaced && before.replaced !== asset.id) await dropReplacedAsset(before.replaced, user.id, async () => false).catch(() => undefined);
+  if (before?.replaced && before.replaced !== asset.id) await dropReplacedAsset(before.replaced, user.id, async () => false).catch(log.failed("replaced_delivery_drop_failed", { asset: before.replaced }));
   return Response.json({ assetId: asset.id }, { status: 201 });
 }
 

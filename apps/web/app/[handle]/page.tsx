@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { and, asc, eq } from "drizzle-orm";
-import { formatAmount, formatCkb, isFull, trackRecordLine, type Theme } from "@tsunagu/core";
+import { formatAmount, formatCkb, isFull, linkHost, shopFromPrice, shopPricesVary, trackRecordLine, type Theme } from "@tsunagu/core";
 import { blocks as blockTable } from "@tsunagu/db";
 import { listAskBlocks, listBlocks } from "@/lib/blocks";
 import { listUnlockBlocks } from "@/lib/unlocks";
@@ -21,11 +21,16 @@ import { BLOCK_ICON } from "../_ui/kindIcons";
 import { findCreator, wallPage, wallTeaser } from "./data";
 import { ShareButton } from "./ShareButton";
 import { PriceTag } from "../_ui/PriceTag";
-import { creatorPriceOf } from "../_ui/creator-price";
+import { creatorLowestPriceOf, creatorPriceOf } from "../_ui/creator-price";
 import { LocalPrice } from "../_ui/LocalPrice";
 import { creatorMetadata } from "@/lib/page-previews";
 import { jsonLd, siteOrigin } from "@/lib/preview";
 import { trackRecord } from "@/lib/join-details";
+import { listLinkBlocks } from "@/lib/links";
+import { orderLocalPrices } from "@/lib/order-local-db";
+import { orderCreatorPrice } from "@/lib/order-local";
+import { CreatorMoney } from "../_ui/CreatorMoney";
+import { LINK_ICON } from "../_ui/linkIcons";
 
 type Props = { params: Promise<{ handle: string }> };
 
@@ -60,14 +65,16 @@ export default async function CreatorPage({ params }: Props) {
   const c = await findCreator((await params).handle);
   if (!c) notFound();
   const [blocks, askBlocks, unlocks, shop, clubs, wall, orderIds] = await Promise.all([listBlocks(c.id, { liveOnly: true }), listAskBlocks(c.id, { liveOnly: true }), listUnlockBlocks(c.id, { liveOnly: true }), listShopBlocks(c.id, { liveOnly: true }), listMembershipBlocks(c.id, { liveOnly: true }), wallTeaser(c.id), liveCampaignIds(c.id)]);
-  const [stories, recentNotes, order] = await Promise.all([listMeteredBlocks(c.id, { liveOnly: true }), wallPage(c.id, null),
+  const [stories, links, recentNotes, order] = await Promise.all([listMeteredBlocks(c.id, { liveOnly: true }), listLinkBlocks(c.id, { liveOnly: true }), wallPage(c.id, null),
     db.select({ id: blockTable.id }).from(blockTable).where(and(eq(blockTable.userId, c.id), eq(blockTable.status, "live"))).orderBy(asc(blockTable.position), asc(blockTable.createdAt))]);
   // Every block in the one order the creator set in her builder, whatever its kind.
   const rank = new Map(order.map((b, i) => [b.id, i]));
   const deskNotes = recentNotes.slice(0, DESK_WALL_NOTES);
   // Each question is its own one-person hold; those are private, not cards on the page.
   const orders = (await Promise.all(orderIds.map((id) => campaignView(id)))).filter((o): o is NonNullable<typeof o> => o !== null && o.kind !== "ask");
-  const empty = blocks.length === 0 && orders.length === 0 && askBlocks.length === 0 && unlocks.length === 0 && shop.length === 0 && clubs.length === 0 && stories.length === 0;
+  // Orders and goals priced in her own money show that price first, with the amount fixed when they opened (ADR-223).
+  const ownMoney = await orderLocalPrices(orders.map((o) => o.blockId));
+  const empty = blocks.length === 0 && orders.length === 0 && askBlocks.length === 0 && unlocks.length === 0 && shop.length === 0 && clubs.length === 0 && stories.length === 0 && links.length === 0;
   // Her record as an organizer, from real rows only (ADR-192); nothing for someone who never ran one.
   const record = trackRecordLine(await trackRecord(c.id));
   // Structured data: whose page this is, so search engines show the person (ADR-197).
@@ -138,7 +145,9 @@ export default async function CreatorPage({ params }: Props) {
                   </div>
                   <h2>{o.title}</h2>
                   <AmountBar held={held} target={goal} />
-                  <div className="kv" style={{ fontSize: 13.5 }}><strong>{formatCkb(held)} of {formatAmount(goal, o.assetId)}<LocalPrice shannons={goal} asset={o.assetId} /></strong><span className="sub">{o.joined} supporter{o.joined === 1 ? "" : "s"}</span></div>
+                  <div className="kv" style={{ fontSize: 13.5 }}><strong>{formatCkb(held)} of {formatAmount(goal, o.assetId)}{orderCreatorPrice(ownMoney.get(o.blockId) ?? null, "targetAmount")
+                    ? <span className="local-price" data-testid="goal-own-money"> · her goal <CreatorMoney price={orderCreatorPrice(ownMoney.get(o.blockId) ?? null, "targetAmount")} /></span>
+                    : <LocalPrice shannons={goal} asset={o.assetId} />}</strong><span className="sub">{o.joined} supporter{o.joined === 1 ? "" : "s"}</span></div>
                   {isFull(o) ? <>
                     <span className="cta done" data-testid="goal-reached">Reached · thank you!</span>
                     <span className="sub" style={{ textAlign: "center" }}>{c.name} is confirming it; it takes no more supporters.</span>
@@ -157,7 +166,7 @@ export default async function CreatorPage({ params }: Props) {
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                   <h2>{o.title}</h2>
-                  <PriceTag shannons={o.unitPrice} asset={o.assetId} size={17} />
+                  <PriceTag shannons={o.unitPrice} asset={o.assetId} size={17} local={orderCreatorPrice(ownMoney.get(o.blockId) ?? null, "unitPrice")} fixedLine="fixed when it opened" />
                 </div>
                 <Thread joined={o.joined} target={o.target} />
                 <div className="kv" style={{ fontSize: 13.5 }}><strong>{o.joined} of {o.target} joined</strong><span className="sub">{isFull(o) ? "It's happening" : `${Math.max(0, o.target - o.joined)} more and it happens`}</span></div>
@@ -191,7 +200,9 @@ export default async function CreatorPage({ params }: Props) {
                 ? <img className="tile photo" src={`/api/images/${b.config.photo}`} alt="" width={40} height={40} />
                 : <span className="tile" style={{ background: "var(--yuzu-light)" }}><Svg svg={BLOCK_ICON.shop_item} /></span>}
               <span className="grow">{b.title}{b.config.description && <span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.description}</span>}</span>
-              <PriceTag shannons={b.config.price} asset={b.asset} local={creatorPriceOf(b.local, "price")} />
+              {b.config.variants.length > 0
+                ? <PriceTag shannons={shopFromPrice(b.config)} asset={b.asset} prefix={shopPricesVary(b.config) ? "from " : ""} local={creatorLowestPriceOf(b.local, "variants[].price")} />
+                : <PriceTag shannons={b.config.price} asset={b.asset} local={creatorPriceOf(b.local, "price")} />}
             </Link>
           ) })),
           ...unlocks.map((b): Placed => ({ id: b.id, node: (
@@ -222,6 +233,14 @@ export default async function CreatorPage({ params }: Props) {
               </Link>
             ) };
           }),
+          // A plain link (ADR-222): opens her other page in a new tab, with its site named, never a payment.
+          ...links.map((b): Placed => ({ id: b.id, node: (
+            <a key={b.id} href={b.config.url} target="_blank" rel="noopener noreferrer nofollow ugc" className="block-row press" data-testid="link-block" data-block-id={b.id}>
+              <span className="tile" style={{ background: "var(--washi-deep)" }}><Svg svg={LINK_ICON[b.config.icon ?? "link"]} /></span>
+              <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>{linkHost(b.config.url)}</span></span>
+              <span aria-hidden="true" className="display" style={{ fontSize: 18 }}>↗</span><span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          ) })),
           ].sort((x, y) => (rank.get(x.id) ?? 0) - (rank.get(y.id) ?? 0)).map((x) => x.node)
         )}
       </main>

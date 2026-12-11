@@ -9,7 +9,7 @@ checkWorkerSettings();
 
 const { connect } = await import("@tsunagu/db");
 const { createGateway } = await import("@tsunagu/gateway");
-const { cchLightningPayer, createPayments, IDLE_EVICT_MS, tokenCipher } = await import("@tsunagu/payments");
+const { cchLightningPayer, cchOrderStatusReader, createPayments, IDLE_EVICT_MS, tokenCipher } = await import("@tsunagu/payments");
 const { vapidSubject, webPushSender } = await import("@tsunagu/notify");
 const { buildJobs } = await import("./jobs.js");
 const { startJobs } = await import("./schedule.js");
@@ -25,7 +25,7 @@ const log: Logger = (level, event, detail) => {
   if (level === "error") void ops.report(level, event, detail);
 };
 
-const { db, pool } = connect(env("DATABASE_URL"));
+const { db, pool, settings: poolLimits } = connect(env("DATABASE_URL"));
 const gateway = createGateway({
   hubRpcUrl: env("HUB_RPC_URL"),
   operatorToken: env("LSP_OPERATOR_TOKEN"),
@@ -52,9 +52,9 @@ const leadership = await becomeLeader(pool, {
   onWaiting: () => log("info", "worker.waiting_for_lock", {}),
   onLost: (e) => { log("error", "worker.lock_lost", { error: e.message }); process.exit(1); },
 });
-const jobs = startJobs(buildJobs({ db, gateway, payments, idleEvictMs, push, onPushError: (e) => log("error", "notify.send_failed", { error: String((e as { body?: string }).body ?? e) }) }), log,
+const jobs = startJobs(buildJobs({ db, gateway, payments, idleEvictMs, push, readCch: cchOrderStatusReader(process.env), log: (event, detail) => log("error", event, detail), onPushError: (e) => log("error", "notify.send_failed", { error: String((e as { body?: string }).body ?? e) }) }), log,
   () => heartbeat.jobSettled());
-log("info", "worker.started", { idleEvictMs, notifications: push !== null, alerts: ops.enabled, heartbeat: Boolean(process.env.WORKER_HEARTBEAT_FILE?.trim()) });
+log("info", "worker.started", { idleEvictMs, pool: poolLimits, notifications: push !== null, alerts: ops.enabled, heartbeat: Boolean(process.env.WORKER_HEARTBEAT_FILE?.trim()) });
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {

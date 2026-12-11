@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { grossForNet, platformFee } from "../src/money.js";
-import { balances, naivePaymentCount, simplify, type LedgerEntry } from "../src/settle-up.js";
+import { balances, naivePaymentCount, settledAmount, sharesRefusal, simplify, type LedgerEntry } from "../src/settle-up.js";
 
 const ckb = (n: number) => BigInt(Math.round(n * 100)) * 1_000_000n;
 const sum = (m: Map<string, bigint>) => [...m.values()].reduce((a, b) => a + b, 0n);
@@ -74,5 +74,47 @@ describe("covering the network fee", () => {
       expect(platformFee(g, 100).payeeAmount).toBeGreaterThanOrEqual(net);
       if (g > 1n) expect(platformFee(g - 1n, 100).payeeAmount).toBeLessThan(net);
     }
+  });
+});
+
+describe("what a settle-up payment clears (audit 05, P3-5)", () => {
+  test("the part asked for, even when rounding gives the receiver a shannon more, so the tab ends at exactly zero", () => {
+    const owed = 333_333_333n;
+    let delivered = 0n;
+    for (const bp of [100, 250, 333, 999]) {
+      delivered = platformFee(grossForNet(owed, bp), bp).payeeAmount;
+      expect(delivered).toBeGreaterThanOrEqual(owed);
+      const cleared = settledAmount(owed, delivered);
+      expect(cleared).toBe(owed);
+      const after = balances(["a", "b"], [{ paidBy: "b", amount: owed * 2n, sharedBy: ["a", "b"] }], [{ from: "a", to: "b", amount: cleared }]);
+      expect(after.get("a")).toBe(0n);
+      expect(after.get("b")).toBe(0n);
+    }
+  });
+  test("never more than what actually arrived", () => {
+    expect(settledAmount(100n, 99n)).toBe(99n);
+  });
+});
+
+describe("exact shares (ADR-225)", () => {
+  const CKB = 100_000_000n;
+  test("uses exact shares when they add up, and equal shares otherwise", () => {
+    const b = balances(["a", "b", "c"], [{ paidBy: "a", amount: 100n * CKB, sharedBy: ["a", "b", "c"], shares: [20n * CKB, 50n * CKB, 30n * CKB] }]);
+    expect(b.get("a")).toBe(80n * CKB);
+    expect(b.get("b")).toBe(-50n * CKB);
+    expect(b.get("c")).toBe(-30n * CKB);
+    expect([...b.values()].reduce((x, y) => x + y, 0n)).toBe(0n);
+  });
+  test("refuses shares that don't add up, are negative, or are all zero", () => {
+    expect(sharesRefusal(10n, ["a", "b"], [5n, 5n])).toBeNull();
+    expect(sharesRefusal(10n, ["a", "b"], [5n])).toMatch(/each person/);
+    expect(sharesRefusal(10n, ["a", "b"], [5n, 4n])).toMatch(/less/);
+    expect(sharesRefusal(10n, ["a", "b"], [6n, 5n])).toMatch(/more/);
+    expect(sharesRefusal(10n, ["a", "b"], [-1n, 11n])).toMatch(/below zero/);
+    expect(sharesRefusal(0n, ["a"], [0n])).toMatch(/Someone/);
+  });
+  test("lets a person in the list share nothing", () => {
+    const b = balances(["a", "b"], [{ paidBy: "a", amount: 10n, sharedBy: ["a", "b"], shares: [0n, 10n] }]);
+    expect(b.get("b")).toBe(-10n);
   });
 });

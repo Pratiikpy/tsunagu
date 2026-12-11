@@ -52,6 +52,18 @@ export function localToShannons(minor: bigint, currency: string, perCkb: number)
   return (numerator + denominator - 1n) / denominator;
 }
 
+/**
+ * A local amount in shannons at `perCkb`, rounded down: for money taken off a price (a discount),
+ * so the buyer is never promised more off than the code says.
+ */
+export function localToShannonsDown(minor: bigint, currency: string, perCkb: number): bigint {
+  if (!(perCkb > 0) || !Number.isFinite(perCkb)) throw new RangeError("no usable rate");
+  const scale = 1_000_000_000n;
+  const rateScaled = BigInt(Math.round(perCkb * Number(scale)));
+  if (rateScaled <= 0n) throw new RangeError("no usable rate");
+  return (minor * SHANNONS_PER_CKB * scale) / (rateScaled * 10n ** BigInt(localDecimals(currency)));
+}
+
 export function localPricingFromJson(raw: unknown): LocalPricing | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;

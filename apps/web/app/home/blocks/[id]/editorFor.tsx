@@ -7,6 +7,7 @@ import { mediaAssets } from "@tsunagu/db";
 import { db, pocketSettings, rp } from "@/lib/server";
 import { listUnlockBlocks } from "@/lib/unlocks";
 import { listShopBlocks, unitsTaken } from "@/lib/shop";
+import { variantUnitsTaken } from "@/lib/shop-quote";
 import { listMembershipBlocks, memberCount } from "@/lib/memberships";
 import { listMeteredBlocks } from "@/lib/metered";
 import { apiCounts, apiMonth, apiPayload, listApiBlocks } from "@/lib/api-access";
@@ -19,6 +20,10 @@ import { MeteredEditor } from "./MeteredEditor";
 import { ApiEditor } from "./ApiEditor";
 import { blockShortRef } from "@/lib/short-ref";
 import { TipEditor } from "./TipEditor";
+import { LinkEditor } from "./LinkEditor";
+import { BlockedAskers } from "./BlockedAskers";
+import { blockedAskers } from "@/lib/request-safety";
+import { listLinkBlocks } from "@/lib/links";
 import { BlockShareProvider, type BlockShareLinks } from "./BlockShare";
 import { ClubManage } from "./ClubManage";
 import { memberList, postsFor } from "@/lib/club-posts";
@@ -56,8 +61,10 @@ export async function editorFor(user: Owner, id: string): Promise<ReactNode | nu
   if (shop) {
     const c = shop.config;
     return <ShopEditor version={version} assetLocked={await assetLockReason(shop.id, shop.asset)} local={shop.local ?? null} asset={shop.asset} rusdAvailable={Boolean(pocketSettings.rusd)} id={shop.id} status={shop.status} title={shop.title} taken={await unitsTaken(shop.id)}
+      takenByVariant={Object.fromEntries(await Promise.all(c.variants.map(async (v) => [v.id, await variantUnitsTaken(shop.id, v.id)] as const)))}
       payUrl={`${rp.origin}/${user.handle}/shop?b=${await blockShortRef(user.id, shop.id)}`} embedUrl={`${rp.origin}/embed/${user.handle}/${shop.id}`}
-      config={{ price: c.price.toString(), stock: c.stock, description: c.description, maxPerOrder: c.maxPerOrder, photo: c.photo, delivery: c.delivery.map((d) => ({ ...d, fee: d.fee.toString() })) }} />;
+      config={{ price: c.price.toString(), stock: c.stock, description: c.description, maxPerOrder: c.maxPerOrder, photo: c.photo, delivery: c.delivery.map((d) => ({ ...d, fee: d.fee.toString() })),
+        variants: c.variants.map((v) => ({ id: v.id, label: v.label, price: v.price.toString(), stock: v.stock })) }} />;
   }
   const unlock = (await listUnlockBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
   if (unlock) {
@@ -69,8 +76,10 @@ export async function editorFor(user: Owner, id: string): Promise<ReactNode | nu
       title: ask.title, price: ask.config.price.toString(), daysToAnswer: ask.config.daysToAnswer, maxOpen: ask.config.maxOpen, creatorPledgeKey: ask.config.creatorPledgeKey,
       // Times that have passed drop off, so saving never trips over them.
       kind: ask.config.kind, sessionMinutes: ask.config.sessionMinutes, slots: ask.config.slots.filter((s) => Date.parse(s) > Date.now()),
-    }} />);
+    }} />, <BlockedAskers initial={await blockedAskers(user.id)} />);
   }
+  const link = (await listLinkBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
+  if (link) return <LinkEditor version={version} id={link.id} status={link.status} title={link.title} url={link.config.url} icon={link.config.icon} />;
   const block = (await listBlocks(user.id, { liveOnly: false })).find((b) => b.id === id);
   if (!block) return null;
   return withShare(await shareLinks(user, block, "treat"), (

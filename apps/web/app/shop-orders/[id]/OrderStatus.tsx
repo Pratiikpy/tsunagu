@@ -55,9 +55,13 @@ export function OrderStatus({ view, role }: { view: ShopOrderView; role: "buyer"
         <li data-done={view.status === "received"}><span className="dot" /><span><strong>Received</strong><span className="sub" style={{ display: "block" }}>{view.receivedAt ? <LocalTime iso={view.receivedAt} /> : view.buyerId ? (role === "buyer" ? "You confirm it here when it arrives" : `${view.buyerName} confirms it arrived`) : "You mark it received once they have it"}</span></span></li>
       </ol>
       <div className="card" style={{ gap: 6 }}>
-        <div className="kv"><strong>{view.title}</strong><span>× {view.quantity}</span></div>
+        <div className="kv"><strong>{view.title}{view.variantLabel && <span data-testid="order-variant"> · {view.variantLabel}</span>}</strong><span>× {view.quantity}</span></div>
         <span className="sub">{where}</span>
         {view.note && <span className="sub">{view.delivery?.kind === "courier" ? "Ship to" : "Note"}: &ldquo;{view.note}&rdquo;</span>}
+        {view.discount && <>
+          <div className="kv"><span>Before the code</span><span>{formatAmount(BigInt(view.discount.listTotal), view.assetId)}</span></div>
+          <div className="kv" data-testid="order-discount"><span>Code {view.discount.code}</span><span>−{formatAmount(BigInt(view.discount.off), view.assetId)}</span></div>
+        </>}
         <div className="kv"><span>Total</span><strong>{total}</strong></div>
       </div>
       {error && <div className="alert" role="alert">{error}</div>}

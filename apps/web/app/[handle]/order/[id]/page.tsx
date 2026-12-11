@@ -15,6 +15,8 @@ import { trackRecordLine } from "@tsunagu/core";
 import { resolveCampaignRef } from "@/lib/short-ref";
 import { hasPocket } from "@/lib/fan";
 import { refreshOrderForView } from "@/lib/order-refresh";
+import { orderLocalPrices } from "@/lib/order-local-db";
+import { orderCreatorPrice } from "@/lib/order-local";
 import type { ClosedOrderData, NextStep } from "./ClosedOrder";
 
 type Props = { params: Promise<{ handle: string; id: string }> };
@@ -90,10 +92,12 @@ export default async function OrderPage({ params }: Props) {
   const hasTreat = (await listBlocks(c.id, { liveOnly: true })).length > 0;
   const open = (view.status === "open" || view.status === "filled") && Date.parse(view.deadline) > Date.now();
   const closed = open || view.kind === "ask" ? null : await closedOrder(view);
+  const own = (await orderLocalPrices([view.blockId])).get(view.blockId) ?? null;
+  const ownMoney = own ? { unit: orderCreatorPrice(own, view.kind === "goal" ? "minShare" : "unitPrice"), target: orderCreatorPrice(own, "targetAmount") } : null;
   return (
     <div className={`phone theme-${c.theme}`}>
       <JoinOrder view={view} avatar={c.avatar} hasTreat={hasTreat} place={place} signedIn={Boolean(user)} hasPocket={user ? await hasPocket(user.id) : false} isCreator={user?.id === c.id} settings={pocketSettings} rpId={rp.id} closed={closed}
-        joinAsk={await joinSetupOf(view.id)} record={trackRecordLine(await trackRecord(c.id))} delivery={user ? await myJoinDetails(view.id, user.id) : null} />
+        joinAsk={await joinSetupOf(view.id)} record={trackRecordLine(await trackRecord(c.id))} delivery={user ? await myJoinDetails(view.id, user.id) : null} ownMoney={ownMoney} />
       {(view.status === "settling" || view.status === "partial" || view.status === "complete") && (
         <div style={{ padding: "0 16px 24px" }}><FillProof campaignId={view.id} asset={view.assetId} /></div>
       )}

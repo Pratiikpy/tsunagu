@@ -49,7 +49,10 @@ test("a creator picks a look, builds a tip jar, and fans see exactly what she se
   await anon.screenshot({ path: `e2e-shots/${info.project.name}-24-notebook-page.png`, fullPage: true });
   await anon.getByRole("link", { name: /Buy me a matcha/ }).click();
   await expect(anon.getByRole("heading", { name: "Buy me a matcha" })).toBeVisible();
-  await expect(anon.getByRole("group", { name: "Treat amount" }).getByRole("button")).toHaveText(["2 CKB", "20 CKB"]);
+  // Each button reads its amount, with the fan's own money on its own line under it (.amount .local-price is display: block).
+  const amounts = anon.getByRole("group", { name: "Treat amount" }).getByRole("button");
+  await expect(amounts).toHaveText([/^2 CKB/, /^20 CKB/]);
+  await expect(amounts.locator(".local-price")).toHaveCount(2);
   await expect(anon.getByLabel("Or your own amount")).toHaveCount(0);
   await expect(anon.getByLabel("Say something nice (optional)")).toHaveCount(0);
   await anon.screenshot({ path: `e2e-shots/${info.project.name}-25-notebook-treat.png`, fullPage: true });

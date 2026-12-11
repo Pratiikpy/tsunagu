@@ -19,6 +19,8 @@ import { LocalTime } from "../../../_ui/LocalTime";
 import { Scene } from "../../../_ui/Scene";
 import { Thread } from "../../../_ui/Thread";
 import { LocalPrice } from "../../../_ui/LocalPrice";
+import { CreatorMoney } from "../../../_ui/CreatorMoney";
+import type { CreatorPrice } from "../../../_ui/creator-price";
 import { ShareButton } from "../../ShareButton";
 import { friendlyError, PersonError } from "@/lib/person-error";
 import { isNoPocket, NoPocketError } from "@/lib/no-pocket";
@@ -30,6 +32,8 @@ type Props = {
   view: CampaignView; avatar: Avatar; hasTreat: boolean; place: { status: string; position: number; amount: string | null } | null; signedIn: boolean;
   /** Signed in with a pocket somewhere: without one, setting it up is the main action (F-3). */
   hasPocket?: boolean; isCreator: boolean; settings: PocketSettings; rpId: string;
+  /** Her price in her own money (ADR-223): the price per place (or a goal's smallest share) and a goal's target. */
+  ownMoney?: { unit: CreatorPrice | null; target: CreatorPrice | null } | null;
   /** Set once the order no longer takes joins: why and when it closed, and where to go next (F_Expired). */
   closed: ClosedOrderData | null;
   /** What the organizer asks each joiner, and how many one person may take (ADR-192). */
@@ -48,7 +52,7 @@ const AFTER = {
   back: { bg: "var(--fuji-light)", pattern: "/art/boardv3refund-bg.svg", art: "/art/boardv3refund-1.svg", height: 318, tate: "返金", seal: { en: "Refunded", ja: "返金済" } },
 } as const;
 
-export function JoinOrder({ view, avatar, hasTreat, place, signedIn, hasPocket = true, isCreator, settings, rpId, closed, joinAsk = NO_JOIN_SETUP, record = null, delivery = null }: Props) {
+export function JoinOrder({ view, avatar, hasTreat, place, signedIn, hasPocket = true, isCreator, settings, rpId, closed, joinAsk = NO_JOIN_SETUP, record = null, delivery = null, ownMoney = null }: Props) {
   const router = useRouter();
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -134,7 +138,7 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, hasPocket =
 
   const goalProgress = isGoal ? (
     <>
-      <div className="kv"><span className="display" style={{ fontSize: 22 }}>{fmt(BigInt(view.heldAmount))}</span><span className="sub">of {fmt(BigInt(view.targetAmount as string))}</span></div>
+      <div className="kv"><span className="display" style={{ fontSize: 22 }}>{fmt(BigInt(view.heldAmount))}</span><span className="sub">of {fmt(BigInt(view.targetAmount as string))}{ownMoney?.target && <span data-testid="goal-own-money"> (her goal: <CreatorMoney price={ownMoney.target} />)</span>}</span></div>
       <AmountBar held={BigInt(view.heldAmount)} target={BigInt(view.targetAmount as string)} />
       <div className="kv"><span className="sub">{view.joined} supporter{view.joined === 1 ? "" : "s"}</span><span className="sub">{open ? <>Ends {closes}</> : "Closed"}</span></div>
     </>
@@ -207,8 +211,8 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, hasPocket =
             <div className="info-row dashed">
               <span className="dot-icon matcha"><Svg svg={JOIN[7]} /></span>
               <p><strong className="display" style={{ fontWeight: 400, fontSize: 16 }}>{fmt(yours)} {heldButClosed ? "on its way back to your pocket" : "back in your pocket"}</strong><br />
-                <span className="sub">{heldButClosed
-                  ? `You won't be charged. ${view.creatorName}'s pocket gives it back the next time it opens, and it shows in yours after that.`
+                <span className="sub" data-testid="join-returns-by">{heldButClosed
+                  ? <>You won&apos;t be charged. {view.creatorName}&apos;s pocket gives it back the next time it opens; if it doesn&apos;t, it comes back by itself {closed?.facts.returnsBy ? <>by <LocalTime iso={closed.facts.returnsBy} /> at the latest</> : "within a few days"}. Nobody can take it.</>
                   : "You weren't charged. It shows there as soon as you next open your pocket."}</span></p>
             </div>
           )}
@@ -310,11 +314,13 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, hasPocket =
           {/* The faces link up as people join, here too (visual audit P3 #33). */}
           <div className="join-thread"><Thread joined={view.joined} target={view.target} /></div>
         </div>
-        <div className="item-row">
+        {/* A long exact amount (a price fixed from her own money) drops under the title instead of squeezing it. */}
+        <div className="item-row" style={{ flexWrap: "wrap" }}>
           <Svg svg={JOIN[4]} />
-          <div className="grow"><strong>{view.title}</strong><span className="sub">Closes {closes}</span></div>
-          <span className="price">{units} × {fmt(minShare)}<LocalPrice shannons={price} asset={view.assetId} /></span>
+          <div className="grow" style={{ flexBasis: 150 }}><strong>{view.title}</strong><span className="sub">Closes {closes}</span></div>
+          <span className="price" style={{ marginLeft: "auto" }}>{units} × {fmt(minShare)}<LocalPrice shannons={price} asset={view.assetId} /></span>
         </div>
+        {ownMoney?.unit && <p className="hint" style={{ textAlign: "left", margin: 0 }} data-testid="order-own-money">{view.creatorName} set the price at <strong><CreatorMoney price={ownMoney.unit} /></strong>. It was fixed at {fmt(minShare)} when the order opened, because held money can&apos;t follow the exchange rate; that is what you hold.</p>}
         {view.description && <p className="hint" style={{ textAlign: "left" }}>{view.description}</p>}
         {!full && <JoinQuestions ask={joinAsk} left={left} quantity={units} setQuantity={setQuantity} option={option} setOption={setOption} contact={contact} setContact={setContact} />}
         {!full && howMoney}

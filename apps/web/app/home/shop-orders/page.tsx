@@ -26,8 +26,8 @@ export default async function ShopOrdersPage() {
   const received = live.filter((o) => o.status === "received");
   const row = (o: (typeof orders)[number]) => (
     <li key={o.id}><Link href={`/shop-orders/${o.id}`} className="builder-row press" style={{ textDecoration: "none", color: "var(--ink)" }} data-testid={o.paid === "refunded" ? "order-refunded" : o.status === "new" ? "order-to-send" : "order-sent"}>
-      <span className="grow"><strong>{o.buyerName} · {o.title}{o.quantity > 1 ? ` × ${o.quantity}` : ""}</strong>
-        <span className="sub">{o.delivery?.label ?? ""} · {formatAmount(BigInt(o.total), o.assetId)}{o.paidAt && <> · paid <LocalTime iso={o.paidAt} style="date" /></>}</span></span>
+      <span className="grow"><strong>{o.buyerName} · {o.title}{o.variantLabel ? ` (${o.variantLabel})` : ""}{o.quantity > 1 ? ` × ${o.quantity}` : ""}</strong>
+        <span className="sub">{o.delivery?.label ?? ""} · {formatAmount(BigInt(o.total), o.assetId)}{o.discount ? ` with code ${o.discount.code}` : ""}{o.paidAt && <> · paid <LocalTime iso={o.paidAt} style="date" /></>}</span></span>
       <span className="stamp">{o.paid === "refunded" ? "Refunded" : o.status === "new" ? "Send" : o.status === "sent" ? "Sent" : "Received"}</span>
     </Link></li>
   );
@@ -42,6 +42,8 @@ export default async function ShopOrdersPage() {
         {sent.length > 0 && <section className="block-list" aria-label="Sent"><span className="sub">Sent, waiting for the buyer · {sent.length}</span><ol>{sent.map(row)}</ol></section>}
         {received.length > 0 && <section className="block-list" aria-label="Received"><span className="sub">Received · {received.length}</span><ol>{received.map(row)}</ol></section>}
         {refunded.length > 0 && <section className="block-list" aria-label="Refunded"><span className="sub">Refunded · {refunded.length}</span><ol>{refunded.map(row)}</ol></section>}
+        <Link href="/home/discounts" className="see-all" data-testid="discounts-link">Discount codes for your shop</Link>
+        {orders.length > 0 && <a href="/api/shop/orders/export" className="btn second plain" download data-testid="shop-orders-export">Download orders as a spreadsheet</a>}
         {orders.length > 0 && <p className="hint">Can&apos;t send one? Open it and refund it in full from your pocket. Buyers with a pocket see Sent, with your note, the moment you mark it. Someone who paid with Lightning has no account: reach them the way their note says, and mark it received once they have it.</p>}
       </main>
       <CreatorNav current="home" handle={user.handle} />

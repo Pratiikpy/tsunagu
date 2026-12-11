@@ -25,8 +25,8 @@ async function post<T>(path: string, body: unknown, headers: Record<string, stri
   return j;
 }
 
-export interface NewOrder { title: string; description: string; unitPrice: bigint; target: number; deadlineMs: number; asset?: AssetId; /** What she asks each joiner (ADR-192). */ join?: { options: string[]; optionLabel: string; contactPrompt: string; maxPerJoiner: number } }
-export interface NewGoal { title: string; description: string; targetAmount: bigint; minShare: bigint; deadlineMs: number; asset?: AssetId }
+export interface NewOrder { title: string; description: string; unitPrice: bigint; target: number; deadlineMs: number; asset?: AssetId; /** Her own-money price (ADR-223), or null in the asset. */ local?: { currency: string; fields: Record<string, string | string[]> } | null; /** What she asks each joiner (ADR-192). */ join?: { options: string[]; optionLabel: string; contactPrompt: string; maxPerJoiner: number } }
+export interface NewGoal { title: string; description: string; targetAmount: bigint; minShare: bigint; deadlineMs: number; asset?: AssetId; local?: { currency: string; fields: Record<string, string | string[]> } | null }
 
 
 /** Publish a funding goal: like a group order, but it fills on the amount held. */

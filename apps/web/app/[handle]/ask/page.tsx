@@ -1,4 +1,5 @@
 import { blockMetadata } from "@/lib/page-previews";
+import { isBlockedFromRequests, requestFeedbackTally } from "@/lib/request-safety";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
@@ -48,6 +49,9 @@ export default async function AskPage({ params, searchParams }: Props) {
   if (!block) notFound();
   const user = await currentUser();
   const slots = block.config.kind === "booking" ? await freeSlots(block.id, bookableSlots(block.config, Date.now())) : [];
+  // What earlier askers said (ADR-226), and whether this person may ask at all.
+  const tally = await requestFeedbackTally(c.id);
+  const blocked = user && user.id !== c.id ? await isBlockedFromRequests(c.id, user.id) : false;
   return (
     <div className={`phone sheet-page theme-${c.theme}`} style={{ background: "var(--yuzu-light)" }}>
       <div className="sheet-backdrop">
@@ -56,9 +60,12 @@ export default async function AskPage({ params, searchParams }: Props) {
       </div>
       <section className="sheet" style={{ marginTop: 270 }}>
         <div className="sheet-avatar"><CreatorAvatar avatar={c.avatar} label={`${c.name}'s picture`} /></div>
-        <AskForm handle={c.handle} name={c.name} blockId={block.id} title={block.title} price={block.config.price.toString()} asset={block.asset} days={block.config.daysToAnswer}
+        {tally.total > 0 && <p className="sub" data-testid="ask-feedback-tally" style={{ margin: "0 0 8px", textAlign: "center" }}>{tally.helpful} of {tally.total} {tally.total === 1 ? "person" : "people"} who got a reply from {c.name} found it helpful</p>}
+        {blocked ? (
+          <div className="card" data-testid="ask-blocked-notice" style={{ gap: 6 }}><strong>{c.name} isn&apos;t taking requests from you</strong><span className="sub">You can still visit the page and support {c.name} in other ways.</span></div>
+        ) : <AskForm handle={c.handle} name={c.name} blockId={block.id} title={block.title} price={block.config.price.toString()} asset={block.asset} days={block.config.daysToAnswer}
         kind={block.config.kind} sessionMinutes={block.config.sessionMinutes} slots={slots}
-        signedIn={Boolean(user)} hasPocket={user ? await hasPocket(user.id) : false} isCreator={user?.id === c.id} settings={pocketSettings} rpId={rp.id} />
+        signedIn={Boolean(user)} hasPocket={user ? await hasPocket(user.id) : false} isCreator={user?.id === c.id} settings={pocketSettings} rpId={rp.id} />}
       </section>
     </div>
   );

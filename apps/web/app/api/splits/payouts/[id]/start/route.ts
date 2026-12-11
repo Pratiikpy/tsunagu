@@ -1,8 +1,8 @@
 import { eq } from "drizzle-orm";
 import { paymentRequests, splitPayouts, users } from "@tsunagu/db";
-import { assetOf, isFinal } from "@tsunagu/core";
+import { assetOf } from "@tsunagu/core";
 import { subjectOf } from "@tsunagu/payments";
-import { chargeContext, chargeErrorResponse, createInstantCharge, ensureInvoice, receivingPocket, retireLapsedAttempt, retryOnRetiredSlot, sleepIfAway } from "@/lib/charge";
+import { chargeBody, chargeContext, chargeErrorResponse, createInstantCharge, ensureInvoice, priorAttempt, receivingPocket, retireLapsedAttempt, retryOnRetiredSlot, sleepIfAway } from "@/lib/charge";
 import { db, jsonError, requireUser } from "@/lib/server";
 
 /**
@@ -33,15 +33,11 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
       const recorded = await db.transaction(async (tx) => {
         const [locked] = await tx.select().from(splitPayouts).where(eq(splitPayouts.id, id)).for("update");
         if (!locked || locked.status !== "pending") return { refuse: "This share is already sent" } as const;
-        if (locked.paymentRequestId) {
-          const [prev] = await tx.select().from(paymentRequests).where(eq(paymentRequests.id, locked.paymentRequestId));
-          // Already paid and on its way (waiting for the collaborator, or held): never charge again.
-          // An unpaid one is reused while it can still be paid, and is never replaced on the clock alone.
-          if (prev && !isFinal(prev.status)) {
-            if (prev.status !== "open" || prev.expiresAt > new Date()) return { req: prev };
-            return { refuse: "The last payment of this share is still on its way. Wait for it to land or come back." } as const;
-          }
-        }
+        // Already paid and on its way (waiting for the collaborator, or held): never charge again.
+        // An unpaid one is reused while it can still be paid, and is never replaced on the clock alone.
+        const prior = await priorAttempt(tx, locked.paymentRequestId);
+        if (prior?.kind === "reuse") return { req: prior.req };
+        if (prior) return { refuse: "The last payment of this share is still on its way. Wait for it to land or come back." } as const;
         const req = await createInstantCharge(tx, {
           payeeUserId: row.p.recipientUserId, payeePocket: recipientPocket, payerUserId: user.id, blockId: null, purpose: "split_payout", price: locked.assetAmount,
           idempotencyKey: `split:${id}:${crypto.randomUUID()}`, asset, subject: subjectOf("split_payout", id), context,
@@ -55,7 +51,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     });
     if ("refuse" in out) return jsonError(409, out.refuse ?? "This share can't be sent now");
     await sleepIfAway(recipientPocket);
-    return Response.json({ id: out.req.id, invoice: out.req.invoiceAddress, paymentHash: out.req.paymentHash, price: (out.req.assetAmount + out.req.platformFee).toString(), payAsset: out.req.assetId });
+    return Response.json(chargeBody(out.req));
   } catch (e) {
     const answer = chargeErrorResponse(e, "split_hub_error");
     if (answer) return answer;

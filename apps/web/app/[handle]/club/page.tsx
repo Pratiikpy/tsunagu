@@ -41,7 +41,7 @@ export default async function ClubPage({ params, searchParams }: Props) {
       <ClubView asset={block.asset} handle={c.handle} name={c.name} blockId={block.id} title={block.title} price={block.config.price.toString()} perks={[...block.config.perks]}
         description={block.config.description} members={await memberCount(block.id)} member={member} signedIn={Boolean(user)} hasPocket={user ? await hasPocket(user.id) : false} isCreator={user?.id === c.id}
         settings={pocketSettings} rpId={rp.id} />
-      <ClubPosts posts={await postsFor(block.id, access)} access={access} count={await postCount(block.id)} creatorName={c.name} />
+      <ClubPosts blockId={block.id} posts={await postsFor(block.id, access)} access={access} count={await postCount(block.id)} creatorName={c.name} />
     </div>
   );
 }

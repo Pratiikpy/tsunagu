@@ -127,9 +127,9 @@ export const config = {
   // Pages and API routes; not Next's static files, images or fonts.
   // The pocket's WASM files are static and skip the proxy; the pocket's pages (/pocket/add, /out,
   // /held) do not: they are where keys are used, so they get the same headers as every page.
-  // The three encrypted-file uploads skip it too: Next.js copies a proxied request body in memory
+  // The four encrypted-file uploads skip it too: Next.js copies a proxied request body in memory
   // and cuts it at `proxyClientMaxBodySize` (10 MB), which silently truncated larger files. Those
   // routes check the origin themselves (lib/upload-guard.ts) and stream the body under their own cap.
   // A literal, as Next.js reads it at build time; test/proxy-matcher.test.ts checks which paths it sends through.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|art/|pocket/tsunagu_pocket_wasm|api/unlocks/[^/]+/asset$|api/metered/[^/]+/chapters$|api/asks/[^/]+/delivery$).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|art/|pocket/tsunagu_pocket_wasm|api/unlocks/[^/]+/asset$|api/metered/[^/]+/chapters$|api/asks/[^/]+/delivery$|api/clubs/[^/]+/files$).*)"],
 };

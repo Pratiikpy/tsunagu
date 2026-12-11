@@ -41,7 +41,9 @@ const WORDS = {
 } as const;
 
 /** The request and its money state; the creator delivers here and is paid in the same step. */
-export function AskThread({ view, role, hasTreat, settings, rpId }: { view: AskView; role: "asker" | "creator"; hasTreat: boolean; settings: PocketSettings; rpId: string }) {
+export function AskThread({ view, role, hasTreat, settings, rpId, feedback = null, blocked = false }: { view: AskView; role: "asker" | "creator"; hasTreat: boolean; settings: PocketSettings; rpId: string;
+  /** The asker's own say on a delivered request (ADR-226), or null. */ feedback?: boolean | null;
+  /** The creator has blocked this asker from more requests (ADR-226). */ blocked?: boolean }) {
   const router = useRouter();
   const [answer, setAnswer] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -57,6 +59,22 @@ export function AskThread({ view, role, hasTreat, settings, rpId }: { view: AskV
   const check = view.kind === "booking" && !answer.trim() ? { ok: true as const } : validateAnswer(answer);
   const sessionStarted = view.kind !== "booking" || (view.slotAt !== null && Date.parse(view.slotAt) <= Date.now());
   const open = view.state === "held" || view.state === "waiting";
+  const [said, setSaid] = useState<boolean | null>(feedback);
+  const [isBlocked, setIsBlocked] = useState(blocked);
+
+  async function handleFeedback(helpful: boolean) {
+    setError(null);
+    const r = await fetch(`/api/asks/${view.id}/feedback`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ helpful }) });
+    if (!r.ok) { setError(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "That didn't save. Try again."); return; }
+    setSaid(helpful);
+  }
+
+  async function handleBlock() {
+    setError(null);
+    const r = await fetch(`/api/asks/${view.id}/block`, { method: "POST" });
+    if (!r.ok) { setError(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "That didn't work. Try again."); return; }
+    setIsBlocked(true);
+  }
 
   async function unlockedPocket() {
     const kitKey = await unlockKitKey(rpId);
@@ -160,8 +178,9 @@ export function AskThread({ view, role, hasTreat, settings, rpId }: { view: AskV
       onRetry={() => { void handleHoldAgain(); }} progress={step} error={error} testId="ask-failed" />;
   }
 
-  const badge = view.state === "answered" ? ["Paid", "支払済", "ok"] : view.state === "refunded" ? ["Refunded", "返金済", ""] : view.state === "held" ? ["Held", "預かり", ""] : ["On its way", "送金中", ""];
+  const badge = view.state === "answered" ? ["Paid", "支払済", "ok"] : view.state === "refunded" && view.returning ? ["Coming back", "返金中", ""] : view.state === "refunded" ? ["Refunded", "返金済", ""] : view.state === "held" ? ["Held", "預かり", ""] : ["On its way", "送金中", ""];
   const heading = view.state === "answered" ? (role === "creator" ? `You ${w.delivered}` : `${view.creatorName} ${w.delivered}`)
+    : view.state === "refunded" && view.returning ? (view.declined ? (role === "creator" ? "You declined, so it goes back" : `${view.creatorName} couldn't do it, so your money is coming back`) : "The money is going back")
     : view.state === "refunded" ? (view.declined ? (role === "creator" ? "You declined, so it went back" : `${view.creatorName} couldn't do it, so your money is back`) : "The money went back")
     : role === "creator" ? `${other} ${w.asked} you`
     // The money is what is held, not the question (fan audit F-31).
@@ -207,14 +226,16 @@ export function AskThread({ view, role, hasTreat, settings, rpId }: { view: AskV
           <div className="how-list">
             <ol>
               <li><span className="dot-icon matcha"><Svg svg={HOW.paid} /></span><span>{view.kind === "booking" ? `The session happens: your ${price} is paid to ${view.creatorName}.` : `${view.creatorName} ${w.delivered}: your ${price} is paid.`}</span></li>
-              <li><span className="dot-icon fuji"><Svg svg={HOW.back} /></span><span>Nothing by {when(view.deadline)}: it is released back to you, and your pocket takes it in the next time you open Tsunagu.</span></li>
+              <li><span className="dot-icon fuji"><Svg svg={HOW.back} /></span><span>Nothing by {when(view.deadline)}: it goes back to you as soon as {view.creatorName} opens Tsunagu, or by itself a few days later. Nobody can take it.</span></li>
             </ol>
           </div>
         </>
       )}
-      {view.state === "waiting" && role === "asker" && <p className="hint" data-testid="ask-on-its-way">Your {price} is set aside and on its way to {view.creatorName}. It is held for {view.creatorName} once {view.creatorName} opens Tsunagu, within a day at most; if not, it goes back. Nothing by {when(view.deadline)}: it is released back to you, and your pocket takes it in the next time you open Tsunagu.</p>}
-      {view.state === "refunded" && role === "asker" && <div className="info-row dashed" data-testid="ask-refunded"><span className="dot-icon matcha"><Svg svg={HOW.back} /></span><p><strong className="display" style={{ fontWeight: 400, fontSize: 16 }}>{price} back in your pocket</strong><br /><span className="sub">Your pocket took it back in. Nothing to claim.</span></p></div>}
-      {view.state === "refunded" && role === "creator" && <p className="hint" data-testid="ask-refunded">{view.declined ? `${other}'s ${price} went back.` : <>Not {w.delivered} by <LocalTime iso={view.deadline} style="date" />, so {other}&apos;s {price} went back.</>}</p>}
+      {view.state === "waiting" && role === "asker" && <p className="hint" data-testid="ask-on-its-way">Your {price} is set aside and on its way to {view.creatorName}. It is held for {view.creatorName} once {view.creatorName} opens Tsunagu, within a day at most; if not, it goes back. Nothing by {when(view.deadline)}: it goes back to you as soon as {view.creatorName} opens Tsunagu, or by itself a few days later.</p>}
+      {view.state === "refunded" && view.returning && role === "asker" && <div className="info-row dashed" data-testid="ask-returning"><span className="dot-icon fuji"><Svg svg={HOW.back} /></span><p><strong className="display" style={{ fontWeight: 400, fontSize: 16 }}>{price} is coming back to you</strong><br /><span className="sub">It goes back as soon as {view.creatorName} opens Tsunagu, or by itself {view.returnsBy ? <>by <LocalTime iso={view.returnsBy} /> at the latest</> : "within a few days"}. Nobody can take it.</span></p></div>}
+      {view.state === "refunded" && view.returning && role === "creator" && <p className="hint" data-testid="ask-returning">{other}&apos;s {price} goes back once your pocket gives it back: it does that the next time your pocket is open{view.returnsBy ? <>, or it goes back by itself by <LocalTime iso={view.returnsBy} /></> : ""}.</p>}
+      {view.state === "refunded" && !view.returning && role === "asker" && <div className="info-row dashed" data-testid="ask-refunded"><span className="dot-icon matcha"><Svg svg={HOW.back} /></span><p><strong className="display" style={{ fontWeight: 400, fontSize: 16 }}>{price} back in your pocket</strong><br /><span className="sub">Your pocket took it back in. Nothing to claim.</span></p></div>}
+      {view.state === "refunded" && !view.returning && role === "creator" && <p className="hint" data-testid="ask-refunded">{view.declined ? `${other}'s ${price} went back.` : <>Not {w.delivered} by <LocalTime iso={view.deadline} style="date" />, so {other}&apos;s {price} went back.</>}</p>}
       {view.state === "failed" && role === "creator" && <p className="hint" data-testid="ask-not-held">{other}&apos;s money didn&apos;t reach you, so nothing is held and there is nothing to answer yet. If {other} holds it again, it shows on your home.</p>}
       {view.state === "answered" && <p className="hint" data-testid="ask-paid">{role === "creator" ? `${received} paid to you on delivery (${price} less Tsunagu's ${settings.platformFeeBasisPoints / 100}% fee).` : `${price} paid to ${view.creatorName} on delivery.`}</p>}
       {role === "creator" && open && (
@@ -237,6 +258,22 @@ export function AskThread({ view, role, hasTreat, settings, rpId }: { view: AskV
           </button>
           {!view.answer && <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={handleDecline}>Can&apos;t do it: give the money back</button>}
         </>
+      )}
+      {role === "creator" && view.askerId && (
+        isBlocked
+          ? <p className="hint" data-testid="ask-blocked">{other} can&apos;t send you requests any more. You can unblock them from this request block&apos;s settings.</p>
+          : <button type="button" className="btn second plain small danger" style={{ alignSelf: "flex-start" }} disabled={Boolean(step)} onClick={() => void handleBlock()} data-testid="ask-block">Block {other} from sending more requests</button>
+      )}
+      {role === "creator" && open && !isBlocked && <p className="hint" style={{ margin: 0 }}>Blocking doesn&apos;t give the money back: decline above to do that.</p>}
+      {role === "asker" && view.state === "answered" && (
+        <div className="card" style={{ gap: 8 }} data-testid="ask-feedback" data-said={said === null ? "none" : said ? "helpful" : "not"}>
+          <strong>Was it helpful?</strong>
+          <span className="sub">{view.creatorName}&apos;s request page shows how many people found what they got helpful. Only the count is shown, never your name.</span>
+          <div role="radiogroup" aria-label="Was it helpful?" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+            <button type="button" role="radio" aria-checked={said === true} className="choice press" onClick={() => void handleFeedback(true)} data-testid="ask-helpful"><strong>Helpful</strong></button>
+            <button type="button" role="radio" aria-checked={said === false} className="choice press" onClick={() => void handleFeedback(false)} data-testid="ask-not-helpful"><strong>Not helpful</strong></button>
+          </div>
+        </div>
       )}
       {role === "asker" && step && <p className="hint" role="status" aria-live="polite">{step}</p>}
       {role === "asker" && error && <div className="alert" role="alert">{error}</div>}

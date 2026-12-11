@@ -1,9 +1,9 @@
 import { and, eq } from "drizzle-orm";
-import { isFinal, RENEW_OPENS_MS } from "@tsunagu/core";
-import { memberships, paymentRequests, users } from "@tsunagu/db";
+import { RENEW_OPENS_MS } from "@tsunagu/core";
+import { memberships, users } from "@tsunagu/db";
 import { subjectOf } from "@tsunagu/payments";
 import { membershipBlock, memberView } from "@/lib/memberships";
-import { chargeContext, chargeErrorResponse, createInstantCharge, ensureInvoice, receivingPocket, retireLapsedAttempt, retryOnRetiredSlot, sleepIfAway } from "@/lib/charge";
+import { chargeBody, chargeContext, chargeErrorResponse, createInstantCharge, ensureInvoice, priorAttempt, receivingPocket, retireLapsedAttempt, retryOnRetiredSlot, sleepIfAway } from "@/lib/charge";
 import { db, jsonError, requireUser } from "@/lib/server";
 import { priced, RatesUnavailableError } from "@/lib/local-pricing";
 
@@ -49,13 +49,9 @@ export async function POST(_request: Request, { params }: { params: Promise<{ bl
           .onConflictDoUpdate({ target: [memberships.blockId, memberships.memberUserId], set: { updatedAt: new Date() } }).returning();
         if (!m) throw new Error("membership upsert returned nothing");
         const [locked] = await tx.select().from(memberships).where(eq(memberships.id, m.id)).for("update");
-        if (locked?.renewalRequestId) {
-          const [prev] = await tx.select().from(paymentRequests).where(eq(paymentRequests.id, locked.renewalRequestId));
-          if (prev && !isFinal(prev.status)) {
-            if (prev.status !== "open" || prev.expiresAt > new Date()) return { req: prev };
-            return { refuse: "Your last payment for this club is still on its way. Wait for it to land or come back." } as const;
-          }
-        }
+        const prior = await priorAttempt(tx, locked?.renewalRequestId);
+        if (prior?.kind === "reuse") return { req: prior.req };
+        if (prior) return { refuse: "Your last payment for this club is still on its way. Wait for it to land or come back." } as const;
         const req = await createInstantCharge(tx, {
           payeeUserId: block.userId, payeePocket: creatorPocket, payerUserId: user.id, blockId: block.id, purpose: "membership", price,
           idempotencyKey: `membership:${m.id}:${crypto.randomUUID()}`, asset: block.asset, subject: subjectOf("membership", m.id), context,
@@ -73,7 +69,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ bl
     await sleepIfAway(creatorPocket);
     // The price and asset of the request being paid: a reused one keeps what it was made for, even if
     // the club's price or the exchange rate moved since.
-    return Response.json({ id: out.req.id, invoice: out.req.invoiceAddress, paymentHash: out.req.paymentHash, price: (out.req.assetAmount + out.req.platformFee).toString(), payAsset: out.req.assetId });
+    return Response.json(chargeBody(out.req));
   } catch (e) {
     const answer = chargeErrorResponse(e, "membership_hub_error");
     if (answer) return answer;

@@ -1,16 +1,20 @@
 import { addDaysKey, assetOf, dayKeyIn, formatAmount, goesBackSoon, HOLD_SOON_MS, notifyDecision, notifyPrefsFromJson, RENEW_OPENS_MS, savedTimeZone, WAITING_SOON_MS } from "@tsunagu/core";
-import { asks, blocks, campaigns, invoices, memberships, messages, notificationLog, paymentRequests, pockets, pushSubscriptions, receipts, users, type schema } from "@tsunagu/db";
+import { asks, blocks, campaigns, invoices, memberships, messages, notificationLog, paymentRequests, pockets, pushSubscriptions, receipts, users, workerState, type schema } from "@tsunagu/db";
 import { aliasedTable, and, between, eq, gt, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { generateRequestDetails } from "web-push";
 import { fanDue, recordActivity, type FanKind } from "./fan.js";
+import { heldInClosedOrdersDue, poolLowDue } from "./creator.js";
 import { EMAIL_KINDS, emailTransport, notificationEmail, sendEmail, verifiedEmails } from "./email.js";
 
 export * from "./fan.js";
+export * from "./creator.js";
 export * from "./email.js";
 
 /** Consecutive failed sends after which a push subscription is dropped. */
 export const MAX_PUSH_FAILURES = 10;
+/** A subscription that took no push for this long is retired at its next failure. */
+export const STALE_SUBSCRIPTION_MS = 30 * 24 * 3_600_000;
 
 /**
  * Web Push notifications for the moments a person must act or wants to know (PRD §3.3: the most
@@ -34,7 +38,7 @@ export interface PushMessage {
 }
 
 export type NotificationKind = "payment.waiting" | "payment.expiring" | "sale.new" | "request.new" | "request.closing" | "request.delivered" | "membership.renew"
-  | "order.filled" | "order.closing" | "supporters.daily" | "pocket.signin" | FanKind | "test";
+  | "order.filled" | "order.closing" | "supporters.daily" | "pocket.signin" | "pocket.pool_low" | "order.room_short" | "order.release" | "order.returning" | FanKind | "test";
 
 export interface Due {
   readonly userId: string;
@@ -80,12 +84,32 @@ export function webPushSender(vapid: { subject: string; publicKey: string; priva
   };
 }
 
-/** Events older than this are never notified (a new deployment does not replay history). */
-// 9 hours: long enough that a push held through quiet hours (up to 8 h) is still found in the morning.
 /** A pocket whose sign-in lapses within this is reminded to open (the pocket itself renews a week ahead). */
 export const SIGNIN_RENEW_AHEAD_MS = 7 * 24 * 3_600_000;
 
+/**
+ * How far back each run always looks: 9 hours, long enough that a push held through quiet hours
+ * (up to 8 h) is still found in the morning. A new deployment looks no further: it never replays history.
+ */
 export const NOTIFY_LOOKBACK_MS = 9 * 3_600_000;
+/** After an outage, a run looks back to the last run that finished, but never further than this. */
+export const NOTIFY_MAX_CATCH_UP_MS = 14 * 24 * 3_600_000;
+/** Margin before the watermark, for rows written while the last run was reading. */
+const WATERMARK_MARGIN_MS = 5 * 60_000;
+/** The `worker_state` key holding the start of the last run that finished (ADR-201). */
+export const NOTIFY_WATERMARK_KEY = "notify.send";
+
+/**
+ * Where a run starts looking (audit 05, P2-13): the usual lookback, extended back to the last
+ * finished run when the worker was down for longer, at most NOTIFY_MAX_CATCH_UP_MS. Nothing is sent
+ * twice however far back it looks: each notification is claimed once in `notification_log`.
+ */
+export function notifyWindowStart(now: Date, watermark: Date | null): Date {
+  const usual = now.getTime() - NOTIFY_LOOKBACK_MS;
+  if (!watermark) return new Date(usual);
+  const fromMark = Math.max(watermark.getTime() - WATERMARK_MARGIN_MS, now.getTime() - NOTIFY_MAX_CATCH_UP_MS);
+  return new Date(Math.min(usual, fromMark));
+}
 const KIND_WORD: Record<string, string> = { question: "question", commission: "commission", booking: "booking" };
 
 /** Group orders and goals closing within this long get a reminder. */
@@ -168,8 +192,7 @@ export function waitingMessage(w: { purpose: string; kind: string; amount: bigin
 const shortDate = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
 /** Everything that should be notified now (before deduplication). */
-export async function dueNotifications(db: Db, now: Date): Promise<Due[]> {
-  const since = new Date(now.getTime() - NOTIFY_LOOKBACK_MS);
+export async function dueNotifications(db: Db, now: Date, since: Date = new Date(now.getTime() - NOTIFY_LOOKBACK_MS)): Promise<Due[]> {
   const payer = aliasedTable(users, "payer");
   const creator = aliasedTable(users, "creator");
   const out: Due[] = [];
@@ -273,7 +296,7 @@ export async function dueNotifications(db: Db, now: Date): Promise<Due[]> {
       userId: c.creatorId, kind: "order.closing", subject: `${c.id}:closing`,
       message: c.status === "filled"
         ? { title: `${c.title} is full: confirm within ${hours} h`, body: "Confirm it to collect the money. If you don't, everyone's money goes back.", url: `/home/orders/${c.id}`, tag: `order-${c.id}` }
-        : { title: `${c.title} closes in ${hours} h`, body: "If it doesn't fill by then, everyone's money goes back by itself.", url: `/home/orders/${c.id}`, tag: `order-${c.id}` },
+        : { title: `${c.title} closes in ${hours} h`, body: "If it doesn't fill by then, everyone's money goes back: your pocket returns it when you next open Tsunagu, or it returns by itself within a few days.", url: `/home/orders/${c.id}`, tag: `order-${c.id}` },
     });
   }
 
@@ -329,6 +352,8 @@ export async function dueNotifications(db: Db, now: Date): Promise<Due[]> {
   }
   // What happened to the money of people who paid (ADR-194).
   out.push(...(await fanDue(db, now, since)));
+  out.push(...(await poolLowDue(db, now)));
+  out.push(...(await heldInClosedOrdersDue(db, now)));
   return out;
 }
 
@@ -388,7 +413,11 @@ export async function deliverDetailed(db: Db, send: Sender, userId: string, mess
       if (failure === "transient") transient++;
       // A subscription that keeps failing (the browser's push service unreachable) is retired after
       // MAX_PUSH_FAILURES in a row, so a dead endpoint isn't retried on every notification forever.
-      if (s.failures + 1 >= MAX_PUSH_FAILURES) await db.delete(pushSubscriptions).where(eq(pushSubscriptions.id, s.id));
+      // One failing again that has not taken a push for a month (or never did, in a month) is
+      // retired at once: the browser most likely dropped it without telling its push service. A
+      // single blip on a quiet person's device only counts.
+      const stale = s.failures > 0 && (s.lastSuccessAt ?? s.createdAt).getTime() < Date.now() - STALE_SUBSCRIPTION_MS;
+      if (stale || s.failures + 1 >= MAX_PUSH_FAILURES) await db.delete(pushSubscriptions).where(eq(pushSubscriptions.id, s.id));
       else await db.update(pushSubscriptions).set({ failures: s.failures + 1 }).where(eq(pushSubscriptions.id, s.id));
     }
   }
@@ -429,7 +458,20 @@ export interface RunSummary {
  * is recorded as muted and never sent, so switching the group back on doesn't deliver a backlog.
  */
 export async function runNotifications(db: Db, send: Sender, now = new Date(), onError?: (error: unknown) => void): Promise<RunSummary> {
-  const due = await dueNotifications(db, now);
+  const [mark] = await db.select({ at: workerState.at }).from(workerState).where(eq(workerState.key, NOTIFY_WATERMARK_KEY));
+  const due = await dueNotifications(db, now, notifyWindowStart(now, mark?.at ?? null));
+  const summary = await dispatchNotifications(db, send, due, now, onError);
+  // Only a run that got through everything moves the watermark, to the moment it started reading.
+  await db.insert(workerState).values({ key: NOTIFY_WATERMARK_KEY, at: now })
+    .onConflictDoUpdate({ target: workerState.key, set: { at: sql`greatest(${workerState.at}, excluded.at)` } });
+  return summary;
+}
+
+/**
+ * Send notifications worked out elsewhere (from the database here, or from hub reads by a worker
+ * job): each is kept in the person's activity list, then sent once, by their preferences.
+ */
+export async function dispatchNotifications(db: Db, send: Sender, due: readonly Due[], now: Date, onError?: (error: unknown) => void): Promise<RunSummary> {
   // Every due notification is also kept in the person's activity list, sent or not (ADR-194).
   await recordActivity(db, due).catch((e: unknown) => onError?.(e));
   // Each person's preferences decide: send now, hold for quiet hours (a later run), or not at all.

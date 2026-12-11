@@ -1,8 +1,8 @@
 import "server-only";
 import { and, asc, count, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
-import { assetOf, type AssetId, type CampaignState } from "@tsunagu/core";
+import { assetOf, type AssetId, type CampaignState, statementTarget } from "@tsunagu/core";
 import { auditLog, blocks, campaignParticipants, campaigns, paymentRequests, users } from "@tsunagu/db";
-import { db, payments } from "./server";
+import { db, log, payments } from "./server";
 
 /** Everything a fan needs to see a group order and to build their pledge (ADR-5). */
 export interface CampaignView {
@@ -58,7 +58,7 @@ export async function campaignView(id: string): Promise<CampaignView | null> {
     title: c.b.title, description: config.description ?? "", assetId, unitPrice: c.c.unitPriceMinor.toString(), target: c.c.kind === "ask" ? 1 : c.c.targetCount ?? 0,
     joined: n?.n ?? 0, everHeld: Math.max(n?.n ?? 0, ever?.n ?? 0), deadline: c.c.deadlineAt.toISOString(), status: c.c.status,
     terms: {
-      statement: { campaign_id: c.c.id, target: Number(target), deadline_ms: c.c.deadlineAt.getTime() },
+      statement: { campaign_id: c.c.id, target: statementTarget(target), deadline_ms: c.c.deadlineAt.getTime() },
       oracle_pubkey: c.c.oraclePubkey, oracle_nonce: c.c.oracleNonce, creator_pubkey: c.c.creatorPledgeKey,
     },
   };
@@ -119,22 +119,36 @@ export interface ClosedFacts {
   closedAt: string;
   /** Held money is still on its way back to the people who joined (not every hold is cancelled yet). */
   returning: boolean;
+  /**
+   * While it is on its way back: the latest moment every hold returns by itself, from the hub's own
+   * record of each hold (ADR-202); sooner as soon as the creator opens Tsunagu. Null when not known.
+   */
+  returnsBy: string | null;
+}
+
+/** The latest return-by time among an order's holds still on their way back (ADR-202), or null. */
+async function latestReturnBy(campaignId: string): Promise<string | null> {
+  const [r] = await db.select({ at: sql<string | null>`max(${paymentRequests.lockExpiresAt})` }).from(campaignParticipants)
+    .innerJoin(paymentRequests, eq(campaignParticipants.paymentRequestId, paymentRequests.id))
+    .where(and(eq(campaignParticipants.campaignId, campaignId), inArray(paymentRequests.status, ["held", "waiting"])));
+  return r?.at ? new Date(r.at).toISOString() : null;
 }
 
 export async function closedFacts(view: CampaignView): Promise<ClosedFacts> {
   const [c] = await db.select({ closedReason: campaigns.closedReason, confirmedAt: campaigns.confirmedAt, updatedAt: campaigns.updatedAt }).from(campaigns).where(eq(campaigns.id, view.id));
   if (view.status === "settling" || view.status === "partial" || view.status === "complete") {
-    return { reason: "filled", closedAt: (c?.confirmedAt ?? new Date(view.deadline)).toISOString(), returning: false };
+    return { reason: "filled", closedAt: (c?.confirmedAt ?? new Date(view.deadline)).toISOString(), returning: false, returnsBy: null };
   }
   const returning = view.status !== "refunded";
+  const returnsBy = returning ? await latestReturnBy(view.id) : null;
   if (c?.closedReason && c.closedReason !== "deadline") {
     // When it was closed: the reconciler's record of the move to closing, made by the close call itself.
     const [moved] = await db.select({ at: auditLog.createdAt }).from(auditLog)
       .where(and(eq(auditLog.subject, `campaign:${view.id}`), eq(auditLog.action, "campaign_status"), sql`${auditLog.after}->>'status' = 'closing'`))
       .orderBy(asc(auditLog.createdAt)).limit(1);
-    return { reason: "closed_early", closedAt: (moved?.at ?? c.updatedAt).toISOString(), returning };
+    return { reason: "closed_early", closedAt: (moved?.at ?? c.updatedAt).toISOString(), returning, returnsBy };
   }
-  return { reason: "unfilled", closedAt: view.deadline, returning };
+  return { reason: "unfilled", closedAt: view.deadline, returning, returnsBy };
 }
 
 /** The creator's other group orders and goals still taking joins, soonest to close first. */
@@ -169,12 +183,13 @@ export async function releaseDeadJoins(where: { campaignId: string } | { payerUs
       sql`${paymentRequests.createdAt} < ${new Date(Date.now() - DEAD_JOIN_MS)}`,
     ))
     .limit(20);
-  for (const r of rows) await payments.abandonUnpaid(r.id).catch(() => undefined);
+  for (const r of rows) await payments.abandonUnpaid(r.id).catch(log.failed("dead_join_release_failed", { requestId: r.id }));
 }
 
 export async function heldForFan(userId: string) {
   const rows = await db.select({
     campaignId: campaigns.id, kind: campaigns.kind, title: blocks.title, handle: users.handle, target: campaigns.targetCount, deadline: campaigns.deadlineAt,
+    campaignStatus: campaigns.status, returnsBy: paymentRequests.lockExpiresAt,
     asset: paymentRequests.assetId, amount: paymentRequests.assetAmount, fee: paymentRequests.platformFee, status: paymentRequests.status,
   }).from(campaignParticipants)
     .innerJoin(campaigns, eq(campaignParticipants.campaignId, campaigns.id))
@@ -183,12 +198,14 @@ export async function heldForFan(userId: string) {
     .innerJoin(paymentRequests, eq(campaignParticipants.paymentRequestId, paymentRequests.id))
     .where(and(eq(campaignParticipants.payerUserId, userId), inArray(paymentRequests.status, ["open", "waiting", "held"])))
     .orderBy(asc(campaigns.deadlineAt));
-  const out = [];
-  for (const r of rows) {
-    const [n] = await db.select({ n: count() }).from(campaignParticipants)
-      .where(and(eq(campaignParticipants.campaignId, r.campaignId), inArray(campaignParticipants.status, ["held", "paid"])));
-    out.push({ campaignId: r.campaignId, kind: r.kind, title: r.title, handle: r.handle ?? "", target: r.target ?? 0, joined: n?.n ?? 0,
-      deadline: r.deadline.toISOString(), paid: (r.amount + r.fee).toString(), assetId: assetOf(r.asset), status: r.status });
-  }
-  return out;
+  // Places taken in each of these orders, in one read rather than one per order.
+  const ids = [...new Set(rows.map((r) => r.campaignId))];
+  const counts = ids.length ? await db.select({ id: campaignParticipants.campaignId, n: count() }).from(campaignParticipants)
+    .where(and(inArray(campaignParticipants.campaignId, ids), inArray(campaignParticipants.status, ["held", "paid"]))).groupBy(campaignParticipants.campaignId) : [];
+  const joined = new Map(counts.map((c) => [c.id, c.n]));
+  return rows.map((r) => ({ campaignId: r.campaignId, kind: r.kind, title: r.title, handle: r.handle ?? "", target: r.target ?? 0, joined: joined.get(r.campaignId) ?? 0,
+    deadline: r.deadline.toISOString(), paid: (r.amount + r.fee).toString(), assetId: assetOf(r.asset), status: r.status,
+    // Closed without going ahead: the money waits for the creator's pocket to give it back, or returns
+    // by itself at the hold's lock time, read from the hub (ADR-202). Null while the order runs, or unknown.
+    closed: r.campaignStatus === "closing", returnsBy: r.campaignStatus === "closing" ? r.returnsBy?.toISOString() ?? null : null }));
 }

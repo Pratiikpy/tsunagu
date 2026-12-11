@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@tsunagu/auth": "workspace:*",
+    "@tsunagu/core": "workspace:*",
     "@tsunagu/db": "workspace:*",
     "@tsunagu/gateway": "workspace:*",
     "@tsunagu/notify": "workspace:*",

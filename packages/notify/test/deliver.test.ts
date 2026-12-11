@@ -21,9 +21,9 @@ afterAll(async () => { await pool.end(); await admin.query(`DROP DATABASE ${NAME
 
 const message = { title: "t", body: "b", url: "/pocket", tag: "pay-1" };
 
-async function subscriber(handle: string, endpoint: string, failures = 0) {
+async function subscriber(handle: string, endpoint: string, failures = 0, extra: { lastSuccessAt?: Date; createdAt?: Date } = {}) {
   const [u] = await db.insert(users).values({ handle }).returning();
-  await db.insert(pushSubscriptions).values({ userId: u!.id, endpoint, p256dh: "k", auth: "a", failures });
+  await db.insert(pushSubscriptions).values({ userId: u!.id, endpoint, p256dh: "k", auth: "a", failures, ...extra });
   return u!.id;
 }
 
@@ -46,5 +46,24 @@ describe("push delivery", () => {
     const b = await subscriber("ok1", "https://push.example/ok1", 5);
     expect(await deliver(db, ok, b, message)).toBe(1);
     expect((await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, b)))[0]?.failures).toBe(0);
+  });
+  test("a device failing again that last took a push over a month ago is retired, not after ten more", async () => {
+    const down: Sender = async () => { throw new TypeError("fetch failed"); };
+    const month = 31 * 24 * 3_600_000;
+    const stale = await subscriber("stale1", "https://push.example/stale1", 1, { lastSuccessAt: new Date(Date.now() - month) });
+    await deliver(db, down, stale, message);
+    expect(await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, stale))).toHaveLength(0);
+    // Never reached, subscribed over a month ago, failing again: the same.
+    const never = await subscriber("never1", "https://push.example/never1", 1, { createdAt: new Date(Date.now() - month) });
+    await deliver(db, down, never, message);
+    expect(await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, never))).toHaveLength(0);
+    // A first failure on a quiet month-old device is only counted.
+    const quiet = await subscriber("quiet1", "https://push.example/quiet1", 0, { createdAt: new Date(Date.now() - month) });
+    await deliver(db, down, quiet, message);
+    expect((await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, quiet)))[0]?.failures).toBe(1);
+    // Reached last week: one failure is only counted.
+    const recent = await subscriber("recent1", "https://push.example/recent1", 0, { lastSuccessAt: new Date(Date.now() - 7 * 24 * 3_600_000) });
+    await deliver(db, down, recent, message);
+    expect((await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, recent)))[0]?.failures).toBe(1);
   });
 });

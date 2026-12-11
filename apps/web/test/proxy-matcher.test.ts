@@ -23,11 +23,11 @@ describe("the proxy's matcher", () => {
   });
   it("keeps the encrypted-file uploads out of the proxy", () => {
     for (const p of ["/api/unlocks/0f8c2a4e-1111-4222-8333-944455556666/asset", "/api/metered/0f8c2a4e-1111-4222-8333-944455556666/chapters",
-      "/api/asks/0f8c2a4e-1111-4222-8333-944455556666/delivery"]) expect(re.test(p), p).toBe(false);
+      "/api/asks/0f8c2a4e-1111-4222-8333-944455556666/delivery", "/api/clubs/0f8c2a4e-1111-4222-8333-944455556666/files"]) expect(re.test(p), p).toBe(false);
   });
   it("sends every other route through it, including the money routes beside the uploads", () => {
     for (const p of ["/api/unlocks/abc/buy", "/api/unlocks/abc/key", "/api/unlocks/asset/abc", "/api/metered/abc/chapters/0/buy",
-      "/api/metered/abc/chapters/0/key", "/api/asks/abc/delivery-key", "/api/asks/abc/answer", "/api/images", "/api/hub/tenant",
+      "/api/metered/abc/chapters/0/key", "/api/asks/abc/delivery-key", "/api/clubs/abc/files/def", "/api/clubs/abc/files/def/key", "/api/clubs/abc/posts", "/api/asks/abc/answer", "/api/images", "/api/hub/tenant",
       "/api/auth/login/options", "/api/me/step-up/verify", "/pocket/out", "/home", "/", "/hana/unlock"]) expect(re.test(p), p).toBe(true);
   });
   it("still skips static files", () => {

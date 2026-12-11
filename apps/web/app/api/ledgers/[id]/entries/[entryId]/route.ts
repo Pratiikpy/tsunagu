@@ -47,7 +47,7 @@ export async function PATCH(request: Request, ctx: Params) {
   return change(request, ctx, async (tx, ledgerId, entryId, body) => {
     const expense = await readExpense(ledgerId, body as Parameters<typeof readExpense>[1]);
     if (typeof expense === "string") return expense;
-    await tx.update(ledgerEntries).set({ description: expense.description, amount: expense.amount, paidByUserId: expense.paidBy, sharedBy: expense.sharedBy, updatedAt: new Date() })
+    await tx.update(ledgerEntries).set({ description: expense.description, amount: expense.amount, paidByUserId: expense.paidBy, sharedBy: expense.sharedBy, shares: expense.shares, updatedAt: new Date() })
       .where(eq(ledgerEntries.id, entryId));
     return null;
   });

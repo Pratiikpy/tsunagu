@@ -8,12 +8,15 @@
  * - an incoming payment nobody authorized is accepted by hash and refunded (T-12, LLD §6.3a).
  */
 import { takeOpeningContext } from "./host.js";
-import { isToken, sameScript, sighashDep, TOKEN_FEE_RESERVE_SHANNONS, tokenChannelCkbReserve, type AssetChoice, type PocketAsset, type Script } from "./assets.js";
-import { lockTimes, MIN_POCKET_FUNDING_SHANNONS, platformFee, pocketFundingRefusal } from "@tsunagu/core";
+import { isToken, sameScript, sighashDep, TOKEN_FEE_RESERVE_SHANNONS, tokenChannelCkbReserve, trustedAssetsJson, type AssetChoice, type PocketAsset, type Script } from "./assets.js";
+import { closingTransaction, lockTimes, MIN_POCKET_FUNDING_SHANNONS, platformFee, pocketFundingRefusal, settlementOf } from "@tsunagu/core";
+import { deployedDeps, networkProfile, type PocketChain } from "./network.js";
+import { closureStage, safetyWaitEndsAt, type ChannelClosure } from "./closure.js";
 import { ccc } from "@ckb-ccc/core";
 import { sealKit, type SealedKit } from "./kit.js";
 import { channelReserve, decideRemoval, displayedBalance, movingPayments, onSignerRefusal, SETTLED_INBOUND, type ChannelView, type DisplayedBalance, type PendingTlcView } from "./rules.js";
 import type { SignerStore } from "./idb-store.js";
+export type { ChannelClosure, ClosureStage } from "./closure.js";
 
 /** The subset of the generated WASM bindings the runtime uses. */
 export interface WasmWallet {
@@ -23,6 +26,8 @@ export interface WasmWallet {
   sessionStateJson(): string;
   beginRegistration(lspNodeId: string, nowMs: number): string;
   finishRegistration(resultJson: string): void;
+  /** True when the tenant token is missing, expired, or expires within `advanceMs`. */
+  isTokenNearExpiry(nowMs: number, advanceMs: number): boolean;
   allocatePendingChannel(): Promise<string>;
   openTenantChannel(requestJson: string, networkJson: string): Promise<string>;
   openingExitVerified(channelId: string): Promise<string>;
@@ -41,6 +46,12 @@ export interface WasmWallet {
   authorizeCancellation(channelId: string, paymentHash: string): Promise<unknown>;
   authorizePreimageRelease(channelId: string, paymentHash: string, preimage: string, nowMs: number): Promise<string>;
   exportRecoveryKit(): Promise<string>;
+  /**
+   * Answer the hub's watchtower for a closed channel: sign the on-chain settlement paying this
+   * pocket's share to `destinationJson` (its exit script). Needs the network's settlement contracts
+   * configured first (`configureChain` / `configureDeployed`).
+   */
+  signWatchtower(channelId: string, statusJson: string, destinationJson: string, maxFee: number): Promise<string>;
 }
 
 /** The creator's pledge key (ADR-5), derived from the pocket's root secret inside WASM. */
@@ -57,6 +68,12 @@ export interface WasmModule {
   fanCreatePledge(termsJson: string): string;
   /** Check the oracle's signature that an order filled (tsunagu_holds::verify_attestation). */
   verifyAttestation(oraclePubkeyHex: string, statementJson: string, attestationJson: string): boolean;
+  /** Dev chain: pins the channel contracts from genesis, checked against the app's copies. */
+  configureChain?(auth: Uint8Array, fundingLock: Uint8Array, commitmentLock: Uint8Array): Promise<unknown>;
+  /** Testnet and mainnet: pins the deployed contract cells, each verified live on chain. */
+  configureDeployed?(fundingDepsJson: string, settlementDepsJson: string): Promise<unknown>;
+  /** Pins each token's contract cells (token channels only). */
+  configureAssets?(assetsJson: string): Promise<unknown>;
   TsunaguWallet: {
     createDurable(): Promise<WasmWallet>;
     openDurable(rootHex: string, sessionStateJson: string): Promise<WasmWallet>;
@@ -71,8 +88,14 @@ export interface PocketApi {
   ckb(method: string, params: unknown[]): Promise<unknown>;
   /** Registers the tenant and binds it to the signed-in user. */
   register(request: unknown): Promise<unknown>;
+  /**
+   * Renews the tenant token of this user's existing pocket with a fresh RootSigner proof
+   * (`lsp_register_tenant` refreshes a known tenant, fiber-lib rpc/lsp.rs). Optional: without it a
+   * pocket's token lapses after the hub's `token_ttl_secs`.
+   */
+  renewToken?(request: unknown): Promise<unknown>;
   saveKit(sealed: SealedKit): Promise<void>;
-  contracts(): Promise<{ fundingLock: Uint8Array; commitmentLock: Uint8Array }>;
+  contracts(): Promise<{ fundingLock: Uint8Array; commitmentLock: Uint8Array; auth?: Uint8Array }>;
   /**
    * Upload fresh pool hashes (never the secrets). `algorithm` is how each hash was made from its
    * secret: `ckb_hash` (the default) for Fiber payments, `sha256` for Lightning payments (PLAN 10.1).
@@ -172,8 +195,11 @@ export type HubChannel = ChannelView & { channel_id: string; state?: { state_nam
 export interface PocketConfig {
   readonly lspNodeId: string;
   readonly platformFeeBasisPoints: number;
-  /** Which chain the hub runs on; decides the channel scripts and epoch length the pocket trusts. */
-  readonly chain?: "dev" | "testnet";
+  /**
+   * Which chain the hub runs on; decides the channel scripts, the invoice currency and the epoch
+   * length the pocket trusts (network.ts). Absent means the dev chain.
+   */
+  readonly chain?: PocketChain;
   /** Key from the passkey PRF (kit.ts). Without it no signature is ever sent. */
   readonly kitKey: CryptoKey;
   /**
@@ -199,17 +225,13 @@ export const POOL_TARGET = 40;
  */
 export const LIGHTNING_POOL_TARGET = 12;
 
-/**
- * Fiber's channel scripts on the CKB testnet (fiber-scripts deployment 2025-02-28, as listed in
- * Fiber v0.11.0-rc2 config/testnet/config.yml) and the testnet's epoch length (~4 hours).
- */
+/** Fiber's channel scripts on the CKB testnet and its epoch length, kept for callers (network.ts). */
+const TESTNET_DEPLOYMENT = networkProfile("testnet").deployment as NonNullable<ReturnType<typeof networkProfile>["deployment"]>;
 export const FIBER_TESTNET = {
-  fundingLock: { codeHash: "0x6c67887fe201ee0c7853f1682c0b77c0e6214044c156c7558269390a8afa6d7c", hashType: "type", args: "0x" },
-  commitmentLock: { codeHash: "0x740dee83f87c6f309824d8fd3fbdd3c8380ee6fc9acc90b1a748438afcdf81d8", hashType: "type", args: "0x" },
-  epochDurationMs: 4 * 3600 * 1000,
+  fundingLock: TESTNET_DEPLOYMENT.fundingLock,
+  commitmentLock: TESTNET_DEPLOYMENT.commitmentLock,
+  epochDurationMs: networkProfile("testnet").epochDurationMs,
 } as const;
-/** The dev chain mines an epoch in about two seconds. */
-const DEV_EPOCH_MS = 2000;
 /** Protocol reserve added to the settlement capacity on close, in shannons (1 CKB). */
 const MINIMUM_SHUTDOWN_FEE = 100_000_000;
 const POOL_UPLOAD_MAX = 50;
@@ -218,6 +240,27 @@ const POOL_CHECK_MS = 3000;
 export const PAY_WAIT_MS = 45_000;
 /** How often `follow` asks whether the server reads a payment as waiting for an away payee. */
 const WAITING_ASK_MS = 2_000;
+
+/** Renew the tenant token once it is within this of expiring (the hub issues 30-day tokens). */
+export const TOKEN_RENEW_AHEAD_MS = 7 * 86_400_000;
+/** How often the serving loop looks at the token's expiry and at closing channels. */
+const UPKEEP_MS = 15_000;
+/** The settlement fee the pocket pays at most when its money returns from a closed channel (0.002 CKB). */
+export const SETTLEMENT_MAX_FEE = 200_000;
+/** The commitment delay every pocket channel opens with: one epoch (`commitment_delay_epoch` 0x10000000001). */
+export const COMMITMENT_DELAY_EPOCHS = 1;
+
+/**
+ * The hub refused this pocket's tenant token (expired or revoked). The app's client raises it for
+ * an HTTP 401 from the tenant proxy; the pocket then renews its token once and asks again.
+ */
+export class TenantTokenExpired extends Error {
+  constructor(message = "This pocket's sign-in to the network has expired") {
+    super(message);
+    this.name = "TenantTokenExpired";
+  }
+}
+const isTokenExpired = (e: unknown) => e instanceof Error && e.name === "TenantTokenExpired";
 
 /** Shannons per 1000 bytes for this side's share of the closing transaction's fee. */
 export const TAKE_OUT_FEE_RATE = 1000;
@@ -351,6 +394,73 @@ export class Pocket {
     return this.tokenCache;
   }
 
+  /** A tenant call with this pocket's token; a refused token is renewed once and the call repeated. */
+  private async hub(method: string, params: unknown[]): Promise<unknown> {
+    try {
+      return await this.api.tenant(method, params, this.token());
+    } catch (e) {
+      if (!isTokenExpired(e) || !this.api.renewToken) throw e;
+      await this.renewToken();
+      return this.api.tenant(method, params, this.token());
+    }
+  }
+
+  private renewing: Promise<void> | null = null;
+
+  /**
+   * Renew the tenant token with a fresh RootSigner proof: the hub refreshes the same tenant and
+   * keeps every channel and key (fiber-lib lsp/service.rs, `refresh_authenticated`). Single-flight.
+   */
+  async renewToken(): Promise<void> {
+    if (!this.api.renewToken) throw new Error("This app version can't renew the pocket's sign-in");
+    const renew = this.api.renewToken.bind(this.api);
+    this.renewing ??= (async () => {
+      const result = await renew(JSON.parse(this.wallet.beginRegistration(this.config.lspNodeId, Date.now())));
+      this.wallet.finishRegistration(JSON.stringify(result));
+      this.tokenCache = this.wallet.tenantToken();
+      await this.persist();
+    })().finally(() => { this.renewing = null; });
+    return this.renewing;
+  }
+
+  /** Renew the token when it expires within `aheadMs` (or already has). True when it was renewed. */
+  async renewTokenIfDue(nowMs = Date.now(), aheadMs = TOKEN_RENEW_AHEAD_MS): Promise<boolean> {
+    if (!this.api.renewToken || !this.wallet.isTokenNearExpiry(nowMs, aheadMs)) return false;
+    await this.renewToken();
+    return true;
+  }
+
+  /** Every channel this pocket has had, with its asset (null = CKB), oldest first. */
+  private async history(): Promise<Array<{ channelId: string; asset: PocketAsset | null }>> {
+    const raw = await this.meta.get(utf8("channel_history"));
+    const saved = raw ? (JSON.parse(fromUtf8(raw)) as Array<{ channelId: string; asset: PocketAsset | null }>) : [];
+    const known = new Set(saved.map((h) => h.channelId));
+    const current = [
+      ...(this.channelId ? [{ channelId: this.channelId, asset: null }] : []),
+      ...this.tokenChannels.map((t) => ({ channelId: t.channelId, asset: t.asset })),
+    ].filter((c) => !known.has(c.channelId));
+    return [...saved, ...current];
+  }
+
+  private async remember(channelId: string, asset: PocketAsset | null): Promise<void> {
+    const all = await this.history();
+    if (!all.some((h) => h.channelId === channelId)) all.push({ channelId, asset });
+    await this.meta.put(utf8("channel_history"), utf8(JSON.stringify(all)));
+  }
+
+  /** Where a channel's money goes on close: the exit recorded when it opened. */
+  private async exitOf(channelId: string, asset: PocketAsset | null): Promise<Script | null> {
+    let raw: string | null;
+    if (asset) raw = await this.tokenExitRaw(channelId);
+    else {
+      const own = await this.meta.get(utf8(`exit:${channelId}`));
+      const latest = own ? null : await this.meta.get(utf8("exit"));
+      const text = own ? fromUtf8(own) : latest ? fromUtf8(latest) : null;
+      raw = text && (JSON.parse(text) as { channelId?: string }).channelId === channelId ? text : null;
+    }
+    return raw ? (JSON.parse(raw) as { local: Script }).local : null;
+  }
+
   private async persist(): Promise<void> {
     const [root, state] = await this.call((w) => [w.rootSecretHex(), w.sessionStateJson()] as const);
     await this.meta.put(utf8("root"), utf8(root));
@@ -392,7 +502,7 @@ export class Pocket {
    */
   async paymentRecord(paymentHash: string): Promise<PayOutcome | "Created" | "none" | null> {
     try {
-      const p = (await this.api.tenant("get_payment", [{ payment_hash: paymentHash }], this.token())) as { status?: string };
+      const p = (await this.hub("get_payment", [{ payment_hash: paymentHash }])) as { status?: string };
       if (p?.status === "Success" || p?.status === "Failed") return p.status;
       return p?.status === "Created" ? "Created" : "Pending";
     } catch (e) {
@@ -403,7 +513,7 @@ export class Pocket {
 
   /** A payment this pocket made, once it succeeded: its secret, which opens what was bought. */
   async paymentSecret(paymentHash: string): Promise<string | null> {
-    const p = (await this.api.tenant("get_payment", [{ payment_hash: paymentHash }], this.token()).catch(() => null)) as { status?: string; payment_preimage?: string } | null;
+    const p = (await this.hub("get_payment", [{ payment_hash: paymentHash }]).catch(() => null)) as { status?: string; payment_preimage?: string } | null;
     return p?.status === "Success" && p.payment_preimage ? p.payment_preimage : null;
   }
 
@@ -505,7 +615,7 @@ export class Pocket {
   private knownChannels = new Set<string>();
 
   private async hubChannelIds(): Promise<Set<string>> {
-    const r = (await this.api.tenant("list_channels", [{}], this.token())) as { channels?: Array<{ channel_id?: string }> };
+    const r = (await this.hub("list_channels", [{}])) as { channels?: Array<{ channel_id?: string }> };
     return new Set((r.channels ?? []).map((c) => c.channel_id).filter((c): c is string => typeof c === "string"));
   }
 
@@ -519,7 +629,7 @@ export class Pocket {
   }
 
   private async pumpOnce(channelId: string): Promise<boolean> {
-    const res = (await this.api.tenant("get_channel_signing_status", [{ channel_id: channelId }], this.token())) as { status: unknown };
+    const res = (await this.hub("get_channel_signing_status", [{ channel_id: channelId }])) as { status: unknown };
     let outcome: { outcome: string; method?: string; params?: unknown };
     try {
       outcome = JSON.parse(await this.call((w) => w.handleChannelStatus(channelId, JSON.stringify(res.status), Date.now(), true)));
@@ -531,7 +641,7 @@ export class Pocket {
     this.trace(channelId, outcome.outcome, outcome.method ?? "");
     if (outcome.outcome === "submit" && outcome.method) {
       await this.saveKit();
-      await this.api.tenant(outcome.method, [outcome.params], this.token());
+      await this.hub(outcome.method, [outcome.params]);
       await this.persist();
       return true;
     }
@@ -554,7 +664,7 @@ export class Pocket {
         const tlc = pending.find((t) => t.payment_hash === removal.paymentHash);
         if (tlc && !tlc.status.Outbound) continue; // our own incoming payments are decided when we collect or refund them
         const preimage = removal.outcome === "refunded" ? null
-          : ((await this.api.tenant("get_payment", [{ payment_hash: removal.paymentHash }], this.token()).catch(() => null)) as { payment_preimage?: string } | null)?.payment_preimage ?? null;
+          : ((await this.hub("get_payment", [{ payment_hash: removal.paymentHash }]).catch(() => null)) as { payment_preimage?: string } | null)?.payment_preimage ?? null;
         const decision = decideRemoval(removal, preimage);
         if (decision === "approve_fulfillment" && preimage) {
           await this.call((w) => w.authorizeFulfillment(channelId, removal.paymentHash, preimage));
@@ -567,7 +677,7 @@ export class Pocket {
     }
     if (action.kind === "record_proven_payouts") {
       for (const tlc of pending.filter((t) => t.status.Outbound)) {
-        const preimage = ((await this.api.tenant("get_payment", [{ payment_hash: tlc.payment_hash }], this.token()).catch(() => null)) as { payment_preimage?: string } | null)?.payment_preimage;
+        const preimage = ((await this.hub("get_payment", [{ payment_hash: tlc.payment_hash }]).catch(() => null)) as { payment_preimage?: string } | null)?.payment_preimage;
         if (preimage) {
           await this.call((w) => w.authorizeFulfillment(channelId, tlc.payment_hash, preimage))
             .catch((e: unknown) => this.trace(channelId, "payout-refused", String(e)));
@@ -664,12 +774,12 @@ export class Pocket {
   /** After an unauthorized incoming TLC is committed, refund it (order matters: T-12). */
   private async refundRefused(): Promise<void> {
     for (const hash of [...this.refuseAfterCommit]) {
-      const inv = (await this.api.tenant("get_invoice", [{ payment_hash: hash }], this.token()).catch(() => null)) as { status?: string } | null;
+      const inv = (await this.hub("get_invoice", [{ payment_hash: hash }]).catch(() => null)) as { status?: string } | null;
       if (inv?.status === "Received") {
         this.refuseAfterCommit.delete(hash);
         const channelId = await this.channelOfHash(hash);
         await this.call((w) => w.authorizeCancellation(channelId, hash));
-        await this.api.tenant("cancel_invoice", [{ payment_hash: hash }], this.token());
+        await this.hub("cancel_invoice", [{ payment_hash: hash }]);
       }
     }
   }
@@ -677,7 +787,7 @@ export class Pocket {
   /** Release the secret for authorized pool payments that have arrived (instant sales). */
   private async collectArrived(): Promise<void> {
     for (const hash of [...this.toCollect]) {
-      const inv = (await this.api.tenant("get_invoice", [{ payment_hash: hash }], this.token()).catch(() => null)) as { status?: string } | null;
+      const inv = (await this.hub("get_invoice", [{ payment_hash: hash }]).catch(() => null)) as { status?: string } | null;
       if (inv?.status === "Received") {
         await this.collect(hash);
         this.toCollect.delete(hash);
@@ -699,9 +809,17 @@ export class Pocket {
   /** The creator's background loop: sign, collect, keep the pool full. Stops when `stop()` is true. */
   async serve(stop: () => boolean): Promise<void> {
     let nextPoolCheck = 0;
+    let nextUpkeep = 0;
     let activeUntil = 0;
     while (!stop()) {
       let sent = false;
+      if (Date.now() >= nextUpkeep) {
+        nextUpkeep = Date.now() + UPKEEP_MS;
+        // Renew the sign-in a week before it lapses, and bring home the money of any channel that
+        // was closed on chain (a force close by the hub needs this pocket's settlement signature).
+        await this.renewTokenIfDue().catch(() => undefined);
+        await this.answerWatchtower().catch(() => undefined);
+      }
       try {
         sent = await this.pump();
         if (this.refuseAfterCommit.size) await this.refundRefused();
@@ -738,7 +856,7 @@ export class Pocket {
   }
 
   private async listChannels(): Promise<HubChannel[]> {
-    const res = (await this.api.tenant("list_channels", [{ pubkey: this.config.lspNodeId, include_closed: true }], this.token())) as { channels: HubChannel[] };
+    const res = (await this.hub("list_channels", [{ pubkey: this.config.lspNodeId, include_closed: true }])) as { channels: HubChannel[] };
     return res.channels;
   }
 
@@ -862,7 +980,8 @@ export class Pocket {
     const deps = FUNDING_LOCK_DEPS + (isToken(asset) ? asset.cellDeps.length : 0);
     const fee = JSON.parse(await this.call((w) => w.authorizeCloseAsset(channelId, JSON.stringify(exit.local), JSON.stringify(exit.remote), udt, deps, feeRatePerKb, 0))) as { local_fee_share: number };
     await this.saveKit();
-    await this.api.tenant("shutdown_channel", [{ channel_id: channelId, close_script: exit.local, force: false }], this.token());
+    await this.meta.put(utf8(`taken_out:${channelId}`), utf8("1"));
+    await this.hub("shutdown_channel", [{ channel_id: channelId, close_script: exit.local, force: false }]);
     const closed = await this.settle(async () => (await this.channelById(channelId))?.state?.state_name === "Closed", 300_000);
     if (!closed) throw new Error("The hub has not finished closing yet. Your money is safe; check again in a few minutes.");
     return { closeFee: BigInt(fee.local_fee_share) };
@@ -870,23 +989,25 @@ export class Pocket {
 
   /**
    * The channel scripts and epoch length this pocket verifies the hub's opening against. On testnet
-   * they are pinned here, from Fiber's own testnet deployment, never taken from Tsunagu's server. On
+   * and mainnet they are pinned in network.ts, from Fiber's own deployments, never taken from
+   * Tsunagu's server. On
    * the dev chain they come from the locally deployed contract binaries (Data2 hashes). A token
    * channel's commitment also carries the token's own deps.
    */
   private async openingNetwork(asset: AssetChoice = "ckb"): Promise<string> {
     const commitmentDeps = FUNDING_LOCK_DEPS + (isToken(asset) ? asset.cellDeps.length : 0);
-    if (this.config.chain === "testnet") {
+    const profile = networkProfile(this.config.chain);
+    if (profile.deployment) {
       return JSON.stringify({
-        funding_lock: ccc.hexFrom(ccc.Script.from(FIBER_TESTNET.fundingLock).toBytes()),
-        commitment_lock: ccc.hexFrom(ccc.Script.from(FIBER_TESTNET.commitmentLock).toBytes()),
+        funding_lock: ccc.hexFrom(ccc.Script.from(profile.deployment.fundingLock).toBytes()),
+        commitment_lock: ccc.hexFrom(ccc.Script.from(profile.deployment.commitmentLock).toBytes()),
         commitment_cell_deps: commitmentDeps,
-        epoch_duration_ms: FIBER_TESTNET.epochDurationMs,
+        epoch_duration_ms: profile.epochDurationMs,
         minimum_shutdown_fee: MINIMUM_SHUTDOWN_FEE,
       });
     }
     const { fundingLock, commitmentLock } = await this.api.contracts();
-    const network = JSON.parse(this.wasm.TsunaguWallet.openingNetworkJson(fundingLock, commitmentLock, isToken(asset), DEV_EPOCH_MS, MINIMUM_SHUTDOWN_FEE)) as Record<string, unknown>;
+    const network = JSON.parse(this.wasm.TsunaguWallet.openingNetworkJson(fundingLock, commitmentLock, isToken(asset), profile.epochDurationMs, MINIMUM_SHUTDOWN_FEE)) as Record<string, unknown>;
     return JSON.stringify({ ...network, commitment_cell_deps: commitmentDeps });
   }
 
@@ -909,7 +1030,11 @@ export class Pocket {
     this.channelId = opened.channel_id;
     const remote = takeOpeningContext()?.remote_shutdown_script;
     if (!remote) throw new Error("The hub did not say where its share goes on close");
-    await this.meta.put(utf8("exit"), utf8(JSON.stringify({ channelId: opened.channel_id, local: opts.shutdownScript, remote })));
+    const exit = utf8(JSON.stringify({ channelId: opened.channel_id, local: opts.shutdownScript, remote }));
+    await this.meta.put(utf8("exit"), exit);
+    // Kept per channel too: a later pocket replaces "exit", and this channel may still be closing.
+    await this.meta.put(utf8(`exit:${opened.channel_id}`), exit);
+    await this.remember(opened.channel_id, null);
     await this.saveKit(); // so the backup knows the channel and where its money goes from the start
     await this.meta.put(utf8(`funding:${opened.channel_id}`), utf8(opts.fundingShannons.toString()));
     await this.persist();
@@ -924,7 +1049,7 @@ export class Pocket {
     }, 60_000);
     if (!exitReady) throw new Error("The hub did not complete the opening exchange in time");
     const signed = (await sign(unsignedFundingTx)) as { signed_funding_tx: unknown };
-    await this.api.tenant("submit_signed_funding_tx", [{ channel_id: channelId, signed_funding_tx: signed.signed_funding_tx }], this.token());
+    await this.hub("submit_signed_funding_tx", [{ channel_id: channelId, signed_funding_tx: signed.signed_funding_tx }]);
   }
 
   /** The lock of the pocket's plain-CKB fee reserve (a key derived from its root). */
@@ -999,6 +1124,7 @@ export class Pocket {
     const record = { channelId: opened.channel_id, asset: opts.asset, ckbLocked: ckbLocked.toString() };
     this.tokenChannels = [...this.tokenChannels.filter((t) => !sameScript(t.asset.typeScript, opts.asset.typeScript)), record];
     await this.meta.put(utf8(`exit_token:${opened.channel_id}`), utf8(JSON.stringify({ channelId: opened.channel_id, local: opts.shutdownScript, remote })));
+    await this.remember(opened.channel_id, opts.asset);
     await this.saveKit();
     await this.persist();
     await this.lockAfterExit(opened.channel_id, opened.unsigned_funding_tx, opts.sign);
@@ -1028,7 +1154,7 @@ export class Pocket {
     const first = this.tokenChannels[0];
     const destination = (first ? await this.exitScript(first.asset) : null) ?? (await this.exitScript());
     if (!destination) throw new Error("This pocket does not know where to send its money");
-    const dep = await sighashDep(this.config.chain === "testnet" ? "testnet" : "dev", (m, p) => this.api.ckb(m, p));
+    const dep = await sighashDep(this.config.chain ?? "dev", (m, p) => this.api.ckb(m, p));
     const r = JSON.parse(await this.call((w) => w.sweepReserve(JSON.stringify(destination), JSON.stringify(dep), feeRatePerKb))) as { outcome: string; transaction?: unknown; amount?: number };
     if (r.outcome !== "signed" || !r.transaction) return null;
     const txHash = await this.api.sendTransaction(r.transaction);
@@ -1044,7 +1170,7 @@ export class Pocket {
     const now = Date.now();
     const lt = lockTimes({ kind: "instant", nowMs: now });
     const inv = (await this.api.tenant("new_invoice", [{
-      amount: hex(amount), currency: this.config.chain === "testnet" ? "Fibt" : "Fibd", description, expiry: "0xe10", allow_trampoline_routing: true,
+      amount: hex(amount), currency: networkProfile(this.config.chain).currency, description, expiry: "0xe10", allow_trampoline_routing: true,
       final_expiry_delta: "0x5265c00", payment_hash: paymentHash, hash_algorithm: "ckb_hash",
       ...(isToken(asset) ? { udt_type_script: asset.typeScript } : {}),
     }], this.token())) as { invoice_address: string };
@@ -1117,8 +1243,8 @@ export class Pocket {
     await this.call((w) => w.authorizeCancellation(channelId, paymentHash)).catch(() => undefined);
     // Cancelled already (an earlier try, or the order's last look): only the signing is left. Asking
     // the hub to cancel it again is refused, and every 30 s that refusal stopped the refund short.
-    const invoice = (await this.api.tenant("get_invoice", [{ payment_hash: paymentHash }], this.token()).catch(() => null)) as { status?: string } | null;
-    if (invoice?.status !== "Cancelled") await this.api.tenant("cancel_invoice", [{ payment_hash: paymentHash }], this.token());
+    const invoice = (await this.hub("get_invoice", [{ payment_hash: paymentHash }]).catch(() => null)) as { status?: string } | null;
+    if (invoice?.status !== "Cancelled") await this.hub("cancel_invoice", [{ payment_hash: paymentHash }]);
     this.held.delete(paymentHash);
     await this.settle(async () => !(await this.carries(paymentHash)), 60_000);
   }
@@ -1129,7 +1255,7 @@ export class Pocket {
     const preimage = this.preimages.get(paymentHash) ?? this.holdSecrets.get(paymentHash);
     if (!preimage) throw new Error("This pocket did not create that request");
     await this.call((w) => w.authorizePreimageRelease(channelId, paymentHash, preimage, Date.now()));
-    await this.api.tenant("settle_invoice", [{ payment_hash: paymentHash, payment_preimage: preimage }], this.token());
+    await this.hub("settle_invoice", [{ payment_hash: paymentHash, payment_preimage: preimage }]);
   }
 
   /**
@@ -1176,7 +1302,7 @@ export class Pocket {
     let status: PayOutcome = "Pending";
     let nextAsk = Date.now() + WAITING_ASK_MS;
     await this.settle(async () => {
-      const p = (await this.api.tenant("get_payment", [{ payment_hash: paymentHash }], this.token())) as { status: string };
+      const p = (await this.hub("get_payment", [{ payment_hash: paymentHash }])) as { status: string };
       if (p.status === "Success" || p.status === "Failed") status = p.status;
       if (status !== "Pending") return true;
       if (!waiting || Date.now() < nextAsk) return false;
@@ -1188,6 +1314,109 @@ export class Pocket {
     // signatures to fold it into both balances, and the user may leave the page right after.
     await this.settle(async () => !(await this.carries(paymentHash)), 60_000);
     return status;
+  }
+
+  /** Settlement contracts configured in the WASM for this network (needed to sign a settlement). */
+  private settlementReady: Promise<void> | null = null;
+
+  private configureSettlement(): Promise<void> {
+    this.settlementReady ??= (async () => {
+      const wasm = this.wasm;
+      if (!wasm.configureChain || !wasm.configureDeployed) throw new Error("This app version can't sign a settlement yet");
+      const ckb = (m: string, p: unknown[]) => this.api.ckb(m, p);
+      if (networkProfile(this.config.chain).deployment) {
+        const deps = await deployedDeps(this.config.chain ?? "dev", ckb);
+        await wasm.configureDeployed(JSON.stringify(deps.funding), JSON.stringify(deps.settlement));
+      } else {
+        const c = await this.api.contracts();
+        if (!c.auth) throw new Error("The dev chain's auth contract is missing");
+        await wasm.configureChain(c.auth, c.fundingLock, c.commitmentLock);
+      }
+      const assets = (await this.history()).map((h) => h.asset).filter((a): a is PocketAsset => !!a);
+      if (assets.length && wasm.configureAssets) await wasm.configureAssets(await trustedAssetsJson(assets, ckb));
+    })().catch((e: unknown) => { this.settlementReady = null; throw e; });
+    return this.settlementReady;
+  }
+
+  /** Channels whose settlement this pocket has signed this session. */
+  private readonly settlementSigned = new Set<string>();
+  /** Why the last settlement could not be signed (the fee reserve is short), per channel. */
+  private readonly settlementBlocked = new Map<string, string>();
+  /** The last error signing a channel's settlement, per channel (retried every round). */
+  private readonly settlementProblem = new Map<string, string>();
+
+  /**
+   * Every channel of this pocket that has closed, or is closing, and where its money stands, read
+   * from the chain through the pocket's own chain source: "closing" until the closing transaction
+   * is committed, "waiting" through the network's safety wait, "returning" once this pocket signed
+   * the settlement, "returned" once the chain shows the settlement complete, with the transactions
+   * that paid the pocket's exit address as proof.
+   */
+  async closures(): Promise<ChannelClosure[]> {
+    const history = await this.history();
+    if (!history.length) return [];
+    const listed = await this.listChannels().catch(() => [] as HubChannel[]);
+    const ckb = (m: string, p: unknown[]) => this.api.ckb(m, p);
+    const out: ChannelClosure[] = [];
+    for (const h of history) {
+      const c = listed.find((x) => x.channel_id === h.channelId) as (HubChannel & { channel_outpoint?: string | null; shutdown_transaction_hash?: string | null }) | undefined;
+      let state = c?.state?.state_name ?? null;
+      if (state !== "Closed" && state !== "ShuttingDown" && this.api.hubChannelState) {
+        state = (await this.api.hubChannelState(h.channelId).catch(() => null)) ?? state;
+      }
+      if (state !== "Closed" && state !== "ShuttingDown") continue;
+      const destination = await this.exitOf(h.channelId, h.asset);
+      if (!destination) continue;
+      const closingTx = c?.channel_outpoint ? await closingTransaction(ckb, c.channel_outpoint).catch(() => null) : null;
+      const settlement = closingTx ? await settlementOf(ckb, closingTx, destination, h.asset?.typeScript ?? null).catch(() => null) : null;
+      const takenOut = !!(await this.meta.get(utf8(`taken_out:${h.channelId}`)));
+      const waitEndsAt = closingTx && settlement && !settlement.complete
+        ? await safetyWaitEndsAt(ckb, closingTx, COMMITMENT_DELAY_EPOCHS * networkProfile(this.config.chain).epochDurationMs).catch(() => null)
+        : null;
+      out.push({
+        channelId: h.channelId, asset: h.asset, destination, closingTx, byYou: takenOut,
+        stage: closureStage({ closingTx, complete: settlement?.complete ?? false, signed: this.settlementSigned.has(h.channelId) }),
+        arrived: settlement?.arrived ?? 0n, proofTxs: settlement?.paidBy ?? [], waitEndsAt,
+        needsFeeReserve: this.settlementBlocked.get(h.channelId) ?? null,
+        problem: this.settlementProblem.get(h.channelId) ?? null,
+      });
+    }
+    return out;
+  }
+
+  /**
+   * One round of bringing closed channels' money home: for each channel that is closing and not yet
+   * settled, answer the hub's watchtower with this pocket's settlement signature, paying its share
+   * to the exit script recorded at opening. The same signing lost-phone recovery does (T-17), here
+   * on the live pocket, so a force close by the hub never strands the money (audit 09 P1-1). Safe to
+   * call repeatedly: before the safety wait ends the watchtower has nothing to ask. True when a
+   * signature was sent.
+   */
+  async answerWatchtower(): Promise<boolean> {
+    const closing = (await this.closures()).filter((c) => c.stage !== "returned");
+    let sent = false;
+    for (const c of closing) {
+      // fiber-json-types WatchtowerSigningStatus is tagged by `type` (channel.rs).
+      const status = await this.hub("get_watchtower_signing_status", [{ channel_id: c.channelId }]).catch(() => null) as { status?: { type?: string } } | null;
+      if (status?.status?.type !== "ExternalFundingRequired") continue;
+      try {
+        await this.configureSettlement();
+        const r = JSON.parse(await this.call((w) => w.signWatchtower(c.channelId, JSON.stringify(status), JSON.stringify(c.destination), SETTLEMENT_MAX_FEE))) as { outcome: string; params?: unknown; reason?: string };
+        if (r.outcome === "needs_fee_input") { this.settlementBlocked.set(c.channelId, r.reason ?? "the fee reserve is empty"); continue; }
+        if (r.outcome === "submit" && r.params) {
+          await this.hub("submit_watchtower_signature", [r.params]);
+          this.settlementBlocked.delete(c.channelId);
+          this.settlementProblem.delete(c.channelId);
+          this.settlementSigned.add(c.channelId);
+          sent = true;
+        }
+      } catch (e) {
+        // Kept, shown and retried next round: one channel's refusal never stops another's.
+        this.settlementProblem.set(c.channelId, e instanceof Error ? e.message : String(e));
+        this.trace(c.channelId, "settlement-refused", String(e));
+      }
+    }
+    return sent;
   }
 }
 

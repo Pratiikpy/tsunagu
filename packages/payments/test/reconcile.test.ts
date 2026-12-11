@@ -489,3 +489,17 @@ describe("what the payer really paid in fees (audit 05, P3-4)", () => {
     expect((await db.select({ fee: paymentRequests.platformFee }).from(paymentRequests).where(eq(paymentRequests.id, r!.id)))[0]!.fee).toBe(10_000_000n);
   });
 });
+
+describe("an order moves through every state its facts allow in one reconcile", () => {
+  test("closed early with nobody in it: open goes straight to refunded, so the page refreshed after closing shows it", async () => {
+    const maker = await person("chain_maker");
+    const { gateway } = hub();
+    const payments = createPayments({ db, gateway, tokens });
+    const o = await order(maker, "group_order", 4);
+    await db.update(campaigns).set({ closedReason: "closed_early" }).where(eq(campaigns.id, o.campaignId));
+    expect(await payments.reconcileCampaign(o.campaignId)).toBe("refunded");
+    expect(await statusOf(o.campaignId)).toBe("refunded");
+    const moves = await db.select({ before: auditLog.before, after: auditLog.after }).from(auditLog).where(eq(auditLog.subject, `campaign:${o.campaignId}`));
+    expect(moves).toEqual([{ before: { status: "open" }, after: { status: "refunded" } }]);
+  });
+});

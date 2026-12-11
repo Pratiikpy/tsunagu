@@ -526,29 +526,39 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
       .where(and(inArray(paymentRequests.id, rows.map((r) => r.rid)), or(isNotNull(paymentRequests.heldAt), inArray(paymentRequests.status, ["held", "paid"]))))).map((r) => r.id) : []);
     // Counted in units, not people: one joiner may hold several places (ADR-192).
     const count = (s: PaymentRequestState) => rows.reduce((n, r, i) => (states[i] === s ? n + r.units : n), 0);
-    const settling = c.status === "settling" || c.status === "partial";
-    // Holds that could not be taken at settlement: money that was held, then not taken: a pledge
-    // that did not open (its blame proof), or, once the order is settling, a hold that ended returned
-    // (the proof may land a moment later). They count toward what was held, so the order reads partial.
-    const failedToSettle = rows.filter((r, i) => committed.has(r.rid) && (r.blamed !== null || (settling && (states[i] === "refunded" || states[i] === "failed" || states[i] === "expired")))).reduce((n, r) => n + r.units, 0);
-    // A goal fills on the amount supporters hold (what they pay, fee included), not on people.
-    const heldAmount = rows.reduce((sum, r, i) => (states[i] === "held" || (settling && states[i] === "paid") ? sum + BigInt(r.gross) : sum), 0n);
-    const facts = {
-      ...(c.kind === "goal" && c.targetAmount !== null ? { heldAmount, targetAmount: c.targetAmount } : {}),
-      heldCount: settling ? count("held") + count("paid") + failedToSettle : count("held"),
-      // A question is a one-person hold; it is "filled" once that one payment is held.
-      targetCount: c.targetCount ?? (c.kind === "ask" ? 1 : Number.MAX_SAFE_INTEGER),
-      deadlinePassed: now >= c.deadlineAt.getTime(),
-      creatorConfirmed: c.confirmedAt !== null,
-      // Closed before its deadline by the creator: an order closed early, or a request declined.
-      closedEarly: c.closedReason !== null && c.closedReason !== "deadline",
-      holdsPaid: count("paid"),
-      holdsSettling: count("held"),
-      holdsFailedToSettle: failedToSettle,
-      holdsReturned: rows.filter((r, i) => committed.has(r.rid) && (states[i] === "refunded" || states[i] === "failed" || states[i] === "expired")).length,
-      holdsOpen: count("held") + count("waiting") + count("open"),
+    // The facts as one state reads them: settling counts what was taken as well as what is held.
+    const factsFor = (status: CampaignState) => {
+      const settling = status === "settling" || status === "partial";
+      // Holds that could not be taken at settlement: money that was held, then not taken: a pledge
+      // that did not open (its blame proof), or, once the order is settling, a hold that ended returned
+      // (the proof may land a moment later). They count toward what was held, so the order reads partial.
+      const failedToSettle = rows.filter((r, i) => committed.has(r.rid) && (r.blamed !== null || (settling && (states[i] === "refunded" || states[i] === "failed" || states[i] === "expired")))).reduce((n, r) => n + r.units, 0);
+      // A goal fills on the amount supporters hold (what they pay, fee included), not on people.
+      const heldAmount = rows.reduce((sum, r, i) => (states[i] === "held" || (settling && states[i] === "paid") ? sum + BigInt(r.gross) : sum), 0n);
+      return {
+        ...(c.kind === "goal" && c.targetAmount !== null ? { heldAmount, targetAmount: c.targetAmount } : {}),
+        heldCount: settling ? count("held") + count("paid") + failedToSettle : count("held"),
+        // A question is a one-person hold; it is "filled" once that one payment is held.
+        targetCount: c.targetCount ?? (c.kind === "ask" ? 1 : Number.MAX_SAFE_INTEGER),
+        deadlinePassed: now >= c.deadlineAt.getTime(),
+        creatorConfirmed: c.confirmedAt !== null,
+        // Closed before its deadline by the creator: an order closed early, or a request declined.
+        closedEarly: c.closedReason !== null && c.closedReason !== "deadline",
+        holdsPaid: count("paid"),
+        holdsSettling: count("held"),
+        holdsFailedToSettle: failedToSettle,
+        holdsReturned: rows.filter((r, i) => committed.has(r.rid) && (states[i] === "refunded" || states[i] === "failed" || states[i] === "expired")).length,
+        holdsOpen: count("held") + count("waiting") + count("open"),
+      };
     };
-    const next = nextCampaignState(c.status, facts);
+    // Every move the facts allow, in one reconcile: an order closed with nobody in it goes from open
+    // through closing to refunded at once, so the page refreshed after closing shows where it ended.
+    let next = c.status;
+    for (let step = 0; step < 4; step++) {
+      const after = nextCampaignState(next, factsFor(next));
+      if (after === next) break;
+      next = after;
+    }
     // The participants' mirrors, the order's move and its audit row land together, and the audit row
     // only when the move actually happened (audit 05, P2-17): another reader may have moved it first.
     if (!mirrors.length && next === c.status) return next;

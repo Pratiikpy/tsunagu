@@ -78,6 +78,9 @@ test("a creator picks a look, builds a tip jar, and fans see exactly what she se
   await expect(page.getByTestId("builder-row").first()).toContainText("Support the stall");
   // Every kind of block moves on the phone, not only tip jars: a shop item goes to the top and stays.
   const shopItem = ((await (await page.request.post("/api/blocks", { data: { type: "shop_item" } })).json()) as { id: string }).id;
+  // Saved once, as its editor would: a block nobody has saved stays out of the list (ADR-160).
+  expect((await page.request.patch(`/api/blocks/${shopItem}`, { data: { title: "New item", config: { price: "1000000000", stock: 10, description: "", maxPerOrder: 5, photo: null,
+    delivery: [{ id: "meetup", kind: "meetup", label: "Meet-up by the station", fee: "0" }] } } })).status()).toBe(200);
   await page.goto("/home");
   const rows = page.getByTestId("builder-row");
   await expect(rows).toHaveCount(3);

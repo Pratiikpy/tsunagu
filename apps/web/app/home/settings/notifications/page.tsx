@@ -1,6 +1,8 @@
 import { signInPath } from "@/lib/sign-in";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import Link from "next/link";
+import { HELPER_RECEIVES, INSTANT_WAIT_WORDS } from "@/lib/away-copy";
 import { eq } from "drizzle-orm";
 import { notifyPrefsFromJson, savedTimeZone } from "@tsunagu/core";
 import { users } from "@tsunagu/db";
@@ -26,7 +28,7 @@ export default async function NotificationsPage() {
     <div className="phone">
       <SettingsHeader title="Notifications" jp="おしらせ" back="/home/settings" art="/art/c_notifications-1.svg" overlay />
       <main className="pocket-body" style={{ borderTop: 0, gap: 12 }}>
-        <p className="lead" style={{ margin: 0 }}>Waiting money needs you. A payment sent while your app is closed waits at the network until its time runs out (Money shows when, for each one), then goes back to the sender. Keep these on.</p>
+        <p className="lead" style={{ margin: 0 }}>Waiting money needs you. A treat, sale or club month sent while your app is closed waits {INSTANT_WAIT_WORDS}, then is released back to the sender; Money shows the exact time for each. Keep these on, or <Link href="/helper">set up a helper</Link> on a computer you leave on: it takes {HELPER_RECEIVES} for you.</p>
         <NotifyCard />
         <NotifyPrefsForm off={[...prefs.off]} quietHours={prefs.quietHours} timeZone={savedTimeZone(me?.prefs)} />
         {mail && <EmailCard initial={mail} />}

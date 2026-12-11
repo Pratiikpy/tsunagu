@@ -30,6 +30,7 @@ function whatItIs(p: WaitingPayment): string {
  * back, and one passkey touch that opens her pocket to accept them all.
  */
 export function AcceptScreen({ items: current, serverNow, settings, rpId }: Props) {
+  const feePercent = settings.platformFeeBasisPoints / 100;
   // What was on screen when she tapped accept stays listed with each outcome, though the page's own
   // list (re-read after they land) no longer includes them.
   const [accepted, setAccepted] = useState<WaitingPayment[] | null>(null);
@@ -51,7 +52,7 @@ export function AcceptScreen({ items: current, serverNow, settings, rpId }: Prop
 
   return (
     <>
-      <p className="accept-lead">This money is on its way to you. It lands when you accept it with your key. Anything you don&apos;t accept in time goes back to the sender.{items.some((i) => i.hold) ? " Money for a group order, a goal or a question is only held when you accept it: it is yours once the order fills or you deliver." : ""}</p>
+      <p className="accept-lead">This money is on its way to you. Each amount is what reaches you, after Tsunagu&apos;s {feePercent}% fee. It lands when you accept it with your key. Anything you don&apos;t accept in time goes back to the sender.{items.some((i) => i.hold) ? " Money for a group order, a goal or a question is only held when you accept it: it is yours once the order fills or you deliver." : ""}</p>
       <ul className="waiting-list" aria-label="Payments waiting for you">
         {items.map((p) => {
           const outcome = outcomes[p.id];
@@ -102,7 +103,7 @@ export function AcceptScreen({ items: current, serverNow, settings, rpId }: Prop
             <button type="button" className="btn accept-btn" disabled={busy} onClick={() => { setAccepted(current); void accept(); }} data-testid="accept-all"><Svg svg={KEY} />{items.length === 1 ? `Accept ${total}` : `Accept all ${total}`}</button>
           </>
         )}
-        <Link href="/helper" className="see-all accept-helper">Sell unlocks while you sleep: set up a helper</Link>
+        <Link href="/helper" className="see-all accept-helper">Get paid while your phone is off: set up a helper</Link>
       </div>
     </>
   );

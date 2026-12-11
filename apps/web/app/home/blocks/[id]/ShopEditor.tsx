@@ -69,7 +69,7 @@ export function ShopEditor({ asset: initialAsset, rusdAvailable, assetLocked = n
   }
 
   return (
-    <EditorShell art="/art/boardceditshop-1.svg" title="Shop item" jp="おみせ" backIcon={EDIT[0]}>
+    <EditorShell art="/art/boardceditshop-1.svg" title="Shop item" jp="おみせ" backIcon={EDIT[0]} onPage={status === "live"}>
         <label className="form-field"><span>Item name</span><input value={title} maxLength={60} placeholder="e.g. Washi tape set: sakura" onChange={(e) => setTitle(e.target.value)} /></label>
         <label className="form-field"><span>What buyers get (optional)</span><textarea rows={2} maxLength={280} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
         <ImagePicker label="Photo (optional)" hint="Shown on your page and to buyers. A clear photo of the item sells best." value={photo} onChange={setPhoto} testId="shop-photo" />
@@ -92,6 +92,7 @@ export function ShopEditor({ asset: initialAsset, rusdAvailable, assetLocked = n
               <div className="kv"><strong>{o.kind === "meetup" ? "Meet-up · free" : "Courier"}</strong>
                 {options.length > 1 && <button type="button" className="btn second plain small" onClick={() => setOptions(options.filter((_, j) => j !== i))}>Remove</button>}</div>
               <label className="form-field"><span>{o.kind === "meetup" ? "Where you meet" : "Where you send to"}</span><input value={o.label === "Meet-up" ? "" : o.label} maxLength={60} placeholder={o.kind === "meetup" ? "e.g. Meet-up in Shibuya" : "e.g. Courier anywhere in Japan"} onChange={(e) => setOption(i, { label: e.target.value || (o.kind === "meetup" ? "Meet-up" : "") })} /></label>
+              {o.kind === "meetup" && o.label === "Meet-up" && <p className="hint" style={{ margin: 0 }} data-testid="meetup-no-place">Buyers will see only “Meet-up: you agree a time together”. Say where (a station, a shop, “anywhere in Osaka”) so they know before paying. Only ship? Add a courier, then remove this.</p>}
               {o.kind === "courier" && <label className="form-field"><span>Delivery fee ({pu.label})</span><input inputMode="decimal" value={o.fee} onChange={(e) => setOption(i, { fee: e.target.value })} /></label>}
             </div>
           ))}

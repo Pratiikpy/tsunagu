@@ -136,7 +136,7 @@ export function MeteredEditor({ asset: initialAsset, rusdAvailable, assetLocked 
     : "Every chapter costs the same. Turn on to let anyone play chapter 1.";
 
   return (
-    <EditorShell art="/art/boardceditmetered-1.svg" title="Pay as you go" jp="すこしずつ" backIcon={EDIT[0]}>
+    <EditorShell art="/art/boardceditmetered-1.svg" title="Pay as you go" jp="すこしずつ" backIcon={EDIT[0]} onPage={status === "live"}>
         <label className="form-field"><span>Title</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
         {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} lockedReason={assetLocked} legend="Listeners pay in" />}
         {pu.select}

@@ -44,6 +44,9 @@
 
   .desk-builder { display: grid; grid-template-columns: minmax(280px, 1.2fr) minmax(320px, 1.1fr) minmax(250px, .85fr);
     grid-template-areas: "head head head" "error error error" "blocks editor preview"; gap: 0 26px; align-items: start; }
+  /* What needs her comes first, above the builder, side by side, never below the fold (creator audit P1-6). */
+  .has-builder .pocket-body.dash > .phone-needs { order: -1; grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 14px; margin-top: 18px; }
+  .has-builder .pocket-body.dash > .phone-needs:empty { display: none; }
 
   .db-head { grid-area: head; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 0 -32px 24px; padding: 18px 32px; border-bottom: var(--outline); background: var(--washi); }
   .db-head h1 { margin: 0; font-size: 32px; line-height: 1.2; }

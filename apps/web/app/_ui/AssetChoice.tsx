@@ -24,7 +24,7 @@ export function AssetChoice({ asset, onChange, legend = "Fans pay in", disabled 
       </div>
       {locked
         ? <span className="sub" id="asset-locked" data-testid="asset-locked">{lockedReason}</span>
-        : <span className="sub">{asset === "rusd" ? "RUSD is a stablecoin worth one US dollar, so your prices hold their value." : "CKB is the network's own coin; its price moves."}</span>}
+        : <span className="sub">{asset === "rusd" ? "RUSD is a digital dollar: 1 RUSD is always 1 US dollar, so your prices hold their value." : "CKB is the money Tsunagu runs on. Its value moves from day to day; you'll see each price in your own money as you type it."}</span>}
     </fieldset>
   );
 }

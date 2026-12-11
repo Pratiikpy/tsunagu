@@ -12,6 +12,7 @@ import { AssetChoice } from "../../../_ui/AssetChoice";
 import { Svg } from "../../../_ui/Svg";
 import { LocalTime } from "../../../_ui/LocalTime";
 import { friendlyError, PersonError } from "@/lib/person-error";
+import { LocalPrice } from "../../../_ui/LocalPrice";
 
 const DAYS = [3, 5, 7, 12];
 const DAY_MS = 86_400_000;
@@ -113,6 +114,7 @@ export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpI
         <div className="card" style={{ gap: 6 }}>
           <span className="sub">If it fills, you get</span>
           <strong className="display" style={{ fontSize: 20 }} data-testid="order-total">{total > 0n ? `${people} × ${formatCkb(unitPrice)} = ${fmt(total)}` : "—"}</strong>
+          {total > 0n && <span className="sub" data-testid="order-total-local"><LocalPrice shannons={total} asset={asset} suffix=" today" /></span>}
           {youGet > 0n && <span className="sub">{fmt(youGet)} after the {settings.platformFeeBasisPoints / 100}% fee · closes {closes}</span>}
         </div>
         <div className="note-row" style={{ background: "var(--fuji-light)", alignItems: "flex-start" }}>

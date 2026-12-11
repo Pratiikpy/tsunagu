@@ -151,10 +151,13 @@ export async function guideView(userId: string): Promise<GuideView> {
   const network = guideNetwork();
   const [row, open, moneyDoneBefore] = await Promise.all([progressRow(userId), pocketIsOpen(userId), stepDone(userId, "money")]);
   const wallet = row?.walletKind ? { kind: row.walletKind as WalletKind, address: row.walletKind === "dev-funder" ? null : row.walletAddress } : null;
-  const balance = wallet && !open ? await walletBalance(wallet.kind, wallet.address) : null;
-  const position = guidePosition({ wallet: wallet ? { address: wallet.address ?? DEV_FUNDER } : null, balance, moneyDoneBefore, pocketOpen: open });
-  if (wallet && balance === null && !open) await recordBalanceFailure(userId);
-  if (balance !== null && balance >= GUIDE_READY_SHANNONS) await recordStep(userId, "money", "done");
+  // The dev network's test wallet fills the pocket by itself: its balance is the shared funder's, so
+  // it is never read (a slow read of that lock left the guide stuck on "Couldn't check yet").
+  const fundedByTestWallet = wallet?.kind === "dev-funder";
+  const balance = wallet && !open && !fundedByTestWallet ? await walletBalance(wallet.kind, wallet.address) : null;
+  const position = guidePosition({ wallet: wallet ? { address: wallet.address ?? DEV_FUNDER } : null, balance, moneyDoneBefore, pocketOpen: open, fundedByTestWallet });
+  if (wallet && balance === null && !open && !fundedByTestWallet) await recordBalanceFailure(userId);
+  if (fundedByTestWallet || (balance !== null && balance >= GUIDE_READY_SHANNONS)) await recordStep(userId, "money", "done");
   if (position === "money") await recordStep(userId, "money", "reached");
   if (position === "pocket") await recordStep(userId, "pocket", "reached");
   if (position === "done") await recordStep(userId, "pocket", "done");
@@ -162,7 +165,7 @@ export async function guideView(userId: string): Promise<GuideView> {
   return {
     network, position, wallet,
     balance: balance === null ? null : balance.toString(),
-    balanceChecked: balance !== null,
+    balanceChecked: balance !== null || fundedByTestWallet,
     ready: GUIDE_READY_SHANNONS.toString(),
     faucet: network === "testnet" ? { claimedAt: row?.faucetClaimedAt?.toISOString() ?? null, retryAt: faucetRetryAt(row?.faucetClaimedAt ?? null, now)?.toISOString() ?? null } : null,
   };

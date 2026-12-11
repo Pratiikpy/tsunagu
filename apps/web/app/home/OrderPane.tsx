@@ -47,8 +47,12 @@ export function OrderPane({ order, split }: { order: CampaignView; split: Array<
         </div>
       )}
       <div className="pane-actions">
-        <Link href={`/home/orders/${order.id}`} className="btn press" data-testid="builder-open-order">Open the order</Link>
+        {/* The action the order is waiting for, named (creator audit P1-6): a full order refunds itself unless she confirms. */}
+        {order.status === "filled"
+          ? <Link href={`/home/orders/${order.id}`} className="btn press" data-testid="builder-open-order">Confirm and charge everyone</Link>
+          : <Link href={`/home/orders/${order.id}`} className="btn press" data-testid="builder-open-order">{order.status === "open" ? (goal ? "See supporters and share" : "See who joined and share") : "See how it ended"}</Link>}
       </div>
+      {order.status === "filled" && <p className="hint" data-testid="builder-confirm-by">{goal ? "Reached" : "Full"}: confirm by <LocalTime iso={order.deadline} style="weekdayDateTime" />, or every hold is released back to its fan.</p>}
       <p className="hint">Group orders and goals can&apos;t be changed once published: people hold money against these terms.</p>
     </div>
   );

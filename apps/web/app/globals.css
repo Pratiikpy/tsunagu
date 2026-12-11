@@ -183,10 +183,11 @@ ul.points li { display: flex; align-items: center; gap: 12px; font-size: 14.5px;
 .pocket-body { background: var(--washi); border-top: var(--outline); flex-grow: 1; display: flex; flex-direction: column; gap: 12px; padding: 14px 20px 22px; }
 .pocket-body .sub, .activity .sub { font-size: 12.5px; font-weight: 700; color: var(--sub); }
 .kicker { font-size: 13.5px; font-weight: 900; color: var(--sub); }
-.pocket-total { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+/* The balance with its state right under it, and an amount that never breaks from its unit (creator audit P3-27). */
+.pocket-total { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .pocket-total h1 { margin: 0; display: flex; flex-direction: column; gap: 2px; }
-.pocket-total .display { font-size: 36px; line-height: 1.05; }
-.pocket-total > .sub { padding-bottom: 4px; }
+.pocket-total .display { font-size: clamp(28px, 9vw, 36px); line-height: 1.05; white-space: nowrap; }
+.pocket-total > .sub { padding-bottom: 0; }
 .held-row { min-height: 52px; border-radius: 18px; background: var(--yuzu-light); border: var(--outline); box-shadow: var(--s1); display: flex; align-items: center; gap: 10px; padding: 6px 14px 6px 10px; box-sizing: border-box; }
 .held-row .grow { display: flex; flex-direction: column; font-size: 14.5px; }
 .dot { width: 34px; height: 34px; border-radius: 50%; background: var(--white); border: var(--outline); display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-sizing: border-box; }
@@ -289,6 +290,10 @@ a.row-title { text-underline-offset: 3px; }
 /* The words keep a readable width; a long total (CKB and RUSD) drops to its own line instead. */
 .earned > .grow { flex: 1 1 150px; }
 .earned > .display.earned-total { margin-left: auto; text-align: right; white-space: normal; }
+/* The total with its value in the creator's own money under it (creator audit P1-5). */
+.earned > .earned-figure { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; text-align: right; gap: 2px; }
+.earned-figure > .display.earned-total { white-space: normal; }
+.earned-local:empty, .m-local:empty { display: none; }
 .nowrap { white-space: nowrap; }
 .earned .grow, .step .grow, .builder-row .grow { display: flex; flex-direction: column; min-width: 0; }
 .earned .display { font-size: 22px; white-space: nowrap; }
@@ -789,9 +794,12 @@ input[type="file"]::file-selector-button { height: 40px; margin-right: 10px; pad
 }
 /* A secondary way to fill the pocket: a quiet link under the main button. */
 .link-btn.quiet-switch { align-self: center; margin-top: -4px; }
-/* One line per payment: a long name is cut with an ellipsis instead of breaking mid-word. */
-.activity .row-title { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Who and what, readable on a phone (creator audit P2-15): the title may take two lines (never broken
+   mid-word), the detail one, and the amount sits above its stamp so neither squeezes the words. */
+.activity .row-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; overflow-wrap: normal; word-break: normal; }
 .activity li .grow > .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.activity li .act-right { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex: none; }
+.activity li .act-right .stamp { font-size: 11px; }
 
 /* ---- Order detail (visual audit P2 #15, #16) ---- */
 /* Joins still being made, beside the count of held ones. */

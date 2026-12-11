@@ -7,6 +7,7 @@ import { LocalTime } from "../_ui/LocalTime";
 import { Svg } from "../_ui/Svg";
 import { Thread } from "../_ui/Thread";
 import { durationText } from "./waiting/time";
+import { LocalPrice } from "../_ui/LocalPrice";
 
 /** One colour per kind of earning, the same in the bar, the chart, the donut and every legend. */
 export const KIND_COLOR: Readonly<Record<EarningKind, string>> = {
@@ -32,6 +33,7 @@ export function SplitBars({ splits }: { splits: readonly KindSplit[] }) {
       {splits.map((split) => (
         <div key={split.asset} className="m-split" data-testid={`money-split-${split.asset}`}>
           <span className="display m-big">{formatAmount(split.total, split.asset)}</span>
+          {split.asset !== "wbtc" && <span className="sub m-local"><LocalPrice shannons={split.total} asset={split.asset} /></span>}
           <div className="m-bar" role="img" aria-label={spoken(split)}>
             {split.parts.map((p) => <span key={p.kind} style={{ width: `${shareOf(p.amount, split.total)}%`, background: KIND_COLOR[p.kind] }} />)}
           </div>

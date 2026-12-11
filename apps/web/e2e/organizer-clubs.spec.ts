@@ -97,7 +97,11 @@ test("an organizer's group order: places, choices, answers, letting one go, sent
 
   // She marks both sent; Ana confirms hers arrived; it counts on her public record.
   await creator.page.reload();
-  for (let i = 0; i < 2; i++) await creator.page.getByTestId("ship-joiner").first().click();
+  // One at a time: each click waits for its row to leave, so a second click can't land on the same row.
+  for (let left = 1; left >= 0; left--) {
+    await creator.page.getByTestId("ship-joiner").first().click();
+    await expect(creator.page.getByTestId("ship-joiner")).toHaveCount(left, { timeout: 30_000 });
+  }
   await expect(creator.page.getByTestId("ship-joiner")).toHaveCount(0);
   await ana.page.goto(`/${creator.handle}/order/${id}`);
   await expect(ana.page.getByTestId("join-delivery")).toHaveAttribute("data-state", "sent", { timeout: 60_000 });

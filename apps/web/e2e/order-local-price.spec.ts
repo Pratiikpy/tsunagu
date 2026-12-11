@@ -20,9 +20,9 @@ test("a group order priced in dollars shows her price first and holds exactly th
   await creator.page.goto("/home/orders/new");
   await creator.page.getByLabel("What are you ordering?").fill("Enamel pins, batch 2");
   await creator.page.getByLabel("Price in").selectOption("usd");
-  await creator.page.getByLabel("Price per person (USD)").fill("0.50");
+  await creator.page.getByLabel("Price per person (USD)").fill("0.10");
   await expect(creator.page.getByTestId("order-today")).toContainText("fixed when you publish");
-  await creator.page.getByLabel("People needed").fill("3");
+  await creator.page.getByLabel("People needed").fill("2");
   await creator.page.getByRole("button", { name: "3 days", exact: true }).click();
   const rateBefore = await rate();
   await creator.page.getByRole("button", { name: "Publish group order" }).click();
@@ -37,23 +37,23 @@ test("a group order priced in dollars shows her price first and holds exactly th
   const row = (await db.query("select c.unit_price_minor, b.config from campaigns c join blocks b on b.id = c.block_id where c.id = $1", [id])).rows[0] as
     { unit_price_minor: string; config: { local: { currency: string; fields: { unitPrice: string } }; localSetAt: string } };
   await db.end();
-  expect(row.config.local).toEqual({ currency: "usd", fields: { unitPrice: "50" } });
+  expect(row.config.local).toEqual({ currency: "usd", fields: { unitPrice: "10" } });
   expect(Date.parse(row.config.localSetAt)).toBeGreaterThan(Date.now() - 600_000);
   const fixed = BigInt(row.unit_price_minor);
-  expect([localToShannons(50n, "usd", rateBefore), localToShannons(50n, "usd", rateAfter)]).toContain(fixed);
+  expect([localToShannons(10n, "usd", rateBefore), localToShannons(10n, "usd", rateAfter)]).toContain(fixed);
 
   // The public card leads with $0.50 and names the CKB as fixed, not "today".
   const fan = await person(await browser.newContext(info.project.use), "om", errors);
   await fan.page.goto(`/${creator.handle}`);
   const card = fan.page.getByTestId("order-card").first();
-  await expect(card.getByTestId("creator-price")).toContainText("$0.50");
+  await expect(card.getByTestId("creator-price")).toContainText("$0.10");
   await expect(card.getByTestId("creator-price")).toContainText("fixed when it opened");
   await expect(card).not.toContainText("today");
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-x6-order-own-money-card.png`, fullPage: true });
 
   // The join screen says it before the fan holds anything.
   await fan.page.goto(`/${creator.handle}/order/${id}`);
-  await expect(fan.page.getByTestId("order-own-money")).toContainText("$0.50");
+  await expect(fan.page.getByTestId("order-own-money")).toContainText("$0.10");
   await expect(fan.page.getByTestId("order-own-money")).toContainText("fixed");
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-x7-order-own-money-join.png`, fullPage: true });
 

@@ -46,10 +46,12 @@ test("a creator refunds an unlock in full; the fan gets every shannon back and l
 
   const db = new pg.Client({ connectionString: env.DATABASE_URL });
   await db.connect();
-  const sale = (await db.query(`select r.id, r.asset_amount, r.platform_fee, rc.public_slug, b.config->>'assetId' as asset_id
+  const saleRow = async () => (await db.query(`select r.id, r.asset_amount, r.platform_fee, rc.public_slug, b.config->>'assetId' as asset_id
       from payment_requests r join receipts rc on rc.payment_request_id = r.id join blocks b on b.id = r.block_id
-      where r.block_id = $1 and r.purpose = 'unlock' and r.status = 'paid'`, [blockId])).rows[0] as { id: string; asset_amount: string; platform_fee: string; public_slug: string; asset_id: string };
-  expect(sale).toBeTruthy();
+      where r.block_id = $1 and r.purpose = 'unlock' and r.status = 'paid'`, [blockId])).rows[0] as { id: string; asset_amount: string; platform_fee: string; public_slug: string; asset_id: string } | undefined;
+  // The record catches up with the hub in the background after the file opens.
+  await expect.poll(async () => Boolean(await saleRow()), { timeout: 120_000 }).toBe(true);
+  const sale = (await saleRow())!;
   const paid = BigInt(sale.asset_amount) + BigInt(sale.platform_fee);
   expect(paid).toBe(300_000_000n);
 

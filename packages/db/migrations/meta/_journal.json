@@ -337,6 +337,13 @@
       "when": 1797000000101,
       "tag": "0071_drop_dead_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1797000000102,
+      "tag": "0072_notify_indexes",
+      "breakpoints": true
     }
   ]
 }

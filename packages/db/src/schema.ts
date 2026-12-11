@@ -272,6 +272,8 @@ export const paymentRequests = pgTable("payment_requests", {
   uniqueIndex("payment_requests_anonymous_idempotency_key").on(t.idempotencyKey).where(sql`${t.payerUserId} IS NULL`),
   // The reconciler reads open requests oldest-touched first, every 30 s (audit 05, P2-2, P2-14).
   index("payment_requests_open_updated_idx").on(t.updatedAt).where(sql`${t.status} IN ('open', 'waiting', 'held')`),
+  // The notify run's "landed since" reads, every minute (audit 05, scale).
+  index("payment_requests_paid_updated_idx").on(t.updatedAt).where(sql`${t.status} = 'paid'`),
   index("payment_requests_open_next_check_idx").on(t.nextCheckAt).where(sql`${t.status} IN ('open', 'waiting', 'held')`),
   index("payment_requests_block_idx").on(t.blockId),
   check("payment_requests_hash_algorithm", sql`${t.hashAlgorithm} IN ('ckb_hash', 'sha256')`),
@@ -385,6 +387,7 @@ export const campaignParticipants = pgTable("campaign_participants", {
   ...stamps,
 }, (t) => [uniqueIndex("campaign_participants_request_key").on(t.paymentRequestId), check("campaign_participants_quantity", sql`${t.quantity} >= 1`),
   index("campaign_participants_campaign_idx").on(t.campaignId),
+  index("campaign_participants_updated_idx").on(t.updatedAt),
   // One live place per person per order: two joins at the same moment can't both hold money.
   uniqueIndex("campaign_participants_one_live_key").on(t.campaignId, t.payerUserId)
     .where(sql`${t.payerUserId} IS NOT NULL AND ${t.status} IN ('joining', 'held', 'paid')`)]);
@@ -488,6 +491,7 @@ export const memberships = pgTable("memberships", {
   check("memberships_status", sql`${t.status} IN ('active', 'cancelled')`),
   check("memberships_months_paid", sql`${t.monthsPaid} >= 0`),
   index("memberships_member_idx").on(t.memberUserId),
+  index("memberships_period_end_idx").on(t.currentPeriodEnd),
 ]);
 
 export const shopOrders = pgTable("shop_orders", {

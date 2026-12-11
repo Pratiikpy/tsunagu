@@ -129,6 +129,7 @@ function Builder({ handle, lookName, avatarSvg, blocks, selectedId, editor, earn
   const [error, setError] = useState<string | null>(null);
   const [previewVersion, setPreviewVersion] = useState(0);
   const [shared, setShared] = useState(false);
+  const [copyFailed, setCopyFailed] = useState<string | null>(null);
   // Bumped with each save, in the same transition as the refresh, so the editor starts again from
   // what was stored (and its buttons are no longer busy) once the new figures arrive.
   const [editorVersion, setEditorVersion] = useState(0);
@@ -192,7 +193,8 @@ function Builder({ handle, lookName, avatarSvg, blocks, selectedId, editor, earn
   async function handleShare() {
     const url = `${window.location.origin}/${handle}`;
     if (navigator.share) { await navigator.share({ title: `tsunagu/${handle}`, url }).catch(() => undefined); return; }
-    await navigator.clipboard.writeText(url).then(() => { setShared(true); setTimeout(() => setShared(false), 2000); }, () => undefined);
+    // A refused clipboard shows the link to copy by hand, never nothing (creator audit P2-12).
+    await navigator.clipboard.writeText(url).then(() => { setShared(true); setCopyFailed(null); setTimeout(() => setShared(false), 2000); }, () => setCopyFailed(url));
   }
 
   return (
@@ -210,6 +212,12 @@ function Builder({ handle, lookName, avatarSvg, blocks, selectedId, editor, earn
           <button type="button" className="btn db-btn db-share press" onClick={handleShare}><Svg svg={DB[9]} />{shared ? "Link copied" : "Share my link"}</button>
         </span>
       </header>
+      {copyFailed && (
+        <div className="alert db-error" role="status" data-testid="builder-copy-failed">
+          This browser didn&apos;t let Tsunagu copy. Your link: <input readOnly value={copyFailed} aria-label="Your page's link" onFocus={(e) => e.currentTarget.select()} style={{ width: 280 }} />
+          <button type="button" className="btn second plain small" onClick={() => setCopyFailed(null)}>Done</button>
+        </div>
+      )}
       {error && !leaving && <div className="alert db-error" role="alert">{error}</div>}
       {leaving && selected && (
         <div className="alert db-error db-leave" role="alertdialog" aria-labelledby="db-leave-text" data-testid="builder-unsaved">

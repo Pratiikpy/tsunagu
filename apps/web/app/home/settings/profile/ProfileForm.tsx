@@ -11,7 +11,7 @@ const NAME_MAX = 40;
 const BIO_MAX = 160;
 
 /** Edit the picture, display name and bio (PATCH /api/me), shown on the creator's public page. */
-export function ProfileForm({ handle, name: initialName, bio: initialBio, avatar: initialAvatar }: { handle: string; name: string; bio: string; avatar: Avatar }) {
+export function ProfileForm({ handle, name: initialName, bio: initialBio, avatar: initialAvatar, returnTo = "/home/settings" }: { handle: string; name: string; bio: string; avatar: Avatar; returnTo?: "/home" | "/home/settings" }) {
   const router = useRouter();
   const [name, setName] = useState(initialName);
   const [bio, setBio] = useState(initialBio);
@@ -26,7 +26,7 @@ export function ProfileForm({ handle, name: initialName, bio: initialBio, avatar
     const r = await send("/api/me", { method: "PATCH", json: { displayName: name, bio, avatar }, fallback: "That didn't save. Try again." });
     setBusy(false);
     if (!r.ok) { setError(r.error); return; }
-    router.push("/home/settings");
+    router.push(`${returnTo}?saved=profile`);
     router.refresh();
   }
 

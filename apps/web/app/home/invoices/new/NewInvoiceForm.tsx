@@ -8,6 +8,7 @@ import { AssetChoice } from "../../../_ui/AssetChoice";
 import { EditHeader } from "../../../_ui/Scene";
 import type { AssetId } from "@tsunagu/core";
 import { send } from "@/lib/send";
+import { LocalPrice } from "../../../_ui/LocalPrice";
 
 interface Line { description: string; quantity: string; unitPrice: string }
 const DAY_MS = 86_400_000;
@@ -65,6 +66,7 @@ export function NewInvoiceForm({ rusdAvailable }: { rusdAvailable: boolean }) {
           {lines.length < INVOICE_MAX_LINES && <button type="button" className="btn second plain small" onClick={() => setLines([...lines, { description: "", quantity: "1", unitPrice: "" }])}>Add an item</button>}
         </fieldset>
         <div className="kv"><strong>Total</strong><strong className="display" data-testid="invoice-total">{fmt(total)}</strong></div>
+        {total > 0n && <p className="sub" style={{ margin: 0, textAlign: "right" }} data-testid="invoice-total-local"><LocalPrice shannons={total} asset={asset} suffix=" today" /></p>}
         <label className="form-field"><span>Note to client (optional)</span><textarea rows={2} maxLength={280} value={note} onChange={(e) => setNote(e.target.value)} /></label>
         <fieldset className="form-field">
           <legend>Due in</legend>

@@ -1,7 +1,7 @@
 import "server-only";
-import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { formatAmount } from "@tsunagu/core";
-import { blocks, campaigns } from "@tsunagu/db";
+import { blocks, campaigns, mediaAssets } from "@tsunagu/db";
 import { listApiBlocks } from "./api-access";
 import { listAskBlocks, listBlocks } from "./blocks";
 import { campaignView } from "./campaigns";
@@ -10,6 +10,7 @@ import { listMeteredBlocks } from "./metered";
 import { listShopBlocks } from "./shop";
 import { listUnlockBlocks } from "./unlocks";
 import { db } from "./server";
+import { isPristineDraft } from "./block-draft";
 
 /** Campaign states that are still on the page (a finished order or goal has left it). */
 const RUNNING = ["open", "filled", "settling", "partial", "closing"] as const;
@@ -36,11 +37,13 @@ export interface BuilderBlock {
  * except group orders and goals that have finished. The reorder API checks against the same set.
  */
 export async function pageBlockIds(userId: string): Promise<string[]> {
-  const rows = await db.select({ id: blocks.id, type: blocks.type, campaign: campaigns.status }).from(blocks)
+  const rows = await db.select({ id: blocks.id, type: blocks.type, campaign: campaigns.status, status: blocks.status, config: blocks.config,
+    hasMedia: sql<boolean>`exists (select 1 from ${mediaAssets} where ${mediaAssets.blockId} = ${blocks.id})` }).from(blocks)
     .leftJoin(campaigns, and(eq(campaigns.blockId, blocks.id), inArray(blocks.type, ["group_order", "goal"])))
     .where(and(eq(blocks.userId, userId), ne(blocks.status, "archived")))
     .orderBy(asc(blocks.position), asc(blocks.createdAt));
   return rows
+    .filter((r) => !isPristineDraft(r))
     .filter((r) => (r.type !== "group_order" && r.type !== "goal") || (r.campaign !== null && (RUNNING as readonly string[]).includes(r.campaign)))
     .map((r) => r.id);
 }

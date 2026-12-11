@@ -9,6 +9,7 @@ import { Svg } from "../../../_ui/Svg";
 import { EditorShell, useEditorExit } from "./EditorShell";
 import { RemoveBlock, useBlockSave } from "./blockSave";
 import { usePriceUnit } from "../../../_ui/PriceUnit";
+import { LocalPrice } from "../../../_ui/LocalPrice";
 
 interface Draft { title: string; amounts: string[]; anyAmount: boolean; messages: boolean; thankYou: string }
 type Props = { id: string; version: string; status: "draft" | "live" | "hidden"; initial: Draft; local?: LocalPricing | null; asset: AssetId; rusdAvailable: boolean; /** Why the asset can no longer change (the block has taken money), or null. */ assetLocked?: string | null };
@@ -53,7 +54,7 @@ export function TipEditor({ id, version, status, initial, local, asset: initialA
 
 
   return (
-    <EditorShell art="/art/boardcedittip-1.svg" title="Tip jar" jp="おひねり" backIcon={EDIT[0]}>
+    <EditorShell art="/art/boardcedittip-1.svg" title="Tip jar" jp="おひねり" backIcon={EDIT[0]} onPage={status === "live"}>
         <label className="form-field">
           <span>Block title</span>
           <input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} />
@@ -86,7 +87,7 @@ export function TipEditor({ id, version, status, initial, local, asset: initialA
             {/* As the treat sheet shows them: today's amount in the block's asset, rounded as fans
                 read it, with her own prices beside them (QA area B: a peso jar showed stale pills). */}
             <div className="ways" data-testid="tip-preview-amounts">
-              {(amounts ?? []).map((a, i) => <span key={i} className="pill">{formatPrice(BigInt(a), asset)}</span>)}
+              {(amounts ?? []).map((a, i) => <span key={i} className="tip-preview-amount"><span className="pill">{formatPrice(BigInt(a), asset)}</span><LocalPrice shannons={a} asset={asset} /></span>)}
               {anyAmount && <span className="pill">Your own amount</span>}
             </div>
             {localPrices && <span className="sub" data-testid="tip-preview-local">You price these at {localPrices}; fans pay that in {ASSET_INFO[asset].symbol} at the rate of the moment.</span>}

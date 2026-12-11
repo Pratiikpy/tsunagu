@@ -77,9 +77,13 @@ export async function memberView(userId: string, blockId: string): Promise<Membe
 
 /** Members who currently have their perks. */
 export async function memberCount(blockId: string): Promise<number> {
-  const rows = await db.select({ status: memberships.status, end: memberships.currentPeriodEnd, months: memberships.monthsPaid }).from(memberships).where(eq(memberships.blockId, blockId));
+  // A join or renewal whose landing nobody has applied yet (the member away from the club, no
+  // reconciler pass since) is applied first, the same once-only way the member's own view does, so
+  // the creator never counts 0 after a paid join (creator audit P1-8).
+  const found = await db.select().from(memberships).where(eq(memberships.blockId, blockId));
+  const rows = await Promise.all(found.map(async (r) => (r.renewalRequestId ? (await applyPending(r)).row : r)));
   const now = Date.now();
-  return rows.filter((r) => hasPerks(membershipState({ everPaid: r.months > 0, cancelled: r.status === "cancelled", periodEnd: r.end?.getTime() ?? 0, now }))).length;
+  return rows.filter((r) => hasPerks(membershipState({ everPaid: r.monthsPaid > 0, cancelled: r.status === "cancelled", periodEnd: r.currentPeriodEnd?.getTime() ?? 0, now }))).length;
 }
 
 /** Every club this person belongs to (or has a payment under way for), with its state. */

@@ -33,6 +33,14 @@ describe("guidePosition: which step a person is on", () => {
     expect(guidePosition({ wallet, balance: ckb(10), moneyDoneBefore: true, pocketOpen: false })).toBe("money");
   });
 
+  test("the dev network's test wallet goes straight to opening the pocket, whatever its balance reads", () => {
+    // The audit's dead end: the shared funder's balance timed out, so the money step waited for ever.
+    expect(guidePosition({ wallet, balance: null, moneyDoneBefore: false, pocketOpen: false, fundedByTestWallet: true })).toBe("pocket");
+    expect(guidePosition({ wallet, balance: 0n, moneyDoneBefore: false, pocketOpen: false, fundedByTestWallet: true })).toBe("pocket");
+    expect(guidePosition({ wallet, balance: null, moneyDoneBefore: false, pocketOpen: true, fundedByTestWallet: true })).toBe("done");
+    expect(guidePosition({ wallet: null, balance: null, moneyDoneBefore: false, pocketOpen: false, fundedByTestWallet: true })).toBe("wallet");
+  });
+
   test("an open pocket ends the guide, even when it was opened another way", () => {
     expect(guidePosition({ wallet: null, balance: null, moneyDoneBefore: false, pocketOpen: true })).toBe("done");
     expect(guidePosition({ wallet, balance: 0n, moneyDoneBefore: false, pocketOpen: true })).toBe("done");

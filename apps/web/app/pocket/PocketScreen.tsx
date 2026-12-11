@@ -5,7 +5,7 @@ import type { DisplayedBalance, Pocket, PocketBalances } from "@tsunagu/pocket";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { friendlyError, getPocket, openFunded, payRequest, rusdAsset, unlockKitKey, wbtcAsset, type PocketSettings } from "@/lib/pocket-client";
+import { friendlyError, getPocket, openFunded, payRequest, recentKitKey, rememberKitKey, rusdAsset, unlockKitKey, wbtcAsset, type PocketSettings } from "@/lib/pocket-client";
 import { tokenBalanceOf } from "@tsunagu/pocket";
 import type { LastKnown } from "@/lib/pocket-snapshot";
 import { PocketExtra } from "./PocketExtra";
@@ -74,6 +74,8 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel, lastK
   // A recovery of an older pocket still running: offer to continue it beside this one.
   const [oldPocketReturning, setOldPocketReturning] = useState(false);
   useEffect(() => { void recoveryStatus().then((st) => setOldPocketReturning(st.recovering)); }, []);
+  // Back from another of her pocket screens a moment ago: open straight away, no second passkey prompt (creator audit P2-13).
+  useEffect(() => { if (recentKitKey()) void handleOpen(false); }, []);
   const [step, setStep] = useState("");
   const [error, setError] = useState<string | null>(null);
   /** Why a background duty (a split share) did not go through; shown, never swallowed. */
@@ -167,7 +169,11 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel, lastK
     setPhase("working"); setError(null);
     try {
       setStep("Unlocking your backup with your key…");
-      const kitKey = await unlockKitKey(rpId);
+      // Reuse the key unlocked a moment ago on another of her pocket screens (never for opening a new one).
+      const remembered = reopen ? null : recentKitKey();
+      const kitKey = remembered ?? await unlockKitKey(rpId);
+      // Only a fresh passkey check starts the window, so it never outlives that check's step-up grant (ADR-159).
+      if (!remembered) rememberKitKey(kitKey);
       kitKeyRef.current = kitKey;
       setStep("Opening your pocket…");
       // No pocket on this device, but the account has one (or a recovery is under way): that pocket
@@ -254,7 +260,7 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel, lastK
                 <span className="dot"><Svg svg={POCKET[1]} /></span>
                 <span className="grow">
                   {balance.held > 0n && <strong data-testid="pocket-held">{HELD_LABEL}: {formatBalance(balance.held, "ckb")}</strong>}
-                  {balance.held > 0n && <span className="sub">Fans&apos; money for your orders and questions. It reaches you once each is done.</span>}
+                  {balance.held > 0n && <span className="sub">Fans&apos; money for your orders and questions, on top of the {formatBalance(balance.spendable, "ckb")} above. It becomes yours as each one finishes.</span>}
                   {balance.onTheWay > 0n && <span className="sub">On its way: {formatBalance(balance.onTheWay, "ckb")}</span>}
                 </span>
               </div>
@@ -347,7 +353,8 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel, lastK
             {(lastTokens.length > 0 || lastHeld > 0n) && (
               <p className="sub" style={{ margin: "-4px 0 0" }} data-testid="last-known-more">
                 {lastTokens.length > 0 && <>Also {lastTokens.join(" and ")}. </>}
-                {lastHeld > 0n && <>{HELD_LABEL}: {formatBalance(lastHeld, "ckb")}.</>}
+                {/* In a sentence, so nobody wonders whether held money is inside the balance (creator audit P2-14). */}
+                {lastHeld > 0n && <>{formatBalance(lastHeld, "ckb")} more is held for your orders and questions, on top of this: it becomes yours as each one finishes.</>}
               </p>
             )}
           </>
@@ -408,7 +415,7 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel, lastK
                     {a.receipt ? <Link href={`/r/${a.receipt}`} className="row-title">{a.title}</Link> : <span className="row-title">{a.title}</span>}
                     <span className="sub">{a.detail} · <LocalTime iso={new Date(a.at).toISOString()} style="date" /></span>
                   </span>
-                  <span className="act-col">
+                  <span className="act-right">
                     <span className="display act-amount">{signed(a.amount, a.asset, a.status)}</span>
                     <span className={`stamp ${a.status}`}>{STAMP[a.status]}</span>
                   </span>

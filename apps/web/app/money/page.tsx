@@ -2,7 +2,7 @@ import { signInPath } from "@/lib/sign-in";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { EARNING_KINDS, earningsByMonth, formatTotals, HELD_LABEL, isZeroTotals, lastMonths, monthKey, monthRange, splitByKind, WAITING_LABEL } from "@tsunagu/core";
+import { EARNING_KINDS, earningsByMonth, formatBalance, formatTotals, HELD_LABEL, isZeroTotals, lastMonths, monthKey, monthRange, splitByKind, WAITING_LABEL } from "@tsunagu/core";
 import { earningsBetween, heldFor, incomingPayments, moneyOrders, returnedBetween, waitingFor } from "@/lib/money";
 import { waitingFor as hubWaiting } from "@/lib/waiting";
 import { currentUser } from "@/lib/server";
@@ -21,6 +21,8 @@ import { EmptyState } from "../_ui/EmptyState";
 import { MonthPicker } from "./MonthPicker";
 import { durationText } from "./waiting/time";
 import "./money.css";
+import { pocketSnapshot } from "@/lib/pocket-snapshot";
+import { LocalPrice } from "../_ui/LocalPrice";
 
 export const metadata: Metadata = { title: "Money" };
 
@@ -108,6 +110,8 @@ export default async function MoneyPage({ searchParams }: { searchParams: Search
     return s ? `/money?${s}` : "/money";
   };
 
+  const lastKnown = (await pocketSnapshot(user.id)).lastKnown;
+  const pocketCkb = lastKnown?.ckb ? { spendable: BigInt(lastKnown.ckb.spendable), held: BigInt(lastKnown.ckb.held) } : null;
   return (
     <div className="phone wide money-page">
       <header className="money-scene">
@@ -133,6 +137,17 @@ export default async function MoneyPage({ searchParams }: { searchParams: Search
             </div>
             <span className="m-faces" aria-hidden="true">{waiting.payers.map((p, i) => <span key={i} className={`m-face avatar-${p.avatar}`}><Svg svg={avatarArt(p.avatar)} /></span>)}</span>
             <Link href="/money/waiting" className="btn m-accept press"><Svg svg={DM[10]} />Accept {formatTotals(waiting.totals)}</Link>
+          </section>
+        )}
+        {/* Earnings are not the balance: say what is in her pocket and what is held, in a sentence, with the way out (creator audit P2-14). */}
+        {pocketCkb !== null && (
+          <section className="m-pocket-line" data-testid="money-pocket-line" aria-label="Your pocket">
+            <p>
+              <strong>{formatBalance(pocketCkb.spendable, "ckb")}</strong> <LocalPrice shannons={pocketCkb.spendable} /> is in your pocket, yours to spend or take out
+              {pocketCkb.held > 0n ? <>; {formatBalance(pocketCkb.held, "ckb")} more is held for orders and questions and becomes yours as each finishes.</> : "."}
+              <span className="sub"> As the hub last saw it.</span>
+            </p>
+            <span className="m-pocket-links"><Link href="/pocket" className="see-all">My pocket</Link><Link href="/pocket/out" className="see-all">Take money out</Link></span>
           </section>
         )}
         </div>

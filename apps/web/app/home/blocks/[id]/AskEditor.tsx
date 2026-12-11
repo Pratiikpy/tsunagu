@@ -79,7 +79,7 @@ export function AskEditor({ asset: initialAsset, rusdAvailable, assetLocked = nu
   }
 
   return (
-    <EditorShell art="/art/boardceditask-1.svg" title="Paid on delivery" jp="こたえる" backIcon={EDIT[0]}>
+    <EditorShell art="/art/boardceditask-1.svg" title="Reply or refund" jp="こたえる" backIcon={EDIT[0]} onPage={status === "live"}>
         <fieldset className="form-field">
           <legend>What fans ask for</legend>
           <div className="amount-grid three" role="group" aria-label="What fans ask for">

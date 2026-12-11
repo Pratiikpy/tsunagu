@@ -8,8 +8,9 @@ import { formatCkb, MIN_POCKET_FUNDING_SHANNONS } from "@tsunagu/core";
 import { browserTimeZone } from "@/lib/browser-time-zone";
 import { Art } from "../Art";
 import { friendlyError, PersonError } from "@/lib/person-error";
+import { checkHandle } from "@/lib/handle-check";
 
-type Availability = { state: "idle" | "checking" } | { state: "ok" } | { state: "no"; reason: string };
+type Availability = { state: "idle" | "checking" } | { state: "ok" } | { state: "no"; reason: string } | { state: "unknown"; retryInMs: number };
 
 /** Friendly words for what went wrong; never a stack trace. */
 function explain(e: unknown): string {
@@ -51,12 +52,18 @@ export function StartFlow({ initialHandle = "", typed = "", returnTo = null, cla
   useEffect(() => {
     if (!handle) { setAvail({ state: "idle" }); return; }
     setAvail({ state: "checking" });
-    const t = setTimeout(async () => {
-      const r = await fetch(`/api/handles?h=${encodeURIComponent(handle)}`).then((x) => x.json() as Promise<{ available: boolean; reason?: string }>).catch(() => null);
-      if (!r) setAvail({ state: "no", reason: "Could not check right now" });
-      else setAvail(r.available ? { state: "ok" } : { state: "no", reason: r.reason ?? "Not available" });
-    }, 300);
-    return () => clearTimeout(t);
+    // Only the server's answer for this exact name counts: a slower answer for an earlier keystroke
+    // is aborted, and a busy or unreachable server is retried, never shown as "Not available".
+    const ctl = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const run = async (attempt: number) => {
+      const r = await checkHandle(handle, attempt, ctl.signal).catch(() => null);
+      if (!r || ctl.signal.aborted) return;
+      setAvail(r);
+      if (r.state === "unknown") timer = setTimeout(() => void run(attempt + 1), r.retryInMs);
+    };
+    timer = setTimeout(() => void run(1), 300);
+    return () => { ctl.abort(); clearTimeout(timer); };
   }, [handle]);
 
   async function makeKey() {
@@ -150,13 +157,13 @@ export function StartFlow({ initialHandle = "", typed = "", returnTo = null, cla
               aria-describedby="claim-status" placeholder="yourname" />
             <span aria-hidden="true">
               {avail.state === "ok" && <span className="pill ok"><Art name="tick" />Available</span>}
-              {avail.state === "checking" && <span className="pill wait">Checking…</span>}
+              {(avail.state === "checking" || avail.state === "unknown") && <span className="pill wait">Checking…</span>}
               {avail.state === "no" && <span className="pill no">Not available</span>}
             </span>
           </div>
           {/* The reason goes under the field so it never squeezes what the person typed. */}
           <p id="claim-status" className="field-note" aria-live="polite">
-            {avail.state === "ok" ? <span className="sr-only">Available</span> : avail.state === "no" ? avail.reason : avail.state === "checking" ? <span className="sr-only">Checking…</span> : "Letters, numbers and underscores."}
+            {avail.state === "ok" ? <span className="sr-only">Available</span> : avail.state === "no" ? avail.reason : avail.state === "unknown" ? `Couldn't check just now; trying again in ${Math.max(1, Math.round(avail.retryInMs / 1000))} s. You can claim it anyway: it's checked again as you do.` : avail.state === "checking" ? <span className="sr-only">Checking…</span> : "Letters, numbers and underscores."}
           </p>
           {changedNote && <p className="field-note" data-testid="claim-changed">{changedNote}</p>}
         </div>
@@ -166,7 +173,7 @@ export function StartFlow({ initialHandle = "", typed = "", returnTo = null, cla
           <li><span className="tile"><Art name="listClock" /></span>Your page is live in about a minute. To get paid, you&apos;ll open a pocket with {formatCkb(MIN_POCKET_FUNDING_SHANNONS)} CKB of your own.</li>
         </ul>
         {error && claimOnly && <div className="alert" role="alert">{error}</div>}
-        <button type="button" className="btn" disabled={avail.state !== "ok" || busy} onClick={() => (claimOnly ? void claimForMe() : setStep(2))}>
+        <button type="button" className="btn" disabled={(avail.state !== "ok" && avail.state !== "unknown") || busy} onClick={() => (claimOnly ? void claimForMe() : setStep(2))}>
           {busy ? "Claiming…" : handle ? `Claim tsunagu/${handle}` : "Claim your link"}
         </button>
         {claimOnly

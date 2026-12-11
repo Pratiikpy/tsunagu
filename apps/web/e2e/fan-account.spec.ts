@@ -55,7 +55,10 @@ test("a fan signs up with a name, opens a pocket, comes back to the treat as typ
   await expect(fan).toHaveURL(/\/start\/pocket\?next=/, { timeout: 30_000 });
   expect(await handleOf(fanName)).toBeNull();
 
-  await fan.getByRole("button", { name: "Use the test wallet" }).click();
+  // On the dev chain the guide may start at "Open your pocket" (the test wallet is already chosen).
+  const useTest = fan.getByRole("button", { name: "Use the test wallet" });
+  await fan.getByRole("button", { name: /Use the test wallet|Open my pocket/ }).first().waitFor();
+  if (await useTest.count()) await useTest.click();
   await fan.getByRole("button", { name: "Open my pocket" }).click();
   await expect(fan.getByTestId("guide-done")).toBeVisible({ timeout: 240_000 });
   const back = fan.getByTestId("guide-return");

@@ -18,10 +18,6 @@
 .amount .local-price { display: block; margin: 2px 0 0; font-size: 10.5px; line-height: 1.1; }
 .amount-grid .amount.stacked { min-height: 64px; }
 
-/* Activity rows: amount over its stamp, so the title keeps the width on a phone (fan audit F-11). */
-.activity li .act-col { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex: none; }
-.activity li .act-col .act-amount { white-space: nowrap; }
-
 /* Pay-as-you-go: the chapter's progress in the page's own style (fan audit F-24). */
 .player-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "chapter time" "track track"; gap: 6px 10px; align-items: center; background: var(--white); border: var(--outline); border-radius: 18px; box-shadow: var(--s1); padding: 10px 14px; }
 .player-chapter { grid-area: chapter; font-weight: 900; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

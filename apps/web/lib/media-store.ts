@@ -1,7 +1,11 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { createWriteStream } from "node:fs";
+import { mkdir, open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { and, eq, sql } from "drizzle-orm";
+import { mediaAssets } from "@tsunagu/db";
+import { db } from "./server";
 
 /**
  * Where encrypted unlock files live. It only ever holds ciphertext (LLD §6.5), so a leak of this
@@ -17,15 +21,107 @@ const pathOf = (key: string): string => {
   return join(/*turbopackIgnore: true*/ ROOT, key);
 };
 
-export async function putCiphertext(bytes: Uint8Array): Promise<string> {
-  await mkdir(ROOT, { recursive: true });
-  const key = randomUUID();
-  await writeFile(pathOf(key), bytes, { flag: "wx" });
-  return key;
-}
-
 export async function getCiphertext(key: string): Promise<Uint8Array> {
   return new Uint8Array(await readFile(pathOf(key)));
+}
+
+/** Remove a stored ciphertext (a replaced or abandoned file). A file already gone is fine. */
+export async function deleteCiphertext(key: string): Promise<void> {
+  await rm(pathOf(key), { force: true });
+}
+
+/**
+ * A percent-encoded header (a file or chapter name), decoded; null when it is malformed, which the
+ * route answers with a 400 instead of a server error (audit 06, L9). An absent header is "".
+ */
+export function headerText(raw: string | null): string | null {
+  try {
+    return decodeURIComponent(raw ?? "").trim();
+  } catch {
+    return null;
+  }
+}
+
+/** An upload refused before or while it was read; nothing of it is kept. */
+export class UploadRefused extends Error {
+  constructor(public readonly status: number, message: string) { super(message); }
+}
+
+/**
+ * How much encrypted media one creator may keep (MEDIA_QUOTA_BYTES, 2 GiB unless set): the sum of
+ * her stored files' sizes (audit 06, M4).
+ */
+export function mediaQuotaBytes(): number {
+  const raw = process.env.MEDIA_QUOTA_BYTES?.trim();
+  return raw && /^\d+$/.test(raw) ? Number(raw) : 2 * 1024 * 1024 * 1024;
+}
+
+/** What one creator keeps now, in plain bytes as recorded with each file. */
+export async function mediaBytesOf(userId: string): Promise<number> {
+  const [r] = await db.select({ total: sql<string | null>`sum(${mediaAssets.bytes})` }).from(mediaAssets).where(eq(mediaAssets.userId, userId));
+  return Number(r?.total ?? 0);
+}
+
+/**
+ * Store an encrypted upload from the request body (audit 06, M4). The declared length is checked
+ * before anything is read, the body is streamed to disk with a hard cap (never held whole in
+ * memory), and the creator's quota is checked first. Returns the storage key, the stored length and
+ * the first bytes (the format header) for the caller's check; the caller deletes the file when it
+ * refuses it after all.
+ */
+export async function storeUpload(request: Request, o: { userId: string; maxBytes: number; plainBytes: number }): Promise<{ key: string; length: number; head: string }> {
+  const declared = Number(request.headers.get("content-length"));
+  if (!Number.isFinite(declared) || declared <= 0) throw new UploadRefused(411, "Say how big the file is");
+  if (declared > o.maxBytes) throw new UploadRefused(413, "That file is too big");
+  if ((await mediaBytesOf(o.userId)) + o.plainBytes > mediaQuotaBytes()) {
+    throw new UploadRefused(413, "Your files have used all the space Tsunagu keeps for you. Remove one you no longer sell, then try again.");
+  }
+  if (!request.body) throw new UploadRefused(400, "Missing file");
+  await mkdir(ROOT, { recursive: true });
+  const key = randomUUID();
+  const tmp = `${pathOf(key)}.part`;
+  const out = createWriteStream(tmp, { flags: "wx" });
+  let length = 0;
+  try {
+    const reader = request.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      length += value.byteLength;
+      if (length > o.maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw new UploadRefused(413, "That file is too big");
+      }
+      if (!out.write(value)) await new Promise<void>((res) => out.once("drain", () => res()));
+    }
+    await new Promise<void>((res, rej) => out.end((e?: Error | null) => (e ? rej(e) : res())));
+    await rename(tmp, pathOf(key));
+  } catch (e) {
+    out.destroy();
+    await rm(tmp, { force: true });
+    throw e;
+  }
+  const fh = await open(pathOf(key), "r");
+  try {
+    const buf = Buffer.alloc(4);
+    await fh.read(buf, 0, 4, 0);
+    return { key, length, head: buf.toString("latin1") };
+  } finally {
+    await fh.close();
+  }
+}
+
+/**
+ * Remove a file the creator replaced, with its record, when no fan can still need it: no one paid
+ * for this block since it was uploaded. A file that was sold is kept, so its buyers keep it.
+ */
+export async function dropReplacedAsset(assetId: string, userId: string, stillNeeded: (uploadedAt: Date) => Promise<boolean>): Promise<void> {
+  const [old] = await db.select({ id: mediaAssets.id, key: mediaAssets.storageKey, at: mediaAssets.createdAt }).from(mediaAssets)
+    .where(and(eq(mediaAssets.id, assetId), eq(mediaAssets.userId, userId)));
+  if (!old || (await stillNeeded(old.at))) return;
+  // A record something still points at (a purchase) stays, and so does its file.
+  const gone = await db.delete(mediaAssets).where(eq(mediaAssets.id, old.id)).returning({ id: mediaAssets.id }).catch(() => []);
+  if (gone.length) await deleteCiphertext(old.key);
 }
 
 /** Public page pictures (shop photos, unlock covers), kept apart from the ciphertext. */

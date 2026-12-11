@@ -1,7 +1,7 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, gte, inArray } from "drizzle-orm";
 import { UNLOCK_MAX_BYTES, unlockConfigToJson, unlockKindOf } from "@tsunagu/core";
-import { blocks, mediaAssets } from "@tsunagu/db";
-import { putCiphertext } from "@/lib/media-store";
+import { blocks, mediaAssets, paymentRequests } from "@tsunagu/db";
+import { deleteCiphertext, dropReplacedAsset, headerText, storeUpload, UploadRefused } from "@/lib/media-store";
 import { db, jsonError, requireUser } from "@/lib/server";
 import { keptLocal, storedBlockVersion } from "@/lib/block-version";
 import { unlockBlock } from "@/lib/unlocks";
@@ -19,23 +19,41 @@ export async function POST(request: Request, { params }: { params: Promise<{ blo
   const block = await unlockBlock((await params).blockId);
   if (!block || block.userId !== user.id) return jsonError(404, "No such block");
   const wrap = request.headers.get("x-creator-wrap") ?? "";
-  const name = decodeURIComponent(request.headers.get("x-file-name") ?? "").slice(0, 200);
+  const name = headerText(request.headers.get("x-file-name"))?.slice(0, 200) ?? null;
+  if (name === null) return jsonError(400, "The file's name couldn't be read");
   const mime = (request.headers.get("x-file-type") ?? "application/octet-stream").slice(0, 100);
   const plainBytes = Number(request.headers.get("x-plain-bytes"));
   if (!/^[A-Za-z0-9_-]{60,80}$/.test(wrap) || !name || !Number.isInteger(plainBytes) || plainBytes < 0 || plainBytes > UNLOCK_MAX_BYTES) {
     return jsonError(400, "Missing file details");
   }
-  const body = new Uint8Array(await request.arrayBuffer());
-  if (body.length > plainBytes + OVERHEAD || body.length < 32 || String.fromCharCode(...body.subarray(0, 4)) !== "TSU1") {
+  // Streamed to disk under a hard cap and the creator's quota, never buffered whole (audit 06, M4).
+  let stored;
+  try {
+    stored = await storeUpload(request, { userId: user.id, maxBytes: plainBytes + OVERHEAD, plainBytes });
+  } catch (e) {
+    if (e instanceof UploadRefused) return jsonError(e.status, e.message);
+    throw e;
+  }
+  if (stored.length < 32 || stored.head !== "TSU1") {
+    await deleteCiphertext(stored.key);
     return jsonError(400, "That file wasn't encrypted by Tsunagu");
   }
-  const storageKey = await putCiphertext(body);
   const kind = unlockKindOf(mime);
   const [asset] = await db.insert(mediaAssets).values({
-    userId: user.id, blockId: block.id, kind, storageKey, contentKeyId: "v1", bytes: plainBytes, creatorWrap: wrap, mime, fileName: name,
-  }).returning({ id: mediaAssets.id });
+    userId: user.id, blockId: block.id, kind, storageKey: stored.key, contentKeyId: "v1", bytes: plainBytes, creatorWrap: wrap, mime, fileName: name,
+  }).returning({ id: mediaAssets.id }).catch(async (e: unknown) => { await deleteCiphertext(stored.key); throw e; });
   if (!asset) return jsonError(500, "The file couldn't be saved");
+  const replaced = block.config.assetId;
   await db.update(blocks).set({ config: { ...unlockConfigToJson({ ...block.config, assetId: asset.id, kind, fileName: name, bytes: plainBytes }), ...(await keptLocal(block.id)) } })
     .where(and(eq(blocks.id, block.id), eq(blocks.userId, user.id)));
+  // The file it replaced goes, unless someone bought the block since it was uploaded (they keep it).
+  if (replaced && replaced !== asset.id) await dropReplacedAsset(replaced, user.id, (uploadedAt) => soldSince(block.id, uploadedAt)).catch(() => undefined);
   return Response.json({ assetId: asset.id, version: await storedBlockVersion(user.id, block.id) }, { status: 201 });
+}
+
+/** Has anyone paid (or got a payment on its way) for this block since `at`? */
+async function soldSince(blockId: string, at: Date): Promise<boolean> {
+  const [r] = await db.select({ id: paymentRequests.id }).from(paymentRequests)
+    .where(and(eq(paymentRequests.blockId, blockId), inArray(paymentRequests.status, ["paid", "held", "waiting", "open"]), gte(paymentRequests.createdAt, at))).limit(1);
+  return Boolean(r);
 }

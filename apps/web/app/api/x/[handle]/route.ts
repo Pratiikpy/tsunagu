@@ -17,7 +17,7 @@ const APP_QUOTE_TTL_MS = 10 * 60_000;
 
 /** The asking client, as a hash of its address (the address itself is not stored). */
 function requesterKey(request: Request): string {
-  const address = clientAddressFrom(request.headers.get("x-forwarded-for"), request.headers.get("x-real-ip"), process.env.TRUST_PROXY_HEADERS);
+  const address = clientAddressFrom(request.headers.get("x-forwarded-for"), process.env.TRUST_PROXY_HEADERS);
   return createHash("sha256").update(`tsunagu-app-quote:${address}`).digest("hex").slice(0, 32);
 }
 

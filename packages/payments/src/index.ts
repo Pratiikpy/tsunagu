@@ -40,6 +40,9 @@ export const AWAY_PAYER_READ_MS = 15 * 60_000;
 const RECENT_MS = 24 * 60 * 60_000;
 const OPEN_STATES: PaymentRequestState[] = ["open", "waiting", "held"];
 
+/** How stale an order a screen reads often may be before the hub is read again (audit 05, P2-11). */
+export const VIEW_RECONCILE_MS = 15_000;
+
 /** How many requests the reconciler reads from the hub at once. */
 const RECONCILE_CONCURRENCY = 4;
 
@@ -141,6 +144,9 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
       .where(and(eq(pockets.userId, userId), eq(pockets.status, "active"), eq(pockets.role, role),
         sql`(${pockets.lastSeenAt} IS NULL OR ${pockets.lastSeenAt} < now() - interval '10 seconds' OR ${pockets.tenantEvictedAt} IS NOT NULL)`));
   }
+
+  /** When each campaign was last reconciled from the hub here (this process only). */
+  const campaignReads = new Map<string, number>();
 
   /** When each away payer's side of each payment was last read here (this process only), by "pocket:request". */
   const awayPayerReads = new Map<string, number>();
@@ -416,9 +422,16 @@ export function createPayments(deps: { db: Db; gateway: Gateway; tokens: TokenCi
    * Group order (LLD §5.2): reconcile every participant's payment from the hub, mirror each into
    * the participant row, then move the campaign by the facts. Returns the new state.
    */
-  async function reconcileCampaign(campaignId: string, now = Date.now()): Promise<CampaignState | null> {
+  async function reconcileCampaign(campaignId: string, now = Date.now(), opts: { maxAgeMs?: number } = {}): Promise<CampaignState | null> {
     const [c] = await db.select().from(campaigns).where(eq(campaigns.id, campaignId));
     if (!c) return null;
+    // A screen that reads the order often (a dashboard, a poll) skips the hub reads when this process
+    // reconciled it that recently (audit 05, P2-11). Money decisions (confirm, close, settle) pass no
+    // maxAgeMs, so they always read the hub.
+    const last = campaignReads.get(campaignId);
+    if (opts.maxAgeMs !== undefined && last !== undefined && Date.now() - last < opts.maxAgeMs) return c.status;
+    campaignReads.set(campaignId, Date.now());
+    if (campaignReads.size > 10_000) for (const [id, at] of campaignReads) if (Date.now() - at > 10 * 60_000) campaignReads.delete(id);
     const rows = await db.select({ pid: campaignParticipants.id, pstatus: campaignParticipants.status, rid: paymentRequests.id, rstatus: paymentRequests.status, blamed: campaignParticipants.blame, gross: sql<string>`${paymentRequests.assetAmount} + ${paymentRequests.platformFee}` })
       .from(campaignParticipants).innerJoin(paymentRequests, eq(campaignParticipants.paymentRequestId, paymentRequests.id))
       .where(eq(campaignParticipants.campaignId, campaignId));

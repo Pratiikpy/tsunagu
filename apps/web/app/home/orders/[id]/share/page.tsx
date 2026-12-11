@@ -1,3 +1,4 @@
+import { VIEW_RECONCILE_MS } from "@tsunagu/payments";
 import { signInPath } from "@/lib/sign-in";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
@@ -16,7 +17,7 @@ export default async function ShareOrderPage({ params }: { params: Promise<{ id:
   const user = await currentUser();
   if (!user) redirect(await signInPath());
   const { id } = await params;
-  await payments.reconcileCampaign(id).catch(() => null);
+  await payments.reconcileCampaign(id, Date.now(), { maxAgeMs: VIEW_RECONCILE_MS }).catch(() => null);
   const view = await campaignView(id);
   if (!view || view.creatorId !== user.id || view.kind === "ask") notFound();
   return (

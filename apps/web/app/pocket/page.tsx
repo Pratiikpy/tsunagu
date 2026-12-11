@@ -16,5 +16,5 @@ export default async function PocketPage() {
   const held = await heldForFan(user.id);
   const heldTotals = totalsToStrings(sumByAsset(held.map((h) => ({ assetId: h.assetId, amount: BigInt(h.paid) }))));
   const [snapshot, activity] = await Promise.all([pocketSnapshot(user.id), recentActivity(user.id)]);
-  return <PocketScreen settings={pocketSettings} rpId={rp.id} hasChannel={snapshot.hasChannel} lastKnown={snapshot.lastKnown} activity={activity} held={{ count: held.length, totals: heldTotals }} />;
+  return <PocketScreen settings={pocketSettings} rpId={rp.id} hasChannel={snapshot.hasChannel} lastKnown={snapshot.lastKnown} activity={activity} held={{ count: held.length, totals: heldTotals }} fan={!user.handle} />;
 }

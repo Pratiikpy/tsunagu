@@ -17,3 +17,7 @@
 /* An amount button with the fan's money under it ("5 CKB" over "≈ $0.01"). */
 .amount .local-price { display: block; margin: 2px 0 0; font-size: 10.5px; line-height: 1.1; }
 .amount-grid .amount.stacked { min-height: 64px; }
+
+/* Activity rows: amount over its stamp, so the title keeps the width on a phone (fan audit F-11). */
+.activity li .act-col { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex: none; }
+.activity li .act-col .act-amount { white-space: nowrap; }

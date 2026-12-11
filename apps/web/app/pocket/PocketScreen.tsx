@@ -44,8 +44,10 @@ const STAMP: Record<ActivityRow["status"], string> = { paid: "Paid", held: "Held
 function signed(amount: string, asset: AssetId, status: ActivityRow["status"]): string {
   const n = BigInt(amount);
   const abs = n < 0n ? -n : n;
-  if (status === "failed" || status === "refunded") return formatAmount(abs, asset);
-  return n >= 0n ? `+${formatAmount(n, asset)}` : formatAmount(-n, asset);
+  // At everyday precision in the list ("6.06 CKB"); the receipt keeps the exact amount (fan audit F-11).
+  const shown = formatBalance(abs, asset);
+  if (status === "failed" || status === "refunded") return shown;
+  return n >= 0n ? `+${shown}` : shown;
 }
 
 type Props = {
@@ -54,13 +56,15 @@ type Props = {
   hasChannel: boolean | null;
   /** What the pocket last held, from the hub's records, shown before it is opened (null: unknown). */
   lastKnown: LastKnown | null;
+  /** A fan (no page, ADR-170): the pocket is for paying, so the receiving rows step back. */
+  fan?: boolean;
 };
 
 const RUSD_ICON = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15 9.2c-.6-1-1.7-1.5-3-1.5-1.7 0-3 .9-3 2.2 0 3 6 1.6 6 4.4 0 1.3-1.3 2.2-3 2.2-1.4 0-2.5-.6-3.1-1.6M12 6v1.7M12 16.5V18"/></svg>';
 const BOLT_ICON = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.4" stroke-linejoin="round"><path d="M13 2.5 5 13.5h6l-1 8 8-11h-6z"/></svg>';
 
 /** The pocket (design board F_Pocket): balance, take out, and recent activity. */
-export function PocketScreen({ settings, rpId, activity, held, hasChannel, lastKnown }: Props) {
+export function PocketScreen({ settings, rpId, activity, held, hasChannel, lastKnown, fan = false }: Props) {
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>("locked");
   const [recovering, setRecovering] = useState(false);
@@ -257,7 +261,7 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel, lastK
               <Link href="/pocket/out" className="pocket-action press"><Svg svg={POCKET[4]} />Take money out</Link>
             </div>
             <div className="pocket-status">
-              <span className="pill ok">Open to receive</span>
+              <span className="pill ok">{fan ? "Ready to pay" : "Open to receive"}</span>
               <BackupStatus refreshKey={balance.spendable.toString()} />
             </div>
             {rusd && pocketRef.current && (
@@ -269,7 +273,7 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel, lastK
                   onChanged={() => { if (pocketRef.current) void refresh(pocketRef.current); router.refresh(); }} />
               </PocketExtra>
             )}
-            {wbtc && pocketRef.current && (
+            {wbtc && pocketRef.current && (!fan || (wbtcHeld && !wbtcHeld.closed)) && (
               <PocketExtra id="lightning" title="Take Bitcoin payments" line={extraLine(wbtcHeld, "wbtc", "Fans pay from any Lightning wallet")}
                 icon={<Svg svg={BOLT_ICON} />} tint="var(--yuzu-light)" holding={Boolean(wbtcHeld && !wbtcHeld.closed)}>
                 <BitcoinPanel pocket={pocketRef.current} settings={settings} balances={balances}
@@ -393,8 +397,10 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel, lastK
                     {a.receipt ? <Link href={`/r/${a.receipt}`} className="row-title">{a.title}</Link> : <span className="row-title">{a.title}</span>}
                     <span className="sub">{a.detail} · <LocalTime iso={new Date(a.at).toISOString()} style="date" /></span>
                   </span>
-                  <span className="display act-amount">{signed(a.amount, a.asset, a.status)}</span>
-                  <span className={`stamp ${a.status}`}>{STAMP[a.status]}</span>
+                  <span className="act-col">
+                    <span className="display act-amount">{signed(a.amount, a.asset, a.status)}</span>
+                    <span className={`stamp ${a.status}`}>{STAMP[a.status]}</span>
+                  </span>
                 </li>
               ))}
             </ul>

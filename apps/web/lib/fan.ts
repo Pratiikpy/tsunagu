@@ -1,7 +1,7 @@
 import "server-only";
 import { and, desc, eq, inArray, max } from "drizzle-orm";
 import { assetOf, type AssetId } from "@tsunagu/core";
-import { blocks, paymentRequests, users } from "@tsunagu/db";
+import { asks, blocks, campaignParticipants, invoices, paymentRequests, shopOrders, users } from "@tsunagu/db";
 import { activePocket } from "./payments";
 import { db } from "./server";
 
@@ -49,4 +49,26 @@ const PURPOSE_WORD: Record<string, string> = { tip: "A treat", shop: "A shop ord
  */
 export async function hasPocket(userId: string): Promise<boolean> {
   return Boolean((await activePocket(userId))?.tokenCiphertext);
+}
+
+/** Where the thing a payment bought lives now, for its payer: an order to follow, a file to open, an answer to read (F-10). */
+export interface LiveItem { href: string; label: string }
+
+export async function liveItemFor(req: { id: string; purpose: string; blockId: string | null }, payeeHandle: string): Promise<LiveItem | null> {
+  const page = `/${payeeHandle}`;
+  if (req.purpose === "shop_item") {
+    const [o] = await db.select({ id: shopOrders.id }).from(shopOrders).where(eq(shopOrders.paymentRequestId, req.id));
+    return o ? { href: `/shop-orders/${o.id}`, label: "Follow your order" } : null;
+  }
+  if (req.purpose === "unlock" && req.blockId) return { href: `${page}/unlock?b=${req.blockId}`, label: "Open what you unlocked" };
+  if (req.purpose === "membership" && req.blockId) return { href: `${page}/club?b=${req.blockId}`, label: "See your club" };
+  if (req.purpose === "metered" && req.blockId) return { href: `${page}/listen?b=${req.blockId}`, label: "Keep listening" };
+  if (req.purpose === "invoice") {
+    const [i] = await db.select({ slug: invoices.slug }).from(invoices).where(eq(invoices.paymentRequestId, req.id));
+    return i ? { href: `/bill/${i.slug}`, label: "See the bill" } : null;
+  }
+  const [a] = await db.select({ id: asks.id }).from(asks).where(eq(asks.paymentRequestId, req.id));
+  if (a) return { href: `/asks/${a.id}`, label: "See your question" };
+  const [c] = await db.select({ id: campaignParticipants.campaignId }).from(campaignParticipants).where(eq(campaignParticipants.paymentRequestId, req.id));
+  return c ? { href: `${page}/order/${c.id}`, label: "See the order" } : null;
 }

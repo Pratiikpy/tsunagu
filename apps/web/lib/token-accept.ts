@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import { pockets } from "@tsunagu/db";
 import { pocketFundingRefusal } from "@tsunagu/core";
-import { contributionAllowed, recordContribution } from "./hub-contribution";
+import { reserveContribution, settleContribution } from "./hub-contribution";
 import { db, gateway, log, pocketSettings, type ChainScript } from "./server";
 
 /**
@@ -166,10 +166,12 @@ export async function acceptTokenOpening(userId: string, role: "main" | "helper"
           log.error("token_opening_refused", { reason: `pocket already has a live ${TOKEN_NAME[token]} channel`, temporaryChannelId: opening.channel_id, others: others.map((c) => ({ id: c.channel_id, state: c.state.state_name })) });
           return false;
         }
-        const given = contribution > 0n && (await contributionAllowed(tx, userId, token)) ? contribution : 0n;
+        // The shared contribution cap is decided in its own short transaction, so its lock is never
+        // held across the hub calls (audit 06 follow-up, N11); this pocket's own lock still is.
+        const given = await reserveContribution({ userId, role, asset: token, temporaryChannelId: opening.channel_id, wanted: contribution });
         if (contribution > 0n && given === 0n) log.error("token_contribution_capped", { token, userId, temporaryChannelId: opening.channel_id });
         const put = await acceptWithContribution(opening.channel_id, given);
-        await recordContribution(tx, { userId, role, asset: token, temporaryChannelId: opening.channel_id, amount: put });
+        await settleContribution(opening.channel_id, given, put);
         return true;
       });
       return accepted ? opening.channel_id : null;

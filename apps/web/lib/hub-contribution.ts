@@ -40,3 +40,25 @@ export async function recordContribution(tx: Tx, c: { userId: string; role: "mai
   const [p] = await tx.select({ id: pockets.id }).from(pockets).where(and(eq(pockets.userId, c.userId), eq(pockets.role, c.role), eq(pockets.status, "active")));
   await tx.insert(hubContributions).values({ userId: c.userId, pocketId: p?.id ?? null, token: c.asset, temporaryChannelId: c.temporaryChannelId, amount: c.amount }).onConflictDoNothing();
 }
+
+/**
+ * Decide and reserve the hub's contribution to one opening in a short transaction of its own, so the
+ * lock every contribution shares is never held while the hub is called (audit 06 follow-up, N11).
+ * Returns what may be put in (0 when a cap is reached); the reservation is the recorded row, which
+ * settleContribution corrects if the hub ends up putting in less.
+ */
+export async function reserveContribution(c: { userId: string; role: "main" | "helper"; asset: ContributionAsset; temporaryChannelId: string; wanted: bigint }): Promise<bigint> {
+  if (c.wanted <= 0n) return 0n;
+  return db.transaction(async (tx) => {
+    const given = (await contributionAllowed(tx, c.userId, c.asset)) ? c.wanted : 0n;
+    await recordContribution(tx, { userId: c.userId, role: c.role, asset: c.asset, temporaryChannelId: c.temporaryChannelId, amount: given });
+    return given;
+  });
+}
+
+/** What the hub really put into an opening reserved with reserveContribution: nothing removes the reservation. */
+export async function settleContribution(temporaryChannelId: string, reserved: bigint, put: bigint): Promise<void> {
+  if (put === reserved) return;
+  if (put <= 0n) await db.delete(hubContributions).where(eq(hubContributions.temporaryChannelId, temporaryChannelId));
+  else await db.update(hubContributions).set({ amount: put }).where(eq(hubContributions.temporaryChannelId, temporaryChannelId));
+}

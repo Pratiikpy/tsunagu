@@ -250,6 +250,12 @@ async function reserveProxy<T>(cfg: ServerConfig, record: (proxy: string) => Pro
 
 // ---- Clusters ----
 
+/** New creator clusters the issuer makes per day (KEEPSAKE_CLUSTERS_PER_DAY, 20 unless set; audit 06, L7). */
+export function keepsakeClustersPerDay(): number {
+  const raw = process.env.KEEPSAKE_CLUSTERS_PER_DAY?.trim();
+  return raw && /^\d+$/.test(raw) ? Number(raw) : 20;
+}
+
 /** The creator's cluster, made by the issuer when she first needs one. Null while it is on its way. */
 async function ensureCluster(cfg: ServerConfig, creatorUserId: string): Promise<string | null> {
   const [row] = await db.select().from(keepsakeClusters).where(eq(keepsakeClusters.userId, creatorUserId));
@@ -268,6 +274,16 @@ async function ensureCluster(cfg: ServerConfig, creatorUserId: string): Promise<
   await withIssuerLock(async () => {
     const [again] = await db.select().from(keepsakeClusters).where(eq(keepsakeClusters.userId, creatorUserId));
     if (again && again.status !== "failed" && again.network === cfg.chain.network) return;
+    // Each new cluster locks the issuer's CKB for good, so new ones are capped per day (audit 06, L7):
+    // throwaway creators can't drain the issuer. Counted under the issuer lock, so no burst slips past.
+    if (cfg.chain.network !== "dev") {
+      const [made] = await db.select({ n: sql<number>`count(*)::int` }).from(keepsakeClusters)
+        .where(and(eq(keepsakeClusters.network, cfg.chain.network), sql`${keepsakeClusters.status} <> 'failed'`, gt(keepsakeClusters.updatedAt, new Date(Date.now() - 86_400_000))));
+      if ((made?.n ?? 0) >= keepsakeClustersPerDay()) {
+        log.error("keepsake_cluster_capped", { creatorUserId, perDay: keepsakeClustersPerDay() });
+        throw new KeepsakeError(429, "Tsunagu has started as many creators' keepsake collections as it can today. Try again tomorrow; your receipt stays yours.");
+      }
+    }
     await fundIssuer(cfg, 500n * 100_000_000n);
     const issuer = issuerOf(cfg);
     const { tx, id } = await spore.createSporeCluster({

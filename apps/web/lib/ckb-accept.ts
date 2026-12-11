@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, ne } from "drizzle-orm";
 import { blocks, pockets } from "@tsunagu/db";
 import { hubCkbContribution, hubLiquidityLimits, type PocketUse } from "@tsunagu/core";
-import { contributionAllowed, recordContribution } from "./hub-contribution";
+import { reserveContribution, settleContribution } from "./hub-contribution";
 import { db, gateway, log } from "./server";
 
 /**
@@ -56,21 +56,20 @@ export async function acceptCkbOpening(userId: string, role: "main" | "helper", 
     const opening = findCkbOpening(channels, tenantPubkey, amount);
     if (opening) {
       // The hub's own CKB is capped per account and per day like its tokens (audit 06 M3, ADR-121):
-      // past the cap the pocket still opens, so it can pay, with nothing of the hub's in it.
-      await db.transaction(async (tx) => {
-        const given = contribution > 0n && (await contributionAllowed(tx, userId, "ckb")) ? contribution : 0n;
-        if (contribution > 0n && given === 0n) log.error("ckb_contribution_capped", { use, userId, temporaryChannelId: opening.channel_id });
-        let put = given;
-        try {
-          await gateway.acceptChannel(opening.channel_id, given);
-        } catch (e) {
-          // The hub's wallet couldn't cover it: open the pocket anyway, so it can pay, and say so.
-          log.error("ckb_opening_contribution_failed", { use, contribution: given.toString(), error: String(e) });
-          await gateway.acceptChannel(opening.channel_id, 0n);
-          put = 0n;
-        }
-        await recordContribution(tx, { userId, role, asset: "ckb", temporaryChannelId: opening.channel_id, amount: put });
-      });
+      // past the cap the pocket still opens, so it can pay, with nothing of the hub's in it. The cap
+      // is decided and reserved first, and the hub called after, with no lock held (follow-up N11).
+      const given = await reserveContribution({ userId, role, asset: "ckb", temporaryChannelId: opening.channel_id, wanted: contribution });
+      if (contribution > 0n && given === 0n) log.error("ckb_contribution_capped", { use, userId, temporaryChannelId: opening.channel_id });
+      let put = given;
+      try {
+        await gateway.acceptChannel(opening.channel_id, given);
+      } catch (e) {
+        // The hub's wallet couldn't cover it: open the pocket anyway, so it can pay, and say so.
+        log.error("ckb_opening_contribution_failed", { use, contribution: given.toString(), error: String(e) });
+        await gateway.acceptChannel(opening.channel_id, 0n);
+        put = 0n;
+      }
+      await settleContribution(opening.channel_id, given, put);
       return opening.channel_id;
     }
     await new Promise((res) => setTimeout(res, POLL_MS));

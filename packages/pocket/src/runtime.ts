@@ -1364,10 +1364,12 @@ export class Pocket {
       if (state !== "Closed" && state !== "ShuttingDown" && this.api.hubChannelState) {
         state = (await this.api.hubChannelState(h.channelId).catch(() => null)) ?? state;
       }
-      if (state !== "Closed" && state !== "ShuttingDown") continue;
+      // The chain is the last word: a pocket's own view of a channel the hub force-closed while its
+      // runtime slept can still read ChannelReady (QA, 9 Dec), but its funding cell is spent.
+      const closingTx = c?.channel_outpoint ? await closingTransaction(ckb, c.channel_outpoint).catch(() => null) : null;
+      if (state !== "Closed" && state !== "ShuttingDown" && !closingTx) continue;
       const destination = await this.exitOf(h.channelId, h.asset);
       if (!destination) continue;
-      const closingTx = c?.channel_outpoint ? await closingTransaction(ckb, c.channel_outpoint).catch(() => null) : null;
       const settlement = closingTx ? await settlementOf(ckb, closingTx, destination, h.asset?.typeScript ?? null).catch(() => null) : null;
       const takenOut = !!(await this.meta.get(utf8(`taken_out:${h.channelId}`)));
       const waitEndsAt = closingTx && settlement && !settlement.complete

@@ -31,13 +31,22 @@ describe.skipIf(!LIVE)("a live pocket force-closed by the hub (live)", () => {
 
   test("its serving loop signs the settlement and the money arrives at its shutdown script", async () => {
     const wasm = await loadWasm();
-    const api = memoryApi();
-    const { signer, meta } = await freshStores("force-close");
-    installHost(api, signer);
-    const pocket = await Pocket.create(wasm, api, meta, { lspNodeId: env.LSP_NODE_ID as string, platformFeeBasisPoints: 100, chain: "dev", kitKey: await kitKey() });
-    const exit = walletLock(`force-close-${pocket.tenantId}`);
-    await pocket.openChannel({ fundingShannons: MIN_POCKET_FUNDING_SHANNONS, shutdownScript: exit, fundingLockScript: await fixtureLock(), sign: fixtureSign });
-    expect(await pocket.settle(async () => (await pocket.channel())?.state?.state_name === "ChannelReady", 240_000)).toBe(true);
+    // The hub can abort a funding after the wallet signed (ADR-27, "peer-added input has the local
+    // funding source lock args"); nothing is spent then, and the app tries a fresh opening, as here.
+    let pocket: Pocket | null = null;
+    let exit = walletLock("unset");
+    for (let attempt = 1; attempt <= 3 && !pocket; attempt++) {
+      const api = memoryApi();
+      const { signer, meta } = await freshStores(`force-close-${attempt}`);
+      installHost(api, signer);
+      const candidate = await Pocket.create(wasm, api, meta, { lspNodeId: env.LSP_NODE_ID as string, platformFeeBasisPoints: 100, chain: "dev", kitKey: await kitKey() });
+      exit = walletLock(`force-close-${candidate.tenantId}`);
+      await candidate.openChannel({ fundingShannons: MIN_POCKET_FUNDING_SHANNONS, shutdownScript: exit, fundingLockScript: await fixtureLock(), sign: fixtureSign });
+      const ready = await candidate.settle(async () => ["ChannelReady", "Closed"].includes((await candidate.channel())?.state?.state_name ?? ""), 240_000);
+      if (ready && (await candidate.channel())?.state?.state_name === "ChannelReady") pocket = candidate;
+      else console.log(`opening attempt ${attempt} did not become ready (${(await candidate.channel())?.state?.state_name}); trying a fresh one`);
+    }
+    if (!pocket) throw new Error("no pocket opening became ready in three attempts");
     const channelId = pocket.channelId as string;
     const spendable = (await pocket.balance())?.spendable ?? 0n;
     const before = await plainCapacity(exit);

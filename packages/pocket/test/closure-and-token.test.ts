@@ -49,6 +49,7 @@ interface World {
   registrations: unknown[];
   hubCalls: string[];
   invoices: unknown[];
+  staleView?: boolean;
 }
 
 function setup(w: World) {
@@ -101,7 +102,7 @@ function setup(w: World) {
     async tenant(method, params, token) {
       w.hubCalls.push(method);
       if (token !== w.token || w.clock >= w.tokenExpiresAt) throw new TenantTokenExpired();
-      if (method === "list_channels") return { channels: [{ channel_id: CH, channel_outpoint: outpoint, local_balance: "0x0", offered_tlc_balance: "0x0", received_tlc_balance: "0x0", state: { state_name: "Closed" } }] };
+      if (method === "list_channels") return { channels: [{ channel_id: CH, channel_outpoint: outpoint, local_balance: "0x0", offered_tlc_balance: "0x0", received_tlc_balance: "0x0", state: { state_name: w.staleView ? "ChannelReady" : "Closed" } }] };
       if (method === "get_watchtower_signing_status") return { status: w.watchtowerAsks ? { type: "ExternalFundingRequired", request_id: "0x01", content: {}, expires_at_ms: "0x1" } : { type: "NoSignatureRequired" } };
       if (method === "submit_watchtower_signature") { w.submitted.push(params[0]); return null; }
       if (method === "get_payment") return { status: "Success" };
@@ -167,6 +168,15 @@ describe("a live pocket brings its money home after the hub force-closes its cha
     w.committed.settlement = true;
     const done = (await pocket.closures())[0];
     expect(done).toMatchObject({ stage: "returned", arrived: 100_000_000_000n, proofTxs: [SETTLE_TX], destination: EXIT });
+  });
+
+  test("a pocket whose own view still reads open finds the close on chain", async () => {
+    const w = newWorld();
+    w.staleView = true;
+    const pocket = await openPocket(w);
+    expect(await pocket.closures()).toEqual([]);
+    w.committed.commitment = true;
+    expect((await pocket.closures()).map((c) => c.stage)).toEqual(["waiting"]);
   });
 
   test("the stage never claims money arrived before the chain shows it", () => {

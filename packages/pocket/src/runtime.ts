@@ -607,7 +607,17 @@ export class Pocket {
       for (const id of unknown) if (listed === null || listed.has(id)) this.knownChannels.add(id);
     }
     let sent = false;
-    for (const id of ids) if (this.knownChannels.has(id)) sent = (await this.pumpOnce(id)) || sent;
+    for (const id of ids) {
+      if (!this.knownChannels.has(id)) continue;
+      try {
+        sent = (await this.pumpOnce(id)) || sent;
+      } catch (e) {
+        // An opening the hub aborted (ADR-27) leaves its list for good: stop asking about it, so a
+        // retried opening doesn't trail a "channel not found" refusal every round.
+        if (/channel .* not found/i.test(String(e))) { this.knownChannels.delete(id); continue; }
+        throw e;
+      }
+    }
     return sent;
   }
 
@@ -1360,13 +1370,12 @@ export class Pocket {
     const out: ChannelClosure[] = [];
     for (const h of history) {
       const c = listed.find((x) => x.channel_id === h.channelId) as (HubChannel & { channel_outpoint?: string | null; shutdown_transaction_hash?: string | null }) | undefined;
-      let state = c?.state?.state_name ?? null;
-      if (state !== "Closed" && state !== "ShuttingDown" && this.api.hubChannelState) {
-        state = (await this.api.hubChannelState(h.channelId).catch(() => null)) ?? state;
-      }
+      // An opening that never reached the chain (aborted, ADR-27) holds no money to bring home.
+      if (!c?.channel_outpoint) continue;
+      const state = c.state?.state_name ?? null;
       // The chain is the last word: a pocket's own view of a channel the hub force-closed while its
       // runtime slept can still read ChannelReady (QA, 9 Dec), but its funding cell is spent.
-      const closingTx = c?.channel_outpoint ? await closingTransaction(ckb, c.channel_outpoint).catch(() => null) : null;
+      const closingTx = await closingTransaction(ckb, c.channel_outpoint).catch(() => null);
       if (state !== "Closed" && state !== "ShuttingDown" && !closingTx) continue;
       const destination = await this.exitOf(h.channelId, h.asset);
       if (!destination) continue;

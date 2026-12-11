@@ -25,7 +25,7 @@ export default async function NotificationsPage() {
     <div className="phone">
       <SettingsHeader title="Notifications" jp="おしらせ" back="/home/settings" art="/art/c_notifications-1.svg" overlay />
       <main className="pocket-body" style={{ borderTop: 0, gap: 12 }}>
-        <p className="lead" style={{ margin: 0 }}>Waiting money needs you. A treat, sale or club month sent while your app is closed waits {INSTANT_WAIT_WORDS}, then goes back to the sender; Money shows the exact time for each. Keep these on, or <Link href="/helper">set up a helper</Link> on a computer you leave on: it takes {HELPER_RECEIVES} for you.</p>
+        <p className="lead" style={{ margin: 0 }}>Waiting money needs you. A treat, sale or club month sent while your app is closed waits {INSTANT_WAIT_WORDS}, then is released back to the sender; Money shows the exact time for each. Keep these on, or <Link href="/helper">set up a helper</Link> on a computer you leave on: it takes {HELPER_RECEIVES} for you.</p>
         <NotifyCard />
         <NotifyPrefsForm off={[...prefs.off]} quietHours={prefs.quietHours} timeZone={savedTimeZone(me?.prefs)} />
       </main>

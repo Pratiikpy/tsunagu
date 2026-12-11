@@ -88,7 +88,7 @@ export function usePriceUnit(initial: LocalPricing | null | undefined, wording: 
       const s = parse(text);
       if (s === null || !viewerPerUnit || !viewer) return null;
       const money = formatLocalMoney((Number(s) / 10 ** ASSET_INFO[asset].decimals) * viewerPerUnit, viewer);
-      return `≈ ${money} today; the ${sym} price is fixed and its value moves`;
+      return `≈ ${money} today`;
     }
     const s = parse(text);
     if (s === null) return null;

@@ -8,7 +8,7 @@ import type { Pocket } from "@tsunagu/pocket";
 import Link from "next/link";
 import { INSTANT_WAIT_WORDS } from "@/lib/away-copy";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { friendlyError, getPocket, openFunded, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { friendlyError, getPocket, openFunded, rememberKitKey, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { PersonError } from "@/lib/person-error";
 import { recoveryStatus } from "@/lib/recovery-client";
 import { useWalletFunding, WalletPanel } from "../../_ui/WalletFunding";
@@ -168,6 +168,8 @@ export function GuidedStart({ initial, settings, rpId, next, lightningHref }: Pr
       if (fromWallet && !funding.wallet) throw new PersonError("Connect your wallet first. It fills your pocket.");
       setStatus("Unlocking your backup with your key…");
       const kitKey = await unlockKitKey(rpId);
+      // A fresh passkey check: the pocket screen right after this opens without asking again (ADR-159).
+      rememberKitKey(kitKey);
       setStatus("Opening your pocket…");
       // This account already has a pocket on another phone (or a recovery is running): that screen handles it.
       if (!(await getPocket(settings, kitKey, false))) {
@@ -394,7 +396,7 @@ function PocketStep({ view, balance, busy, amount, setAmount, funding, settings,
       </section>
       <section className="card" data-testid="guide-away-note">
         <span className="label">While Tsunagu is closed</span>
-        <p className="sub" style={{ margin: 0 }}>Your pocket lives on this phone, so it takes money while Tsunagu is open. A treat, sale or club month paid while it&apos;s closed waits {INSTANT_WAIT_WORDS} for you, then goes back to the fan. Turn on notifications, or set up a helper on a computer later to take them for you.</p>
+        <p className="sub" style={{ margin: 0 }}>Your pocket lives on this phone, so it takes money while Tsunagu is open. A treat, sale or club month paid while it&apos;s closed waits {INSTANT_WAIT_WORDS} for you (Money shows the exact time), then is released back to the fan. Turn on notifications, or set up a helper on a computer later to take them for you.</p>
       </section>
       {fromWallet && (funding.approval || !funding.wallet) && <WalletPanel funding={funding} settings={settings} amount={amount} />}
       {!funding.approval && (

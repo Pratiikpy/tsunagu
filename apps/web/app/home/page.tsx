@@ -212,7 +212,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         {deskBlocks.some((b) => b.type === "tip") && <OverlayLink handle={user.handle} />}
         <div className="note-row" style={{ background: "var(--fuji-light)", alignItems: "flex-start" }}>
           <Svg svg={HOME[8]} />
-          <p data-testid="away-note">A treat, sale or club month paid while Tsunagu is closed waits {INSTANT_WAIT_WORDS} for you to open it, then goes back to the fan. Turn on notifications, or <Link href="/helper">set up a helper</Link> to take them while you&apos;re away.</p>
+          <p data-testid="away-note">A treat, sale or club month paid while Tsunagu is closed waits {INSTANT_WAIT_WORDS} for you to open it (Money shows the exact time), then is released back to the fan. Turn on notifications, or <Link href="/helper">set up a helper</Link> to take them while you&apos;re away.</p>
         </div>
         <div className="home-foot"><SignOut /></div>
       </main>

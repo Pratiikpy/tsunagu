@@ -5,5 +5,10 @@
  */
 export const HELPER_RECEIVES = "treats, shop sales, club months, unlocks, chapters, paid bills and app requests";
 export const HOLDS_STAY_ON_PHONE = "Group orders, goals and paid questions still wait for your phone: only its key can hold them.";
-/** How long an instant payment can wait for her today: its invoice's payable hour (lib/charge.ts DEFAULT_CHARGE_TTL_MS). */
-export const INSTANT_WAIT_WORDS = "about an hour";
+/**
+ * How long a payment waits for her while Tsunagu is closed, as measured on the dev hub (11 Dec): a
+ * sale wakes her pocket's hosted runtime (ADR-157), the hub hands the payment to it, and it then
+ * waits until the payer's own lock time runs out, a day or more (1 day 18 h for a treat), not the
+ * hour its invoice was payable for. Each payment's exact time is the hub's, shown on Money.
+ */
+export const INSTANT_WAIT_WORDS = "a day or more";

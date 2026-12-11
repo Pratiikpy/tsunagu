@@ -110,11 +110,10 @@ export function PayBill({ view, signedIn, isIssuer, isPayer, settings, rpId, lig
           // A client who has never heard of Tsunagu: the ways to pay, before any button (creator audit P1-7).
           <section className="card bill-how" aria-labelledby="bill-how-title" data-testid="bill-how">
             <h2 id="bill-how-title" className="label" style={{ margin: 0 }}>How to pay this bill</h2>
-            <ol className="bill-how-list">
+            <ul className="bill-how-list">
               {lightning && <li><strong>From a Bitcoin Lightning wallet.</strong> Any wallet that pays Lightning invoices; no sign-up, no account here. The amount is shown before you pay.</li>}
               <li><strong>From a Tsunagu pocket.</strong> Make one with your face, fingerprint or screen lock (no password), add {view.assetId === "rusd" ? "RUSD" : "CKB"}, and pay. It takes a few minutes, and you come straight back here.</li>
-            </ol>
-            <p className="sub" style={{ margin: 0 }}>Either way the bill turns Paid for both of you, with a receipt anyone can check.</p>
+            </ul>
           </section>
         )}
         {payable && !paidHere && !withLightning && (isIssuer ? <p className="hint">This is your own invoice.</p>

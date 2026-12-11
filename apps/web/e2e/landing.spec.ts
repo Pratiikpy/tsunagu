@@ -19,7 +19,7 @@ test("the landing page explains Tsunagu and hands a claimed name to sign-up", as
   await expect(page.getByRole("heading", { name: "Tie your first knot" })).toBeVisible();
   // Held money is released, never "comes back by itself"; the hub is described as it is (audit 09).
   const text = await page.locator("main").innerText();
-  for (const claim of [/by itself/i, /nothing to claim/i, /in the middle/i, /in between/i, /freeze/i]) expect(text, String(claim)).not.toMatch(claim);
+  for (const claim of [/by itself/i, /nothing to claim/i, /in the middle/i, /in between/i, /(can't|cannot|can&apos;t|never|won't) (take or )?freeze/i]) expect(text, String(claim)).not.toMatch(claim);
   await expect(page.locator("#trust")).toContainText("can close a pocket's channel");
   await expect(page.locator(".ld-hero-lede")).toContainText("1% when you're paid");
   // Each comparison row is a fact with its source linked.

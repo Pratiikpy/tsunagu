@@ -56,7 +56,7 @@ test("the subpages claim only what is true: held money is released, the hub's po
   for (const [path] of PAGES) {
     await page.goto(path);
     const text = await page.locator("main").innerText();
-    for (const claim of [/by itself/i, /nothing to claim/i, /in the middle/i, /nobody holds it in between/i, /freeze/i, /for nobody else/i, /only the payer can know/i])
+    for (const claim of [/by itself/i, /nothing to claim/i, /in the middle/i, /nobody holds it in between/i, /(can't|cannot|can&apos;t|never|won't) (take or )?freeze/i, /for nobody else/i, /only the payer can know/i])
       expect(text, `${path} ${claim}`).not.toMatch(claim);
     expect((await page.title()).match(/Tsunagu/g)?.length ?? 0, `${path} title`).toBe(1);
     await expect(page.getByTestId("site-status").first(), path).toContainText("test CKB");

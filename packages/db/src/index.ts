@@ -3,12 +3,14 @@ import pg from "pg";
 import * as base from "./schema.js";
 import * as features from "./schema-features.js";
 import * as ops from "./schema-ops.js";
+import * as keepsakeTables from "./schema-keepsakes.js";
 
-const schema = { ...base, ...features, ...ops };
+const schema = { ...base, ...keepsakeTables, ...features, ...ops };
 
 export * from "./schema.js";
 export * from "./schema-features.js";
 export * from "./schema-ops.js";
+export * from "./schema-keepsakes.js";
 export { schema };
 
 /** Where a lost idle connection is reported when the caller names nowhere else: one JSON line. */

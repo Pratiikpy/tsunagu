@@ -11,9 +11,11 @@ describe("withSessionLock", () => {
     const a = connect(URL), b = connect(URL);
     const order: string[] = [];
     try {
+      let aHolds!: () => void;
+      const held = new Promise<void>((r) => { aHolds = r; });
       await Promise.all([
-        withSessionLock(a.pool, KEY, async () => { order.push("a-in"); await sleep(300); order.push("a-out"); }),
-        sleep(50).then(() => withSessionLock(b.pool, KEY, async () => { order.push("b-in"); order.push("b-out"); })),
+        withSessionLock(a.pool, KEY, async () => { order.push("a-in"); aHolds(); await sleep(300); order.push("a-out"); }),
+        held.then(() => withSessionLock(b.pool, KEY, async () => { order.push("b-in"); order.push("b-out"); })),
       ]);
       expect(order).toEqual(["a-in", "a-out", "b-in", "b-out"]);
     } finally {

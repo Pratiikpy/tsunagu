@@ -6,8 +6,8 @@ import { tileVar } from "../../_ui/SceneArt";
 import { formatAmount, formatCkb, GUIDE_READY_SHANNONS, type AssetId } from "@tsunagu/core";
 import { TakeOutBlocked, type Pocket, type PocketAsset } from "@tsunagu/pocket";
 import Link from "next/link";
-import { useState } from "react";
-import { getPocket, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
+import { useEffect, useState } from "react";
+import { getPocket, recentKitKey, rememberKitKey, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
 import { ICONS as OUT } from "../../_boards/F_PocketOutReady";
 import { Svg } from "../../_ui/Svg";
 import { friendlyError } from "@/lib/person-error";
@@ -49,10 +49,21 @@ export function TakeOut({ settings, rpId, role = "main", lastKnown = null, incom
   const [view, setView] = useState<View>({ kind: "locked" });
   const [pocket, setPocket] = useState<Pocket | null>(null);
 
-  async function handleCheck() {
+  // Coming from her open pocket a moment ago: read it straight away instead of asking again.
+  const [fromMemory, setFromMemory] = useState(false);
+  useEffect(() => {
+    if (role === "main" && recentKitKey()) void handleCheck(true);
+    // Once, on arrival: handleCheck reads the latest state itself.
+  }, []);
+
+  async function handleCheck(reuse = false) {
     try {
       setView({ kind: "working", step: "Unlocking your pocket…" });
-      const p = await getPocket(settings, await unlockKitKey(rpId), false, role);
+      const remembered = reuse ? recentKitKey() : null;
+      setFromMemory(Boolean(remembered));
+      const key = remembered ?? await unlockKitKey(rpId);
+      if (role === "main") rememberKitKey(key);
+      const p = await getPocket(settings, key, false, role);
       if (!p?.channelId) {
         setView({ kind: "error", message: "There is no open pocket to take money out of." });
         return;
@@ -86,6 +97,9 @@ export function TakeOut({ settings, rpId, role = "main", lastKnown = null, incom
     if (!pocket || view.kind !== "ready") return;
     const { amount, tokens } = view;
     try {
+      // Closing the pocket always asks the passkey itself, even when the screen was read with the
+      // key remembered from her pocket a moment ago.
+      if (fromMemory) { setView({ kind: "working", step: "Confirm with your passkey…" }); await unlockKitKey(rpId); }
       let reserveBack: bigint | null = null;
       if (tokens.length) {
         // Tokens first, while the CKB pocket is still there to fall back on, then their fee reserve.
@@ -182,11 +196,11 @@ export function TakeOut({ settings, rpId, role = "main", lastKnown = null, incom
         {view.kind === "error" && <div className="alert" role="alert">{view.message}</div>}
         <div style={{ flexGrow: 1 }} />
         {view.kind === "locked" || view.kind === "error" ? (
-          <button type="button" className="btn" onClick={handleCheck}>Check my pocket</button>
+          <button type="button" className="btn" onClick={() => void handleCheck()}>Check my pocket</button>
         ) : view.kind === "ready" ? (
           <button type="button" className="btn long" onClick={handleTakeOut}><Svg svg={OUT[8]} />Take out {what(view.amount, view.tokens)} and close my pocket</button>
         ) : view.kind === "blocked" ? (
-          <button type="button" className="btn second" onClick={handleCheck}>Check again</button>
+          <button type="button" className="btn second" onClick={() => void handleCheck()}>Check again</button>
         ) : view.kind === "done" ? (
           <Link href="/pocket" className="btn second">Back to my pocket</Link>
         ) : null}

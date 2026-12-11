@@ -5,7 +5,7 @@ import type { DisplayedBalance, Pocket, PocketBalances } from "@tsunagu/pocket";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { friendlyError, getPocket, openFunded, payRequest, rusdAsset, unlockKitKey, wbtcAsset, type PocketSettings } from "@/lib/pocket-client";
+import { friendlyError, getPocket, openFunded, payRequest, recentKitKey, rememberKitKey, rusdAsset, unlockKitKey, wbtcAsset, type PocketSettings } from "@/lib/pocket-client";
 import { tokenBalanceOf } from "@tsunagu/pocket";
 import type { LastKnown } from "@/lib/pocket-snapshot";
 import { PocketExtra } from "./PocketExtra";
@@ -68,6 +68,8 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel, lastK
   // A recovery of an older pocket still running: offer to continue it beside this one.
   const [oldPocketReturning, setOldPocketReturning] = useState(false);
   useEffect(() => { void recoveryStatus().then((st) => setOldPocketReturning(st.recovering)); }, []);
+  // Back from another of her pocket screens a moment ago: open straight away, no second passkey prompt (creator audit P2-13).
+  useEffect(() => { if (recentKitKey()) void handleOpen(false); }, []);
   const [step, setStep] = useState("");
   const [error, setError] = useState<string | null>(null);
   /** Why a background duty (a split share) did not go through; shown, never swallowed. */
@@ -153,7 +155,9 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel, lastK
     setPhase("working"); setError(null);
     try {
       setStep("Unlocking your backup with your key…");
-      const kitKey = await unlockKitKey(rpId);
+      // Reuse the key unlocked a moment ago on another of her pocket screens (never for opening a new one).
+      const kitKey = (!reopen && recentKitKey()) || await unlockKitKey(rpId);
+      rememberKitKey(kitKey);
       kitKeyRef.current = kitKey;
       setStep("Opening your pocket…");
       // No pocket on this device, but the account has one (or a recovery is under way): that pocket

@@ -131,6 +131,32 @@ export async function unlockKitKey(rpId: string): Promise<CryptoKey> {
   return kitKeyFromPrf(new Uint8Array(prf));
 }
 
+/**
+ * Moving between her own pocket screens (the pocket, Take money out) shouldn't ask for the passkey
+ * every time (creator audit P2-13). The backup key she unlocked is kept in this tab's memory for a
+ * few minutes and only those read-only screens reuse it; anything that spends or closes still asks
+ * the passkey itself. The key is non-extractable (kitKeyFromPrf), never stored, and dropped when the
+ * tab is hidden or left, or once the window passes.
+ */
+const RECENT_KIT_MS = 10 * 60_000;
+let recentKit: { key: CryptoKey; at: number } | null = null;
+let forgetOnHide = false;
+
+export function rememberKitKey(key: CryptoKey): void {
+  recentKit = { key, at: Date.now() };
+  if (!forgetOnHide && typeof window !== "undefined") {
+    forgetOnHide = true;
+    window.addEventListener("pagehide", () => { recentKit = null; });
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") recentKit = null; });
+  }
+}
+
+/** The key unlocked in this tab a moment ago, for a read-only pocket screen; null when there is none. */
+export function recentKitKey(): CryptoKey | null {
+  if (!recentKit || Date.now() - recentKit.at > RECENT_KIT_MS) { recentKit = null; return null; }
+  return recentKit.key;
+}
+
 /** The signed-in person's passkeys, as WebAuthn wants them named; none if they can't be read. */
 async function myPasskeys(): Promise<PublicKeyCredentialDescriptor[]> {
   const r = await fetch("/api/me/passkeys").catch(() => null);

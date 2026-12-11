@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { icoFromPng } from "../lib/ico";
 import { clip, jsonLd, ogImagePath, previewMetadata, siteOrigin } from "../lib/preview";
 
-describe("link previews (ADR-177)", () => {
+describe("link previews (ADR-197)", () => {
   const was = process.env.RP_ORIGIN;
   afterEach(() => { process.env.RP_ORIGIN = was; });
 

@@ -2,7 +2,7 @@ import { createServer, type AddressInfo } from "node:net";
 import { describe, expect, test } from "vitest";
 import { emailTransport, formatMessage, normaliseEmail, notificationEmail, smtpSend } from "../src/email.js";
 
-describe("email settings (ADR-176)", () => {
+describe("email settings (ADR-196)", () => {
   test("off unless the operator sets it up; dev writes to the outbox; SMTP needs a from address", () => {
     expect(emailTransport({})).toBeNull();
     expect(emailTransport({ SMTP_URL: "smtp://u:p@mail.example:587" })).toBeNull();

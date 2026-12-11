@@ -3,7 +3,7 @@ import { messages, paymentRequests } from "@tsunagu/db";
 import { db, jsonError, requireUser } from "@/lib/server";
 
 /**
- * The creator takes a note off her wall (ADR-175): it stays hers to read in Money, and leaves the
+ * The creator takes a note off her wall (ADR-195): it stays hers to read in Money, and leaves the
  * wall, the stream overlay, the receipt and supporter levels. POST hides; DELETE shows it again.
  */
 async function setShown(request: Request, id: string, shown: boolean) {

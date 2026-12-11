@@ -2,7 +2,7 @@ import { ImageResponse } from "next/og";
 
 /**
  * The app icon (app/icon.svg) as a raster for places that need one: the Apple touch icon and the
- * favicon.ico (ADR-177). The same two linked rings on the sakura tile, drawn with boxes Satori can
+ * favicon.ico (ADR-197). The same two linked rings on the sakura tile, drawn with boxes Satori can
  * render.
  */
 export function iconPng(size: number, opts: { rounded: boolean }): ImageResponse {

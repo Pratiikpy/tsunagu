@@ -17,7 +17,7 @@ import { friendlyError, PersonError } from "@/lib/person-error";
 import { send } from "@/lib/send";
 
 interface Joiner { name: string; status: string; at: string; blamed: boolean; amount: string | null; waiting?: boolean }
-type Props = { view: CampaignView; joiners: Joiner[]; settings: PocketSettings; rpId: string; /** The organizer's tools, shown under the joiners (ADR-172). */ tools?: ReactNode };
+type Props = { view: CampaignView; joiners: Joiner[]; settings: PocketSettings; rpId: string; /** The organizer's tools, shown under the joiners (ADR-192). */ tools?: ReactNode };
 
 /** The close-early sheet (C_CloseEarly): money back, no fee, link closed, final. */
 const CLOSE_ICONS = {

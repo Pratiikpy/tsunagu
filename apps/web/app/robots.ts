@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 import { siteOrigin } from "@/lib/preview";
 
 /**
- * What search engines may read (ADR-177): the public site and creators' pages. Everything behind a
+ * What search engines may read (ADR-197): the public site and creators' pages. Everything behind a
  * sign-in, every API, private-by-link pages (bills, receipts, tabs) and embeds stay out.
  */
 export default function robots(): MetadataRoute.Robots {

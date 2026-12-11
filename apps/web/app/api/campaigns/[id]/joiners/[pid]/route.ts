@@ -4,7 +4,7 @@ import { blocks, campaignParticipants, campaigns, joinDetails, paymentRequests }
 import { db, jsonError, requireUser } from "@/lib/server";
 
 /**
- * One joiner's place, worked by the organizer or the joiner (ADR-172):
+ * One joiner's place, worked by the organizer or the joiner (ADR-192):
  * - "release" (organizer, open order, held joiner): she lets this person go. The answer carries the
  *   hold's payment hash; her pocket then cancels it, and the money is the joiner's again.
  * - "ship" (organizer, charged joiner): marked sent, with a note.

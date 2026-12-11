@@ -9,7 +9,7 @@ const POST_MAX = 4000;
 /** A creator posts a handful a day at most; more is a slip of the finger or a script. */
 const POSTS_PER_DAY = 20;
 
-/** The club's members-only posts, for whoever may read them (ADR-175). */
+/** The club's members-only posts, for whoever may read them (ADR-195). */
 export async function GET(_request: Request, { params }: { params: Promise<{ blockId: string }> }) {
   const { user, error } = await requireUser();
   if (!user) return error;

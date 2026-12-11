@@ -44,7 +44,7 @@ export async function campaignView(id: string): Promise<CampaignView | null> {
   const counted = await db.select({ assetId: paymentRequests.assetId, gross: sql<string>`${paymentRequests.assetAmount} + ${paymentRequests.platformFee}`, units: campaignParticipants.quantity }).from(campaignParticipants)
     .innerJoin(paymentRequests, eq(campaignParticipants.paymentRequestId, paymentRequests.id))
     .where(and(eq(campaignParticipants.campaignId, id), inArray(campaignParticipants.status, ["held", "paid"])));
-  // Places are units: one joiner may hold several (ADR-172).
+  // Places are units: one joiner may hold several (ADR-192).
   const n = { n: counted.reduce((s, r) => s + r.units, 0) };
   const [ever] = await db.select({ n: sql<number>`coalesce(sum(${campaignParticipants.quantity}), 0)::int` }).from(campaignParticipants)
     .innerJoin(paymentRequests, eq(campaignParticipants.paymentRequestId, paymentRequests.id))

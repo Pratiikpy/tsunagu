@@ -25,7 +25,7 @@ async function post<T>(path: string, body: unknown, headers: Record<string, stri
   return j;
 }
 
-export interface NewOrder { title: string; description: string; unitPrice: bigint; target: number; deadlineMs: number; asset?: AssetId; /** What she asks each joiner (ADR-172). */ join?: { options: string[]; optionLabel: string; contactPrompt: string; maxPerJoiner: number } }
+export interface NewOrder { title: string; description: string; unitPrice: bigint; target: number; deadlineMs: number; asset?: AssetId; /** What she asks each joiner (ADR-192). */ join?: { options: string[]; optionLabel: string; contactPrompt: string; maxPerJoiner: number } }
 export interface NewGoal { title: string; description: string; targetAmount: bigint; minShare: bigint; deadlineMs: number; asset?: AssetId }
 
 

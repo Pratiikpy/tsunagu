@@ -3,7 +3,7 @@ import { iconPng } from "@/lib/icon-art";
 
 export const runtime = "nodejs";
 
-/** /favicon.ico, for the clients that ask for it by name (feed readers, old browsers, chat apps): ADR-177. */
+/** /favicon.ico, for the clients that ask for it by name (feed readers, old browsers, chat apps): ADR-197. */
 export async function GET() {
   const png = new Uint8Array(await iconPng(48, { rounded: true }).arrayBuffer());
   return new Response(Buffer.from(icoFromPng(png, 48)), {

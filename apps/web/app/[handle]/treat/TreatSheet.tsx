@@ -73,7 +73,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
   // Below the floor the bridge's fee would be most of the treat: Lightning steps aside for this amount.
   const lightningTooSmall = lightning && amount > 0n && belowLightningFloor(amount, lightningMin);
   const [note, setNote] = useState("");
-  // A fan may keep the note between them and the creator, and may send without their name (ADR-175).
+  // A fan may keep the note between them and the creator, and may send without their name (ADR-195).
   const [privateNote, setPrivateNote] = useState(false);
   const [anonymous, setAnonymous] = useState(false);
   const [state, setState] = useState<State>({ kind: "idle" });

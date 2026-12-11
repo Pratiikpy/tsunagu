@@ -10,7 +10,7 @@ import { LocalTime } from "../../../_ui/LocalTime";
 const STATE: Record<string, string> = { active: "Member", renew_due: "Renewal open", grace: "Renewal overdue", lapsed: "Ended", cancelled: "Stopped" };
 
 /**
- * A club's own tools for its creator (ADR-175): posts only members can read, and the list of who
+ * A club's own tools for its creator (ADR-195): posts only members can read, and the list of who
  * her members are, since when and paid through when, so perks she gives by hand reach the right people.
  */
 export function ClubManage({ blockId, posts, members }: { blockId: string; posts: PostView[]; members: MemberRow[] }) {
@@ -42,6 +42,7 @@ export function ClubManage({ blockId, posts, members }: { blockId: string; posts
       <section className="card" aria-labelledby="club-posts-title" data-testid="club-posts-manage" style={{ gap: 10 }}>
         <strong id="club-posts-title">Members-only posts</strong>
         <span className="sub">Only members with a paid month running, and holders of this club&apos;s keepsake pass, can read these. Members are told when you post.</span>
+        <span className="sub" data-testid="club-post-limit">Text and pictures only for now: files can&apos;t be attached to a post yet. To give members a file, add it as an Unlock.</span>
         <label className="form-field"><span>New post</span>
           <textarea rows={4} maxLength={4000} value={body} onChange={(e) => setBody(e.target.value)} placeholder="This month's sketch, a behind-the-scenes note…" data-testid="club-post-body" /></label>
         <ImagePicker label="Picture (optional)" hint="Shown with the post. Anyone a member shares its link with can open the picture." value={imageId} onChange={setImageId} testId="club-post-image" />

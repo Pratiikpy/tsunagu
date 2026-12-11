@@ -23,7 +23,7 @@ export function ReplyBox({ id, from, reply }: { id: string; from: string; reply:
     router.refresh();
   }
 
-  // Take the note off the wall (ADR-175): it stays in Money for her, and leaves every public place.
+  // Take the note off the wall (ADR-195): it stays in Money for her, and leaves every public place.
   async function hide() {
     setBusy(true); setError(null);
     const r = await sendRequest(`/api/messages/${id}/hide`, { method: "POST", fallback: "That didn't save. Try again." });

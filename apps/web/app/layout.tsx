@@ -19,7 +19,7 @@ const klee = localFont({ src: "./fonts/klee-600.woff2", weight: "600", variable:
 
 /**
  * Read per request, so the public origin is the one this server answers on (RP_ORIGIN), never the
- * one it was built with: previews and canonical links need absolute addresses (ADR-177).
+ * one it was built with: previews and canonical links need absolute addresses (ADR-197).
  */
 export async function generateMetadata(): Promise<Metadata> {
   return {

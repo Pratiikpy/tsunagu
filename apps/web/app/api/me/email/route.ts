@@ -12,7 +12,7 @@ const CODES_PER_HOUR = 5;
 
 const codeHash = (userId: string, code: string) => createHmac("sha256", process.env.TOKEN_KEY ?? "tsunagu-email").update(`${userId}:${code}`).digest("hex");
 
-/** Whether email is on here, and this person's address and whether it is verified (ADR-176). */
+/** Whether email is on here, and this person's address and whether it is verified (ADR-196). */
 export async function GET() {
   const { user, error } = await requireUser();
   if (!user) return error;

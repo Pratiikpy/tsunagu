@@ -5,7 +5,7 @@ import { activity, asks, blocks, campaignParticipants, campaigns, joinDetails, m
 
 type Db = NodePgDatabase<typeof schema>;
 
-/** The pushes a payer gets about their own money (ADR-174). Group "yours". */
+/** The pushes a payer gets about their own money (ADR-194). Group "yours". */
 export const FAN_KINDS = ["order.charged", "order.returned", "request.declined", "shop.sent", "order.shipped", "membership.ended", "refund.arrived"] as const;
 export type FanKind = (typeof FAN_KINDS)[number];
 
@@ -68,7 +68,7 @@ export async function fanDue(db: Db, now: Date, since: Date): Promise<FanDue[]> 
       message: { title: `${nameOf(s)} sent ${s.title.trim() || "your order"}`, body: s.note?.trim() ? s.note.trim().slice(0, 120) : "Confirm it in Tsunagu when it arrives.", url: `/shop-orders/${s.id}`, tag: `shop-${s.id}` } });
   }
 
-  // A group order she joined was marked sent by the organizer (ADR-172).
+  // A group order she joined was marked sent by the organizer (ADR-192).
   const shipped = await db.select({ id: joinDetails.participantId, payer: campaignParticipants.payerUserId, note: joinDetails.shipNote, campaignId: campaigns.id, title: blocks.title, handle: creator.handle, displayName: creator.displayName })
     .from(joinDetails).innerJoin(campaignParticipants, eq(campaignParticipants.id, joinDetails.participantId)).innerJoin(campaigns, eq(campaigns.id, campaignParticipants.campaignId))
     .innerJoin(blocks, eq(blocks.id, campaigns.blockId)).leftJoin(creator, eq(creator.id, blocks.userId))
@@ -102,7 +102,7 @@ export async function fanDue(db: Db, now: Date, since: Date): Promise<FanDue[]> 
 
 /**
  * Keep a record of every notification in the person's own activity list, whether or not a device
- * took the push (muted, no device, quiet hours): the list is where they look later (ADR-174).
+ * took the push (muted, no device, quiet hours): the list is where they look later (ADR-194).
  */
 export async function recordActivity(db: Db, due: ReadonlyArray<{ userId: string; kind: string; subject: string; message: { title: string; body: string; url: string } }>): Promise<number> {
   const rows = due.filter((d) => d.kind !== "test").map((d) => ({ userId: d.userId, kind: d.kind, subject: d.subject, title: d.message.title.slice(0, 200), body: d.message.body.slice(0, 400), url: d.message.url }));

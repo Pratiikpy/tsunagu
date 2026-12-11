@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { eq } from "drizzle-orm";
 import { assetOf, formatAmount } from "@tsunagu/core";
@@ -22,6 +24,14 @@ const CARD = "#FFFFFF";
 
 const SIZE = { width: 1200, height: 630 } as const;
 
+/**
+ * The app's own Japanese font, whole (Zen Maru Gothic Bold, OFL, assets/og): its 7,800 glyphs cover
+ * kana and the JIS kanji, so a creator named in Japanese draws as her name, not boxes (ADR-197).
+ * Read once per server process; the bundled Latin font still draws anything it lacks.
+ */
+let zen: Promise<Buffer> | null = null;
+const zenMaru = () => (zen ??= readFile(join(process.cwd(), "assets/og/ZenMaruGothic-Bold.ttf")));
+
 interface Card {
   kicker: string;
   title: string;
@@ -37,10 +47,10 @@ interface Card {
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 
 /** The picture itself: a paper card with the page's own words. Satori needs flex on every box with several children. */
-function render(c: Card): ImageResponse {
+function render(c: Card, font: Buffer | null): ImageResponse {
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", background: PAPER, padding: 48, fontFamily: "sans-serif" }}>
+      <div style={{ width: "100%", height: "100%", display: "flex", background: PAPER, padding: 48, fontFamily: "Zen Maru Gothic, sans-serif" }}>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", background: CARD, borderRadius: 40, border: `6px solid ${INK}`, padding: "48px 56px", position: "relative", boxShadow: `12px 12px 0 ${c.tint}` }}>
           <div style={{ display: "flex", alignItems: "center", gap: 16, color: SUB, fontSize: 30 }}>
             <div style={{ width: 44, height: 44, borderRadius: 22, background: c.tint, border: `4px solid ${INK}`, display: "flex" }} />
@@ -68,7 +78,7 @@ function render(c: Card): ImageResponse {
         </div>
       </div>
     ),
-    { ...SIZE, headers: { "cache-control": "public, max-age=300, s-maxage=300" } },
+    { ...SIZE, headers: { "cache-control": "public, max-age=300, s-maxage=300" }, ...(font ? { fonts: [{ name: "Zen Maru Gothic", data: font, weight: 700 as const, style: "normal" as const }] } : {}) },
   );
 }
 
@@ -140,11 +150,12 @@ async function cardFor(q: URLSearchParams): Promise<Card | null> {
 }
 
 /**
- * The preview picture for a public page (ADR-177), built from the same rows the page reads. A link
+ * The preview picture for a public page (ADR-197), built from the same rows the page reads. A link
  * that names nothing gets the site's own card, never an error image.
  */
 export async function GET(request: Request) {
   const q = new URL(request.url).searchParams;
   const card = await cardFor(q).catch((e: unknown) => { log.error("og_card_failed", { error: String(e) }); return null; });
-  return render(card ?? SITE);
+  const font = await zenMaru().catch((e: unknown) => { zen = null; log.error("og_font_missing", { error: String(e) }); return null; });
+  return render(card ?? SITE, font);
 }

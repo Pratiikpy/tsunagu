@@ -6,7 +6,7 @@ import { jsonError, requireUser } from "@/lib/server";
 const STATE: Record<string, string> = { joining: "On its way", held: "Held", paid: "Charged", refunded: "Money back", failed: "Didn't go through" };
 
 /**
- * The organizer's joiners as a spreadsheet (ADR-172): who, how many, their choice, their answer to
+ * The organizer's joiners as a spreadsheet (ADR-192): who, how many, their choice, their answer to
  * her question, what they hold or paid, and where delivery stands. The organizer's own order only;
  * formulas in what joiners wrote are defused (csvCell).
  */

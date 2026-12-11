@@ -8,7 +8,7 @@ import { findCreator } from "../app/[handle]/data";
 
 const NOT_FOUND: Metadata = { title: "Not found", robots: { index: false } };
 
-/** A creator's page preview: her name, her bio, her picture card (ADR-177). */
+/** A creator's page preview: her name, her bio, her picture card (ADR-197). */
 export async function creatorMetadata(handle: string): Promise<Metadata> {
   const c = await findCreator(handle);
   if (!c) return NOT_FOUND;

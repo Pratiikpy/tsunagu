@@ -6,7 +6,7 @@ import { db } from "./server";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-/** The organizer's joining setup for one order (ADR-172). */
+/** The organizer's joining setup for one order (ADR-192). */
 export async function joinSetupOf(campaignId: string): Promise<JoinSetup> {
   const [row] = await db.select({ config: blocks.config }).from(campaigns).innerJoin(blocks, eq(campaigns.blockId, blocks.id)).where(eq(campaigns.id, campaignId));
   return joinSetupFromConfig(row?.config);
@@ -18,7 +18,7 @@ export async function saveJoinDetails(tx: Tx, participantId: string, input: Join
   await tx.insert(joinDetails).values({ participantId, option: input.option, contact: input.contact }).onConflictDoNothing();
 }
 
-/** Units held by one order's live places (each place may hold several, ADR-172). */
+/** Units held by one order's live places (each place may hold several, ADR-192). */
 export const unitsOf = sql<number>`coalesce(sum(${campaignParticipants.quantity}), 0)::int`;
 
 export interface JoinerRow {
@@ -54,7 +54,7 @@ export async function myJoinDetails(campaignId: string, userId: string) {
 }
 
 /**
- * An organizer's public record (ADR-172), counted from rows only: group orders and goals that were
+ * An organizer's public record (ADR-192), counted from rows only: group orders and goals that were
  * collected, ones that ended with everyone's money returned, and in the collected ones how many
  * places she marked shipped and how many joiners confirmed they received.
  */

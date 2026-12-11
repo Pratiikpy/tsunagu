@@ -7,8 +7,8 @@ import { listUnlockBlocks } from "./unlocks";
 import { shopBlock, unitsLeft, unitsTaken } from "./shop";
 
 /**
- * One live block as a card outside the page: an embed on the creator's own website (ADR-173) or a
- * link preview (ADR-177). Only what the public page already shows.
+ * One live block as a card outside the page: an embed on the creator's own website (ADR-193) or a
+ * link preview (ADR-197). Only what the public page already shows.
  */
 export interface BlockCard {
   kind: "shop" | "treat" | "unlock" | "listen" | "club" | "ask";

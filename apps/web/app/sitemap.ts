@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 const SITE_PAGES = ["/", "/how-it-works", "/for", "/fees", "/help", "/developers", "/lightning"] as const;
 
 /**
- * Every public page worth finding (ADR-177): the site, each "for" page, and each creator with at
+ * Every public page worth finding (ADR-197): the site, each "for" page, and each creator with at
  * least one live block, dated by her latest change. Test accounts are left out.
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {

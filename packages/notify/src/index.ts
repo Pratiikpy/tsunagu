@@ -307,7 +307,7 @@ export async function dueNotifications(db: Db, now: Date): Promise<Due[]> {
       message: { title: `${s.n} ${s.n === 1 ? "supporter" : "supporters"} left you a note yesterday`, body: "See them on your thank-you wall.", url: s.handle ? `/${s.handle}/wall` : "/home/supporters", tag: "supporters" },
     });
   }
-  // What happened to the money of people who paid (ADR-174).
+  // What happened to the money of people who paid (ADR-194).
   out.push(...(await fanDue(db, now, since)));
   return out;
 }
@@ -410,14 +410,14 @@ export interface RunSummary {
  */
 export async function runNotifications(db: Db, send: Sender, now = new Date(), onError?: (error: unknown) => void): Promise<RunSummary> {
   const due = await dueNotifications(db, now);
-  // Every due notification is also kept in the person's activity list, sent or not (ADR-174).
+  // Every due notification is also kept in the person's activity list, sent or not (ADR-194).
   await recordActivity(db, due).catch((e: unknown) => onError?.(e));
   // Each person's preferences decide: send now, hold for quiet hours (a later run), or not at all.
   const ids = [...new Set(due.map((d) => d.userId))];
   const prefRows = ids.length ? await db.select({ id: users.id, prefs: users.notifyPrefs }).from(users).where(inArray(users.id, ids)) : [];
   const prefsOf = new Map(prefRows.map((r) => [r.id, notifyPrefsFromJson(r.prefs)]));
   let sent = 0, retrying = 0, failed = 0, muted = 0;
-  // Email as well as push, for people who added and verified an address (ADR-176); off unless configured.
+  // Email as well as push, for people who added and verified an address (ADR-196); off unless configured.
   const mail = emailTransport();
   const addresses = mail ? await verifiedEmails(db, ids) : new Map<string, string>();
   const origin = (process.env.RP_ORIGIN ?? "").replace(/\/+$/, "");

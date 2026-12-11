@@ -22,7 +22,7 @@ export async function GET(request: Request) {
 }
 
 /**
- * Start the creator's full refund of one of her sales (ADR-170): a payment from her pocket to the
+ * Start the creator's full refund of one of her sales (ADR-190): a payment from her pocket to the
  * payer's for everything they paid, the return hop's 1% on her. The caller's pocket pays the
  * returned invoice. Decided under one lock per sale, so two taps can't send it twice; a refund
  * already on its way is answered as it is.

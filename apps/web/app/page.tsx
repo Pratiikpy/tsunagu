@@ -4,7 +4,7 @@ import { currentUser, pocketSettings } from "@/lib/server";
 import { Landing } from "./_landing/Landing";
 import { ogImagePath, previewMetadata } from "@/lib/preview";
 
-// Link preview plumbing (ADR-177); the words are the landing's own.
+// Link preview plumbing (ADR-197); the words are the landing's own.
 export const metadata: Metadata = previewMetadata({
   title: "Tsunagu: one link, every way to get paid",
   description: "Sell, unlock, take tips and memberships, charge by the chapter and run group orders from one page anyone can pay, with money that waits until the deal happens.",

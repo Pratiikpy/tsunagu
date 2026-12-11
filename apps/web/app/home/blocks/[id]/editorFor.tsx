@@ -82,7 +82,7 @@ export async function editorFor(user: Owner, id: string): Promise<ReactNode | nu
   ));
 }
 
-/** Where each kind of block is paid for, and what its share card says (ADR-173). */
+/** Where each kind of block is paid for, and what its share card says (ADR-193). */
 const SHARE_COPY = {
   treat: { heading: "Get treats anywhere", hint: "Put it in your bio, on stream or on a sign: scanning opens your tip jar, ready to send." },
   unlock: { heading: "Sell it anywhere", hint: "Post the link or show the code: scanning opens this unlock, ready to pay." },

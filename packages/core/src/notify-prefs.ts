@@ -19,7 +19,7 @@ export const NOTIFY_KIND_GROUP: Readonly<Record<string, NotifyGroup>> = {
   "supporters.daily": "supporters",
   "request.delivered": "yours",
   "membership.renew": "yours",
-  // A payer's own money (ADR-174): an order they joined took or returned it, a request was declined,
+  // A payer's own money (ADR-194): an order they joined took or returned it, a request was declined,
   // a shop order was sent, a club month ended, a refund arrived.
   "order.charged": "yours",
   "order.returned": "yours",

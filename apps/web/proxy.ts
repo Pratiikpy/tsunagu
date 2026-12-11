@@ -25,11 +25,11 @@ const LIMITS: Array<{ prefix: string; perMinute: number }> = [
   { prefix: "/api/lightning", perMinute: 60 },
   // The stream overlay polls every few seconds; a little headroom for a reload.
   { prefix: "/api/overlay/", perMinute: 40 },
-  // Link previews render a picture per request; chat apps fetch each link a few times (ADR-177).
+  // Link previews render a picture per request; chat apps fetch each link a few times (ADR-197).
   { prefix: "/api/og", perMinute: 60 },
-  // A refund asks the hub for an invoice; a person sends a handful at most (ADR-170).
+  // A refund asks the hub for an invoice; a person sends a handful at most (ADR-190).
   { prefix: "/api/refunds", perMinute: 20 },
-  // Codes by email: a person asks for a few, never dozens (ADR-176).
+  // Codes by email: a person asks for a few, never dozens (ADR-196).
   { prefix: "/api/me/email", perMinute: 10 },
 ];
 const WINDOW_MS = 60_000;

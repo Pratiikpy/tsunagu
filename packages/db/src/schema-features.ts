@@ -1,5 +1,5 @@
 /**
- * Tables for the product features added after the audits of 11 Dec (ADR-170 onwards): refunds,
+ * Tables for the product features added after the audits of 11 Dec (ADR-190 onwards): refunds,
  * group-order organizer tools, the activity list, club posts and optional email. Kept apart from
  * schema.ts so the money tables stay in one place; migrations from 0050.
  */
@@ -15,7 +15,7 @@ const stamps = {
 };
 
 /**
- * A creator's full refund of one sale (ADR-170): a payment from her pocket to the payer's, carried
+ * A creator's full refund of one sale (ADR-190): a payment from her pocket to the payer's, carried
  * by `paymentRequestId` (purpose "refund"). Once that lands the sale reads "refunded" everywhere.
  */
 export const refunds = pgTable("refunds", {
@@ -42,7 +42,7 @@ export const refunds = pgTable("refunds", {
 ]);
 
 /**
- * What a joiner told the organizer when joining a group order (ADR-172): the option they picked
+ * What a joiner told the organizer when joining a group order (ADR-192): the option they picked
  * and where to reach or deliver to them, plus the organizer's shipping and the joiner's receipt.
  */
 export const joinDetails = pgTable("join_details", {
@@ -62,7 +62,7 @@ export const joinDetails = pgTable("join_details", {
 ]);
 
 /**
- * A person's own activity list (ADR-174): what happened to their money, newest first. Written once
+ * A person's own activity list (ADR-194): what happened to their money, newest first. Written once
  * per (user, kind, subject) beside the push, so a muted or missing device still has the record.
  */
 export const activity = pgTable("activity", {
@@ -77,7 +77,7 @@ export const activity = pgTable("activity", {
   ...stamps,
 }, (t) => [uniqueIndex("activity_once_key").on(t.userId, t.kind, t.subject), index("activity_user_created_idx").on(t.userId, t.createdAt)]);
 
-/** A members-only post on a club (ADR-175): text, with an optional picture or encrypted file. */
+/** A members-only post on a club (ADR-195): text, with an optional picture or encrypted file. */
 export const clubPosts = pgTable("club_posts", {
   id: id(),
   blockId: uuid("block_id").notNull().references(() => blocks.id, { onDelete: "cascade" }),
@@ -88,7 +88,7 @@ export const clubPosts = pgTable("club_posts", {
   ...stamps,
 }, (t) => [index("club_posts_block_idx").on(t.blockId, t.createdAt), check("club_posts_body_length", sql`char_length(${t.body}) BETWEEN 1 AND 4000`)]);
 
-/** An email address a person chose to add (ADR-176), verified by a six-digit code. */
+/** An email address a person chose to add (ADR-196), verified by a six-digit code. */
 export const emailAddresses = pgTable("email_addresses", {
   userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
   email: text("email").notNull(),
@@ -102,7 +102,7 @@ export const emailAddresses = pgTable("email_addresses", {
 }, (t) => [check("email_addresses_length", sql`char_length(${t.email}) <= 254`)]);
 
 /**
- * A tip the fan sent without their name (ADR-175): the creator's pocket still knows a payment came,
+ * A tip the fan sent without their name (ADR-195): the creator's pocket still knows a payment came,
  * but her wall, overlay, supporters list and the receipt say "Someone".
  */
 export const tipPrivacy = pgTable("tip_privacy", {

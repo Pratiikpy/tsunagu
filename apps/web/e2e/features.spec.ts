@@ -3,7 +3,7 @@ import pg from "pg";
 import { addTipJar, env, onTestnet, person, startMining } from "./helpers";
 
 /**
- * The features from the audits of 11 Dec (ADR-170 to ADR-177), each driven as its users would:
+ * The features from the audits of 11 Dec (ADR-190 to ADR-197), each driven as its users would:
  * refunds, share tools, link previews, the fan's purchases and activity, group-order organizer
  * tools, club posts and members, private and nameless treats, and optional email.
  */
@@ -66,6 +66,10 @@ test("a creator refunds a treat in full; both sides see it refunded with the ret
   await fan.page.goto("/purchases");
   await expect(fan.page.getByTestId("purchase").first()).toHaveAttribute("data-state", "Refunded");
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-features-purchases.png`, fullPage: true });
+
+  // The worker writes the refund into the fan's activity within a minute (ADR-194).
+  await expect.poll(async () => { await fan.page.goto("/activity"); return fan.page.getByTestId("activity-item").evaluateAll((els) => els.map((e) => e.getAttribute("data-kind"))); },
+    { timeout: 180_000, intervals: [10_000] }).toContain("refund.arrived");
 
   // The truth behind it: the sale is refunded, the refund paid, and both payments are recorded.
   const db = new pg.Client({ connectionString: env.DATABASE_URL });

@@ -29,6 +29,7 @@ test("an asker rates a reply; a blocked asker can't ask again until unblocked", 
   const fan = await person(await browser.newContext(info.project.use), "sb", errors);
   await fan.page.goto(`/${creator.handle}`);
   await fan.page.getByTestId("ask-block").click();
+  await expect(fan.page).toHaveURL(/\/ask\?b=/);
   const askPage = fan.page.url();
   await fan.page.getByLabel("Your question").fill("Do you ship stickers abroad?");
   await fan.page.getByRole("button", { name: "Hold 2 CKB and ask" }).click();

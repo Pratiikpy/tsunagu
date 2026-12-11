@@ -37,6 +37,7 @@ test("a creator refunds an unlock in full; the fan gets every shannon back and l
   const fanChannel = (await fan.page.getByTestId("balance").getAttribute("data-channel-id"))!;
   await fan.page.goto(`/${creator.handle}`);
   await fan.page.getByTestId("unlock-block").click();
+  await expect(fan.page).toHaveURL(/\/unlock\?b=/);
   const unlockUrl = fan.page.url();
   const blockId = new URL(unlockUrl).searchParams.get("b")!;
   await fan.page.getByRole("button", { name: "Unlock for 3 CKB" }).click();

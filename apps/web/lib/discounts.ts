@@ -1,6 +1,6 @@
 import "server-only";
 import { and, asc, eq, ne, sql } from "drizzle-orm";
-import { LOCAL_CURRENCIES, parseCkb, parseLocal, validateDiscountCode, normalizeDiscountCode, DISCOUNT_MAX_CODES, type DiscountCode } from "@tsunagu/core";
+import { DISCOUNT_CODE_PATTERN, LOCAL_CURRENCIES, parseCkb, parseLocal, validateDiscountCode, normalizeDiscountCode, DISCOUNT_MAX_CODES, type DiscountCode } from "@tsunagu/core";
 import { blocks, discountCodes } from "@tsunagu/db";
 import { codeUses } from "./shop-quote";
 import { db } from "./server";
@@ -30,6 +30,8 @@ export class DiscountInputError extends Error {
 export async function readNewCode(userId: string, body: Record<string, unknown> | null): Promise<Omit<DiscountCode, "active">> {
   if (!body) throw new DiscountInputError(400, "Malformed request");
   const code = typeof body.code === "string" ? normalizeDiscountCode(body.code) : "";
+  // The code itself first: it is what she typed first, so its problem is the one to name.
+  if (!DISCOUNT_CODE_PATTERN.test(code)) throw new DiscountInputError(400, "Use 3 to 20 letters, numbers or dashes, like SPRING10");
   const kind = body.kind === "percent" || body.kind === "fixed" ? body.kind : null;
   if (!kind) throw new DiscountInputError(400, "Choose a percentage or a fixed amount");
   const currency = typeof body.currency === "string" ? body.currency : "";

@@ -25,7 +25,7 @@ const log: Logger = (level, event, detail) => {
   if (level === "error") void ops.report(level, event, detail);
 };
 
-const { db, pool } = connect(env("DATABASE_URL"));
+const { db, pool, settings: poolLimits } = connect(env("DATABASE_URL"));
 const gateway = createGateway({
   hubRpcUrl: env("HUB_RPC_URL"),
   operatorToken: env("LSP_OPERATOR_TOKEN"),
@@ -54,7 +54,7 @@ const leadership = await becomeLeader(pool, {
 });
 const jobs = startJobs(buildJobs({ db, gateway, payments, idleEvictMs, push, onPushError: (e) => log("error", "notify.send_failed", { error: String((e as { body?: string }).body ?? e) }) }), log,
   () => heartbeat.jobSettled());
-log("info", "worker.started", { idleEvictMs, notifications: push !== null, alerts: ops.enabled, heartbeat: Boolean(process.env.WORKER_HEARTBEAT_FILE?.trim()) });
+log("info", "worker.started", { idleEvictMs, pool: poolLimits, notifications: push !== null, alerts: ops.enabled, heartbeat: Boolean(process.env.WORKER_HEARTBEAT_FILE?.trim()) });
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {

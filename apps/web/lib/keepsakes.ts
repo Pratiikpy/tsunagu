@@ -5,17 +5,17 @@ import { resolve } from "node:path";
 import { ccc } from "@ckb-ccc/core";
 import { spore } from "@ckb-ccc/spore";
 import { packRawSporeData } from "@ckb-ccc/spore/advanced";
-import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, lte, or } from "drizzle-orm";
 import {
   assetOf, encodeKeepsakeContent, keepsakeCapacity, keepsakeChallengeMessage, keepsakeChallengeProblem, keepsakeItemDescriptor,
   KEEPSAKE_CHALLENGE_TTL_MS, KEEPSAKE_CONTENT_TYPE, nextPeriodEnd, sha256Hex, shopConfigFromJson, unlockConfigFromJson, type KeepsakeKind,
 } from "@tsunagu/core";
-import { blocks, hashPool, keepsakeChallenges, keepsakeClusters, keepsakeEvents, keepsakes, mediaAssets, paymentRequests, receipts, shopOrders, users } from "@tsunagu/db";
+import { blocks, hashPool, keepsakeChallenges, keepsakeClusters, keepsakeEvents, keepsakes, mediaAssets, paymentRequests, receipts, shopOrders, users, withSessionLock } from "@tsunagu/db";
 import {
   chainClient, checkHolderTx, checkMintTx, clusterInfo, KeepsakeTxError, lockFromSignature, outPointText, PROXY_CELL_DATA,
   publicScripts, scriptJson, sporeInfo, type ChainScriptInfo, type KeepsakeChainConfig,
 } from "./keepsake-chain";
-import { db, decryptToken, encryptToken, gateway, log, payments, pocketSettings } from "./server";
+import { db, dbPool, decryptToken, encryptToken, gateway, log, payments, pocketSettings } from "./server";
 
 /**
  * Owned receipts (PLAN 10.4), the server's side: the issuer key that owns every creator's cluster,
@@ -130,12 +130,20 @@ export async function issuerLock(cfg: ServerConfig): Promise<ccc.Script> {
   return (await issuerOf(cfg).getRecommendedAddressObj()).script;
 }
 
-/** Run issuer-funded work one at a time across every server process. */
+/**
+ * Run issuer-funded work one at a time across every server process. The lock is a session lock on a
+ * connection of its own, not a transaction (ADR-200): the work waits on the chain (a send, a dev-chain
+ * top-up committing) and no transaction may stay open across that. What the work records is committed
+ * as it goes, before the lock is released. A caller that waits past the statement limit is told to
+ * try again.
+ */
 async function withIssuerLock<T>(work: () => Promise<T>): Promise<T> {
-  return db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(${ISSUER_LOCK_KEY})`);
-    return work();
-  });
+  try {
+    return await withSessionLock(dbPool(), ISSUER_LOCK_KEY, work);
+  } catch (e) {
+    if ((e as { code?: string }).code === "57014") throw new KeepsakeError(503, "Keeping receipts on chain is busy for a moment. Nothing was taken; try again.");
+    throw e;
+  }
 }
 
 async function balanceOf(client: ccc.Client, lock: ccc.Script): Promise<bigint> {
@@ -221,10 +229,14 @@ async function fundIssuer(cfg: ServerConfig, needed: bigint): Promise<void> {
   }
 }
 
-async function sendIssuerTx(cfg: ServerConfig, tx: ccc.Transaction): Promise<string> {
+async function signIssuerTx(cfg: ServerConfig, tx: ccc.Transaction): Promise<ccc.Transaction> {
   const issuer = issuerOf(cfg);
   await tx.completeFeeBy(issuer);
-  return serverClient(cfg).sendTransaction(await issuer.signTransaction(tx));
+  return issuer.signTransaction(tx);
+}
+
+async function sendIssuerTx(cfg: ServerConfig, tx: ccc.Transaction): Promise<string> {
+  return serverClient(cfg).sendTransaction(await signIssuerTx(cfg, tx));
 }
 
 /**
@@ -276,9 +288,21 @@ async function ensureCluster(cfg: ServerConfig, creatorUserId: string): Promise<
     });
     const free = await freeProxies(cfg);
     if (free.length < POOL_TARGET) addProxyOutputs(tx, await issuerLock(cfg), POOL_TARGET - free.length);
-    const hash = await sendIssuerTx(cfg, tx);
+    // Recorded before it is sent (ADR-200): a crash or a lost answer after the send still leaves a
+    // row naming the transaction, which the next look settles from the chain, instead of a cluster
+    // the issuer paid for that nobody knows about (and a second one made on the next try).
+    const signed = await signIssuerTx(cfg, tx);
+    const hash = signed.hash();
     await db.insert(keepsakeClusters).values({ userId: creatorUserId, network: cfg.chain.network, clusterId: id, txHash: hash, status: "pending" })
       .onConflictDoUpdate({ target: keepsakeClusters.userId, set: { network: cfg.chain.network, clusterId: id, txHash: hash, status: "pending" } });
+    try {
+      await serverClient(cfg).sendTransaction(signed);
+    } catch (e) {
+      const s = await txStatus(cfg, hash);
+      if (s === "committed" || s === "pending") return; // taken despite the error
+      await db.update(keepsakeClusters).set({ status: "failed" }).where(and(eq(keepsakeClusters.userId, creatorUserId), eq(keepsakeClusters.txHash, hash)));
+      throw chainRefusal(e);
+    }
   });
   return null;
 }

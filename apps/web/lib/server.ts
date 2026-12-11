@@ -39,7 +39,10 @@ function lazy<T extends object>(make: () => T): T {
 }
 
 const globalForDb = globalThis as unknown as { tsunaguDb?: ReturnType<typeof connect> };
-export const db = lazy(() => (globalForDb.tsunaguDb ??= connect(required("DATABASE_URL"))).db);
+const database = () => (globalForDb.tsunaguDb ??= connect(required("DATABASE_URL")));
+export const db = lazy(() => database().db);
+/** The pool behind `db`, for work that needs a connection of its own (a session lock, ADR-200). */
+export const dbPool = (): ReturnType<typeof connect>["pool"] => database().pool;
 
 export const rp: RelyingParty = {
   name: "Tsunagu",

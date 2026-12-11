@@ -3,8 +3,7 @@
 import { formatAmount, formatLocalMinor, formatLocalMoney, type AssetId } from "@tsunagu/core";
 import { LocalPrice } from "./LocalPrice";
 
-/** A price the creator set in her own money: its currency and amount in minor units (ADR-9). */
-export type CreatorPrice = { currency: string; minor: string };
+import type { CreatorPrice } from "./creator-price";
 
 /**
  * A price as a fan reads it (ADR-172). Set by the creator in her own money, that leads ("₱350") with
@@ -29,11 +28,4 @@ export function PriceTag({ shannons, asset, prefix = "", suffix = "", size = 14,
       <LocalPrice shannons={v} asset={asset} suffix={suffix} />
     </span>
   );
-}
-
-/** A view's creator-set price for one field ("price", or the first of "amounts"), or null. */
-export function creatorPriceOf(local: { currency: string; fields: Readonly<Record<string, string | readonly string[]>> } | null | undefined, field: string): CreatorPrice | null {
-  const v = local?.fields[field];
-  const minor = typeof v === "string" ? v : Array.isArray(v) ? (v[0] as string | undefined) : undefined;
-  return local && minor ? { currency: local.currency, minor } : null;
 }

@@ -187,7 +187,6 @@ export const blocks = pgTable("blocks", {
   status: blockStatus("status").notNull().default("draft"),
   title: text("title").notNull().default(""),
   config: jsonb("config").notNull().default({}),
-  priceMinor: amount("price_minor"),
   currency: text("currency"),
   ...stamps,
 }, (t) => [index("blocks_user_position_idx").on(t.userId, t.position)]);
@@ -302,7 +301,6 @@ export const messages = pgTable("messages", {
   paymentRequestId: uuid("payment_request_id").notNull().references(() => paymentRequests.id, { onDelete: "cascade" }),
   body: text("body").notNull(),
   public: boolean("public").notNull().default(true),
-  shownAt: timestamp("shown_at", { withTimezone: true }),
   /** The creator's public reply, shown under the note on the wall and the receipt. */
   reply: text("reply"),
   repliedAt: timestamp("replied_at", { withTimezone: true }),

@@ -61,7 +61,7 @@ export async function POST(request: Request) {
     const [last] = await tx.select({ position: blocks.position }).from(blocks).where(eq(blocks.userId, user.id)).orderBy(blocks.position);
     const [block] = await tx.insert(blocks).values({
       userId: user.id, type: isGoal ? "goal" : "group_order", position: (last?.position ?? 0) - 1, status: "live", title: draft.title,
-      config: { description: draft.description, join }, priceMinor: draft.unitPrice, currency: asset,
+      config: { description: draft.description, join }, currency: asset,
     }).returning({ id: blocks.id });
     if (!block) throw new Error("block insert returned nothing");
     const [campaign] = await tx.insert(campaigns).values({

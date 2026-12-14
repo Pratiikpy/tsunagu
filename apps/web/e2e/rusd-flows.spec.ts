@@ -94,8 +94,9 @@ test.describe("RUSD in every block (dev chain)", () => {
     await expect(supporters[1]!.p.page.getByTestId("order-paid")).toBeVisible({ timeout: 60_000 });
     await expect(supporters[1]!.p.page.locator(".card").filter({ hasText: "10 RUSD" }).first()).toBeVisible();
     await supporters[1]!.p.page.screenshot({ path: `e2e-shots/${info.project.name}-rusd-44-goal-supporter.png`, fullPage: true });
-    await expectRusdReceipt(browser, info, creator.handle, "goal", 0, "3.96 RUSD", "4 RUSD", "rusd-45-goal-receipt");
-    await expectRusdReceipt(browser, info, creator.handle, "goal", 1, "9.9 RUSD", "10 RUSD", "rusd-46-goal-receipt");
+    // A goal's receipts are written as it settles, in no fixed order: read them smallest first.
+    await expectRusdReceipt(browser, info, creator.handle, "goal", 0, "3.96 RUSD", "4 RUSD", "rusd-45-goal-receipt", true);
+    await expectRusdReceipt(browser, info, creator.handle, "goal", 1, "9.9 RUSD", "10 RUSD", "rusd-46-goal-receipt", true);
     await stop();
     expect(errors).toEqual([]);
   });

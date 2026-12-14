@@ -55,21 +55,21 @@ export async function snapshot(people: Array<{ channel: string; ckb: string }>) 
 }
 
 /** The receipts of payments to `handle` for a purpose: public slug and the asset they were made in. */
-export async function receiptsOf(handle: string, purpose: string): Promise<Array<{ slug: string; asset: string }>> {
+export async function receiptsOf(handle: string, purpose: string, byAmount = false): Promise<Array<{ slug: string; asset: string }>> {
   const db = new pg.Client({ connectionString: env.DATABASE_URL });
   await db.connect();
   try {
     const rows = (await db.query(
-      "select r.public_slug as slug, p.asset_id as asset from receipts r join payment_requests p on p.id = r.payment_request_id where r.payee_handle = $1 and p.purpose = $2 order by r.created_at",
+      "select r.public_slug as slug, p.asset_id as asset from receipts r join payment_requests p on p.id = r.payment_request_id where r.payee_handle = $1 and p.purpose = $2 order by " + (byAmount ? "p.asset_amount, r.created_at" : "r.created_at"),
       [handle, purpose])).rows as Array<{ slug: string; asset: string }>;
     return rows;
   } finally { await db.end(); }
 }
 
 /** Open a public receipt as a stranger and check it says RUSD: `received` is what the creator got, `paid` the total. */
-export async function expectRusdReceipt(browser: Browser, info: TestInfo, handle: string, purpose: string, index: number, received: string, paid: string, shot: string) {
+export async function expectRusdReceipt(browser: Browser, info: TestInfo, handle: string, purpose: string, index: number, received: string, paid: string, shot: string, byAmount = false) {
   await expect.poll(async () => (await receiptsOf(handle, purpose)).length, { timeout: 60_000 }).toBeGreaterThan(index);
-  const r = (await receiptsOf(handle, purpose))[index]!;
+  const r = (await receiptsOf(handle, purpose, byAmount))[index]!;
   expect(r.asset).toBe("rusd");
   const page = await (await browser.newContext(info.project.use)).newPage();
   await page.goto(`/r/${r.slug}`);

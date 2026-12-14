@@ -1,6 +1,6 @@
 "use client";
 
-import { DISCOUNT_MAX_PERCENT, formatAmount, formatLocalMinor, formatLocalMoney, LOCAL_CURRENCIES } from "@tsunagu/core";
+import { DISCOUNT_CODE_PATTERN, DISCOUNT_MAX_PERCENT, formatAmount, normalizeDiscountCode, formatLocalMinor, formatLocalMoney, LOCAL_CURRENCIES } from "@tsunagu/core";
 import { useState } from "react";
 import { send } from "@/lib/send";
 import type { DiscountCodeView } from "@/lib/discounts";
@@ -41,7 +41,11 @@ export function DiscountManager({ initial, items, pricedIn, rusd }: { initial: D
   }
 
   async function handleCreate() {
-    setBusy(true); setError(null); setSaved(null);
+    setError(null); setSaved(null);
+    // The code's shape is checked here first, in the same words the server uses, so a careless code
+    // is refused at once without a round trip (the server still checks everything).
+    if (!DISCOUNT_CODE_PATTERN.test(normalizeDiscountCode(code))) { setError("Use 3 to 20 letters, numbers or dashes, like SPRING10"); return; }
+    setBusy(true);
     const r = await send<{ id: string }>("/api/discounts", { json: {
       code, kind, currency, ...(kind === "percent" ? { percent: Number(percent) } : { amount }),
       ...(blockId ? { blockId } : {}), maxUses: maxUses.trim() === "" ? null : Number(maxUses), ...(ends ? { expiresAt: ends } : {}),

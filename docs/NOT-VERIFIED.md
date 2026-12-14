@@ -1,9 +1,8 @@
 # Not verified
 
 Every claim about Tsunagu that has not been proven by a run whose result was read. Everything else
-in these documents names its proof. As of commit `2f8705e`; the full end-to-end regression on that
-commit was still running when this was written, so the specs added on 11 Dec are listed at the end
-until its result is in.
+in these documents names its proof. As of commit `a6d301b`, after the full end-to-end regression and the reruns of its
+failures.
 
 ## Money on Fiber and CKB
 
@@ -73,9 +72,11 @@ until its result is in.
 - The upload quota's one-at-a-time queue under real load.
 - Early settlement by an organizer together with Tsunagu: detectable, not preventable.
 
-## Specs added on 11 Dec, pending the full regression on `2f8705e`
+## End-to-end specs not green on the final build
 
-`shop-extras`, `link-block`, `order-local-price`, `unlock-refund`, `settle-exact`, `ask-safety`,
-`extras-screens`, `organizer-clubs` (club post files), `security-2`, `fan-account`, `features`,
-`features-desktop`, `force-close`. Most ran on the branch that added them;
-their run on the merged build is pending.
+- `recovery-rusd` (a lost phone with CKB and RUSD): BLOCKED on the dev hub, which sits at fnn's
+  watchtower signing limit (see Operations). It passed on 11 Dec on the branch that added it; the
+  CKB-only `recovery` spec passes on the final build.
+- Pocket openings on the dev hub occasionally miss the specs' three-minute wait while the hub checks
+  thousands of old test channels against the CKB node at once (its log shows the node refusing
+  requests). A rerun passes; a quieter, public hub was not measured.

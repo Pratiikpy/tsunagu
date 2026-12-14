@@ -81,7 +81,7 @@ Status: draft 3, 11 December 2026 (audit 09 fixes; audit 06 follow-up, `audit/FI
   - The server never holds plaintext.
   - A restored kit runs recovery-only: no channel (MuSig2) signing, so no nonce reuse is possible ([SDK README](https://github.com/nervosnetwork/fiber/blob/v0.11.0-rc2/crates/fiber-lsp-sdk/README.md) warns about exactly that). Its only power is on-chain settlement to the user's own CKB address.
 - **Lost device:**
-  - The user signs in on a new device and chooses "Recover my pocket", confirming with the passkey (the same prompt opens the backup). The server revokes the old pocket's tenant tokens, re-registers it from the backup's root key, and the hub force-closes the old channel (ADR-212).
+  - The user signs in on a new device, opens their pocket, and is told it is on another phone. They choose "I lost that phone", then "Close it and bring my money back", confirming with the passkey (the same prompt opens the backup). The server revokes the old pocket's tenant tokens, re-registers it from the backup's root key, and the hub force-closes the old channel (ADR-212).
   - The kit signs settlement, and the balance (plus the channel reserve, minus on-chain fees) reaches the user's CKB address. Verified on the dev chain in T-17.
 - **Threats:**
   - Server breach: ciphertext only.
@@ -149,5 +149,5 @@ Every finding of audit 06 and of its follow-up, with its outcome and proof, is i
 - A crowd of throwaway accounts can use up the day's hub contributions (40 by default), leaving that day's new pockets unable to receive until the next day (ADR-121, ADR-217).
 - A hub still started with CKB auto-accept on (the running dev and testnet hubs, ADR-156) funds every pocket outside these caps.
 - The `elliptic` advisory (GHSA-848j-6mx2-7j84) has no patched release. It sits in `@joyid/ckb`, loaded only in the browser to connect a JoyID wallet (`lib/wallet.ts`, `lib/keepsake-client.ts`); JoyID signs in its own window, so no key Tsunagu holds passes through it. That the bundled code never calls elliptic's signing is NOT VERIFIED.
-- None of this pass's changes have run end to end yet (no build was allowed during it); unit and database tests only.
+- This pass's changes ran end to end in the full regression after merging: `security-2.spec.ts` passed 5 of 5 on the dev chain (14 Dec).
 

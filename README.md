@@ -129,12 +129,12 @@ git config core.hooksPath .githooks  # once: the pre-commit secret scan
 
 ## Test evidence
 
-Counted from the repository at commit `2f8705e`:
+Counted from the repository at commit `a6d301b`:
 
 | What | Count | State |
 |---|---|---|
-| Unit and database tests | 758 (core 391, pocket 94, payments 58, notify 50, web 78, db 26, gateway 23, worker 21, auth 17) | All pass on `2f8705e` |
-| End-to-end spec files | 81 files, about 158 tests | Full regression on `2f8705e` (phone and desktop): **PENDING**, running at the time of writing. The last complete run, on 10 Dec (`627aa37`, 68 files), passed 68 of 68 on desktop and 68 of 68 on phone after 4 reruns |
+| Unit and database tests | 763 (core 391, pocket 97, payments 58, notify 50, web 78, db 26, gateway 23, worker 21, auth 17, oracle 2) | All pass on `a6d301b` |
+| End-to-end spec files | 81 files, about 158 tests | Full regression on `2f8705e`, phone then desktop, one spec file at a time: desktop 79 of 81 files green, phone 67 of 81. Every failure was classified and the 16 failing files rerun on `a6d301b` after fixes: 15 now pass. Product fixes: a tip sent without a name showed the sender's name on the thank-you wall; treat and share buttons failed axe; a pocket opening the hub dropped before signing now restarts; a badly shaped discount code is refused before any request. The rest were tests behind the current wording or depending on another test's block miner. `recovery-rusd`: BLOCKED on the dev hub (fnn's watchtower signing limit, filled by abandoned test recoveries; docs/NOT-VERIFIED.md); it passed on 11 Dec |
 | Testnet journeys | `e2e/testnet.spec.ts`, 3 journeys | Passed against the live testnet hub on 10 Dec |
 | Database migrations | 55 files (`0000` to `0093`; numbers are grouped by the change that added them) | All applied on the dev database |
 | Rust (signer, holds, oracle) | Run by CI on every push | CI has not run on GitHub: nothing is pushed |

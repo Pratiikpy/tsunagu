@@ -171,13 +171,15 @@ The full threat model is [SECURITY.md](SECURITY.md) (draft 3, 11 Dec); this is i
 
 ## 6. Evidence
 
-- **Unit and database tests:** 758 pass on `2f8705e` (core 391, pocket 94, payments 58, notify 50,
-  web 78, db 26, gateway 23, worker 21, auth 17). The database tests run against PostgreSQL 17 on a
+- **Unit and database tests:** 763 pass on `a6d301b` (core 391, pocket 97, payments 58, notify 50,
+  web 78, db 26, gateway 23, worker 21, auth 17, oracle 2). The database tests run against PostgreSQL 17 on a
   fresh database with every migration applied.
 - **End to end:** 81 spec files (about 158 tests) in `apps/web/e2e` drive real pockets in Chromium
   with a virtual passkey, on the dev chain and the public testnet, and check every amount against the
   hub or the chain. A spec marked dev-chain-only skips itself on testnet. Full regression on
-  `2f8705e`: PENDING at the time of writing; the last complete one (10 Dec) passed every spec.
+  `2f8705e`, then the 16 failing files rerun on `a6d301b` after fixes: 80 of 81 files pass on phone
+  and 81 of 81 on desktop. `recovery-rusd` is BLOCKED on the dev hub by fnn's watchtower signing
+  limit (NOT-VERIFIED.md); it passed on 11 Dec.
 - **Public testnet:** wallet funding, treats, take-out, adding money, group orders (filled, closed
   early, past the deadline), goals, questions, commissions, bookings, unlocks, the shop, invoices,
   memberships, splits, settle-up, chapters, stats, the stream overlay, a price in US dollars, the

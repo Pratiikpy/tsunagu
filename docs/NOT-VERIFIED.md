@@ -56,6 +56,13 @@ until its result is in.
 - The containers' healthchecks running in Docker; alert delivery to a real Slack, Discord or Sentry
   project; a real fnn store migration; a database and media restore drill (the hub restore drill
   passed); security headers on a live URL.
+- **The hub's watchtower signing limit at scale.** fnn v0.11.0-rc2 holds at most 64 external
+  signing requests across all pockets at once (`MAX_PENDING_EXTERNAL_SIGNING_REQUESTS_GLOBAL`,
+  `watchtower/actor.rs`); a request no one signs expires after the watchtower hold and is retried with
+  backoff. On 14 Dec the dev hub, after about 4,900 test accounts and many recoveries abandoned
+  mid-test, sat at that limit, and a new lost-phone recovery was skipped ("global cap reached") until
+  slots freed. How a public hub behaves when many owners start a recovery and never sign is not
+  measured; the limit is fnn's and cannot be raised from Tsunagu.
 - The landing's Lighthouse performance after the 11 Dec site changes (one run on a loaded machine:
   77, against 91 before; not separated from noise).
 

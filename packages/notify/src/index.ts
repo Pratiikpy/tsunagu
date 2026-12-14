@@ -296,7 +296,7 @@ export async function dueNotifications(db: Db, now: Date, since: Date = new Date
       userId: c.creatorId, kind: "order.closing", subject: `${c.id}:closing`,
       message: c.status === "filled"
         ? { title: `${c.title} is full: confirm within ${hours} h`, body: "Confirm it to collect the money. If you don't, everyone's money goes back.", url: `/home/orders/${c.id}`, tag: `order-${c.id}` }
-        : { title: `${c.title} closes in ${hours} h`, body: "If it doesn't fill by then, everyone's money goes back: your pocket returns it when you next open Tsunagu, or it returns by itself within a few days.", url: `/home/orders/${c.id}`, tag: `order-${c.id}` },
+        : { title: `${c.title} closes in ${hours} h`, body: "If it doesn't fill by then, everyone's money goes back: your pocket returns it when you next open Tsunagu, or it is released within a few days when the holds end.", url: `/home/orders/${c.id}`, tag: `order-${c.id}` },
     });
   }
 

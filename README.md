@@ -1,108 +1,149 @@
 # Tsunagu
 
-One link where a creator or a small community gets paid every way they need: tips with a note,
-group orders that only charge if they fill, goals, paid replies, unlocks, a shop, invoices,
-memberships, splits with collaborators, settle-up with friends, pay per chapter, and pay-per-request
-access for apps and AI agents. Every payment moves over [Fiber](https://www.fiber.world/), the
-payment-channel network on CKB, straight from the payer's pocket to the creator's pocket. A creator
-chooses CKB or RUSD (a dollar stablecoin) for each block that takes payment; RUSD has been proven on
-a local dev chain only, not yet on the public testnet (see below).
+**Nobody's charged until the order fills.** Tsunagu is a payment page for people who collect money
+from a group: the friend running a group order for merch or a bulk buy, the community raising money
+for a goal, the creator taking paid questions or commissions. People join with their money held in
+their own pocket; it is charged only if the order fills or the work is delivered, and released back
+to them if not. No escrow account and no refunds to chase.
 
-The pocket runs in the browser. Keys never leave the device: the Fiber channel signer is compiled to
-WebAssembly and opened with a passkey. Tsunagu's server hosts the page, quotes prices and keeps
-records; it cannot move anyone's money.
+The same link then takes every other kind of payment a creator or a small community needs: tips with
+a note, a shop with choices and discount codes, paid unlocks, memberships with members-only posts,
+invoices, pay per chapter, revenue splits with collaborators, settle-up between friends, and
+pay-per-request access for apps and AI agents.
 
-## What makes it different
+Every payment moves over [Fiber](https://www.fiber.world/), the payment-channel network on CKB,
+from the payer's pocket to the payee's pocket. The pocket runs in the browser: its keys never leave
+the device, and it opens with a passkey. Tsunagu's server hosts the pages, quotes prices and keeps
+records; it cannot spend anyone's money.
 
-- **Money that waits.** Group orders, goals and paid replies use *provable holds*: the payer's money
-  is locked in their own channel with a hash lock and released only when the condition is met (the
-  order fills, the goal is reached, the answer is stored). If it isn't, the creator's pocket cancels
-  every hold the next time it opens (an order closed early or past its deadline, a request declined
-  or unanswered), and each payer's money is back in their own pocket, which signs the last step when
-  it next opens. No escrow account, no refunds to chase. What happens if the creator never opens
-  Tsunagu again, or a payer is away at settlement, is being tested on the public testnet (T-4, T-5;
-  a hold is not released by its expiry alone, ADR-4).
-- **Pockets, not accounts.** Each person has a Fiber channel to a hosted LSP hub. Opening one takes a
-  passkey; there is no seed phrase to write down. A recovery kit, encrypted under the passkey and
-  saved before every signature, brings the money back to the person's own wallet from a new phone if
-  the old one is lost. It can only settle, never sign a payment.
-- **Built for people who don't hold crypto.** Creators can price in their own currency and each
-  payment converts at that moment's rate; prices show in the viewer's money, receipts say what a
-  payment was worth when it was made, and every money state shown comes from the hub.
-- **A stablecoin beside CKB.** A pocket can hold RUSD next to its CKB. The hub puts its own RUSD on
-  its side of each pocket's RUSD channel so the pocket can receive, and each paid block names its
-  asset on every price, receipt, total and export.
+**Who it is for.** Group-order organizers first, creators second. Fans and buyers get a fan account
+with no public page.
+
+**Where it runs.** On the public CKB testnet with Tsunagu's own Fiber hub, and on a local CKB dev
+chain for the automated tests. There is no public web address yet. Nothing here uses real money.
+
+## Contents
+
+| Document | What is in it |
+|---|---|
+| [docs/TECHNICAL.md](docs/TECHNICAL.md) | Architecture with a diagram, exactly how Fiber is used and why it is needed, the trust model, the security model, the evidence |
+| [docs/DEMO.md](docs/DEMO.md) | A five-minute walkthrough |
+| [docs/NOT-VERIFIED.md](docs/NOT-VERIFIED.md) | Every claim that has not been proven, in one list |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | What comes next: product, business and engineering milestones |
+| [docs/DECISIONS.md](docs/DECISIONS.md), [docs/SECURITY.md](docs/SECURITY.md) | Every design decision (ADR-1 to ADR-228), cited across the code; the full threat model |
+| [docs/evidence/](docs/evidence/) | Proof a reader can check: public-network payments, a force-close recovered on chain, testnet transactions, the QA and audit rounds |
+| [deploy/README.md](deploy/README.md), [RUNBOOK.md](deploy/RUNBOOK.md), [GO-LIVE.md](deploy/GO-LIVE.md) | Deploying, operating, and what is left before inviting the public |
+| [NOTICE.md](NOTICE.md) | Third-party code and fonts |
+
+## What is real, what is test-network only, and what is simulated
+
+| Part | State | Proof |
+|---|---|---|
+| Pockets, channels, payments, held payments, settlement | **Real** Fiber v0.11.0-rc2 (release build), on the public CKB testnet and the dev chain. Every amount a test asserts is read back from the hub or the chain | `e2e/testnet.spec.ts` (3 journeys on the live testnet hub, 10 Dec), `e2e/tip.spec.ts`, `e2e/group-order.spec.ts`, [docs/evidence/testnet.md](docs/evidence/testnet.md) |
+| Payments across a Fiber node Tsunagu does not run | **Real**, testnet: three payments crossed Fiber's public node `bottle`, two into pockets | [docs/evidence/public-network.md](docs/evidence/public-network.md) |
+| A pocket recovering its money after the hub force-closes it | **Real**, dev chain: the pocket signed its own settlement to its exit address | [docs/evidence/force-close.md](docs/evidence/force-close.md), `e2e/force-close.spec.ts` |
+| Lost-phone recovery | **Real**, testnet and dev chain: the money came back on chain to the owner's wallet | `e2e/recovery.spec.ts`, `e2e/recovery-rusd.spec.ts` |
+| Passkeys | **Real** WebAuthn with the PRF extension. In tests the passkey is Chrome's **virtual authenticator**; synced passkeys on two real devices were not run | `e2e/auth.spec.ts` |
+| Wallet funding | **Real** Fiber external funding signed by the person's CKB wallet through CCC. In tests a **CCC key signer stands in for JoyID**, whose window refuses automated passkeys | `e2e/wallet-funding.spec.ts` |
+| RUSD (dollar stablecoin) | **Dev chain only**, with the dev chain's own token standing in for RUSD. Not run on testnet: the Stable++ faucet that issues testnet RUSD has been broken for everyone | `e2e/rusd*.spec.ts` |
+| Pay with Bitcoin Lightning | **Dev chain only**: Fiber's Cross-Chain Hub and LND on **regtest Bitcoin** (the "test bridge"). Off on testnet until a testnet wrapped BTC and Lightning wallet exist (ADR-104) | `e2e/lightning.spec.ts`, `e2e/lightning-surfaces.spec.ts` |
+| Keepsakes (a receipt kept on chain as a Spore) | **Dev chain only**. Off on testnet until its issuer is funded there (ADR-106) | `e2e/keepsake.spec.ts` |
+| Filling a test pocket | **Simulated on the dev chain**: a dev funder fills pockets and test wallets. On testnet the guided start asks the public faucet, and QA testers can be given a funded test wallet (`QA_WALLET_KEYS`, off on any https site unless switched on) | `e2e/get-started.spec.ts` |
+| The outside app paying over HTTP 402 | A Fiber node Tsunagu runs, **standing in for a third-party app** | `e2e/helper-api.spec.ts`, `e2e/rusd-api.spec.ts` |
+| Web Push | Real VAPID and encryption, delivered to a **stand-in push service** in tests; never shown on a real phone | `e2e/notify.spec.ts`, `packages/notify` tests |
+| Email codes | Real SMTP client, off unless configured. In tests the **dev email outbox** (a database table) stands in for a mail server | `e2e/features.spec.ts` |
+| Exchange rates | Real CoinGecko rates, cached on the server | `e2e/local-price.spec.ts` |
+| Hosted web address | **None yet**. The Docker deployment exists and is documented; it has not been brought up on a public host | [deploy/GO-LIVE.md](deploy/GO-LIVE.md) |
+| Mainnet | **Not run.** A pinned network profile exists; it needs Fiber's final release and a review (ADR-155) | |
 
 ## Repository
 
 | Path | What it is |
 |---|---|
-| `apps/web` | Next.js 16 app: public pages, creator screens, the pocket UI, API routes |
-| `apps/worker` | Reconciles payments with the hub, sleeps idle pockets, moves orders past their deadline |
-| `packages/core` | Pure rules: amounts, fees, block configs, campaign states, unlock encryption, settle-up |
-| `packages/pocket` | The in-browser pocket: Rust signer (modified `fiber-lsp-sdk`, see NOTICE.md) built to WASM, plus its TypeScript runtime |
+| `apps/web` | Next.js 16 app: public pages, the creator and fan screens, the pocket UI, the API routes |
+| `apps/worker` | Reconciles payments with the hub, puts idle pockets to sleep, moves orders past their deadline, sends notifications, runs the sweeps |
+| `packages/core` | Pure rules: amounts, fees, block configs, order states, unlock encryption, settle-up, keepsakes, Lightning terms |
+| `packages/pocket` | The in-browser pocket: a Rust signer (a modified `fiber-lsp-sdk`, see NOTICE.md) built to WebAssembly, and its TypeScript runtime |
 | `packages/gateway` | Typed client for the hub's RPC |
-| `packages/payments` | Payment requests, hash pool, reconciliation, split payouts |
-| `packages/oracle` | Signs the release of a hold once its condition is met |
-| `packages/notify` | Web Push delivery (VAPID, encrypted payloads) |
-| `packages/auth`, `packages/db` | Passkey sign-in; PostgreSQL schema and migrations (drizzle) |
-| `scripts/` | Font subsetting, secret scan |
+| `packages/payments` | Payment requests, the hash pool, reconciliation, refunds, split payouts |
+| `packages/oracle` | Signs the release of a held payment once its condition is met |
+| `packages/notify` | Web Push and email delivery |
+| `packages/auth`, `packages/db` | Passkey sign-in; the PostgreSQL schema and its 55 migrations (drizzle) |
+| `deploy/` | Docker Compose deployment, hub config, backups, runbook |
+| `scripts/` | Font subsetting, the secret scan, the design-board converter |
 
 ## Running it
 
-To deploy on a server (testnet): `cd deploy && ./setup.sh https://your-domain`, then
-`docker compose up -d`; see [deploy/README.md](deploy/README.md). For development:
+### On the public testnet, with Docker (the complete path)
 
-Requirements: Node 22.12+, pnpm 10, Docker (PostgreSQL), and a Fiber v0.11.0-rc2 hub with the LSP
-enabled on a CKB dev chain or testnet.
+Needs Docker Engine with the Compose plugin. `setup.sh` makes every secret fresh and starts a hub of
+its own (the official `fnn` v0.11.0-rc2 release).
+
+```sh
+cd deploy
+./setup.sh http://localhost:3000        # or https://your-domain behind an HTTPS proxy
+# Fund the hub address it prints from https://faucet.nervos.org, then split it into coins:
+#   (cd ../apps/web && HUB_FUNDING_KEY=<HUB_CKB_PRIVATE_KEY from deploy/.env> \
+#      node scripts/hub-split-cells.mjs 30 1010)     # after pnpm install; 30 coins of 1,010 CKB
+docker compose up -d
+docker compose ps                        # every long-running service reads "healthy"
+```
+
+Open http://localhost:3000. Passkeys work on `http://localhost` and on https only. Every setting,
+the liquidity the hub needs and day-two operations are in [deploy/README.md](deploy/README.md).
+NOT VERIFIED: `setup.sh` and `docker compose up` have not been rerun since the compose file gained
+its healthchecks and backup services (the file passes `docker compose config`).
+
+### For development
+
+Requirements: Node 22.12 or later, pnpm 10, Docker (PostgreSQL), a Rust toolchain (for the oracle),
+and a Fiber v0.11.0-rc2 node with the hosted LSP enabled, on a CKB dev chain set up the way Fiber's
+own end-to-end tests do ([nervosnetwork/fiber](https://github.com/nervosnetwork/fiber), `tests/`) or
+on testnet.
 
 ```sh
 pnpm install
-cp apps/web/.env.example apps/web/.env.local   # fill in the hub URL, operator token, TOKEN_KEY, node id
-(cd packages/db && pnpm run migrate)
+pnpm -r --filter "./packages/**" run build           # the web app and worker import the built packages
+docker run -d --name tsunagu-pg -p 55432:5432 \
+  -e POSTGRES_USER=tsunagu -e POSTGRES_PASSWORD=tsunagu-dev-only -e POSTGRES_DB=tsunagu postgres:17
+(cd packages/pocket/rust && cargo build --release --locked -p tsunagu-holds --bin tsunagu-oracle)
+cp apps/web/.env.example apps/web/.env.local         # fill in the hub URL, operator token, node id,
+                                                     # TOKEN_KEY, ORACLE_BIN and TSUNAGU_ORACLE_SECRET
+(cd packages/db && node --env-file=../../apps/web/.env.local --experimental-strip-types src/migrate.ts)
 (cd apps/web && npx next build && npx next start -p 3000)
-(cd apps/worker && node dist/main.js)
+(cd apps/worker && pnpm run build && node --env-file=../web/.env.local dist/main.js)
 ```
 
-The web app also needs `ORACLE_BIN`, `ORACLE_STATE` and `TSUNAGU_ORACLE_SECRET` (the oracle is built
-with `cargo build --release --locked -p tsunagu-holds --bin tsunagu-oracle` in `packages/pocket/rust`),
-and refuses to start without them. Every setting is listed in [deploy/README.md](deploy/README.md).
-To pay in RUSD on a dev chain, also set `RUSD_TYPE_SCRIPT` (the chain's test token) and
-`HUB_POCKET_TOKEN_CONTRIBUTION`, and whitelist the token on the hub without an auto-accept amount.
+The web app refuses to start, naming each missing setting, without `DATABASE_URL`, `RP_ID`,
+`RP_ORIGIN`, `HUB_RPC_URL`, `LSP_OPERATOR_TOKEN`, `CKB_RPC_URL`, `LSP_NODE_ID`, `TOKEN_KEY`,
+`ORACLE_BIN`, `ORACLE_STATE` and `TSUNAGU_ORACLE_SECRET`. RUSD, Lightning, keepsakes and email are
+off until their settings are given; `apps/web/.env.example` lists them.
 
-`pnpm check` runs lint, type checks and unit tests; the database tests need PostgreSQL and
-`DATABASE_URL`. The end-to-end suite (`apps/web/e2e`, Playwright with a virtual passkey
-authenticator) drives real pockets against the hub: `npx playwright test` from `apps/web`. Enable the
-pre-commit secret scan once with `git config core.hooksPath .githooks`.
+### Checks
 
-## What is real and what is not
+```sh
+pnpm check                      # lint, type checks and every unit test (the database tests need DATABASE_URL)
+cd apps/web && npx playwright test   # end to end: real pockets in Chromium against the hub
+git config core.hooksPath .githooks  # once: the pre-commit secret scan
+```
 
-Each row names the test that proves it. "Dev chain" is Fiber's local end-to-end environment (a CKB
-dev chain and a release-build hub); "testnet" is the public CKB testnet with Tsunagu's own hub.
+## Test evidence
 
-| Part | Status | Proof |
+Counted from the repository at commit `2f8705e`:
+
+| What | Count | State |
 |---|---|---|
-| Pockets, channels, payments, holds, settlement | Real Fiber v0.11.0-rc2, on the dev chain and on testnet; every amount is read back from the hub or the chain | `e2e/tip.spec.ts`, `e2e/group-order.spec.ts`, `e2e/testnet.spec.ts` and the specs listed in [docs/TECHNICAL.md](docs/TECHNICAL.md) section 5 |
-| RUSD payments | **Built for every block that takes payment except settle-up, which stays in CKB. Proven on the dev chain only, with the dev chain's own test token. Not run on testnet:** the Stable++ faucet that issues testnet RUSD fails for everyone, so no testnet RUSD could be obtained. Mainnet RUSD is not configured | `e2e/rusd.spec.ts` (tip jar, add and take out), `e2e/rusd-blocks.spec.ts` (group order, early close, shop, split, one channel per pocket), `e2e/rusd-flows.spec.ts` (goal, question, unlock, club, invoice, chapters), `e2e/rusd-api.spec.ts` (apps API); each checks the hub's balances |
-| Passkeys and lost-phone recovery | Real WebAuthn (PRF) and a real recovery flow: the kit is restored recovery-only, the hub force-closes, and the new device signs each settlement step until Fiber's settlement of the channel is over on chain (no cell of it left under the commitment lock); what arrived is read from the settlement's own transactions, so an unrelated deposit never counts (ADR-35). A step that can't pay its own network fee asks the person to put CKB in the old pocket's fee reserve from their wallet; what isn't used comes back. Tested with Chrome's virtual authenticator in one browser; synced passkeys across two real devices not run. The fee-reserve top-up has not run end to end | `e2e/recovery.spec.ts` on the dev chain and on testnet (chain read), `e2e/recovery-rusd.spec.ts` (a pocket with CKB and RUSD, both back on chain with its fee reserve; dev chain), the settlement walk tested against the real testnet recovery in `packages/core`; money held in an order at the moment of loss: `e2e/recovery-holds.spec.ts`, a long run that has not finished |
-| Wallet funding | Fiber external funding signed by the person's CKB wallet through CCC; JoyID's own window not run | `e2e/wallet-funding.spec.ts` (CCC key signer), `e2e/testnet.spec.ts` |
-| Notifications | Real Web Push (VAPID, encrypted); verified against a stand-in push service, not a real phone. Kinds: money waiting and money about to go back, sales and treats, new and delivered requests, requests and orders due within a day, an order filled, a renewal open, a daily supporters summary; each follows the person's switches and quiet hours in their own time zone (saved at sign-up) | `e2e/notify.spec.ts` (the waiting push, end to end through the worker), `packages/notify` tests on PostgreSQL (what each kind sends, the warning windows, switches and quiet hours), `e2e/settings.spec.ts` (the time zone) |
-| Unlock and chapter encryption | Real AES-256-GCM on the device; files stored encrypted | `e2e/unlock.spec.ts`, `e2e/metered.spec.ts`, unit tests in `packages/core` |
-| Pictures | Shop photos and unlock covers are shrunk (covers blurred) in the browser before upload, checked from their bytes on the server, and kept on the `media` volume | `e2e/pictures.spec.ts` |
-| Settings and profile | Name, line, picture, notification choices, the lost-phone page and fees | `e2e/settings.spec.ts` |
-| Public page on desktop | Three columns at 1,100 px and wider | `e2e/desktop.spec.ts` |
-| Local-currency prices | Real CoinGecko rates, cached on the server; creators may price in 12 currencies (group orders and goals are set in CKB or RUSD); no rate means no charge | `e2e/local-price.spec.ts` (dev chain and testnet) |
-| Receive limit | A pocket can receive in one payment what the hub put on its side (1,000 CKB in the deploy; 200 on today's testnet hub until it switches). Larger payments are refused before anything is charged, and room already promised to other payments is counted, under a per-pocket lock | `e2e/not-enough.spec.ts` (dev chain and testnet) |
-| Public CKB testnet | These features ran end to end on Tsunagu's own testnet hub: wallet funding, treats, take-out, add money, group orders, goals, questions, commissions, bookings, unlocks, the shop, invoices, memberships, splits, settle-up, chapters, stats, the stream overlay, a price in US dollars, the receive limit, lost-phone recovery and the apps API paid by an outside Fiber node. **Not run on testnet:** RUSD, push delivery, the 21-payment timing run, the pledge-refund edge case | `testnet/results/2026-12-06-*.log` and `recovery*-testnet.log` (workspace) and the specs above |
-| Test wallets | The funded QA wallet is off on any https site unless `QA_TEST_WALLETS_PUBLIC=1`, and never on mainnet | `apps/web/app/api/dev/wallet-key/route.ts` (not covered by an automated test) |
-| Provable holds | Need a ~20-line change to `fiber-lsp-sdk` (hash-only hold authorization), carried in this repo and not yet accepted upstream | `e2e/group-order.spec.ts`, `e2e/group-order-edges.spec.ts` |
+| Unit and database tests | 758 (core 391, pocket 94, payments 58, notify 50, web 78, db 26, gateway 23, worker 21, auth 17) | All pass on `2f8705e` |
+| End-to-end spec files | 81 files, about 158 tests | Full regression on `2f8705e` (phone and desktop): **PENDING**, running at the time of writing. The last complete run, on 10 Dec (`627aa37`, 68 files), passed 68 of 68 on desktop and 68 of 68 on phone after 4 reruns |
+| Testnet journeys | `e2e/testnet.spec.ts`, 3 journeys | Passed against the live testnet hub on 10 Dec |
+| Database migrations | 55 files (`0000` to `0093`; numbers are grouped by the change that added them) | All applied on the dev database |
+| Rust (signer, holds, oracle) | Run by CI on every push | CI has not run on GitHub: nothing is pushed |
 
-How it is built, where Fiber does the work, the security model and the evidence (tests and testnet
-transactions) are in [docs/TECHNICAL.md](docs/TECHNICAL.md); what comes next is in
-[docs/ROADMAP.md](docs/ROADMAP.md).
+The QA and audit rounds behind these numbers are summarised in
+[docs/evidence/qa-and-audits.md](docs/evidence/qa-and-audits.md).
 
 ## Licence and credits
 
-Third-party code and fonts are listed in [NOTICE.md](NOTICE.md). Fonts (Mochiy Pop One, Zen Maru
-Gothic, Klee One) are subset and self-hosted under the SIL Open Font License; licences are in
-`apps/web/app/fonts`.
+Third-party code and fonts are listed in [NOTICE.md](NOTICE.md): a modified copy of Fiber's
+`fiber-lsp-sdk` (MIT) and three fonts under the SIL Open Font License. The project's own licence is
+to be decided by its owner; until then no licence is granted.

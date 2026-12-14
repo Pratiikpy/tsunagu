@@ -30,6 +30,8 @@ export default function Fees() {
             <tr><th scope="row">Who pays it</th><td>It comes out of the price. Fans pay exactly the price they see.</td></tr>
             <tr><th scope="row">Money that waits</th><td>The fee is taken only if the deal happens. If held money is released, the payer keeps all of it.</td></tr>
             <tr><th scope="row">Prices in your own currency</th><td>Converted at that moment&apos;s rate when someone pays. No currency fee on top.</td></tr>
+            <tr><th scope="row">Refunds</th><td>If you refund a sale, the buyer gets back everything they paid. Your pocket also pays the {pct}% routing fee on the way back, and Tsunagu&apos;s {pct}% on the sale isn&apos;t returned.</td></tr>
+            <tr><th scope="row">Settling up with friends</th><td>The person paying adds the {pct}% on top, so the friend receives the whole amount owed.</td></tr>
             <tr><th scope="row">Split shares</th><td>Your collaborator&apos;s share comes out of what reached you, worked out to the smallest unit.</td></tr>
           </tbody>
         </table>
@@ -76,7 +78,7 @@ export default function Fees() {
 
       <SiteSection id="apps" title="When apps pay you">
         <div className="site-prose">
-          <p>Apps and AI agents pay the same {pct}% on each request. It&apos;s charged as the network&apos;s routing fee, so an app&apos;s budget covers it and it never pays more than the price you set. <Link href="/developers">Read the developer guide</Link>.</p>
+          <p>Apps and AI agents pay the same {pct}% on each request. It&apos;s the routing fee the app&apos;s own node offers, which Tsunagu&apos;s hub collects, so the app never pays more than the price you set. <Link href="/developers">Read the developer guide</Link>.</p>
         </div>
       </SiteSection>
     </SitePage>

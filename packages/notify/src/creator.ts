@@ -60,7 +60,7 @@ export const whenUtc = (d: Date) => `${d.toLocaleString("en-GB", { day: "numeric
 /**
  * Money held in an order that closed without going ahead, still waiting for the creator's pocket to
  * give it back (ADR-202). Only her pocket can sign that, so she is told once a day while she is away,
- * and each fan is told once what is happening and the latest date it comes back by itself (read from
+ * and each fan is told once what is happening and the latest date it is released when its hold ends (read from
  * the hub's own record of the hold, `lock_expires_at`, by the worker's `hold.return-times`).
  */
 export async function heldInClosedOrdersDue(db: Db, now: Date): Promise<CreatorDue[]> {
@@ -92,7 +92,7 @@ export async function heldInClosedOrdersDue(db: Db, now: Date): Promise<CreatorD
         userId: first.creator_id, kind: "order.release", subject: `${campaignId}:release:${day}`,
         message: {
           title: `${what}: ${holds.length === 1 ? "1 person's money is" : `${holds.length} people's money is`} waiting to go back`,
-          body: `The order closed without going ahead. Open Tsunagu and your pocket gives it back${latest ? `; otherwise it goes back by itself by ${whenUtc(latest)}` : ""}.`,
+          body: `The order closed without going ahead. Open Tsunagu and your pocket gives it back${latest ? `; otherwise it is released when the holds end, by ${whenUtc(latest)}` : ""}.`,
           url: `/home/orders/${campaignId}`, tag: `order-${campaignId}`,
         },
       });
@@ -106,7 +106,7 @@ export async function heldInClosedOrdersDue(db: Db, now: Date): Promise<CreatorD
         userId: h.payer_id, kind: "order.returning", subject: `${h.request_id}:returning`,
         message: {
           title: `${what} didn't go ahead: your ${amount} is coming back`,
-          body: `It goes back as soon as ${name} opens Tsunagu, or by itself by ${whenUtc(at)} at the latest. Nobody can take it.`,
+          body: `It goes back as soon as ${name} opens Tsunagu, or when its hold ends, by ${whenUtc(at)} at the latest; your pocket takes it in the next time you open Tsunagu. Nobody can take it.`,
           url: `/${first.creator_handle ?? ""}/order/${campaignId}`, tag: `order-${campaignId}`,
         },
       });

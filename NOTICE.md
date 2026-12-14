@@ -28,3 +28,8 @@ Zen Maru Gothic (Copyright 2021 The Zen Maru Gothic Project Authors) and Klee On
 Klee Project Authors), from [google/fonts](https://github.com/google/fonts). Each is
 reduced to Latin, currency signs and the Japanese characters the app shows by
 `scripts/jp-font-subset.py`. The licences are beside them (`OFL-*.txt`).
+
+## Packages
+
+The npm and Cargo dependencies are used under their own licences, as pinned in `pnpm-lock.yaml`
+and `packages/pocket/rust/Cargo.lock`. None is copied into this repository except the SDK above.

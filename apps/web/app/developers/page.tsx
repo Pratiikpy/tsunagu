@@ -20,8 +20,8 @@ export default function Developers() {
       <SiteSection id="flow" title="One payment buys one answer">
         <SiteSteps steps={[
           { title: "Ask without paying", body: <p>Send <code>GET /api/x/&lt;handle&gt;</code>. The answer is <code>402 Payment Required</code>, with a Fiber invoice for one request, the price, the most it can cost you, and what the paid answer will contain.</p> },
-          { title: "Pay the invoice from your Fiber node", body: <p>Call <code>send_payment</code> with the invoice, setting <code>max_fee_amount</code> to the quote&apos;s <code>maxFeeAmount</code> and <code>max_fee_rate</code> to its <code>maxFeeRate</code>. Tsunagu&apos;s {pct}% is charged as routing, so the total is never more than the price.</p> },
-          { title: "Ask again with the proof", body: <p>Repeat the request with <code>Authorization: Payment &lt;payment preimage&gt;</code>. The preimage is revealed only when the payment completes, so presenting it proves the invoice was paid. It isn&apos;t a secret only you hold: the creator&apos;s pocket and Tsunagu&apos;s hub learn it as the payment completes, as with any Lightning-style 402. Each preimage buys exactly one answer; a second use gets <code>409</code>.</p> },
+          { title: "Pay the invoice from your Fiber node", body: <p>Call <code>send_payment</code> with the invoice, setting <code>max_fee_amount</code> to the quote&apos;s <code>maxFeeAmount</code> and <code>max_fee_rate</code> to its <code>maxFeeRate</code>. Tsunagu&apos;s {pct}% is the routing fee your node offers, which Tsunagu&apos;s hub collects, so the total is never more than the price.</p> },
+          { title: "Ask again with the proof", body: <p>Repeat the request with <code>Authorization: Payment &lt;payment preimage&gt;</code>. The preimage is revealed only when the payment completes, so presenting it proves the invoice was paid. It isn&apos;t a secret only you hold: the creator&apos;s pocket, Tsunagu&apos;s hub and any node on the route learn it as the payment completes, as with any Lightning-style 402. Each preimage buys exactly one answer; a second use gets <code>409</code>.</p> },
         ]} />
       </SiteSection>
 
@@ -56,9 +56,11 @@ curl https://<tsunagu-host>/api/x/hana \\
           <tbody>
             <tr><th scope="row"><code>200</code></th><td>The paid answer. The payment is used up; the next call needs a new one.</td></tr>
             <tr><th scope="row"><code>402</code></th><td>A quote: pay its invoice, then call again with the preimage.</td></tr>
+            <tr><th scope="row"><code>401</code></th><td>The proof is not for this creator&apos;s access, or that payment didn&apos;t go through. Pay a new quote.</td></tr>
             <tr><th scope="row"><code>404</code></th><td>This creator has no access for apps switched on.</td></tr>
-            <tr><th scope="row"><code>409</code></th><td>There is nothing to answer right now, for example an empty shop. No invoice is made, so nothing is charged.</td></tr>
+            <tr><th scope="row"><code>409</code></th><td>There is nothing to answer right now, for example an empty shop (no invoice is made, or a paid proof is kept unused for later); the proof was already used; or the price is more than the creator&apos;s pocket can receive right now.</td></tr>
             <tr><th scope="row"><code>429</code></th><td>Too many unpaid quotes are open, or too many calls in a minute. Wait, then try again.</td></tr>
+            <tr><th scope="row"><code>502</code></th><td>The network couldn&apos;t make an invoice. Nothing was charged; try again.</td></tr>
             <tr><th scope="row"><code>503</code></th><td>The creator is offline with no helper running, prices can&apos;t be read right now, or no payment slot is free. See <code>Retry-After</code>.</td></tr>
           </tbody>
         </table>

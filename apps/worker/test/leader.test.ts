@@ -3,6 +3,8 @@ import { describe, expect, test } from "vitest";
 import pg from "pg";
 import { becomeLeader } from "../src/leader.js";
 
+/** Its own lock key: the dev worker may be running against the same database and holding the real one. */
+const KEY = 0x74_65_73_74;
 const URL = process.env.DATABASE_URL ?? "postgres://tsunagu:tsunagu-dev-only@127.0.0.1:55432/tsunagu";
 
 describe("the worker lock", () => {
@@ -10,10 +12,10 @@ describe("the worker lock", () => {
     const a = new pg.Pool({ connectionString: URL, max: 2 });
     const b = new pg.Pool({ connectionString: URL, max: 2 });
     try {
-      const first = await becomeLeader(a, { retryMs: 20 });
+      const first = await becomeLeader(a, { retryMs: 20, key: KEY });
       let waited = 0;
       const stop = new AbortController();
-      const second = becomeLeader(b, { retryMs: 20, onWaiting: () => { waited++; }, signal: stop.signal });
+      const second = becomeLeader(b, { retryMs: 20, key: KEY, onWaiting: () => { waited++; }, signal: stop.signal });
       await new Promise((r) => setTimeout(r, 150));
       expect(waited).toBeGreaterThan(1);
       await first.release();

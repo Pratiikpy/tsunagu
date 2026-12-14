@@ -20,14 +20,16 @@ export interface Leadership {
  * time another worker still holds it. If the lock's connection is lost later, `onLost` is called: the
  * caller stops, since another worker may take over.
  */
-export async function becomeLeader(pool: pg.Pool, o: { retryMs?: number; onWaiting?: () => void; onLost?: (e: Error) => void; signal?: AbortSignal } = {}): Promise<Leadership> {
+export async function becomeLeader(pool: pg.Pool, o: { retryMs?: number; onWaiting?: () => void; onLost?: (e: Error) => void; signal?: AbortSignal; key?: number } = {}): Promise<Leadership> {
   const retryMs = o.retryMs ?? 30_000;
+  // Tests pass their own key, so a worker running against the same database never blocks them.
+  const key = o.key ?? WORKER_LOCK_KEY;
   for (;;) {
     if (o.signal?.aborted) throw new Error("stopped before becoming the worker");
     const client = await pool.connect();
     let held = false;
     try {
-      const r = await client.query<{ ok: boolean }>("select pg_try_advisory_lock($1) as ok", [WORKER_LOCK_KEY]);
+      const r = await client.query<{ ok: boolean }>("select pg_try_advisory_lock($1) as ok", [key]);
       held = r.rows[0]?.ok === true;
     } finally {
       if (!held) client.release();
@@ -36,7 +38,7 @@ export async function becomeLeader(pool: pg.Pool, o: { retryMs?: number; onWaiti
       client.on("error", (e: Error) => o.onLost?.(e));
       return {
         async release() {
-          await client.query("select pg_advisory_unlock($1)", [WORKER_LOCK_KEY]).catch(() => undefined);
+          await client.query("select pg_advisory_unlock($1)", [key]).catch(() => undefined);
           client.release();
         },
       };

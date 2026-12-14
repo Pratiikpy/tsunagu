@@ -46,7 +46,7 @@ test("a RUSD treat, end to end: add RUSD, pay a RUSD tip jar, take RUSD out", as
   // Not enough: a treat bigger than the fan's RUSD names RUSD and sends nothing.
   await fan.page.goto(`/${creator.handle}`);
   await fan.page.getByRole("link", { name: /Send .* a treat/ }).click();
-  await expect(fan.page.getByRole("button", { name: "5 RUSD", exact: true })).toBeVisible();
+  await expect(fan.page.getByRole("button", { name: /^5 RUSD(\s|$)/ })).toBeVisible();
   await fan.page.getByLabel("Or your own amount").fill("25");
   await fan.page.getByRole("button", { name: "Send 25 RUSD treat" }).click();
   await expect(fan.page.getByTestId("tip-not-enough")).toContainText("You need 15 RUSD more", { timeout: 120_000 });
@@ -55,7 +55,7 @@ test("a RUSD treat, end to end: add RUSD, pay a RUSD tip jar, take RUSD out", as
   await fan.page.getByRole("button", { name: "Choose a smaller treat" }).click();
 
   // The fan sends 5 RUSD with a note.
-  await fan.page.getByRole("button", { name: "5 RUSD", exact: true }).click();
+  await fan.page.getByRole("button", { name: /^5 RUSD(\s|$)/ }).click();
   await expect(fan.page.getByLabel("Or your own amount"), "tapping a preset clears the typed amount").toHaveValue("");
   await expect(fan.page.getByText("4.95 RUSD")).toBeVisible();
   await fan.page.getByLabel("Say something nice (optional)").fill("A dollar-steady thank you 🌸");

@@ -170,7 +170,7 @@ test.describe("RUSD beyond tip jars (dev chain)", () => {
 
     const fan = await rusdPerson(browser, info, "rpf", errors);
     await fan.page.goto(`/${owner.handle}/treat`);
-    await fan.page.getByRole("button", { name: "5 RUSD", exact: true }).click();
+    await fan.page.getByRole("button", { name: /^5 RUSD(\s|$)/ }).click();
     await fan.page.getByRole("button", { name: "Send 5 RUSD treat" }).click();
     await expect(fan.page.getByTestId("tip-paid")).toBeVisible({ timeout: 240_000 });
 

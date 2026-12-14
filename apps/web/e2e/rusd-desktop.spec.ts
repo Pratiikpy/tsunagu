@@ -58,8 +58,8 @@ test("RUSD screens hold together at desktop width", async ({ browser }, info) =>
   await fan.page.goto(`/${creator.handle}`);
   await checkWide(fan.page, "5-public-page");
   await fan.page.getByRole("link", { name: /Send .* a treat/ }).click();
-  await expect(fan.page.getByRole("button", { name: "5 RUSD", exact: true })).toBeVisible();
-  await fan.page.getByRole("button", { name: "5 RUSD", exact: true }).click();
+  await expect(fan.page.getByRole("button", { name: /^5 RUSD(\s|$)/ })).toBeVisible();
+  await fan.page.getByRole("button", { name: /^5 RUSD(\s|$)/ }).click();
   await checkWide(fan.page, "6-treat");
   await fan.page.getByRole("button", { name: "Send 5 RUSD treat" }).click();
   await expect(fan.page.getByTestId("tip-paid")).toBeVisible({ timeout: 180_000 });

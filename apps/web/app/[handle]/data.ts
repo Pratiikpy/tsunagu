@@ -17,17 +17,26 @@ export async function findCreator(handle: string): Promise<Creator | null> {
   return { id: u.id, handle: u.handle, name: u.displayName || u.handle, bio: u.bio, theme: themeOf(u.theme), avatar: avatarOf(u.avatar) };
 }
 
+/**
+ * The name a public note is shown under: "Someone" when the fan sent it without their name (the
+ * receipt still keeps their label for them and the creator's records), or when there is no label.
+ */
+function shownName(label: string | null, anonymous: boolean | null): string {
+  return anonymous ? "Someone" : label ?? "Someone";
+}
+
 /** The newest public note from a paid payment, and how many public notes there are. */
 export async function wallTeaser(creatorId: string): Promise<{ latest: WallNote | null; total: number }> {
   const paidPublic = and(eq(paymentRequests.payeeUserId, creatorId), eq(paymentRequests.status, "paid"), eq(messages.public, true), isNull(messages.hiddenAt));
-  const [latest] = await db.select({ body: messages.body, from: receipts.payerLabel })
+  const [latest] = await db.select({ body: messages.body, from: receipts.payerLabel, anonymous: tipPrivacy.anonymous })
     .from(messages)
     .innerJoin(paymentRequests, eq(messages.paymentRequestId, paymentRequests.id))
     .leftJoin(receipts, eq(receipts.paymentRequestId, paymentRequests.id))
+    .leftJoin(tipPrivacy, eq(tipPrivacy.paymentRequestId, paymentRequests.id))
     .where(paidPublic).orderBy(desc(paymentRequests.updatedAt)).limit(1);
   const [n] = await db.select({ n: count() }).from(messages)
     .innerJoin(paymentRequests, eq(messages.paymentRequestId, paymentRequests.id)).where(paidPublic);
-  return { latest: latest ? { from: latest.from ?? "Someone", body: latest.body } : null, total: n?.n ?? 0 };
+  return { latest: latest ? { from: shownName(latest.from, latest.anonymous), body: latest.body } : null, total: n?.n ?? 0 };
 }
 
 export interface WallEntry { id: string; from: string; body: string; purpose: string; paid: bigint; asset: AssetId; at: Date; payerId: string | null; reply: string | null }
@@ -45,7 +54,7 @@ export async function wallPage(creatorId: string, before: Date | null): Promise<
     .where(and(eq(paymentRequests.payeeUserId, creatorId), eq(paymentRequests.status, "paid"), eq(messages.public, true), isNull(messages.hiddenAt),
       before ? lt(paymentRequests.updatedAt, before) : undefined))
     .orderBy(desc(paymentRequests.updatedAt)).limit(WALL_PAGE);
-  return rows.map((r) => ({ id: r.id, from: r.from ?? "Someone", body: r.body, purpose: r.purpose, paid: r.amount + r.fee, asset: assetOf(r.asset), at: r.at, payerId: r.anonymous ? null : r.payerId, reply: r.reply }));
+  return rows.map((r) => ({ id: r.id, from: shownName(r.from, r.anonymous), body: r.body, purpose: r.purpose, paid: r.amount + r.fee, asset: assetOf(r.asset), at: r.at, payerId: r.anonymous ? null : r.payerId, reply: r.reply }));
 }
 
 /** Public notes on payments that became paid after `after`, oldest first (for the stream overlay). */
@@ -59,7 +68,7 @@ export async function wallSince(creatorId: string, after: Date, limit = 10): Pro
     .leftJoin(tipPrivacy, eq(tipPrivacy.paymentRequestId, paymentRequests.id))
     .where(and(eq(paymentRequests.payeeUserId, creatorId), eq(paymentRequests.status, "paid"), eq(messages.public, true), isNull(messages.hiddenAt), gt(paymentRequests.updatedAt, after)))
     .orderBy(asc(paymentRequests.updatedAt)).limit(limit);
-  return rows.map((r) => ({ id: r.id, from: r.from ?? "Someone", body: r.body, purpose: r.purpose, paid: r.amount + r.fee, asset: assetOf(r.asset), at: r.at, payerId: r.anonymous ? null : r.payerId, reply: r.reply }));
+  return rows.map((r) => ({ id: r.id, from: shownName(r.from, r.anonymous), body: r.body, purpose: r.purpose, paid: r.amount + r.fee, asset: assetOf(r.asset), at: r.at, payerId: r.anonymous ? null : r.payerId, reply: r.reply }));
 }
 
 export interface Supporter {

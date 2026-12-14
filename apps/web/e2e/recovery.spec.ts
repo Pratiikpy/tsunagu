@@ -62,7 +62,7 @@ test("a lost phone's pocket money comes back to the owner's wallet from a new de
   await addTipJar(creator.page);
   const fan = await person(await browser.newContext(info.project.use), "rf", errors);
   await fan.page.goto(`/${creator.handle}/treat`);
-  await fan.page.getByRole("button", { name: "5 CKB", exact: true }).click();
+  await fan.page.getByRole("button", { name: /^5 CKB(\s|$)/ }).click();
   await fan.page.getByRole("button", { name: "Send 5 CKB treat" }).click();
   await expect(fan.page.getByTestId("tip-paid")).toBeVisible({ timeout: 180_000 });
   const channel = (await creator.page.getByTestId("balance").getAttribute("data-channel-id"))!;
@@ -156,7 +156,7 @@ test("a lost phone's pocket money comes back to the owner's wallet from a new de
   await creator.page.getByRole("button", { name: "Set up a new pocket here" }).click();
   if (onTestnet) {
     // Off the dev chain a new pocket is filled from a wallet: the QA test wallet, one approval.
-    await creator.page.getByRole("button", { name: "500 CKB", exact: true }).click();
+    await creator.page.getByRole("button", { name: /^500 CKB(\s|$)/ }).click();
     await creator.page.getByRole("button", { name: "Use a QA test wallet (testnet)" }).click();
     await expect(creator.page.getByTestId("wallet-connected")).toBeVisible({ timeout: 120_000 });
     await creator.page.getByRole("button", { name: "Set up a new pocket", exact: true }).click();

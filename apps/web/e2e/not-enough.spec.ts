@@ -18,7 +18,7 @@ test("a treat bigger than the pocket asks for more money and sends nothing", asy
   const before = BigInt((await hubChannel(fanChannel))!.remote_balance);
 
   await fan.page.goto(`/${creator.handle}/treat`);
-  await fan.page.getByRole("button", { name: "1,000 CKB", exact: true }).click();
+  await fan.page.getByRole("button", { name: /^1,000 CKB(\s|$)/ }).click();
   await fan.page.getByRole("button", { name: "Send 1,000 CKB treat" }).click();
   await expect(fan.page.getByTestId("tip-not-enough")).toBeVisible({ timeout: 120_000 });
   await expect(fan.page.getByRole("heading", { name: "You need 600 CKB more" })).toBeVisible();

@@ -122,7 +122,7 @@ test("Stats show who comes back: returning supporters, repeat rate and monthly c
   // One real treat over the hub.
   const fan = await person(await browser.newContext(info.project.use), "rf", errors);
   await fan.page.goto(`/${creator.handle}/treat`);
-  await fan.page.getByRole("button", { name: "5 CKB", exact: true }).click();
+  await fan.page.getByRole("button", { name: /^5 CKB(\s|$)/ }).click();
   await fan.page.getByRole("button", { name: "Send 5 CKB treat" }).click();
   await expect(fan.page.getByTestId("tip-paid")).toBeVisible({ timeout: 180_000 });
   await stop();

@@ -30,7 +30,7 @@ test("a stranger tips a creator; both see Paid; the receipt is public; the hub a
   await expect(fan.page.getByRole("heading", { name: `tsunagu/${creator.handle}` })).toBeVisible();
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-6-page.png`, fullPage: true });
   await fan.page.getByRole("link", { name: /Send .* a treat/ }).click();
-  await fan.page.getByRole("button", { name: "5 CKB", exact: true }).click();
+  await fan.page.getByRole("button", { name: /^5 CKB(\s|$)/ }).click();
   await expect(fan.page.getByText("4.95 CKB")).toBeVisible();
   await fan.page.getByLabel("Say something nice (optional)").fill("Thank you for the comic! 🌸");
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-6b-treat.png`, fullPage: true });

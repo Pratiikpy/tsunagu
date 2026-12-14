@@ -29,7 +29,7 @@ test("a creator refunds a treat in full; both sides see it refunded with the ret
 
   // The fan sends 5 CKB, without their name on the wall, and a private note.
   await fan.page.goto(`/${creator.handle}/treat`);
-  await fan.page.getByRole("button", { name: "5 CKB", exact: true }).click();
+  await fan.page.getByRole("button", { name: /^5 CKB(\s|$)/ }).click();
   await fan.page.getByLabel("Say something nice (optional)").fill("Just for you");
   await fan.page.getByTestId("treat-private").check();
   await fan.page.getByTestId("treat-anonymous").check();

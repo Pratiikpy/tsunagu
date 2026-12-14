@@ -56,7 +56,7 @@ test("ten fans at once: one wins the last unit, and ten tips all land exactly", 
   // 2. Ten treats at the same moment.
   for (const f of fans) {
     await f.goto(`/${creator.handle}/treat`);
-    await f.getByRole("button", { name: "1 CKB", exact: true }).click();
+    await f.getByRole("button", { name: /^1 CKB(\s|$)/ }).click();
   }
   const started = Date.now();
   const times = await Promise.all(fans.map(async (f) => {

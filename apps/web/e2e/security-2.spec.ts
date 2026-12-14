@@ -168,7 +168,7 @@ test("a backup whose version ran far ahead is saved as the server's next one, an
   // A treat makes the pocket sign, and so save its backup first.
   const fan = await person(await browser.newContext(info.project.use), "kvf", errors);
   await fan.page.goto(`/${creator.handle}/treat`);
-  await fan.page.getByRole("button", { name: "5 CKB", exact: true }).click();
+  await fan.page.getByRole("button", { name: /^5 CKB(\s|$)/ }).click();
   await fan.page.getByRole("button", { name: "Send 5 CKB treat" }).click();
   await expect(fan.page.getByTestId("tip-paid")).toBeVisible({ timeout: 240_000 });
   await expect.poll(kitVersion, { timeout: 120_000 }).toBeGreaterThan(stored);

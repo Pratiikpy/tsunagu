@@ -106,6 +106,8 @@ ul.points li { display: flex; align-items: center; gap: 12px; font-size: 14.5px;
 .amount.stacked .amount-figure { white-space: nowrap; }
 .amount.stacked .amount-unit { font-family: var(--font-body); font-weight: 700; font-size: 11px; opacity: 1; }
 .amount[aria-pressed="true"] { background: var(--sakura); transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+/* The local-money line under a picked amount sits on pink: ink, not the grey sub colour, keeps it readable (axe colour-contrast). */
+.amount[aria-pressed="true"] .local-price { color: var(--ink); }
 .note { border-radius: 18px; background: var(--white); border: var(--outline); padding: 11px 14px; font-family: var(--font-body); font-weight: 700; font-size: 15px; color: var(--ink); resize: none; box-sizing: border-box; width: 100%; line-height: 1.4; }
 .note:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 .breakdown { background: var(--white); border: 2px dashed var(--ink); border-radius: 20px; padding: 12px 14px; display: flex; flex-direction: column; gap: 7px; font-size: 14px; font-weight: 700; }

@@ -19,7 +19,7 @@ test("a pocket is filled from the person's own wallet, after one approval", asyn
   // Choose the wallet and an amount; Open stays off until a wallet is connected.
   await page.getByRole("button", { name: "Fill it from a CKB wallet instead" }).click();
   await expect(page.getByRole("button", { name: "Open my pocket" })).toBeDisabled();
-  await page.getByRole("button", { name: "200 CKB", exact: true }).click();
+  await page.getByRole("button", { name: /^200 CKB(\s|$)/ }).click();
   await expect(page.getByTestId("fill-spendable")).toContainText("You can spend about 100 CKB");
   await page.getByRole("button", { name: "Use the test wallet (development chain)" }).click();
   const connected = page.getByTestId("wallet-connected");
@@ -90,7 +90,7 @@ test("Not now on the wallet says nothing left it; an opening below 200 CKB is re
   const { page } = await signUp(await browser.newContext(info.project.use), "wn", errors);
   await page.goto("/pocket");
   await page.getByRole("button", { name: "Fill it from a CKB wallet instead" }).click();
-  await page.getByRole("button", { name: "200 CKB", exact: true }).click();
+  await page.getByRole("button", { name: /^200 CKB(\s|$)/ }).click();
   await page.getByRole("button", { name: "Use the test wallet (development chain)" }).click();
   const connected = page.getByTestId("wallet-connected");
   await expect(connected).toBeVisible({ timeout: 60_000 });

@@ -46,7 +46,7 @@ export async function person(context: BrowserContext, label: string, errors: str
 
 /** Testnet: fill a new pocket with 500 CKB from a QA wallet (one approval). */
 async function fillFromQaWallet(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "500 CKB", exact: true }).click();
+  await page.getByRole("button", { name: /^500 CKB(\s|$)/ }).click();
   await page.getByRole("button", { name: "Use a QA test wallet (testnet)" }).click();
   await expect(page.getByTestId("wallet-connected")).toBeVisible({ timeout: 120_000 });
   await page.getByRole("button", { name: "Open my pocket" }).click();

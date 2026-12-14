@@ -43,7 +43,7 @@ test("a fan signs up with a name, opens a pocket, comes back to the treat as typ
   const fanName = `Aiko ${Date.now().toString(36)}`;
   const fan = await withKey(await browser.newContext(info.project.use), "fan", errors);
   await fan.goto(`/${creator.handle}/treat`);
-  await fan.getByRole("button", { name: "10 CKB", exact: true }).click();
+  await fan.getByRole("button", { name: /^10 CKB(\s|$)/ }).click();
   await fan.getByLabel("Say something nice (optional)").fill("Your cat stickers made my week!");
   await fan.getByRole("link", { name: "Get a pocket to send a treat" }).click();
 
@@ -66,7 +66,7 @@ test("a fan signs up with a name, opens a pocket, comes back to the treat as typ
   await back.click();
 
   // Exactly as typed (ADR-171).
-  await expect(fan.getByRole("button", { name: "10 CKB", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(fan.getByRole("button", { name: /^10 CKB(\s|$)/ })).toHaveAttribute("aria-pressed", "true");
   await expect(fan.getByLabel("Say something nice (optional)")).toHaveValue("Your cat stickers made my week!");
   await fan.getByTestId("treat-anonymous").check();
   await fan.getByRole("button", { name: "Send 10 CKB treat" }).click();

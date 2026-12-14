@@ -22,7 +22,7 @@ test("twenty-one payments in a row stay as fast as the first", async ({ browser 
   const times: number[] = [];
   for (let i = 0; i < 21; i++) {
     await fan.page.goto(`/${creator.handle}/treat`);
-    await fan.page.getByRole("button", { name: "1 CKB", exact: true }).click();
+    await fan.page.getByRole("button", { name: /^1 CKB(\s|$)/ }).click();
     const started = Date.now();
     await fan.page.getByRole("button", { name: "Send 1 CKB treat" }).click();
     await expect(fan.page.getByTestId("tip-paid")).toBeVisible({ timeout: 180_000 });

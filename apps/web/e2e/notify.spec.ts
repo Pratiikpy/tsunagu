@@ -69,7 +69,7 @@ test("a payment waiting for an away creator is pushed to her, once, readable onl
   await new Promise((r) => setTimeout(r, 30_000));
   const fan = await person(await browser.newContext(info.project.use), "nu", errors);
   await fan.page.goto(`/${creator.handle}/treat`);
-  await fan.page.getByRole("button", { name: "5 CKB", exact: true }).click();
+  await fan.page.getByRole("button", { name: /^5 CKB(\s|$)/ }).click();
   await fan.page.getByRole("button", { name: "Send 5 CKB treat" }).click();
   await expect(fan.page.getByTestId("tip-waiting")).toBeVisible({ timeout: 120_000 });
 

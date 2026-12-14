@@ -19,7 +19,7 @@ test("adding money moves the pocket to a bigger one that can pay", async ({ brow
   await fan.page.goto("/pocket/add");
   await fan.page.getByRole("button", { name: "Check my pocket" }).click();
   await expect(fan.page.getByTestId("add-current")).toHaveText("400 CKB", { timeout: 60_000 });
-  await fan.page.getByRole("button", { name: "200 CKB", exact: true }).click();
+  await fan.page.getByRole("button", { name: /^200 CKB(\s|$)/ }).click();
   await expect(fan.page.getByTestId("add-total")).toHaveText("600 CKB");
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-14-add-money.png`, fullPage: true });
   // Off the dev chain the extra money comes from a wallet: connect one, then approve once.
@@ -44,7 +44,7 @@ test("adding money moves the pocket to a bigger one that can pay", async ({ brow
 
   // The bigger pocket pays: a 10 CKB treat to the creator.
   await fan.page.goto(`/${creator.handle}/treat`);
-  await fan.page.getByRole("button", { name: "10 CKB", exact: true }).click();
+  await fan.page.getByRole("button", { name: /^10 CKB(\s|$)/ }).click();
   await fan.page.getByRole("button", { name: "Send 10 CKB treat" }).click();
   await expect(fan.page.getByTestId("tip-paid")).toBeVisible({ timeout: 180_000 });
   await expect.poll(async () => 60_000_000_000n - BigInt((await hubChannel(newChannel))!.remote_balance), { timeout: 60_000 }).toBe(1_000_000_000n);

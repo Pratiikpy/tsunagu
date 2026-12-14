@@ -24,7 +24,7 @@ test("stats show what a treat earned, this week, and the page visits that came i
   await visitor.goto(`/${creator.handle}/treat`, { referer: "https://t.co/ghi" });
   const fan = await person(await browser.newContext(info.project.use), "su", errors);
   await fan.page.goto(`/${creator.handle}/treat`);
-  await fan.page.getByRole("button", { name: "5 CKB", exact: true }).click();
+  await fan.page.getByRole("button", { name: /^5 CKB(\s|$)/ }).click();
   await fan.page.getByRole("button", { name: "Send 5 CKB treat" }).click();
   await expect(fan.page.getByTestId("tip-paid")).toBeVisible({ timeout: 180_000 });
 

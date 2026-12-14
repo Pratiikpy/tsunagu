@@ -39,7 +39,7 @@ test("a split tip jar sends the collaborator their share, exactly, and the recei
 
   const fan = await person(await browser.newContext(info.project.use), "v", errors);
   await fan.page.goto(`/${owner.handle}/treat`);
-  await fan.page.getByRole("button", { name: "10 CKB", exact: true }).click();
+  await fan.page.getByRole("button", { name: /^10 CKB(\s|$)/ }).click();
   await fan.page.getByRole("button", { name: "Send 10 CKB treat" }).click();
   await expect(fan.page.locator(".alert, [data-testid='tip-paid']").first()).toBeVisible({ timeout: 300_000 });
   await expect(fan.page.locator(".alert")).toHaveCount(0);

@@ -27,7 +27,7 @@ const record = (entry: object) => appendFileSync(OUT, `${JSON.stringify({ at: ne
 
 async function fill(page: Page): Promise<string> {
   await page.goto("/pocket");
-  await page.getByRole("button", { name: "200 CKB", exact: true }).click();
+  await page.getByRole("button", { name: /^200 CKB(\s|$)/ }).click();
   await page.getByRole("button", { name: "Use a QA test wallet (testnet)" }).click();
   await expect(page.getByTestId("wallet-connected")).toBeVisible({ timeout: 120_000 });
   await page.getByRole("button", { name: "Open my pocket" }).click();

@@ -130,7 +130,7 @@ test("an app pays per request over HTTP 402 and the creator's helper receives it
   const receiptPage = await page.context().newPage();
   await receiptPage.goto(`/r/${slug}`);
   await expect(receiptPage.getByTestId("receipt-app-fee")).toContainText("never more than 0.001 CKB");
-  await expect(receiptPage.locator(".ticket-row").filter({ hasText: "Paid" })).toContainText("At most 0.1 CKB");
+  await expect(receiptPage.locator(".ticket-row").filter({ hasText: /^Paid(?! request)/ })).toContainText("At most 0.1 CKB");
   await receiptPage.screenshot({ path: `e2e-shots/${info.project.name}-55b-api-receipt.png`, fullPage: true });
   await receiptPage.close();
   await page.screenshot({ path: `e2e-shots/${info.project.name}-55-helper-on.png`, fullPage: true });

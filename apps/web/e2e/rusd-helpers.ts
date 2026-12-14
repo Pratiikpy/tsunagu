@@ -74,7 +74,7 @@ export async function expectRusdReceipt(browser: Browser, info: TestInfo, handle
   const page = await (await browser.newContext(info.project.use)).newPage();
   await page.goto(`/r/${r.slug}`);
   await expect(page.getByTestId("receipt-amount")).toHaveText(received);
-  await expect(page.locator(".ticket-row").filter({ hasText: "Paid" }).first()).toContainText(paid);
+  await expect(page.locator(".ticket-row").filter({ hasText: /^Paid(?! request)/ }).first()).toContainText(paid);
   await expect(page.locator(".ticket-body")).not.toContainText("CKB");
   await page.screenshot({ path: `e2e-shots/${info.project.name}-${shot}.png`, fullPage: true });
   await page.context().close();

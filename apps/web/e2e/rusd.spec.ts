@@ -20,7 +20,7 @@ test("a RUSD treat, end to end: add RUSD, pay a RUSD tip jar, take RUSD out", as
   const creator = await person(creatorCtx, "rc", errors);
   await addTipJar(creator.page, async (p) => {
     await p.getByTestId("asset-choice").getByText("RUSD", { exact: true }).click();
-    await expect(p.getByTestId("asset-choice")).toContainText("stablecoin");
+    await expect(p.getByTestId("asset-choice")).toContainText("1 RUSD is always 1 US dollar");
   });
 
   // The creator adds RUSD, so the hub opens her RUSD pocket with room to receive.

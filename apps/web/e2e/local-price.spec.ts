@@ -42,7 +42,8 @@ test("a tip jar priced in dollars charges today's CKB for it", async ({ browser 
   const button = fan.page.locator("button.amount").first();
   await button.click();
   // The button reads at everyday precision ("≈ 2.43 CKB"); what is paid is exact, in the breakdown.
-  const label = ((await button.textContent()) ?? "").replace(/\s+/g, " ").trim();
+  // The amount's own line; the fan's local money sits on a second line under it.
+  const label = ((await button.locator(".amount-figure, .amount-unit").allTextContents()).join(" ")).replace(/\s+/g, " ").trim();
   const payText = ((await fan.page.locator(".breakdown > div", { hasText: "You pay" }).locator(".display").textContent()) ?? "").trim();
   const rateAfter = await rate();
   const shown = BigInt(Math.round(Number(payText.replace(/ CKB.*$/, "").replace(/,/g, "")) * 1e8));

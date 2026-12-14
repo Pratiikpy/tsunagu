@@ -278,7 +278,7 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, hasPocket =
           {howMoney}
           <span className="label">Your share</span>
           <div role="group" aria-label="Your share" className="amount-grid">
-            {shares.map((a) => <button key={a.toString()} type="button" className="amount press" aria-pressed={share === a} aria-label={fmt(a)} onClick={() => setShare(a)}>{fmt(a)}<LocalPrice shannons={a} asset={view.assetId} /></button>)}
+            {shares.map((a) => <button key={a.toString()} type="button" className="amount press" aria-pressed={share === a} onClick={() => setShare(a)}>{fmt(a)}<LocalPrice shannons={a} asset={view.assetId} /></button>)}
           </div>
           <JoinQuestions ask={{ ...joinAsk, maxPerJoiner: 1 }} left={1} quantity={1} setQuantity={() => undefined} option={option} setOption={setOption} contact={contact} setContact={setContact} />
           <HoldCovers creatorName={view.creatorName} closes={closes} record={record} />

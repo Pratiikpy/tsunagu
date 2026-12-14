@@ -38,9 +38,16 @@ export async function person(context: BrowserContext, label: string, errors: str
   await page.getByRole("button", { name: "Use Sticker" }).click();
   await expect(page).toHaveURL(/\/home$/, { timeout: 30_000 });
   await page.goto("/pocket");
-  if (onTestnet) await fillFromQaWallet(page);
-  else await page.getByRole("button", { name: "Open my pocket" }).click();
-  await expect(page.getByTestId("balance")).toBeVisible({ timeout: onTestnet ? 900_000 : 180_000 });
+  // The opening needs confirmations: mine for it here, so a spec that never starts its own miner
+  // doesn't depend on another spec's miner happening to run at the same time.
+  const stopMining = startMining();
+  try {
+    if (onTestnet) await fillFromQaWallet(page);
+    else await page.getByRole("button", { name: "Open my pocket" }).click();
+    await expect(page.getByTestId("balance")).toBeVisible({ timeout: onTestnet ? 900_000 : 180_000 });
+  } finally {
+    await stopMining();
+  }
   return { page, handle };
 }
 

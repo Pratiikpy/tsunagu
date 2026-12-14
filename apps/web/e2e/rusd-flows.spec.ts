@@ -54,7 +54,7 @@ test.describe("RUSD in every block (dev chain)", () => {
     for (const [i, { p, share }] of supporters.entries()) {
       await p.page.goto(`/${creator.handle}/order/${id}`);
       await expect(p.page.getByRole("group", { name: "Your share" })).toContainText("2 RUSD");
-      await p.page.getByRole("group", { name: "Your share" }).getByRole("button", { name: new RegExp(`^${share} RUSD(\s|$)`) }).click();
+      await p.page.getByRole("group", { name: "Your share" }).getByRole("button", { name: new RegExp(`^${share} RUSD( |$)`) }).click();
       if (i === 0) await p.page.screenshot({ path: `e2e-shots/${info.project.name}-rusd-41-goal-share.png`, fullPage: true });
       await p.page.getByRole("button", { name: `Hold ${share} RUSD for the goal` }).click();
       await expect(p.page.getByTestId("order-held")).toBeVisible({ timeout: 300_000 });

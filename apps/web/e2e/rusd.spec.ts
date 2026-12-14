@@ -62,7 +62,7 @@ test("a RUSD treat, end to end: add RUSD, pay a RUSD tip jar, take RUSD out", as
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-rusd-4-treat.png`, fullPage: true });
   await fan.page.getByRole("button", { name: "Send 5 RUSD treat" }).click();
   await expect(fan.page.getByTestId("tip-paid")).toBeVisible({ timeout: 240_000 });
-  await expect(fan.page.getByTestId("tip-paid")).toContainText("5 RUSD went straight to");
+  await expect(fan.page.getByTestId("tip-paid")).toContainText("5 RUSD reached");
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-rusd-5-paid.png`, fullPage: true });
 
   // Source of truth: the hub's records of both RUSD channels. Fan −5 RUSD, creator +4.95 RUSD.

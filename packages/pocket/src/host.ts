@@ -31,19 +31,37 @@ export const OPENING_RESUME_BUDGET_MS = 150_000;
 const OPENING_RESUME_WAIT_MS = 5_000;
 export const OPENING_STALLED_MESSAGE = "The CKB network isn't answering right now, so your pocket couldn't be set up. Nothing was taken. Please try again in a few minutes.";
 
+/**
+ * The hub dropped the opening while both sides were still building its funding transaction, before
+ * the pocket was handed anything to sign (fnn v0.11.0-rc2: "stopped before unsigned external funding
+ * tx was returned", for example when another opening holds the hub coin it picked). Nothing was
+ * signed or sent, so the same request goes again as a fresh opening, a few times. An abort in any
+ * later state (signatures exchanged) is never restarted here.
+ */
+export const OPENING_RESTARTABLE = /opening stopped: AbortFunding.*CollaboratingFundingTx/i;
+export const OPENING_RESTART_TRIES = 3;
+const OPENING_RESTART_WAIT_MS = 3_000;
+
 export async function openWithResume<T>(
   send: () => Promise<T>,
   wait = (ms: number) => new Promise((r) => setTimeout(r, ms)),
   now: () => number = Date.now,
 ): Promise<T> {
   const start = now();
-  for (let attempt = 1; ; attempt++) {
+  let resumes = 0, restarts = 0;
+  for (;;) {
     try {
       return await send();
     } catch (e) {
-      if (!OPENING_RESUMABLE.test(e instanceof Error ? e.message : String(e))) throw e;
+      const message = e instanceof Error ? e.message : String(e);
+      if (OPENING_RESTARTABLE.test(message)) {
+        if (++restarts >= OPENING_RESTART_TRIES) throw new Error(OPENING_STALLED_MESSAGE, { cause: e });
+        await wait(OPENING_RESTART_WAIT_MS);
+        continue;
+      }
+      if (!OPENING_RESUMABLE.test(message)) throw e;
       const outOfTime = now() - start + OPENING_RESUME_WAIT_MS >= OPENING_RESUME_BUDGET_MS;
-      if (attempt >= OPENING_RESUME_TRIES || outOfTime) throw new Error(OPENING_STALLED_MESSAGE, { cause: e });
+      if (++resumes >= OPENING_RESUME_TRIES || outOfTime) throw new Error(OPENING_STALLED_MESSAGE, { cause: e });
       await wait(OPENING_RESUME_WAIT_MS);
     }
   }

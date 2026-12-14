@@ -20,8 +20,9 @@ async function startOrder(page: Page): Promise<string> {
 }
 
 /** The deadline as the page's own browser writes it in its own zone (what LocalTime shows, in its one en-GB style). */
+// Deadlines name the zone too ("Thu 17 Dec, 05:45 GMT-10", LocalTime weekdayDateTime).
 const local = (page: Page, iso: string, weekday = false) => page.evaluate(([d, w]) => new Date(d as string).toLocaleString("en-GB",
-  { ...(w ? { weekday: "short" as const } : {}), day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }), [iso, weekday] as const);
+  { ...(w ? { weekday: "short" as const, timeZoneName: "short" as const } : {}), day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }), [iso, weekday] as const);
 
 test("dates are in each viewer's own zone and pages hydrate cleanly away from the server's zone", async ({ browser }, info) => {
   test.skip(onTestnet, "dev chain run");

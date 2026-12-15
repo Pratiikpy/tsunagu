@@ -91,7 +91,7 @@ ul.points li { display: flex; align-items: center; gap: 12px; font-size: 14.5px;
 .sheet-backdrop img { position: absolute; left: 50%; top: 0; width: 390px; height: 300px; transform: translateX(-50%); }
 .sheet { margin-top: 250px; background: var(--washi); border-top: var(--outline); border-radius: 34px 34px 0 0; padding: 0 20px 22px; display: flex; flex-direction: column; gap: 14px; position: relative; flex-grow: 1; }
 .sheet-avatar { display: flex; justify-content: center; margin-top: -46px; }
-.sheet-close { position: absolute; right: 18px; top: 10px; }
+.sheet-close { position: absolute; right: 18px; top: 2px; }
 .sheet-title { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; margin-top: -4px; }
 .sheet-title h1 { margin: 0; font-size: 22px; overflow-wrap: anywhere; text-wrap: balance; }
 /* A sheet at its own height on the bottom edge, the scene above it at least 150 px tall (V3Join). */

@@ -50,9 +50,9 @@ failures.
 
 ## Operations
 
-- The public site (mytsunagu.online) is served from a single machine through a Cloudflare tunnel,
-  not from the Docker deployment: its uptime is that machine's. `setup.sh` and `docker compose up`
-  were run end to end on 6 Dec and not since the compose file gained healthchecks, pruning and backups.
+- The public site (mytsunagu.online) runs on a single host behind Cloudflare; the multi-service
+  Docker deployment (`setup.sh` and `docker compose up`) was run end to end on 6 Dec and not since
+  the compose file gained healthchecks, pruning and backups.
 - The containers' healthchecks running in Docker; alert delivery to a real Slack, Discord or Sentry
   project; a real fnn store migration; a database and media restore drill (the hub restore drill
   passed); security headers on a live URL.

@@ -109,7 +109,7 @@ export function AskForm({ handle, name, blockId, title, price, asset, days, kind
       <Link href={`/${handle}`} aria-label={`Close and go back to ${name}'s page`} className="round-btn press sheet-close"><Svg svg={CLOSE} /></Link>
       <div className="sheet-title">
         <h1 className="display">{title}</h1>
-        <p>{words.lead}<LocalPrice shannons={price} /></p>
+        <p>{words.lead}<LocalPrice shannons={price} asset={asset} /></p>
       </div>
       {kind === "booking" && (
         <fieldset className="form-field">

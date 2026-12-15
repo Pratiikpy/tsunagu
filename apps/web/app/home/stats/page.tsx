@@ -74,6 +74,8 @@ export default async function StatsPage() {
   const visitTotal = sources.reduce((s, v) => s + v.n, 0);
   const monthName = new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: zone }).format(monthStart);
 
+  // Only an asset that earned something in these weeks gets a chart.
+  const shownCharts = charts.filter((c) => c.weeks.some((w) => w.total > 0n));
   return (
     <div className="phone wide">
       <EditHeader beside art="/art/boardcstats-1.svg" bg="var(--yuzu-light)" back={{ href: "/money", label: "Back to Money" }} title="Stats" jp="きろく" />
@@ -104,9 +106,11 @@ export default async function StatsPage() {
         <section className="card" aria-labelledby="by-week" style={{ gap: 8 }} data-testid="stats-by-week">
           <h2 id="by-week" className="label" style={{ margin: 0 }}>Earned by week</h2>
           <span className="sub">This week so far: {formatTotals(weekly.at(-1)?.totals ?? {})}</span>
-          {charts.map((chart) => (
+          {/* Twelve empty columns said nothing: before the first payment, one line instead (creator audit B-23). */}
+          {shownCharts.length === 0 && <span className="sub">Your first week&apos;s earnings will chart here.</span>}
+          {shownCharts.map((chart) => (
             <Fragment key={chart.asset}>
-            {charts.length > 1 && <span className="label">{ASSET_INFO[chart.asset].symbol}</span>}
+            {shownCharts.length > 1 && <span className="label">{ASSET_INFO[chart.asset].symbol}</span>}
             <div className="week-chart" role="img" aria-label={`Earnings in ${ASSET_INFO[chart.asset].symbol} over the last ${WEEKS} weeks: ${chart.weeks.map((w) => `${dayFmt.format(w.start)} ${formatAmount(w.total, chart.asset)}`).join(", ")}`}>
               {chart.weeks.map((w) => (
                 <span key={w.start} className="week-col">

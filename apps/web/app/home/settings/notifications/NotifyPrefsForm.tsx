@@ -3,6 +3,7 @@
 import type { NotifyGroup } from "@tsunagu/core";
 import { useEffect, useState } from "react";
 import { browserTimeZone } from "@/lib/browser-time-zone";
+import { zoneName } from "../../zone-name";
 import { send } from "@/lib/send";
 
 const ROWS: Array<{ group: NotifyGroup; title: string; sub: string }> = [
@@ -68,7 +69,7 @@ export function NotifyPrefsForm({ off: initialOff, quietHours: initialQuiet, tim
       <div className="toggle-row" style={{ borderTop: "2px dashed #CBC3EC" }}>
         <label htmlFor="notify-quiet" className="text">
           <strong>Quiet hours</strong>
-          <span data-testid="notify-time-zone">11 pm to 7 am{zone ? ` in ${zone.replace(/_/g, " ")}` : ""}. Money waiting still comes through</span>
+          <span data-testid="notify-time-zone">11 pm to 7 am{zone ? `, ${zoneName(zone)}` : ""}. Money waiting still comes through</span>
         </label>
         <span className="switch">
           <input id="notify-quiet" type="checkbox" role="switch" checked={quiet} onChange={() => void save(off, !quiet, current)} />
@@ -77,7 +78,7 @@ export function NotifyPrefsForm({ off: initialOff, quietHours: initialQuiet, tim
       </div>
       {zone && here && zone !== here && (
         <button type="button" className="btn second plain" style={{ margin: "4px 4px 8px" }} onClick={() => void save(off, quiet, here)}>
-          Use this device&apos;s time zone ({here.replace(/_/g, " ")})
+          Use this device&apos;s time zone ({zoneName(here)})
         </button>
       )}
       <p className="sub" role="status" aria-live="polite" data-testid="notify-prefs-status" style={{ margin: status ? "4px 4px 8px" : 0 }}>{status}</p>

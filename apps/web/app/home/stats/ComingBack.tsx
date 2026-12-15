@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { percent, type SupporterRetention } from "@tsunagu/core";
+import { zoneName } from "../zone-name";
 
 type Props = { retention: SupporterRetention; zone: string };
 
@@ -22,7 +23,7 @@ export function ComingBack({ retention, zone }: Props) {
   const { people, returning, repeatRate, cohorts, columns } = retention;
   const thisYear = Number(cohorts.at(-1)?.month.slice(0, 4));
   const offsets = Array.from({ length: columns }, (_, k) => k + 1);
-  const zoneNote = zone === "UTC" ? "Days and months are counted in UTC; set your time zone in Settings." : `Days and months are counted in your time zone, ${zone.replace(/_/g, " ")}.`;
+  const zoneNote = zone === "UTC" ? "Days and months are counted in UTC; set your time zone in Settings." : `Days and months are counted in your time zone, ${zoneName(zone)}.`;
 
   return (
     <section className="card coming-back" aria-labelledby="coming-back" data-testid="stats-coming-back">

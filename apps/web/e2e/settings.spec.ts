@@ -48,7 +48,9 @@ test("a creator edits their name and line, chooses notifications, and checks the
 
   // Notifications: turn one kind off and quiet hours off; it sticks after a reload and in the database.
   await page.goto("/home/settings/notifications");
-  await expect(page.getByTestId("notify-time-zone")).toContainText("11 pm to 7 am in Asia/Manila");
+  // The zone reads by its name, with its city ("Philippine Standard Time (Manila)"), not as Asia/Manila.
+  await expect(page.getByTestId("notify-time-zone")).toContainText("11 pm to 7 am, ");
+  await expect(page.getByTestId("notify-time-zone")).toContainText("(Manila)");
   await expect(page.getByRole("switch", { name: /^Sales and tips/ })).toBeChecked();
   await page.getByRole("switch", { name: /New supporters/ }).click();
   await expect(page.getByTestId("notify-prefs-status")).toHaveText("Saved");

@@ -47,7 +47,7 @@ export function RemoveBlock({ id, title, disabled, style, onRemoved, onError }: 
   }
 
   if (!asking) {
-    return <button type="button" className="btn second plain" disabled={disabled} onClick={() => setAsking(true)} style={style}>Remove</button>;
+    return <button type="button" className="btn second plain danger" disabled={disabled} onClick={() => setAsking(true)} style={style}>Remove</button>;
   }
   return (
     <div className="card confirm-remove" role="group" aria-labelledby={`remove-${id}`} data-testid="confirm-remove" style={{ gridColumn: "1 / -1", gap: 10 }}>

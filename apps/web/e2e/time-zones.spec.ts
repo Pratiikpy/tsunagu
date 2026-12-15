@@ -53,7 +53,7 @@ test("dates are in each viewer's own zone and pages hydrate cleanly away from th
   await fan.page.waitForLoadState("networkidle");
   // /pocket/held: the deadline in Tokyo time, as the fan's own browser writes it.
   await fan.page.goto("/pocket/held");
-  await expect(fan.page.getByTestId("held-item").first()).toContainText(`If not, it goes back after ${await local(fan.page, iso)}`);
+  await expect(fan.page.getByTestId("held-item").first()).toContainText(`Needs to happen by ${await local(fan.page, iso)}`);
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-tz-held-tokyo.png`, fullPage: true });
 
   // The creator's order page: the same deadline in Honolulu time.

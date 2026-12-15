@@ -57,7 +57,7 @@ test.describe("RUSD beyond tip jars (dev chain)", () => {
     await expect(anon.getByTestId("order-card")).not.toContainText("Join for");
     await creator.page.goto(`/home/orders/${id}`);
     await expect(creator.page.getByTestId("order-filled")).toBeVisible({ timeout: 60_000 });
-    await expect(creator.page.getByText("3.96 RUSD")).toBeVisible();
+    await expect(creator.page.getByText("3.96 RUSD").first()).toBeVisible();
     await creator.page.screenshot({ path: `e2e-shots/${info.project.name}-rusd-23-filled.png`, fullPage: true });
     await creator.page.getByRole("button", { name: "Confirm and charge everyone" }).click();
     await expect(creator.page.getByTestId("order-done")).toBeVisible({ timeout: 300_000 });

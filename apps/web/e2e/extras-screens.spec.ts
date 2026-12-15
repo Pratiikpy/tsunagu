@@ -69,8 +69,8 @@ test("the new screens fit at 390 and 1440 with no console errors", async ({ brow
     ["link-editor", page, linkEditor, async () => {}],
     ["shop-editor-choices", page, shopEditor, async () => {}],
     ["discount-codes", page, "/home/discounts", async () => {}],
-    ["new-order-own-money", page, "/home/orders/new", async (p) => { await p.getByLabel("Price in").selectOption("usd"); await p.getByLabel("Price per person (USD)").fill("4.50"); }],
-    ["new-goal-own-money", page, "/home/goals/new", async (p) => { await p.getByLabel("Price in").selectOption("jpy"); }],
+    ["new-order-own-money", page, "/home/orders/new", async (p) => { await p.getByTestId("price-unit-open").click(); await p.getByLabel("Price in").selectOption("usd"); await p.getByLabel("Price per person (USD)").fill("4.50"); }],
+    ["new-goal-own-money", page, "/home/goals/new", async (p) => { await p.getByTestId("price-unit-open").click(); await p.getByLabel("Price in").selectOption("jpy"); }],
     ["page-with-link", fan.page, `/${handle}`, async () => {}],
     ["checkout-choice-code", fan.page, `/${handle}/shop?b=${shopId}`, async (p) => {
       await p.getByTestId("variant-choice").filter({ hasText: "M" }).click();

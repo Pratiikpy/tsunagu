@@ -21,7 +21,7 @@ test("a creator edits their name and line, chooses notifications, and checks the
   expect(await zoneOf()).toBe("Asia/Manila");
 
   // Home's gear opens Settings, with every row the design has.
-  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(page).toHaveURL(/\/home\/settings$/);
   const nav = page.getByRole("navigation", { name: "Settings" });
   for (const row of ["Your link", "Page look", "Notifications", "If you lose this phone", "New phone and helper", "Fees", "Help"]) {
@@ -48,8 +48,10 @@ test("a creator edits their name and line, chooses notifications, and checks the
 
   // Notifications: turn one kind off and quiet hours off; it sticks after a reload and in the database.
   await page.goto("/home/settings/notifications");
-  await expect(page.getByTestId("notify-time-zone")).toContainText("11 pm to 7 am in Asia/Manila");
-  await expect(page.getByRole("switch", { name: /^Sales and treats/ })).toBeChecked();
+  // The zone reads by its name, with its city ("Philippine Standard Time (Manila)"), not as Asia/Manila.
+  await expect(page.getByTestId("notify-time-zone")).toContainText("11 pm to 7 am, ");
+  await expect(page.getByTestId("notify-time-zone")).toContainText("(Manila)");
+  await expect(page.getByRole("switch", { name: /^Sales and tips/ })).toBeChecked();
   await page.getByRole("switch", { name: /New supporters/ }).click();
   await expect(page.getByTestId("notify-prefs-status")).toHaveText("Saved");
   await page.getByRole("switch", { name: /Quiet hours/ }).click();

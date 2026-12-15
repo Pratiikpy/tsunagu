@@ -19,6 +19,7 @@ test("a group order priced in dollars shows her price first and holds exactly th
 
   await creator.page.goto("/home/orders/new");
   await creator.page.getByLabel("What are you ordering?").fill("Enamel pins, batch 2");
+  await creator.page.getByTestId("price-unit-open").click();
   await creator.page.getByLabel("Price in").selectOption("usd");
   await creator.page.getByLabel("Price per person (USD)").fill("0.10");
   await expect(creator.page.getByTestId("order-today")).toContainText("fixed when you publish");

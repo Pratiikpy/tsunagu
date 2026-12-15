@@ -59,7 +59,7 @@ export function ClubManage({ blockId, posts, members }: { blockId: string; posts
     <>
       <section className="card" aria-labelledby="club-posts-title" data-testid="club-posts-manage" style={{ gap: 10 }}>
         <strong id="club-posts-title">Members-only posts</strong>
-        <span className="sub">Only members with a paid month running, and holders of this club&apos;s keepsake pass, can read these. Members are told when you post.</span>
+        <span className="sub">Only members with a paid month running, or holding this club&apos;s member pass, can read these. Members are told when you post.</span>
 
         <label className="form-field"><span>New post</span>
           <textarea rows={4} maxLength={4000} value={body} onChange={(e) => setBody(e.target.value)} placeholder="This month's sketch, a behind-the-scenes note…" data-testid="club-post-body" /></label>

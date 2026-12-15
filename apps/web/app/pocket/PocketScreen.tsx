@@ -437,7 +437,8 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel, lastK
               <Link href="/settle" className="see-all" data-testid="settle-link">Settle up with friends</Link>
             </div>
             <CurrencyPicker />
-            <NotifyCard />
+            {/* A creator turns notifications on from Home and Settings; the pocket offers it to fans, who have neither. */}
+            {fan && <NotifyCard />}
             {oldPocketReturning && <RecoverPocket settings={settings} rpId={rpId} resume />}
           </>
         )}

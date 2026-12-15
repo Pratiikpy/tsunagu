@@ -117,8 +117,8 @@ export function BitcoinPanel({ pocket, settings, balances, wallet, approval, onC
           <div className="kv"><span>Ready to spend</span><span className="display" data-testid="wbtc-balance" data-channel-id={token.channelId} data-sats={spendable.toString()}>{sats(spendable)}<LocalPrice shannons={spendable} asset="wbtc" /></span></div>
           {token.balance.held > 0n && <div className="kv"><span>{HELD_LABEL}</span><strong>{sats(token.balance.held)}</strong></div>}
           {token.balance.onTheWay > 0n && <div className="kv"><span>On its way</span><strong>{sats(token.balance.onTheWay)}</strong></div>}
-          {room !== null && <div className="kv"><span>Room to receive</span><strong data-testid="wbtc-room">{sats(room)}</strong></div>}
-          <p className="sub" style={{ margin: 0 }}>Fans can pay you from any Lightning wallet. It arrives here as wBTC, counted in sats.</p>
+          {room !== null && <div className="kv"><span>You can still receive</span><strong data-testid="wbtc-room">{sats(room)}</strong></div>}
+          <p className="sub" style={{ margin: 0 }}>Fans can pay you from any Lightning wallet. It shows here in sats.</p>
           {view.kind === "paste" || (view.kind === "error" && invoice) ? (
             <>
               <label className="form-field"><span>A Lightning invoice from your own wallet</span>
@@ -153,12 +153,12 @@ export function BitcoinPanel({ pocket, settings, balances, wallet, approval, onC
         <p className="lead" data-testid="wbtc-opening" style={{ margin: 0 }}>Your Bitcoin pocket is opening on the network. Keep this page open; it is ready in a minute or two.</p>
       ) : (
         <>
-          <p className="lead" style={{ margin: 0 }}>Let fans pay you from any Bitcoin Lightning wallet, with no sign-up. You receive wBTC, counted in sats, and can take it out to Lightning.</p>
+          <p className="lead" style={{ margin: 0 }}>Let fans pay you from any Bitcoin Lightning wallet, with no sign-up. You receive Bitcoin, counted in sats, and can take it out to Lightning.</p>
           <p className="sub" style={{ margin: 0 }} data-testid="wbtc-ckb-note">
-            Your pocket opens with {sats(OPEN_WITH_SATS)} of wBTC from your wallet; Tsunagu&apos;s hub adds room for you to receive. Your wallet also sets aside about {formatCkb(keeps)} CKB for its place on the chain{held || (balances?.tokens.length ?? 0) > 0 ? "" : ` and a ${formatCkb(TOKEN_FEE_RESERVE_SHANNONS)} CKB fee reserve`}. These come back when you take it out.
+            Your Bitcoin pocket opens with {sats(OPEN_WITH_SATS)} from your wallet, and Tsunagu adds room for you to receive. Your wallet also sets aside about {formatCkb(keeps)} CKB for its place on the chain{held || (balances?.tokens.length ?? 0) > 0 ? "" : ` and a ${formatCkb(TOKEN_FEE_RESERVE_SHANNONS)} CKB fee reserve`}. These come back when you take it out.
           </p>
           <button type="button" className="btn" data-testid="turn-on-lightning" disabled={working} onClick={handleTurnOn}>Turn on Lightning payments</button>
-          <p className="hint" style={{ margin: 0 }}>Instant payments only: treats, shop items, unlocks and bills. Group orders, goals and questions stay in CKB or RUSD.</p>
+          <p className="hint" style={{ margin: 0 }}>Instant payments only: tips, shop items, unlocks and bills. Group orders, goals and questions stay in CKB or RUSD.</p>
         </>
       )}
       {working && approval}

@@ -98,7 +98,6 @@ export default async function MoneyPage({ searchParams }: { searchParams: Search
   const shortLatest = allLatest ? latest : latest.slice(0, LATEST_SHORT);
   const moreLatest = !allLatest && latest.length > LATEST_SHORT;
   const monthName = longMonth(month);
-  const shortName = monthName.slice(0, 3);
   const isCurrent = month === current;
   const pickerMonths = pickable.map((m) => ({ value: m, label: `${longMonth(m)} ${m.slice(0, 4)}` }));
   const linkWith = (key: "latest" | "orders", on: boolean) => {
@@ -139,13 +138,13 @@ export default async function MoneyPage({ searchParams }: { searchParams: Search
             <Link href="/money/waiting" className="btn m-accept press"><Svg svg={DM[10]} />Accept {formatTotals(waiting.totals)}</Link>
           </section>
         )}
-        {/* Earnings are not the balance: say what is in her pocket and what is held, in a sentence, with the way out (creator audit P2-14). */}
+        {/* Earnings are not the balance: what is in the pocket and what is held, one line each, with the way out (creator audit P2-14, B-9). */}
         {pocketCkb !== null && (
           <section className="m-pocket-line" data-testid="money-pocket-line" aria-label="Your pocket">
             <p>
-              <strong>{formatBalance(pocketCkb.spendable, "ckb")}</strong> <LocalPrice shannons={pocketCkb.spendable} /> is in your pocket, yours to spend or take out
-              {pocketCkb.held > 0n ? <>; {formatBalance(pocketCkb.held, "ckb")} more is held for orders and questions and becomes yours as each finishes.</> : "."}
-              <span className="sub"> As the hub last saw it.</span>
+              <strong>{formatBalance(pocketCkb.spendable, "ckb")}</strong> <LocalPrice shannons={pocketCkb.spendable} /> ready to spend or take out
+              {pocketCkb.held > 0n && <><br /><strong>{formatBalance(pocketCkb.held, "ckb")}</strong> held for open orders and questions: yours when each finishes</>}
+              <br /><span className="sub">As of the last time your pocket was open.</span>
             </p>
             <span className="m-pocket-links"><Link href="/pocket" className="see-all">My pocket</Link><Link href="/pocket/out" className="see-all">Take money out</Link></span>
           </section>
@@ -157,7 +156,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: Search
           {splits.length > 0 ? <SplitBars splits={splits} /> : (
             <>
               <span className="display m-big" data-testid="money-earned">0 CKB</span>
-              <p className="sub" style={{ margin: 0 }}>{isCurrent ? "Paid treats, orders and sales this month add up here." : `Nothing was paid to you in ${monthName}.`}</p>
+              <p className="sub" style={{ margin: 0 }}>{isCurrent ? "Paid tips, orders and sales this month add up here." : `Nothing was paid to you in ${monthName}.`}</p>
             </>
           )}
           {splits.length > 0 && <span className="sr-only" data-testid="money-earned">{formatTotals(earned)}</span>}
@@ -166,7 +165,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: Search
         <section aria-labelledby="chart-title" className="card m-chart-card m-desk">
           <div className="m-card-head"><h2 id="chart-title" className="display">Earned by month</h2>{kindsShown.length > 0 && <KindLegend kinds={kindsShown} />}</div>
           {charts.length === 0 ? (
-            <EmptyState cast="coins" title="No earnings yet" line={`Nothing paid to you from ${longMonth(firstChartMonth)} to ${monthName} yet. Treats, orders and sales show here month by month.`}
+            <EmptyState cast="coins" title="No earnings yet" line={`Nothing paid to you from ${longMonth(firstChartMonth)} to ${monthName} yet. Tips, orders and sales show here month by month.`}
               action={{ href: `/${user.handle}`, label: "Open my page to share it" }} />
           ) : charts.map((c) => (
             <div key={c.asset} className="m-chart-wrap">
@@ -191,7 +190,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: Search
               <div className="held" data-testid="money-held"><dt>{HELD_LABEL}{!isZeroTotals(held.putIn) && <span className="m-fig-sub">Fans put in {formatTotals(held.putIn)}</span>}</dt>
                 <dd className="display"><TotalsText totals={held.reaches} stacked /></dd></div>
               <div className="wait"><dt>{WAITING_LABEL}</dt><dd className="display"><TotalsText totals={waiting.totals} stacked /></dd></div>
-              <div><dt>Came back to fans in {shortName}</dt><dd className="display"><TotalsText totals={back} stacked /></dd></div>
+              <div><dt>Returned in {monthName}</dt><dd className="display"><TotalsText totals={back} stacked /></dd></div>
             </dl>
           </div>
         </section>
@@ -201,8 +200,6 @@ export default async function MoneyPage({ searchParams }: { searchParams: Search
             <h2 id="orders-title" className="display">Group orders</h2>
             <span className="m-head-actions">
               <Link href="/home/orders/new" className="btn second plain m-small press"><Svg svg={DM[12]} />New group order</Link>
-              {/* It exports every payment, not only orders, and says so (QA area F, E7). */}
-              <ExportLink className="btn second plain m-small press m-desk-inline"><Svg svg={DM[13]} />Export all payments</ExportLink>
             </span>
           </div>
           {orders.orders.length === 0 ? (
@@ -229,12 +226,12 @@ export default async function MoneyPage({ searchParams }: { searchParams: Search
           <Link href="/home/stats" className="btn second plain" data-testid="money-stats">Stats</Link>
           <Link href="/pocket" className="btn second plain">Open my pocket</Link>
           {/* A file download, not a page: a plain link (prefetching a CSV would waste a query). */}
-          <ExportLink className="see-all" testId="money-export">Download all payments (CSV, for your records)</ExportLink>
+          <ExportLink className="see-all" testId="money-export">Export payments (CSV)</ExportLink>
         </nav>
         {isZeroTotals(held.reaches) && isZeroTotals(earned) && waiting.count === 0 && latest.length === 0 && (
           <div className="note-row m-start" style={{ background: "var(--fuji-light)" }}>
             <Svg svg={MONEY[0]} />
-            <p>Nothing has been paid to you yet. Share your page, and every treat, order and sale lands here, straight to your pocket.</p>
+            <p>Nothing has been paid to you yet. Share your page, and every tip, order and sale lands here, straight to your pocket.</p>
           </div>
         )}
       </main>

@@ -95,10 +95,10 @@ test.describe("RUSD beyond tip jars (dev chain)", () => {
     await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-rusd-26-held-list.png`, fullPage: true });
 
     await creator.page.goto(`/home/orders/${id}`);
-    await creator.page.getByRole("button", { name: "Close early and refund everyone" }).click();
+    await creator.page.getByRole("button", { name: "Close early and return everyone's money" }).click();
     await expect(creator.page.getByTestId("close-early")).toContainText("gets 3 RUSD back");
     await creator.page.screenshot({ path: `e2e-shots/${info.project.name}-rusd-27-close.png`, fullPage: true });
-    await creator.page.getByRole("button", { name: "Close and refund everyone" }).click();
+    await creator.page.getByRole("button", { name: "Close and return everyone's money" }).click();
     await expect.poll(async () => (await (await creator.page.request.get(`/api/campaigns/${id}`)).json()).status, { timeout: 180_000 }).toBe("refunded");
     await fan.page.goto(`/${creator.handle}/order/${id}`);
     await expect(fan.page.getByTestId("order-returned")).toBeVisible({ timeout: 60_000 });

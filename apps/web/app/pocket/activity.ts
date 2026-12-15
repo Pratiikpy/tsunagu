@@ -21,7 +21,7 @@ export interface ActivityRow {
 const SHOWN = ["paid", "held", "waiting", "refunded", "failed"] as const;
 /** What each kind of payment is called in the list (visual audit P3 #30: a club month read "Payment"). */
 const PURPOSE: Record<string, string> = {
-  tip: "Treat", unlock: "Unlock", shop_item: "Shop order", membership: "Club month", group_order: "Group order", join: "Group order",
+  tip: "Tip", unlock: "Unlock", shop_item: "Shop order", membership: "Club month", group_order: "Group order", join: "Group order",
   metered: "Chapter", invoice: "Bill", api_call: "App call", split_payout: "Split share", settle_up: "Settle-up", ask: "Paid request",
 };
 
@@ -46,11 +46,16 @@ export async function recentActivity(userId: string, limit = 20): Promise<Activi
     const kind = PURPOSE[r.purpose] ?? "Payment";
     // People by the name they chose, never a raw handle (fan audit F-11).
     const who = incoming ? (r.payerName || r.payerHandle || "Someone") : (r.payeeName || r.payeeHandle || "a creator");
+    // A fan reads the tip they sent as a treat; the creator who received it reads a tip (VOCABULARY.md).
+    const named = !incoming && r.purpose === "tip" ? "Treat" : kind;
+    const item = r.item && r.item !== named ? r.item : null;
     return {
       id: r.id,
-      // What it was first, so the row reads on a phone ("Washi tape set"), then who and what kind.
-      title: r.item && r.item !== kind ? r.item : kind,
-      detail: `${kind} ${incoming ? "from" : "to"} ${who}`,
+      // Money in reads by who sent it ("Tip from Hana"): a tip jar's title is written for fans
+      // ("Send Hana a treat") and read as an instruction on the creator's own list (creator audit B-8).
+      // Money out reads by what it was first ("Washi tape set"), then the kind and who it went to.
+      title: incoming ? `${named} from ${who}` : item ?? named,
+      detail: incoming ? item ?? named : `${named} to ${who}`,
       amount: (incoming ? r.amount : -(r.amount + r.fee)).toString(),
       asset: assetOf(r.asset),
       status: r.status as ActivityRow["status"],

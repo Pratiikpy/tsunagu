@@ -9,7 +9,7 @@ export const EARNING_KINDS = ["orders", "treats", "unlocks", "shop", "clubs", "q
 export type EarningKind = (typeof EARNING_KINDS)[number];
 
 export const EARNING_KIND_LABEL: Readonly<Record<EarningKind, string>> = {
-  orders: "Orders", treats: "Treats", unlocks: "Unlocks", shop: "Shop", clubs: "Clubs", questions: "Questions", other: "Other",
+  orders: "Orders", treats: "Tips", unlocks: "Unlocks", shop: "Shop", clubs: "Clubs", questions: "Questions", other: "Other",
 };
 
 /** Which payment purposes each kind covers, for a legend's description. */

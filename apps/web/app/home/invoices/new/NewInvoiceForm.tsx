@@ -10,6 +10,9 @@ import type { AssetId } from "@tsunagu/core";
 import { send } from "@/lib/send";
 import { LocalPrice } from "../../../_ui/LocalPrice";
 
+/** The contact field counts its characters only from here, two thirds of the way to the limit. */
+const CONTACT_COUNT_FROM = Math.floor((INVOICE_CONTACT_MAX * 2) / 3);
+
 interface Line { description: string; quantity: string; unitPrice: string }
 const DAY_MS = 86_400_000;
 const ckb = (t: string): bigint | null => { try { return parseCkb(t); } catch { return null; } };
@@ -47,8 +50,9 @@ export function NewInvoiceForm({ rusdAvailable }: { rusdAvailable: boolean }) {
       <EditHeader art="/art/boardcnewinvoice-1.svg" bg="var(--yuzu-light)" back={{ href: "/home/invoices", label: "Back to Invoices" }} title="New invoice" jp="せいきゅう" />
       <main className="pocket-body" style={{ gap: 14, borderTop: 0 }}>
         <label className="form-field"><span>Client</span><input value={client} maxLength={80} placeholder="Kumo Stationery" onChange={(e) => setClient(e.target.value)} /></label>
-        <label className="form-field"><span>Client contact (optional, only you see it)</span><input value={contact} maxLength={INVOICE_CONTACT_MAX} aria-describedby="contact-limit" onChange={(e) => setContact(e.target.value)} />
-          <span id="contact-limit" className="field-note" data-testid="contact-limit">{contact.length} of {INVOICE_CONTACT_MAX} characters</span></label>
+        <label className="form-field"><span>Client contact (optional, only you see it)</span><input value={contact} maxLength={INVOICE_CONTACT_MAX} aria-describedby={contact.length >= CONTACT_COUNT_FROM ? "contact-limit" : undefined} onChange={(e) => setContact(e.target.value)} />
+          {/* The count shows as the limit nears, not under an empty optional field (creator audit B-24). */}
+          {contact.length >= CONTACT_COUNT_FROM && <span id="contact-limit" className="field-note" data-testid="contact-limit">{contact.length} of {INVOICE_CONTACT_MAX} characters</span>}</label>
         <label className="form-field"><span>What it&apos;s for</span><input value={title} maxLength={80} placeholder="Spring sticker sheet designs" onChange={(e) => setTitle(e.target.value)} /></label>
         {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} legend="Paid in" />}
         <fieldset className="form-field" style={{ gap: 8 }}>
@@ -59,7 +63,7 @@ export function NewInvoiceForm({ rusdAvailable }: { rusdAvailable: boolean }) {
               <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr auto", gap: 8, alignItems: "end" }}>
                 <label className="form-field"><span>Qty</span><input inputMode="numeric" value={l.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} /></label>
                 <label className="form-field"><span>Price each ({sym})</span><input inputMode="decimal" value={l.unitPrice} onChange={(e) => setLine(i, { unitPrice: e.target.value })} /></label>
-                {lines.length > 1 && <button type="button" className="btn second plain small" onClick={() => setLines(lines.filter((_, j) => j !== i))}>Remove</button>}
+                {lines.length > 1 && <button type="button" className="btn second plain small" style={{ height: 48 }} onClick={() => setLines(lines.filter((_, j) => j !== i))}>Remove</button>}
               </div>
             </div>
           ))}

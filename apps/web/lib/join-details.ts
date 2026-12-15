@@ -28,6 +28,8 @@ export interface JoinerRow {
   shippedAt: string | null; shipNote: string | null; receivedAt: string | null; releasedAt: string | null;
   /** The hold's payment hash: the creator's pocket cancels it to let this joiner go. */
   paymentHash: string | null;
+  /** Their hold couldn't be taken at charging, so their money went back to them. */
+  blamed: boolean;
 }
 
 /** Every joiner of an order with their choice, contact and delivery state, oldest first. For the organizer only. */
@@ -41,7 +43,7 @@ export async function joinersWithDetails(campaignId: string): Promise<JoinerRow[
     participantId: r.p.id, name: r.name || r.handle || "Someone", handle: r.handle, quantity: r.p.quantity, option: r.d?.option ?? null, contact: r.d?.contact ?? null,
     status: r.p.status, joinedAt: r.p.createdAt.toISOString(), amount: r.amount === null || r.fee === null ? null : (r.amount + r.fee).toString(), assetId: r.asset,
     shippedAt: r.d?.shippedAt?.toISOString() ?? null, shipNote: r.d?.shipNote ?? null, receivedAt: r.d?.receivedAt?.toISOString() ?? null, releasedAt: r.d?.releasedAt?.toISOString() ?? null,
-    paymentHash: r.hash,
+    paymentHash: r.hash, blamed: r.p.blame !== null,
   }));
 }
 

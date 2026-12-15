@@ -21,7 +21,7 @@ export function TipEditor({ id, version, status, initial, local, asset: initialA
   const exit = useEditorExit();
   const blockSave = useBlockSave(id, version);
   const [asset, setAsset] = useState<AssetId>(initialAsset);
-  const pu = usePriceUnit(local, { noun: "Amounts", ckbExample: "5 or 2.5" }, asset);
+  const pu = usePriceUnit(local, { noun: "Amounts", ckbExample: "5 or 2.5", payer: "Fans" }, asset);
   const [title, setTitle] = useState(initial.title);
   const [slots, setSlots] = useState<string[]>(() => Array.from({ length: SLOTS }, (_, i) => (initial.amounts[i] ? pu.initialText(initial.amounts[i] as string, "amounts", i) : "")));
   const [anyAmount, setAnyAmount] = useState(initial.anyAmount);
@@ -60,7 +60,6 @@ export function TipEditor({ id, version, status, initial, local, asset: initialA
           <input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} />
         </label>
         {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} lockedReason={assetLocked} />}
-        {pu.select}
         <fieldset className="form-field">
           <legend>Amounts to offer ({pu.label})</legend>
           <div className="amount-inputs">
@@ -70,6 +69,7 @@ export function TipEditor({ id, version, status, initial, local, asset: initialA
             ))}
           </div>
         </fieldset>
+        {pu.select}
         <div className="card toggles">
           <label><span><strong>Any amount</strong><span className="sub">Fans can type their own</span></span>
             <input type="checkbox" checked={anyAmount} onChange={(e) => setAnyAmount(e.target.checked)} /></label>

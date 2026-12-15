@@ -84,7 +84,7 @@ export function NotifyCard() {
       <strong>{state === "on" ? "Notifications on" : "Get told when money waits for you"}</strong>
       <span className="sub">
         {state === "ios-install" ? "On iPhone, add Tsunagu to your Home Screen first (Share, then Add to Home Screen), then open it from there."
-          : state === "denied" ? "This browser blocks notifications from Tsunagu. Allow them in the browser's site settings."
+          : state === "denied" ? "This browser blocks notifications from Tsunagu. To allow them, tap the icon beside the web address, open the site settings and switch Notifications on, then reload."
           : "A payment that waits for you, a request to deliver, a delivery for you, a membership to renew. Nothing else."}
       </span>
       {state === "off" && <button type="button" className="btn second plain small" disabled={busy} onClick={handleOn}>Turn on notifications</button>}

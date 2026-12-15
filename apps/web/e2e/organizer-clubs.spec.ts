@@ -77,6 +77,9 @@ test("an organizer's group order: places, choices, answers, letting one go, sent
   await expect(creator.page.getByTestId("organizer-tools")).toContainText("1 Cherry Lane");
   await creator.page.screenshot({ path: `e2e-shots/${info.project.name}-org-tools-open.png`, fullPage: true });
   await creator.page.getByTestId("organizer-joiner").filter({ hasText: cai.handle }).getByTestId("release-joiner").click();
+  // Their money goes back at once and can't be taken again, so it is asked first.
+  await expect(creator.page.getByTestId("release-confirm")).toContainText("goes back to them now");
+  await creator.page.getByTestId("release-joiner-yes").click();
   await expect.poll(async () => (await query<{ status: string }>(
     `select p.status from campaign_participants p join users u on u.id = p.payer_user_id where p.campaign_id = $1 and u.handle = $2`, [id, cai.handle]))[0]?.status, { timeout: 180_000 }).toBe("refunded");
 

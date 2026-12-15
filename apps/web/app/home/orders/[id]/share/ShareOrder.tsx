@@ -124,9 +124,9 @@ export function ShareOrder({ id, kind, title, status, joined, target, targetAmou
         )}
         <div className="share-tip">
           <Svg svg={LOCK} />
-          <p><strong>Tip:</strong> tell {isGoal ? "supporters" : "joiners"} their money is held, not sent. {isGoal
-            ? `If the goal of ${formatAmount(BigInt(targetAmount as string), assetId)} isn't reached, it is released back to them.`
-            : `If ${target} people don't join, it is released back to them.`}</p>
+          <p><strong>Good to know:</strong> tell {isGoal ? "supporters" : "joiners"} their money is held, not sent. {isGoal
+            ? `If the goal of ${formatAmount(BigInt(targetAmount as string), assetId)} isn't reached, it goes back to them.`
+            : `If ${target} people don't join, it goes back to them.`}</p>
         </div>
         <div className="share-progress">
           {isGoal ? <AmountBar held={BigInt(heldAmount)} target={BigInt(targetAmount as string)} /> : <Thread joined={joined} target={target} />}

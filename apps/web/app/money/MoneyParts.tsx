@@ -33,7 +33,8 @@ export function SplitBars({ splits }: { splits: readonly KindSplit[] }) {
       {splits.map((split) => (
         <div key={split.asset} className="m-split" data-testid={`money-split-${split.asset}`}>
           <span className="display m-big">{formatAmount(split.total, split.asset)}</span>
-          {split.asset !== "wbtc" && <span className="sub m-local"><LocalPrice shannons={split.total} asset={split.asset} /></span>}
+          {/* Sats too: "280 sats" alone says nothing to someone who thinks in dollars (creator audit B-26). */}
+          <span className="sub m-local"><LocalPrice shannons={split.total} asset={split.asset} /></span>
           <div className="m-bar" role="img" aria-label={spoken(split)}>
             {split.parts.map((p) => <span key={p.kind} style={{ width: `${shareOf(p.amount, split.total)}%`, background: KIND_COLOR[p.kind] }} />)}
           </div>
@@ -49,7 +50,7 @@ export function SplitBars({ splits }: { splits: readonly KindSplit[] }) {
 /** A small round red seal for an order's state (boards V3Money, S_DeskMoney). */
 const SEAL: Record<OrderPhase, { en: string; ja: string }> = {
   open: { en: "Open", ja: "受付中" }, full: { en: "Full", ja: "満員" }, settling: { en: "Charging", ja: "精算中" },
-  paid: { en: "Paid", ja: "支払済" }, refunding: { en: "Returning", ja: "返金中" }, refunded: { en: "Refunded", ja: "返金済" },
+  paid: { en: "Paid", ja: "支払済" }, refunding: { en: "Returning", ja: "返金中" }, refunded: { en: "Returned", ja: "返金済" },
 };
 export function OrderSeal({ phase, tilt = -8 }: { phase: OrderPhase; tilt?: number }) {
   const s = SEAL[phase];
@@ -79,7 +80,7 @@ function orderLine(o: MoneyOrder): string {
       ? `${o.paid} supporter${o.paid === 1 ? "" : "s"} · ${formatAmount(BigInt(o.paidAmount), o.asset)} to you`
       : `${o.paid} × ${price} · ${formatAmount(BigInt(o.paidAmount), o.asset)} to you · everyone charged`;
     case "refunding": return `Closed short · money going back to ${o.held} ${o.held === 1 ? "person" : "people"}`;
-    case "refunded": return `Closed short · ${formatAmount(BigInt(o.refundedAmount), o.asset)} back to ${o.refunded} ${o.refunded === 1 ? "person" : "people"}`;
+    case "refunded": return `Closed · ${formatAmount(BigInt(o.refundedAmount), o.asset)} went back to ${o.refunded} ${o.refunded === 1 ? "person" : "people"}`;
   }
 }
 

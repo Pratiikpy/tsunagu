@@ -13,6 +13,7 @@ test("a tip jar priced in dollars charges today's CKB for it", async ({ browser 
   const stop = startMining();
   const creator = await person(await browser.newContext(info.project.use), "lp", errors);
   await addTipJar(creator.page, async (page) => {
+    await page.getByTestId("price-unit-open").click();
     await page.getByLabel("Price in").selectOption("usd");
     await page.getByLabel("Amount 1").fill("0.20");
     for (const n of [2, 3, 4]) await page.getByLabel(`Amount ${n}`).fill("");

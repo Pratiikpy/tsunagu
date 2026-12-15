@@ -39,7 +39,7 @@ export function MeteredEditor({ asset: initialAsset, rusdAvailable, assetLocked 
   const [title, setTitle] = useState(initialTitle);
   const [asset, setAsset] = useState<AssetId>(initialAsset);
   const fmt = (v: bigint) => formatAmount(v, asset);
-  const pu = usePriceUnit(local, { ckbExample: "2" }, asset);
+  const pu = usePriceUnit(local, { ckbExample: "2", payer: "Listeners" }, asset);
   const [price, setPrice] = useState(() => pu.initialText(config.pricePerChapter, "pricePerChapter"));
   const [firstFree, setFirstFree] = useState(config.firstFree);
   const [description, setDescription] = useState(config.description);
@@ -139,9 +139,9 @@ export function MeteredEditor({ asset: initialAsset, rusdAvailable, assetLocked 
     <EditorShell art="/art/boardceditmetered-1.svg" title="Pay as you go" jp="すこしずつ" backIcon={EDIT[0]} onPage={status === "live"}>
         <label className="form-field"><span>Title</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
         {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} lockedReason={assetLocked} legend="Listeners pay in" />}
-        {pu.select}
         <label className="form-field"><span>Price per chapter ({pu.label})</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
         {pu.today(price) && <p className="hint">{pu.today(price)}</p>}
+        {pu.select}
         <div className="card toggles">
           <label><span><strong>First chapter free</strong><span className="sub" data-testid="free-note">{freeNote}</span></span>
             <input type="checkbox" checked={firstFree} onChange={(e) => setFirstFree(e.target.checked)} /></label>

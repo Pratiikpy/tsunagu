@@ -1,6 +1,6 @@
 "use client";
 
-import { formatAmount, formatCkb, reserveTopUp } from "@tsunagu/core";
+import { formatAmount, formatBalance, formatCkb, reserveTopUp } from "@tsunagu/core";
 import type { RecoveryPocket, RecoveryProgress } from "@tsunagu/pocket";
 import { useEffect, useRef, useState } from "react";
 import { friendlyError, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
@@ -158,14 +158,14 @@ export function RecoverPocket({ settings, rpId, resume, onNewPocket }: { setting
     return (
       <div className="card" data-testid="recover-done" data-short={view.short}>
         <span className="label">{view.short ? "Your old pocket is closed" : "Your money is back"}</span>
-        <p className="lead">{formatCkb(view.received)} CKB{view.rusd !== null ? ` and ${formatAmount(view.rusd.received, "rusd")}` : ""} from your old pocket arrived in your wallet.</p>
+        <p className="lead">{formatBalance(view.received, "ckb")}{view.rusd !== null ? ` and ${formatAmount(view.rusd.received, "rusd")}` : ""} from your old pocket arrived in your wallet.</p>
         {view.short && (
           <p className="sub" role="status" data-testid="recover-short" style={{ margin: 0 }}>
-            That is less than the {formatCkb(view.balance)} CKB{view.rusd !== null ? ` and ${formatAmount(view.rusd.balance, "rusd")}` : ""} it held: the network paid the rest
+            That is less than the {formatBalance(view.balance, "ckb")}{view.rusd !== null ? ` and ${formatAmount(view.rusd.balance, "rusd")}` : ""} it held: the network paid the rest
             elsewhere when it closed. Nothing more can come from it, so keep this page and its date if you want to ask us about it.
           </p>
         )}
-        {view.reserve > 0n && <p className="sub" data-testid="recover-reserve" style={{ margin: 0 }}>The {formatCkb(view.reserve)} CKB it kept aside for network fees is on its way to the same wallet.</p>}
+        {view.reserve > 0n && <p className="sub" data-testid="recover-reserve" style={{ margin: 0 }}>The {formatBalance(view.reserve, "ckb")} it kept aside for network fees is on its way to the same wallet.</p>}
         {onNewPocket && <button type="button" className="btn" onClick={onNewPocket}>Set up a new pocket here</button>}
       </div>
     );
@@ -183,8 +183,8 @@ export function RecoverPocket({ settings, rpId, resume, onNewPocket }: { setting
           <span className="label">Your old pocket&apos;s money is on its way back</span>
           {view.held > 0n ? (
             <p className="lead" data-testid="recover-held">
-              Your old pocket is closed. It still had {formatCkb(view.held)} CKB held in a group order or request, so the network releases everything together once that
-              hold runs out: its {formatCkb(view.balance)} CKB, plus the {formatCkb(view.held)} CKB unless the order filled and paid it out. That is around {when}.
+              Your old pocket is closed. It still had {formatBalance(view.held, "ckb")} held in a group order or request, so the network releases everything together once that
+              hold runs out: its {formatBalance(view.balance, "ckb")}, plus the {formatBalance(view.held, "ckb")} unless the order filled and paid it out. That is around {when}.
             </p>
           ) : (
             <p className="lead">

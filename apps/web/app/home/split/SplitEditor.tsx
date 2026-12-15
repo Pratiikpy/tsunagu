@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { SPLIT_MAX_COLLABORATORS } from "@tsunagu/core";
 import { useRouter } from "next/navigation";
 import { EditHeader } from "../../_ui/Scene";
@@ -41,7 +42,7 @@ export function SplitEditor({ me, initial, blocks }: Props) {
       <EditHeader art="/art/boardceditsplit-1.svg" bg="var(--fuji-light)" back={{ href: "/home", label: "Back to My page" }} title="Split earnings" jp="わける" />
       <main className="pocket-body" style={{ gap: 14, borderTop: 0 }}>
         <div className="card" style={{ gap: 10 }}>
-          <div className="kv"><span><strong>{me} (you)</strong><span className="sub" style={{ display: "block" }}>Paid to this pocket</span></span><strong data-testid="split-mine">{shared > 0 ? `${mine}%` : "All of it"}</strong></div>
+          <div className="kv"><span><strong>{me} (you)</strong><span className="sub" style={{ display: "block" }}>Paid to this pocket</span></span><strong data-testid="split-mine">{shared > 0 ? `${mine}%` : "100%"}</strong></div>
           {people.map((p, i) => (
             <div key={i} style={{ display: "grid", gridTemplateColumns: "1fr 116px auto", gap: 8, alignItems: "end" }}>
               <label className="form-field"><span>Collaborator&apos;s Tsunagu name</span><input aria-label={`Collaborator's Tsunagu name (${i + 1})`} value={p.handle} placeholder="yui" onChange={(e) => set(i, { handle: e.target.value })} /></label>
@@ -54,7 +55,7 @@ export function SplitEditor({ me, initial, blocks }: Props) {
         </div>
         <fieldset className="form-field" style={{ gap: 8 }}>
           <legend>Use this split on</legend>
-          {blocks.length === 0 && <span className="sub">Add a block first; then choose which ones share their earnings.</span>}
+          {blocks.length === 0 && <span className="sub"><Link href="/home/add">Add a block</Link> first; then choose which ones share their earnings.</span>}
           {blocks.map((b) => (
             <label key={b.id} className="choice split-block" style={{ alignItems: "center" }}>
               <span className="grow"><strong>{b.title}</strong><span className="sub" style={{ display: "block" }}>{KIND[b.type] ?? b.type}</span></span>
@@ -65,7 +66,7 @@ export function SplitEditor({ me, initial, blocks }: Props) {
             </label>
           ))}
         </fieldset>
-        <p className="hint">Each share is sent from your pocket as its own payment the next time it&apos;s open, so one can land while another is still waiting. Each arrives less Tsunagu's 1% fee. Receipts show every share.</p>
+        <p className="hint">Each share goes out from your pocket as its own payment while Tsunagu is open, so one can arrive before another. Each arrives less Tsunagu&apos;s 1% fee, and receipts show every share.</p>
         {error && <div className="alert" role="alert">{error}</div>}
         {saved && <p className="hint" role="status" data-testid="split-saved">Saved. New sales on the chosen blocks are split this way.</p>}
         <button type="button" className="btn" disabled={busy} onClick={handleSave}>Save split</button>

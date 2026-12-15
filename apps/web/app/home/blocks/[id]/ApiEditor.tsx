@@ -51,12 +51,12 @@ export function ApiEditor({ readable, asset: initialAsset, rusdAvailable, assetL
 
   return (
     <EditorShell art="/art/boardceditapi-1.svg" title="Access for apps" jp="つかうたびに" backIcon={EDIT[0]} appsOnly>
-        <p className="sub" style={{ margin: 0 }}>Apps and AI agents pay a tiny amount for each request, from their own payment node. Nothing shows on your page.</p>
+        <p className="sub" style={{ margin: 0 }}>Apps and AI agents pay a tiny amount for each request. Nothing shows on your page.</p>
         <label className="form-field"><span>Title</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
         {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} lockedReason={assetLocked} legend="Apps pay in" />}
-        {pu.select}
         <label className="form-field"><span>Price per request ({pu.label})</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
         {pu.today(price) && <p className="hint">{pu.today(price)}</p>}
+        {pu.select}
         <fieldset className="form-field" style={{ gap: 6 }}>
           <legend>What they can read</legend>
           {API_SCOPES.map((s) => (
@@ -70,7 +70,7 @@ export function ApiEditor({ readable, asset: initialAsset, rusdAvailable, assetL
           <strong>Address for apps</strong>
           <span className="sub" style={{ overflowWrap: "anywhere" }} data-testid="api-address">{address}</span>
           <button type="button" className="btn second plain small" onClick={() => { void navigator.clipboard.writeText(address).then(() => setCopied(true)).catch(() => undefined); }}>{copied ? "Copied" : "Copy"}</button>
-          <span className="sub">A call without payment gets a Fiber invoice (HTTP 402). Paying it and calling again with the payment&apos;s secret returns the data. Each payment buys one request.</span>
+          <span className="sub">A call without payment is answered with a price to pay (HTTP 402). Paying it and calling again returns the data; each payment buys one request. The developer guide has the details.</span>
         </div>
         <div className="kv" data-testid="api-month"><span>This month</span><strong>{month.calls} request{month.calls === 1 ? "" : "s"} · {month.earned} earned</strong></div>
         <p className="hint">Apps call at any hour, so turn on a <Link href="/helper">helper</Link>: a pocket on a computer you leave on. Without your phone or a helper online, apps are told to try later.</p>

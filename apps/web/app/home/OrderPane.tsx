@@ -38,7 +38,7 @@ export function OrderPane({ order, split }: { order: CampaignView; split: Array<
       <div className="pane-note">
         <span className="pane-note-icon"><Svg svg={DB[27]} /></span>
         <div><strong>{goal ? "Everyone's money goes back if it isn't reached" : "Everyone's money goes back if it doesn't fill"}</strong>
-          <span>Always on. {goal ? "If the goal isn't reached by the close" : `If ${order.target} haven't joined by the close`}, your pocket gives everyone their money back the next time you open Tsunagu; if you don&apos;t, it is released a few days later when the holds end.</span></div>
+          <span>Always on. {goal ? "If the goal isn't reached by the close" : `If ${order.target} haven't joined by the close`}, your pocket returns everyone&apos;s money the next time you open Tsunagu; if you don&apos;t, it goes back by itself a few days later, when the holds end.</span></div>
       </div>
       {split.length > 0 && (
         <div className="form-field">
@@ -52,7 +52,7 @@ export function OrderPane({ order, split }: { order: CampaignView; split: Array<
           ? <Link href={`/home/orders/${order.id}`} className="btn press" data-testid="builder-open-order">Confirm and charge everyone</Link>
           : <Link href={`/home/orders/${order.id}`} className="btn press" data-testid="builder-open-order">{order.status === "open" ? (goal ? "See supporters and share" : "See who joined and share") : "See how it ended"}</Link>}
       </div>
-      {order.status === "filled" && <p className="hint" data-testid="builder-confirm-by">{goal ? "Reached" : "Full"}: confirm by <LocalTime iso={order.deadline} style="weekdayDateTime" />, or every hold is released back to its fan.</p>}
+      {order.status === "filled" && <p className="hint" data-testid="builder-confirm-by">{goal ? "Reached" : "Full"}: confirm by <LocalTime iso={order.deadline} style="weekdayDateTime" />, or everyone&apos;s money goes back to them.</p>}
       <p className="hint">Group orders and goals can&apos;t be changed once published: people hold money against these terms.</p>
     </div>
   );

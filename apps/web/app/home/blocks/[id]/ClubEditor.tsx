@@ -19,7 +19,7 @@ export function ClubEditor({ asset: initialAsset, rusdAvailable, assetLocked = n
   const blockSave = useBlockSave(id, version);
   const [title, setTitle] = useState(initialTitle);
   const [asset, setAsset] = useState<AssetId>(initialAsset);
-  const pu = usePriceUnit(local, { ckbExample: "10" }, asset);
+  const pu = usePriceUnit(local, { ckbExample: "10", payer: "Members" }, asset);
   const [price, setPrice] = useState(() => pu.initialText(initialPrice, "price"));
   const [perks, setPerks] = useState(initialPerks.length ? initialPerks : [""]);
   const [description, setDescription] = useState(initialDescription);
@@ -43,9 +43,9 @@ export function ClubEditor({ asset: initialAsset, rusdAvailable, assetLocked = n
     <EditorShell art="/art/boardceditclub-1.svg" title="Membership" jp="なかま" backIcon={EDIT[0]} onPage={status === "live"}>
         <label className="form-field"><span>Club name</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
         {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} lockedReason={assetLocked} legend="Members pay in" />}
-        {pu.select}
         <label className="form-field"><span>Monthly price ({pu.label})</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
         {pu.today(price) && <p className="hint">{pu.today(price)}</p>}
+        {pu.select}
         <span className="sub" data-testid="club-members">{members} member{members === 1 ? "" : "s"} now</span>
         <fieldset className="form-field" style={{ gap: 8 }}>
           <legend>What members get</legend>

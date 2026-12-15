@@ -71,13 +71,13 @@ export function NewGoalForm({ settings, rpId }: { settings: PocketSettings; rpId
         <label className="form-field"><span>A few words for supporters (optional)</span>
           <textarea rows={2} maxLength={280} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
         {settings.rusd && <AssetChoice asset={asset} onChange={setAsset} legend="Supporters pay in" />}
-        {pu.select}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
           <label className="form-field"><span>Target ({pu.label})</span><input inputMode="decimal" value={target} placeholder="250" onChange={(e) => setTarget(e.target.value)} />
             {ckb(target) !== null && (ckb(target) as bigint) > 0n && <span className="sub" data-testid="goal-target-local"><LocalPrice shannons={ckb(target) as bigint} asset={asset} suffix=" today" /></span>}</label>
           <label className="form-field"><span>Smallest share ({pu.label})</span><input inputMode="decimal" value={minShare} onChange={(e) => setMinShare(e.target.value)} /></label>
         </div>
         {pu.today(target) && <p className="hint" style={{ margin: 0 }} data-testid="goal-today">{pu.today(target)}</p>}
+        {pu.select}
         <fieldset className="form-field">
           <legend>Ends in</legend>
           <div className="amount-grid" role="group" aria-label="Ends in">
@@ -88,7 +88,7 @@ export function NewGoalForm({ settings, rpId }: { settings: PocketSettings; rpId
         <div className="card" style={{ gap: 6 }}>
           <strong>If the goal is…</strong>
           <span className="sub"><b>Reached:</b> you confirm with one tap and every supporter is charged together.</span>
-          <span className="sub"><b>Not reached:</b> everyone&apos;s money is released back to them; each pocket takes it in the next time its owner opens Tsunagu. You pay nothing.</span>
+          <span className="sub"><b>Not reached:</b> everyone&apos;s money goes back to them. You pay nothing.</span>
           {targetAmount > 0n && <span className="sub">Fans see: 0 of {fmt(targetAmount)} · money back if it isn&apos;t reached</span>}
         </div>
         {step && <p className="hint" role="status" aria-live="polite">{step}</p>}

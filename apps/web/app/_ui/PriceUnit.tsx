@@ -26,6 +26,9 @@ export function usePriceUnit(initial: LocalPricing | null | undefined, wording: 
   const noun = wording.noun ?? "The price";
   const verb = /^The /.test(noun) ? "is a number" : "are numbers";
   const [unit, setUnit] = useState<string>(initial?.currency ?? "ckb");
+  // Most prices are in what fans pay, already chosen above: the own-money choice opens on a tap
+  // instead of standing as a second currency control on every editor (creator audit B-6).
+  const [unitOpen, setUnitOpen] = useState<boolean>(Boolean(initial?.currency));
   const [rates, setRates] = useState<Rates | null>(null);
   useEffect(() => { void loadRates().then(setRates); }, []);
   // The creator's own money, for the "≈ $0.60 today" beside a price typed in the block's asset.
@@ -95,14 +98,18 @@ export function usePriceUnit(initial: LocalPricing | null | undefined, wording: 
     if (asset === "rusd" && unit === "usd") return `= ${formatCkb(s)} RUSD (1 RUSD is 1 US dollar)`;
     return wording.fixedAtPublish ? `≈ ${formatCkb(s)} ${sym} today, fixed when you publish: held money can't follow the rate` : `≈ ${formatCkb(s)} ${sym} today; each payment uses the rate at that moment`;
   }
-  const select = (
+  const payer = wording.payer ?? "Fans";
+  const select = unitOpen || unit !== "ckb" ? (
     <label className="form-field">
       <span>Price in</span>
-      <select value={unit} onChange={(e) => setUnit(e.target.value)} aria-describedby="price-unit-hint">
-        {["ckb", ...Object.keys(LOCAL_CURRENCIES)].map((c) => <option key={c} value={c}>{c === "ckb" ? sym : `${NAMES[c] ?? c.toUpperCase()} (${c.toUpperCase()})`}</option>)}
+      {/* Opened on a tap, so moving focus to it is expected. */}
+      <select value={unit} onChange={(e) => setUnit(e.target.value)} aria-describedby={unit === "ckb" ? undefined : "price-unit-hint"} autoFocus={unitOpen && !initial?.currency}>
+        {["ckb", ...Object.keys(LOCAL_CURRENCIES)].map((c) => <option key={c} value={c}>{c === "ckb" ? `${sym}, what ${payer.toLowerCase()} pay` : `${NAMES[c] ?? c.toUpperCase()} (${c.toUpperCase()})`}</option>)}
       </select>
-      <span id="price-unit-hint" className="sub">{unit === "ckb" ? `${wording.payer ?? "Fans"} pay this many ${sym}.` : wording.fixedAtPublish ? `${wording.payer ?? "Fans"} see your ${code} price and pay the ${sym} it comes to when you publish.` : `${wording.payer ?? "Fans"} pay today's ${sym} for your ${code} price.`}</span>
+      {unit !== "ckb" && <span id="price-unit-hint" className="sub">{wording.fixedAtPublish ? `${payer} see your ${code} price and pay the ${sym} it comes to when you publish.` : `${payer} pay today's ${sym} for your ${code} price.`}</span>}
     </label>
+  ) : (
+    <button type="button" className="link-btn price-unit-open" onClick={() => setUnitOpen(true)} data-testid="price-unit-open">Set the price in yen, dollars or another currency</button>
   );
   return { unit, label, parse, local, initialText, problem, today, select };
 }

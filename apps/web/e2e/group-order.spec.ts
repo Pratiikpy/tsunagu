@@ -143,9 +143,9 @@ test("a group order that is closed early gives the held money back by itself", a
   await expect(fan.page.getByTestId("balance")).toContainText("385 CKB", { timeout: 60_000 });
 
   await creator.page.goto(`/home/orders/${id}`);
-  await creator.page.getByRole("button", { name: "Close early and refund everyone" }).click();
+  await creator.page.getByRole("button", { name: "Close early and return everyone's money" }).click();
   await creator.page.screenshot({ path: `e2e-shots/${info.project.name}-37-close-early.png`, fullPage: true });
-  await creator.page.getByRole("button", { name: "Close and refund everyone" }).click();
+  await creator.page.getByRole("button", { name: "Close and return everyone's money" }).click();
   await expect(creator.page.getByTestId("order-refunded")).toBeVisible({ timeout: 300_000 });
 
   // The fan's money is back, whole, once their pocket signs the last step: the hub shows the

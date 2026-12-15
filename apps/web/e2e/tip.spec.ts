@@ -113,7 +113,7 @@ test("a stranger tips a creator; both see Paid; the receipt is public; the hub a
   // Both pockets list the payment in their activity.
   await creator.page.reload();
   await creator.page.getByRole("button", { name: "Open my pocket" }).click();
-  await expect(creator.page.getByRole("region", { name: "Recent activity" })).toContainText(`Treat from ${fan.handle}`, { timeout: 120_000 });
+  await expect(creator.page.getByRole("region", { name: "Recent activity" })).toContainText(`Tip from ${fan.handle}`, { timeout: 120_000 });
   await expect(creator.page.getByRole("region", { name: "Recent activity" })).toContainText("+4.95 CKB");
   await creator.page.screenshot({ path: `e2e-shots/${info.project.name}-11-creator-pocket.png`, fullPage: true });
 

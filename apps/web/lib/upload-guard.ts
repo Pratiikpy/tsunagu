@@ -1,5 +1,6 @@
 import "server-only";
 import { CROSS_SITE_REFUSAL, isCrossSiteMutation } from "@tsunagu/core";
+import { selfOriginFor } from "./site-origin";
 import { jsonError } from "./server";
 
 /**
@@ -10,7 +11,7 @@ import { jsonError } from "./server";
 export function crossSiteRefusal(request: Request): Response | null {
   const crossSite = isCrossSiteMutation({
     method: request.method, origin: request.headers.get("origin"), secFetchSite: request.headers.get("sec-fetch-site"),
-    selfOrigin: new URL(request.url).origin,
+    selfOrigin: selfOriginFor(new URL(request.url).origin, request.headers.get("origin")),
   });
   return crossSite ? jsonError(403, CROSS_SITE_REFUSAL) : null;
 }

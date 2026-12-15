@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { clientAddressFrom, CROSS_SITE_REFUSAL, isCrossSiteMutation } from "@tsunagu/core";
+import { selfOriginFor } from "./lib/site-origin";
 
 /**
  * Every request passes here first (Next.js proxy). It applies three protections from
@@ -70,7 +71,7 @@ export function proxy(request: NextRequest) {
   const method = request.method.toUpperCase();
 
   if (pathname.startsWith("/api/")) {
-    if (isCrossSiteMutation({ method, origin: request.headers.get("origin"), secFetchSite: request.headers.get("sec-fetch-site"), selfOrigin: request.nextUrl.origin })) {
+    if (isCrossSiteMutation({ method, origin: request.headers.get("origin"), secFetchSite: request.headers.get("sec-fetch-site"), selfOrigin: selfOriginFor(request.nextUrl.origin, request.headers.get("origin")) })) {
       return NextResponse.json({ error: CROSS_SITE_REFUSAL }, { status: 403 });
     }
     const rule = LIMITS.find((l) => pathname.startsWith(l.prefix));

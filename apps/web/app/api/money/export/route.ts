@@ -46,7 +46,8 @@ export async function GET(request: Request) {
     .where(and(or(eq(paymentRequests.payeeUserId, user.id), eq(paymentRequests.payerUserId, user.id)), inArray(paymentRequests.status, ["paid", "refunded", "held"])))
     .orderBy(desc(paymentRequests.updatedAt)).limit(EXPORT_LIMIT);
 
-  const origin = new URL(request.url).origin;
+  // Receipt links name the public site, not the address the server sees behind a proxy.
+  const origin = (process.env.RP_ORIGIN?.trim().replace(/\/+$/, "")) || new URL(request.url).origin;
   const code = currency.toUpperCase();
   // Dates as her own clock read them, in the zone she saved, as Money and Stats cut months (finding 4).
   const zone = await savedZoneOf(user.id);

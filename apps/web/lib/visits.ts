@@ -27,7 +27,8 @@ export async function countVisit(creatorId: string, viewerId: string | null, h: 
   if (viewerId === creatorId) return;
   if (h.get("sec-fetch-dest") !== "document" || h.get("next-router-prefetch") || h.get("purpose") === "prefetch") return;
   if (BOT.test(h.get("user-agent") ?? "")) return;
-  const source = visitSource(h.get("referer"), (h.get("host") ?? "").split(":")[0] ?? null);
+  // The site's own name (RP_ID) first: behind a proxy the Host header can be the local address.
+  const source = visitSource(h.get("referer"), process.env.RP_ID?.trim() || ((h.get("host") ?? "").split(":")[0] ?? null));
   // Her day, in the zone she saved, as Stats cuts "this month" (QA area F, finding 4).
   const day = dayKeyIn(new Date(), await savedZoneOf(creatorId).catch(() => "UTC"));
   await db.insert(pageVisits).values({ userId: creatorId, day, source, visits: 1 })

@@ -826,6 +826,23 @@ input[type="file"]::file-selector-button { height: 40px; margin-right: 10px; pad
 
 /* ---- Paid moments (visual audit P2 #8, #9): the thread tied in a mizuhiki knot, the Paid seal ---- */
 .paid-knot { display: block; width: 100%; max-width: 300px; height: auto; margin: 2px auto -4px; }
+/*
+ * The paid moment (fan audit C-26): the status seal stamps down with a ring of ink, and the paid knot
+ * draws its thread, ties, then stamps its own seal. Motion only for people who haven't asked for less.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .scene-seal .hanko { animation: hanko-stamp .42s cubic-bezier(.2, 1.5, .4, 1) .15s both; }
+  .scene-seal .hanko::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; border: 3px solid var(--seal); opacity: 0; pointer-events: none; animation: hanko-ink .55s ease-out .4s both; }
+  .paid-knot-thread { stroke-dasharray: 420; stroke-dashoffset: 420; animation: thread-draw .7s ease-out .1s forwards; }
+  .paid-knot-tie, .paid-knot-seal { transform-box: fill-box; transform-origin: center; }
+  .paid-knot-tie { animation: tie-pop .35s cubic-bezier(.2, 1.6, .4, 1) .7s both; }
+  .paid-knot-seal { animation: seal-stamp .4s cubic-bezier(.2, 1.5, .4, 1) .85s both; }
+  @keyframes hanko-stamp { 0% { transform: rotate(-22deg) scale(1.6); opacity: 0; } 60% { transform: rotate(-8deg) scale(.94); opacity: 1; } 100% { transform: rotate(-10deg) scale(1); opacity: 1; } }
+  @keyframes hanko-ink { from { transform: scale(.85); opacity: .5; } to { transform: scale(1.35); opacity: 0; } }
+  @keyframes thread-draw { to { stroke-dashoffset: 0; } }
+  @keyframes tie-pop { from { transform: scale(0); } to { transform: scale(1); } }
+  @keyframes seal-stamp { 0% { transform: scale(1.8); opacity: 0; } 70% { transform: scale(.92); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+}
 .unlock-paid { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: var(--outline); border-radius: 20px; background: var(--matcha-light); box-shadow: var(--s1); }
 .unlock-paid > div:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .unlock-paid strong { font-size: 19px; line-height: 1.2; }

@@ -17,6 +17,10 @@ const KNOWN: ReadonlyArray<{ readonly matches: (name: string, message: string) =
   { matches: (_n, m) => /previously registered|already registered|credentials? already/i.test(m), say: "This device already has a Tsunagu passkey. Sign in with it instead." },
   { matches: (n, m) => n === "SecurityError" || /relying party|\brp ?id\b|effective domain/i.test(m),
     say: "Passkeys work only on Tsunagu's own address. Open Tsunagu directly in your browser, not inside another app, and try again." },
+  // The person's own wallet couldn't cover the pocket it is filling (the funding transaction is built
+  // from the wallet's coins first): nothing moved, and it's theirs to top up or fill less.
+  { matches: (_n, m) => /unsigned funding tx.*capacity not enough/i.test(m),
+    say: "Your wallet doesn't hold enough CKB to fill this pocket. Nothing was taken. Add CKB to your wallet, or choose a smaller amount." },
   // The hub couldn't add its side of a new pocket (short of coins, or a funding race, ADR-27):
   // nothing of the person's moved, and it clears once the hub is topped up or the coin frees.
   { matches: (_n, m) => /capacity not enough|TxAbort|AbortFunding|Funding failed/i.test(m),

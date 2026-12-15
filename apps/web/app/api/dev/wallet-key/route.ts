@@ -1,3 +1,4 @@
+import { ccc } from "@ckb-ccc/core";
 import { gateway, jsonError, pocketSettings, requireUser, rp } from "@/lib/server";
 
 /**
@@ -12,6 +13,26 @@ import { gateway, jsonError, pocketSettings, requireUser, rp } from "@/lib/serve
  */
 const assigned = new Map<string, string>();
 
+/** Enough to fill the largest pocket choice (1,000 CKB) and pay the fee. */
+const ENOUGH = 1_010n * 100_000_000n;
+
+/**
+ * The next key in turn that can still fill a pocket. The turn counter starts again whenever the
+ * server restarts, so the first keys are handed out most; a drained key is skipped instead of being
+ * handed to someone who then can't open their pocket. If none has enough, the fullest one.
+ */
+async function keyWithRoom(keys: string[], turn: number): Promise<string> {
+  const client = ccc.ClientPublicTestnet.open({ urls: [process.env.CKB_RPC_URL ?? "https://testnet.ckb.dev/rpc"] }).value;
+  let best: { key: string; balance: bigint } | null = null;
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[(turn + i) % keys.length] as string;
+    const balance = await new ccc.SignerCkbPrivateKey(client, key).getBalance().catch(() => 0n);
+    if (balance >= ENOUGH) return key;
+    if (!best || balance > best.balance) best = { key, balance };
+  }
+  return (best ?? { key: keys[0] as string }).key;
+}
+
 export async function GET() {
   const { user, error } = await requireUser();
   if (!user) return error;
@@ -24,7 +45,7 @@ export async function GET() {
   if (rp.origin.startsWith("https://") && process.env.QA_TEST_WALLETS_PUBLIC !== "1") return jsonError(404, "Not available");
   let key = assigned.get(user.id);
   if (!key) {
-    key = qa[assigned.size % qa.length] as string;
+    key = await keyWithRoom(qa, assigned.size);
     assigned.set(user.id, key);
   }
   return Response.json({ key }, { headers: { "cache-control": "no-store" } });

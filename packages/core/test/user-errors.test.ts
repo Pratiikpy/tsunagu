@@ -40,4 +40,10 @@ describe("outside failures become plain sentences with a next step", () => {
     expect(explainOutsideError("Error", "Unexpected token < in JSON at position 0")).toBeNull();
     expect(explainOutsideError("", "")).toBeNull();
   });
+
+  test("a wallet too small to fill the pocket is told to add CKB, not that the hub is busy", () => {
+    const m = "open_channel_with_external_funding: Failed to build unsigned funding tx: Failed to build CKB tx: balance capacity error: `capacity not enough: `need more capacity, value=390.00150766``";
+    expect(explainOutsideError("Error", m)).toMatch(/Your wallet doesn't hold enough CKB/);
+    expect(explainOutsideError("Error", "accept_channel: capacity not enough")).toMatch(/busy/);
+  });
 });

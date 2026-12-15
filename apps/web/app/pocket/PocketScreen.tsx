@@ -388,7 +388,7 @@ export function PocketScreen({ settings, rpId, activity, held, hasChannel, lastK
         {dutyNote && phase === "ready" && <p className="hint" role="status" aria-live="polite" data-testid="duty-note">{dutyNote}</p>}
         {error && <div className="alert" role="alert">{error}</div>}
         {!ready && phase !== "elsewhere" && phase !== "replaced" && (
-          <button type="button" className="btn" onClick={() => handleOpen(phase === "closed")} disabled={phase === "working" || (fromWallet && needsFilling && hasChannel === false && !funding.wallet)}>
+          <button type="button" className="btn" onClick={() => handleOpen(phase === "closed")} disabled={phase === "working" || (fromWallet && needsFilling && hasChannel === false && (!funding.wallet || funding.wallet.balance < amount))}>
             {phase === "working" ? "Working…" : phase === "closed" ? "Set up a new pocket" : "Open my pocket"}
           </button>
         )}

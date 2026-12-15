@@ -67,7 +67,7 @@ test("a fan can send a treat with the keyboard alone", async ({ browser }, info)
   await tabTo(fan.page, /^Send \S+ a treat /);
   await fan.page.keyboard.press("Enter");
   await expect(fan.page).toHaveURL(/\/treat/, { timeout: 60_000 });
-  await tabTo(fan.page, /^5 CKB$/);
+  await tabTo(fan.page, /^5 CKB\b/);
   await fan.page.keyboard.press("Space");
   await tabTo(fan.page, /Send 5 CKB treat/);
   await fan.page.keyboard.press("Enter");

@@ -27,7 +27,7 @@ export default function Developers() {
 
       <SiteSection id="example" title="An example">
         <pre className="site-code" tabIndex={0} aria-label="Example requests and responses"><code>{`# 1. Ask for a quote
-curl -i https://mytsunagu.online/api/x/hana
+curl -i https://mytsunagu.online/api/x/<handle>
 
 HTTP/1.1 402 Payment Required
 WWW-Authenticate: Payment realm="tsunagu", invoice="fibt…", hash="0x…"
@@ -45,7 +45,7 @@ WWW-Authenticate: Payment realm="tsunagu", invoice="fibt…", hash="0x…"
 send_payment {"invoice": "fibt…", "max_fee_amount": "0x…", "max_fee_rate": "0x…"}
 
 # 3. Ask again with the preimage
-curl https://mytsunagu.online/api/x/hana \\
+curl https://mytsunagu.online/api/x/<handle> \\
   -H "Authorization: Payment 0x<preimage>"`}</code></pre>
         <p className="site-note">The quote&apos;s own <code>how</code> field is the exact instruction for that quote, written by the server that will check it. Amounts are examples. The server code is in the <a href="https://github.com/Pratiikpy/tsunagu">Tsunagu repository</a>.</p>
       </SiteSection>

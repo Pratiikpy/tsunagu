@@ -1,3 +1,7 @@
 #!/bin/sh
 # Refuse commits that contain secrets (docs/SECURITY.md §4).
 python scripts/secret-scan.py || { echo "Commit refused: remove the secret (or mark a false positive with 'secret-scan: allow')."; exit 1; }
+# Every Japanese character the app shows must be in the subset fonts, or it draws in a fallback face.
+if git diff --cached --name-only | grep -qE '^(apps/web/(app|lib)|packages/core/src)/'; then
+  PYTHONUTF8=1 python scripts/jp-font-subset.py --check >/dev/null || { echo "Commit refused: new Japanese characters are missing from the fonts. Run: python scripts/jp-font-subset.py --src <dir with the source fonts>"; exit 1; }
+fi

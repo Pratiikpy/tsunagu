@@ -19,7 +19,9 @@ body { font-family: var(--font-body); font-weight: 500; -webkit-font-smoothing: 
 a { color: var(--ink); }
 .display { font-family: var(--font-display); font-weight: 400; }
 
-.phone { max-width: 430px; min-height: 100dvh; margin: 0 auto; display: flex; flex-direction: column; background: var(--washi); }
+/* `clip`, not `hidden`: a stamp pressing in near the edge must not widen a phone's page (which zooms it
+   out and moves every tap target), and clip keeps the sticky pay bar working where hidden would not. */
+.phone { max-width: 430px; min-height: 100dvh; margin: 0 auto; display: flex; flex-direction: column; background: var(--washi); overflow-x: clip; }
 .scene { height: 300px; border-bottom: var(--outline); position: relative; flex-shrink: 0; overflow: hidden; }
 .scene > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center top; }
 .scene-tate { writing-mode: vertical-rl; font-family: var(--font-display); letter-spacing: .18em; color: var(--sub); position: absolute; left: 24px; top: 76px; font-size: 13px; }
@@ -839,7 +841,7 @@ input[type="file"]::file-selector-button { height: 40px; margin-right: 10px; pad
  */
 @media (prefers-reduced-motion: no-preference) {
   .scene-seal .hanko { animation: hanko-stamp .42s cubic-bezier(.2, 1.5, .4, 1) .15s both; }
-  .scene-seal .hanko::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; border: 3px solid var(--seal); opacity: 0; pointer-events: none; animation: hanko-ink .55s ease-out .4s both; }
+  .scene-seal .hanko::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; border: 3px solid var(--seal); opacity: 0; pointer-events: none; animation: hanko-ink .55s ease-out .4s backwards; }
   .paid-knot-thread { stroke-dasharray: 420; stroke-dashoffset: 420; animation: thread-draw .7s ease-out .1s forwards; }
   .paid-knot-tie, .paid-knot-seal { transform-box: fill-box; transform-origin: center; }
   .paid-knot-tie { animation: tie-pop .35s cubic-bezier(.2, 1.6, .4, 1) .7s both; }

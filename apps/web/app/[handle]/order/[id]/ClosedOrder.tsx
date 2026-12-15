@@ -89,6 +89,10 @@ export function ClosedOrder({ data, title, kind, creatorName, handle, outsider, 
             <span className="sub">{facts.reason === "closed_early" ? `Closed early by ${creatorName}, ` : facts.reason === "filled" ? "Filled and closed " : "Closed "}<LocalTime iso={facts.closedAt} />.{outsider ? " Nothing was taken from you." : ""}</span>
           </div>
         </div>
+        {/* What happened to joiners' money, right under the order it is about (fan audit C-27). */}
+        <div className="info-row fuji closed-note">
+          <Svg svg={EXPIRED[5]} /><p>{note}</p>
+        </div>
         {isCreator ? (
           <Link href={`/home/orders/${orderId}`} className="btn">Open it in your home</Link>
         ) : (
@@ -105,9 +109,6 @@ export function ClosedOrder({ data, title, kind, creatorName, handle, outsider, 
             </nav>
           </>
         )}
-        <div className="info-row fuji closed-note">
-          <Svg svg={EXPIRED[5]} /><p>{note}</p>
-        </div>
       </main>
     </>
   );

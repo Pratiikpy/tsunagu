@@ -30,7 +30,7 @@ test("stats show what a treat earned, this week, and the page visits that came i
 
   const stats = await creator.page.context().newPage();
   await stats.goto("/home/stats");
-  await expect(stats.getByTestId("stats-by-block")).toContainText("Treat");
+  await expect(stats.getByTestId("stats-by-block")).toContainText("Tips");
   await expect(stats.getByTestId("stats-by-block")).toContainText("4.95 CKB");
   await expect(stats.getByTestId("stats-by-week")).toContainText("This week so far: 4.95 CKB");
   await expect(stats.getByTestId("stats-visits")).toContainText("4 page visits");

@@ -1,6 +1,6 @@
 "use client";
 
-import { DELIVERY_NOTE_MAX, formatAmount, type AssetId } from "@tsunagu/core";
+import { DELIVERY_NOTE_MAX, formatAmount, platformFee, type AssetId } from "@tsunagu/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -15,6 +15,7 @@ import { isNoPocket, NoPocketError } from "@/lib/no-pocket";
 import { SetUpPocket } from "../../_ui/SetUpPocket";
 import { useDraft } from "../../_ui/useDraft";
 import "./shop.css";
+import { PayingFrom } from "../../_ui/PayFooter";
 
 type Option = { id: string; kind: "meetup" | "courier"; label: string; fee: string };
 /** One choice (ADR-220) with what is left of it (null: no limit). */
@@ -74,6 +75,8 @@ export function ShopCheckout({ asset, handle, name, blockId, title, description,
   const [codeBusy, setCodeBusy] = useState(false);
   const current = applied && applied.key === orderKey ? applied : null;
   const total = current ? BigInt(current.total) : listTotal;
+  /** What the seller keeps and Tsunagu's fee, shown as on every pay sheet (fan audit C-10). */
+  const split = total > 0n ? platformFee(total, settings.platformFeeBasisPoints) : null;
   const needsAddress = option?.kind === "courier";
   const soldOut = variants.length > 0 ? variants.every((v) => v.left === 0) : left === 0;
 
@@ -211,12 +214,19 @@ export function ShopCheckout({ asset, handle, name, blockId, title, description,
             </div>
           )}
           {codeError && <p className="alert" role="alert" data-testid="code-error" style={{ margin: 0 }}>{codeError}</p>}
-          <div className="card" style={{ gap: 6 }}>
+          {/* The same summary as every pay sheet (fan audit C-10), with the shop's own lines above the fee. */}
+          <div className="breakdown pay-footer">
             <div className="kv"><span>{quantity} × {variant ? `${variant.label} · ` : ""}{fmt(unit)}</span><span>{fmt(unit * BigInt(quantity))}</span></div>
             {option && option.kind === "courier" && <div className="kv"><span>Delivery</span><span>{fmt(BigInt(option.fee))}</span></div>}
             {current && <div className="kv" data-testid="code-line"><span>Code {current.code}{current.percent !== null ? ` · ${current.percent}% off the items` : " · off the items"}</span><span>−{fmt(BigInt(current.off))}</span></div>}
+            {split && <>
+              <div className="kv"><span>{name} gets</span><span>{fmt(split.payeeAmount)}</span></div>
+              <div className="kv"><span>Tsunagu fee ({settings.platformFeeBasisPoints / 100}%)</span><span>{fmt(split.fee)}</span></div>
+            </>}
+            <hr />
             <div className="kv"><strong>You pay</strong><span><strong data-testid="shop-total">{fmt(total)}</strong><LocalPrice shannons={total} asset={asset} /></span></div>
           </div>
+          {signedIn && hasPocket && !withLightning && !isCreator && <PayingFrom asset={asset} />}
           {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
           {error && (isNoPocket(error) ? <SetUpPocket back={back} label="Set up my pocket" /> : <div className="alert" role="alert">{error}</div>)}
           {withLightning ? (

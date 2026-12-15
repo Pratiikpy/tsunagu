@@ -1,6 +1,6 @@
 "use client";
 
-import { ASSET_INFO, formatAmount, formatBalance, roundUpToCent, formatLocalMinor, formatLocalMoney, formatPrice, formatPriceUnits, parseCkb, platformFee, TIP_MAX, TIP_MIN, type AssetId } from "@tsunagu/core";
+import { ASSET_INFO, formatAmount, formatBalance, roundUpToCent, formatLocalMinor, formatLocalMoney, formatPrice, formatPriceUnits, parseCkb, TIP_MAX, TIP_MIN, type AssetId } from "@tsunagu/core";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { AssetChoice, Pocket } from "@tsunagu/pocket";
@@ -17,6 +17,7 @@ import { isNoPocket, NoPocketError } from "@/lib/no-pocket";
 import { SetUpPocket } from "../../_ui/SetUpPocket";
 import { useDraft } from "../../_ui/useDraft";
 import { COMES_BACK } from "../../_ui/reassure";
+import { PayFooter } from "../../_ui/PayFooter";
 
 type State =
   | { kind: "idle" }
@@ -97,7 +98,6 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
   const [state, setState] = useState<State>({ kind: "idle" });
   /** Lightning chosen up front (`?pay=lightning`) and the creator can take it: the pocket option steps back. */
   const [onlyLightning, setOnlyLightning] = useState(lightningFirst && lightning);
-  const { fee, payeeAmount } = amount > 0n ? platformFee(amount, settings.platformFeeBasisPoints) : { fee: 0n, payeeAmount: 0n };
   const busy = state.kind === "working";
   // Stop following the payment when the visitor leaves; the pocket resumes on its next open.
   const alive = useRef(true);
@@ -267,12 +267,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
           <p className="sub" style={{ margin: 0 }}>Paid in sats at today&apos;s Bitcoin rate, plus the Lightning bridge&apos;s fee. The next screen shows the exact sats, fee included, before you pay.</p>
         </div>
       ) : (
-      <div className="breakdown">
-        <div><span>{name} gets</span><strong>{fmt(payeeAmount)}</strong></div>
-        <div><span>Tsunagu fee ({settings.platformFeeBasisPoints / 100}%)</span><strong>{fmt(fee)}</strong></div>
-        <hr />
-        <div><strong>You pay</strong><span className="display" style={{ fontSize: 15 }}>{fmt(amount)}<LocalPrice shannons={amount} asset={jar.asset} /></span></div>
-      </div>
+        <PayFooter payee={name} amount={amount} asset={jar.asset} feeBasisPoints={settings.platformFeeBasisPoints} payingFrom={signedIn && hasPocket} />
       )}
       {state.kind === "working" && <p className="hint" role="status" aria-live="polite">{state.step}</p>}
       {state.kind === "error" && (isNoPocket(state.message)

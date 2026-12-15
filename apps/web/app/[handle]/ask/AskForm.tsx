@@ -9,6 +9,7 @@ import { getPocket, pocketNow, unlockKitKey, type PocketSettings } from "@/lib/p
 import { PaymentFailed } from "../../_ui/PaymentFailed";
 import { LocalPrice } from "../../_ui/LocalPrice";
 import { COMES_BACK } from "../../_ui/reassure";
+import { PayFooter } from "../../_ui/PayFooter";
 import { LocalTime } from "../../_ui/LocalTime";
 import { Svg } from "../../_ui/Svg";
 import { ICONS as JOIN } from "../../_boards/V3Join";
@@ -135,6 +136,7 @@ export function AskForm({ handle, name, blockId, title, price, asset, days, kind
           <li><span className="dot-icon fuji"><Svg svg={ASK[2]} /></span><span>{words.back}</span></li>
         </ol>
       </div>
+      {!isCreator && <PayFooter payee={name} amount={BigInt(price)} asset={asset} feeBasisPoints={settings.platformFeeBasisPoints} held payingFrom={signedIn && hasPocket} />}
       {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
       {error && (isNoPocket(error) ? <SetUpPocket back={back} label="Set up my pocket" /> : <div className="alert" role="alert">{error}</div>)}
       {isCreator ? <p className="hint">This is your own page.</p>

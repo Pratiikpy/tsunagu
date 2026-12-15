@@ -16,6 +16,7 @@ import { friendlyError, PersonError } from "@/lib/person-error";
 import { isNoPocket, NoPocketError } from "@/lib/no-pocket";
 import { SetUpPocket } from "../../_ui/SetUpPocket";
 import { send } from "@/lib/send";
+import { PayFooter } from "../../_ui/PayFooter";
 
 const STAR = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.4" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>';
 const BELL = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 20a2 2 0 004 0"/></svg>';
@@ -125,7 +126,7 @@ export function ClubView({ asset, handle, name, blockId, title, price, perks, de
           {state === "cancelled" ? <>You&apos;ve stopped renewing. Your perks last until <LocalTime iso={end} style="date" />. Keeping your membership charges nothing now: the next month waits for your approval when renewal opens.</>
             : state === "grace" ? <>Your month ended <LocalTime iso={end} style="date" />. Approve within three days to keep your perks.</>
             : due ? <>This month ends <LocalTime iso={end} style="date" />. Nothing is taken unless you approve.</>
-            : <>Paid through <LocalTime iso={end} style="date" />. Renewal opens <LocalTime iso={renewOpens as string} style="date" /> and waits for your approval in My clubs, from your pocket. Nothing is taken automatically.</>}
+            : <>Paid through <LocalTime iso={end} style="date" />. Renewal opens <LocalTime iso={renewOpens as string} style="date" /> and waits for your approval in <Link href="/clubs">My clubs</Link>, from your pocket. Nothing is taken automatically.</>}
         </p></div>
       )}
       {state === "lapsed" && end && !watching && (
@@ -140,6 +141,9 @@ export function ClubView({ asset, handle, name, blockId, title, price, perks, de
       {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
       {error && (isNoPocket(error) ? <SetUpPocket back={`/${handle}/club?b=${blockId}`} label="Set up my pocket" /> : <div className="alert" role="alert">{error}</div>)}
       <div className="status-actions">
+      {!isCreator && !watching && (state === "joining" || state === "lapsed" || due) && (
+        <PayFooter payee={name} amount={BigInt(price)} asset={asset} feeBasisPoints={settings.platformFeeBasisPoints} item={`${title}, one month`} payingFrom={signedIn && hasPocket} />
+      )}
       {isCreator ? <p className="hint">This is your own club.</p>
         : !signedIn ? <Link href={`/start?next=${encodeURIComponent(`/${handle}/club?b=${blockId}`)}`} className="btn">Get a Tsunagu pocket to join</Link>
         : watching ? null
@@ -151,7 +155,7 @@ export function ClubView({ asset, handle, name, blockId, title, price, perks, de
             <button type="button" className="btn" disabled={Boolean(step)} onClick={handlePay}>Approve {cost}</button>
             <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={handleStop}>Not this month</button>
           </>
-        ) : <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={handleStop} data-testid="club-stop">{end ? <>End my membership after <LocalTime iso={end} style="date" /></> : "End my membership"}</button>}
+        ) : <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={handleStop} data-testid="club-stop">{end ? <span>End my membership after <LocalTime iso={end} style="date" /></span> : "End my membership"}</button>}
         {signedIn && !isCreator && !watching && state !== "joining" && <Link href={`/${handle}`} className="btn second plain" data-testid="club-back">Back to {name}&apos;s page</Link>}
       </div>
     </main>

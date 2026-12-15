@@ -16,6 +16,7 @@ import { isNoPocket, NoPocketError } from "@/lib/no-pocket";
 import { SetUpPocket } from "../../_ui/SetUpPocket";
 import { LightningCheckout } from "../../_ui/LightningCheckout";
 import { PaidKnot } from "../../_ui/PaidKnot";
+import { PayFooter } from "../../_ui/PayFooter";
 
 const POLL_MS = 4000;
 
@@ -112,6 +113,9 @@ export function PayBill({ view, signedIn, hasPocket = true, isIssuer, isPayer, s
             <span className="hanko inline" aria-hidden="true" style={{ width: 46, height: 46 }}><span className="display" style={{ fontSize: 11 }}>Paid</span></span>
             <p>Once you pay, it turns <strong>Paid</strong> for both of you, with a receipt anyone can check.</p>
           </div>
+        )}
+        {payable && !paidHere && !withLightning && signedIn && !isIssuer && (
+          <PayFooter payee={view.issuerName} amount={BigInt(view.total)} asset={view.assetId} feeBasisPoints={settings.platformFeeBasisPoints} payingFrom={hasPocket} />
         )}
         {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
         {error && (isNoPocket(error) ? <SetUpPocket back={`/bill/${view.slug}`} label="Set up my pocket" /> : <div className="alert" role="alert">{error}</div>)}

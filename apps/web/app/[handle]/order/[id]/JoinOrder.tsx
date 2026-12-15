@@ -28,6 +28,7 @@ import { SetUpPocket } from "../../../_ui/SetUpPocket";
 import { useDraft } from "../../../_ui/useDraft";
 import { DeliveryStep, HoldCovers, JoinQuestions } from "./JoinExtras";
 import { COMES_BACK } from "../../../_ui/reassure";
+import { PayFooter } from "../../../_ui/PayFooter";
 
 type Props = {
   view: CampaignView; avatar: Avatar; hasTreat: boolean; place: { status: string; position: number; amount: string | null } | null; signedIn: boolean;
@@ -254,11 +255,10 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, hasPocket =
     </div>
   );
 
-  const payingFrom = signedIn && hasPocket && open && !full && !isCreator && (
-    <div className="paying-from">
-      <Svg svg={JOIN[8]} /><span>Paying from: <strong>your Tsunagu pocket</strong></span>
-      <Link href={view.assetId === "ckb" ? "/pocket/add" : "/pocket"}>{view.assetId === "ckb" ? "Add money" : "Add RUSD"}</Link>
-    </div>
+  // The same summary every pay sheet shows (fan audit C-10): held now, paid to the organizer only if it happens.
+  const payingFrom = open && !full && !isCreator && (
+    <PayFooter payee={view.creatorName} amount={price} asset={view.assetId} feeBasisPoints={settings.platformFeeBasisPoints} held
+      item={isGoal ? "Your share" : `${units} × ${view.title}`} payingFrom={signedIn && hasPocket} />
   );
 
   const feedback = <>

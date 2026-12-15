@@ -67,7 +67,7 @@ test("the subpages claim only what is true: held money is released, the hub's po
   await page.getByText("Can fans pay with Bitcoin?").click();
   await expect(page.getByText(/^Soon\./)).toBeVisible();
   await page.getByText("Can Tsunagu take my money?").click();
-  await expect(page.getByText(/can close a pocket's channel/)).toBeVisible();
+  await expect(page.getByText(/Its hub can close your pocket without you/)).toBeVisible();
   // Held money is released when the organizer opens Tsunagu or when the hold's own time runs out (ADR-202).
   await page.getByText("How long can money wait?").click();
   await expect(page.getByText(/never more than 14 days after the payer joined/)).toBeVisible();

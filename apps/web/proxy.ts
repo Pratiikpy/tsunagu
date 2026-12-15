@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { clientAddressFrom, CROSS_SITE_REFUSAL, isCrossSiteMutation } from "@tsunagu/core";
 import { selfOriginFor } from "./lib/site-origin";
+import { independentRpcOrigin } from "./lib/independent-rpc";
 
 /**
  * Every request passes here first (Next.js proxy). It applies three protections from
@@ -95,6 +96,7 @@ export function proxy(request: NextRequest) {
   const embed = pathname.startsWith("/embed/");
   // The desktop builder shows the creator's public page in a frame on Tsunagu's own origin.
   const preview = request.nextUrl.searchParams.get("preview") === "1" && /^\/[a-z0-9_]{3,30}$/.test(pathname);
+  const independent = independentRpcOrigin();
   const csp = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'wasm-unsafe-eval'${dev ? " 'unsafe-eval'" : ""}`,
@@ -103,7 +105,8 @@ export function proxy(request: NextRequest) {
     "img-src 'self' blob: data:",
     "media-src 'self' blob:",
     "font-src 'self'",
-    "connect-src 'self' blob:",
+    // The pocket also checks chain reads against an independent public node (lib/independent-rpc.ts).
+    `connect-src 'self' blob:${independent ? ` ${independent}` : ""}`,
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",

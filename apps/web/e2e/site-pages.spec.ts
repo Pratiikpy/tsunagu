@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 
 /** The public site's subpages: each answers its question, links to the rest, and fits any width. */
 const PAGES = [
-  ["/how-it-works", /nobody holds your money on the way/i],
+  ["/how-it-works", /never held by us/i],
   ["/for", /many ways to get paid/i],
   ["/lightning", /any Bitcoin Lightning wallet/i],
   ["/for/selling", /Sell things/i],
@@ -79,8 +79,12 @@ test("the subpages claim only what is true: held money is released, the hub's po
   await page.goto("/how-it-works");
   await expect(page.getByText(/before it expires, an hour for most payments/)).toBeVisible();
   await expect(page.locator("#waits")).toContainText("as soon as the organizer opens Tsunagu");
-  await expect(page.locator("#honest")).toContainText("have so far run only on a local test network");
-  // The receive limit on the test network is said where limits are discussed (ADR-185).
+  await expect(page.locator("#honest")).toContainText("run end to end on Fiber's public test network");
+  // What is still local-only says so where it is offered.
+  await expect(page.getByTestId("keepsake-status")).toContainText("Coming to the public test network");
+  // The receive limit on the test network is answered in Help, where limits are asked about (ADR-185).
+  await page.goto("/help");
+  await page.getByText("Is there a limit on what I can receive?").click();
   await expect(page.getByTestId("receive-limit")).toContainText("On the test network, a pocket can receive");
 });
 

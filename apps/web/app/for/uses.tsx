@@ -49,7 +49,7 @@ export const USES: ReadonlyArray<Use> = [
       { title: "People join and their money is held", body: "Their faces link up on the order as they join. The money stays in their own pockets, locked to this order." },
       { title: "Confirm when it fills", body: "Press Confirm and everyone is charged at once. Miss the deadline and everyone's money goes back." },
     ],
-    good: ["No refunds to chase: money from an order that doesn't fill goes back by itself", "The deadline is shown before anyone pays", "Nobody can spend a joiner's money while the order fills, not the organizer and not Tsunagu", "Changed your mind before it fills? Close it early and every joiner's money is released back"],
+    good: ["No refunds to chase: money from an order that doesn't fill goes back without anyone asking", "The deadline is shown before anyone pays", "Nobody can spend a joiner's money while the order fills, not the organizer and not Tsunagu", "Changed your mind before it fills? Close it early and every joiner's money is released back"],
     note: <><strong>What the hold promises:</strong> the order fills, or everyone&apos;s money is released. It doesn&apos;t cover delivery: once an order fills, the organizer is paid and sending what was ordered is up to them, as with any pre-order. Joiners should know who they&apos;re buying from.</>,
   },
   {

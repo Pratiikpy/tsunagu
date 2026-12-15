@@ -73,7 +73,7 @@ export function SiteFooter() {
     <footer className="ld-foot">
       <div className="ld-foot-brand">
         <Link href="/" className="ld-brand"><span lang="ja" className="ld-pill light">つなぐ</span><span className="display ld-word">Tsunagu</span></Link>
-        <span>Group orders, goals and every other way to get paid, from one link. Every payment goes from one pocket to another, never through ours.</span>
+        <span>Group orders, goals and every other way to get paid, from one link. Every payment goes from one pocket to another, never held by Tsunagu.</span>
         <SiteStatus status={status} tone="dark" />
       </div>
       <nav aria-label="Footer" className="ld-foot-links">

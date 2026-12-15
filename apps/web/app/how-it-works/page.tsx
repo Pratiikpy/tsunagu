@@ -14,7 +14,7 @@ export default function HowItWorks() {
   const lockDays = MAX_TLC_EXPIRY_LIMIT_MS / 86_400_000;
   return (
     <SitePage current="/how-it-works" kicker="How it works" tate="しくみ" art={<HowItWorksArt />}
-      title="From their pocket to yours, with nobody in between"
+      title="From their pocket to yours, never held by us"
       lede="Tsunagu is one page where people pay you. Each payment moves from their pocket to yours over the Fiber Network, usually in a few seconds, with a small fee. Here is what happens underneath, including what Tsunagu can and can't do.">
 
       <SiteSection id="pocket" title="Everyone has a pocket" tate="おさいふ"

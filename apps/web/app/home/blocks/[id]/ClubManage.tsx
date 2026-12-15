@@ -66,7 +66,7 @@ export function ClubManage({ blockId, posts, members }: { blockId: string; posts
         <ImagePicker label="Picture (optional)" hint="Shown with the post, to members only." value={imageId} onChange={setImageId} testId="club-post-image" />
         <FilePicker label="File for members (optional)" chosen={file ? `${file.name} · ${fileSize(file.size)}` : null} resetKey={fileReset} onFile={setFile} detailTestId="club-post-file-detail"
           detail={file ? "Encrypted on this device before it uploads. Only people who can read your posts get its key." : "A PDF, a sketch file, audio, a video, up to 100 MB."} />
-        <span className="sub" data-testid="club-post-limit">A file is encrypted on this device and opened in each member&apos;s browser. Tsunagu keeps it locked and opens it only for people who can read your posts.</span>
+        <span className="sub" data-testid="club-post-limit">A file is encrypted on this device and opened in each member&apos;s browser. Tsunagu keeps its key locked away and gives it only to people who can read your posts, so unlike an Unlock, Tsunagu itself could open it.</span>
         {step && <p className="hint" role="status" aria-live="polite" style={{ margin: 0 }}>{step}</p>}
         <button type="button" className="btn" disabled={busy || !body.trim()} onClick={publish} data-testid="club-post-send">Post to members</button>
         {posts.length > 0 && (

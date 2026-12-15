@@ -81,7 +81,7 @@ test("a fan signs up with a name, opens a pocket, comes back to the treat as typ
   // A fan home, with no creator tools, and no public page.
   await fan.goto("/home");
   await expect(fan.getByTestId("fan-home-page")).toBeVisible();
-  await expect(fan.getByTestId("fan-creators")).toContainText("Back to");
+  await expect(fan.getByTestId("fan-creators")).toContainText("Visit");
   await expect(fan.getByText("Earned so far")).toHaveCount(0);
   await expect(fan.getByTestId("become-creator")).toBeVisible();
   await fan.screenshot({ path: `e2e-shots/${info.project.name}-fan-home.png`, fullPage: true });

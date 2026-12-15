@@ -41,7 +41,7 @@ test("the landing page explains Tsunagu and hands a claimed name to sign-up", as
   await expect(page.locator("#claim-top-hint")).toHaveText("3 to 30 letters, numbers or _");
   const fresh = `mika${Date.now().toString(36)}`;
   await page.locator("#claim-top").fill(fresh);
-  await expect(page.locator("#claim-top-hint")).toContainText(`tsunagu/${fresh} is free to claim. To get paid, you'll open a pocket with 200 CKB of your own.`);
+  await expect(page.locator("#claim-top-hint")).toContainText(`mytsunagu.online/${fresh} is free to claim. To get paid, you'll open a pocket with 200 CKB of your own.`);
   await page.locator("#claim-top").fill("admin");
   await expect(page.locator("#claim-top-hint")).not.toContainText("free to claim");
   // What a link can't carry is turned into the name it becomes, said before Claim, and carried over.

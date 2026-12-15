@@ -21,7 +21,8 @@ async function openPocket(page: Page) {
 
 async function treat(page: Page, handle: string, label: string) {
   await page.goto(`/${handle}/treat`);
-  await page.getByRole("button", { name: label, exact: true }).click();
+  // The button also carries the local-money line under the figure, so match the amount at its start.
+  await page.getByRole("group", { name: "Treat amount" }).getByRole("button", { name: new RegExp(`^${label.replace(/[.,]/g, "\\$&")}\\b`) }).click();
   await page.getByRole("button", { name: `Send ${label} treat` }).click();
   await expect(page.getByTestId("tip-paid").or(page.locator(".alert"))).toBeVisible({ timeout: 240_000 });
   await expect(page.locator(".alert")).toHaveCount(0);

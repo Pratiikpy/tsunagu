@@ -126,7 +126,8 @@ test.describe("receiving room is reserved for promised payments (dev chain)", ()
     await fan.page.waitForTimeout(65_000);
     const label = `${Number(treat / CKB).toLocaleString("en-US")} CKB`;
     await fan.page.goto(`/${creator.handle}/treat`);
-    await fan.page.getByRole("button", { name: label, exact: true }).click();
+    // The button also carries the local-money line under the figure, so match the amount at its start.
+    await fan.page.getByRole("group", { name: "Treat amount" }).getByRole("button", { name: new RegExp(`^${label.replace(/[.,]/g, "\\$&")}\\b`) }).click();
     await fan.page.getByRole("button", { name: `Send ${label} treat` }).click();
     await expect(fan.page.getByTestId("tip-waiting")).toBeVisible({ timeout: 120_000 });
     await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-room-waiting.png`, fullPage: true });

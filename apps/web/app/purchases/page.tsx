@@ -12,7 +12,7 @@ import { Scene } from "../_ui/Scene";
 export const metadata: Metadata = { title: "My purchases", robots: { index: false } };
 
 const SECTIONS: ReadonlyArray<{ id: PurchaseSection; title: string; jp: string; hint: string }> = [
-  { id: "holds", title: "Money that waits", jp: "保留", hint: "Group orders, goals and requests holding your money. It is taken only if the deal happens; otherwise it comes straight back to your pocket." },
+  { id: "holds", title: "Money that waits", jp: "保留", hint: "Group orders, goals and requests holding your money. It is taken only if the deal happens; otherwise it goes back to your pocket." },
   { id: "shop", title: "Shop orders", jp: "注文", hint: "Where each parcel is. Confirm it here when it arrives." },
   { id: "unlocks", title: "Unlocks and chapters", jp: "解錠", hint: "Open them again any time from this device." },
   { id: "clubs", title: "Club months", jp: "会員", hint: "Each month you approved. Manage renewals in My clubs." },

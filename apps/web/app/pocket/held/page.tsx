@@ -53,7 +53,7 @@ export default async function HeldPage() {
                 {/* Closed without going ahead: it goes back when the creator's pocket signs it, or at the hold's own lock time (ADR-202). */}
                 <span className="stamp" style={{ alignSelf: "flex-start" }} data-testid="held-returning">Coming back</span>
                 <span className="sub">{h.kind === "ask" ? "Not answered in time" : "Didn't go ahead"} · goes back as soon as {h.handle} is next on Tsunagu</span>
-                <span className="sub" data-testid="held-returns-by">{h.returnsBy ? <>Or by itself, by <LocalTime iso={h.returnsBy} /> at the latest</> : "Or by itself, within a few days"}</span>
+                <span className="sub" data-testid="held-returns-by">{h.returnsBy ? <>Or when its hold ends, by <LocalTime iso={h.returnsBy} /> at the latest</> : "Or when its hold ends, within a few days"}</span>
               </>
             ) : (
               <>
@@ -64,7 +64,7 @@ export default async function HeldPage() {
             )}
           </Link>
         ))}
-        <p className="hint">Every deadline is at most {MAX_HOLD_DAYS} days away. Held money reaches the creator only if it happens; otherwise it comes back to your pocket by itself. Nobody can take it.</p>
+        <p className="hint">Every deadline is at most {MAX_HOLD_DAYS} days away. Held money reaches the creator only if it happens; otherwise it goes back to your pocket, and shows there the next time you open Tsunagu. Nobody can take it.</p>
       </main>
     </div>
   );

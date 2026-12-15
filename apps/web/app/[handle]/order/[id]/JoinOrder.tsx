@@ -27,7 +27,7 @@ import { isNoPocket, NoPocketError } from "@/lib/no-pocket";
 import { SetUpPocket } from "../../../_ui/SetUpPocket";
 import { useDraft } from "../../../_ui/useDraft";
 import { DeliveryStep, HoldCovers, JoinQuestions } from "./JoinExtras";
-import { COMES_BACK } from "../../../_ui/reassure";
+import { COMES_BACK, SHOWS_NEXT_OPEN } from "../../../_ui/reassure";
 import { PayFooter } from "../../../_ui/PayFooter";
 
 type Props = {
@@ -214,7 +214,7 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, hasPocket =
               <span className="dot-icon matcha"><Svg svg={JOIN[7]} /></span>
               <p><strong className="display" style={{ fontWeight: 400, fontSize: 16 }}>{fmt(yours)} {heldButClosed ? "on its way back to your pocket" : "back in your pocket"}</strong><br />
                 <span className="sub" data-testid="join-returns-by">{heldButClosed
-                  ? <>You won&apos;t be charged. It comes back as soon as {view.creatorName} is next on Tsunagu, or by itself {closed?.facts.returnsBy ? <>by <LocalTime iso={closed.facts.returnsBy} /> at the latest</> : "within a few days"}. You don&apos;t need to do anything, and nobody can take it.</>
+                  ? <>You won&apos;t be charged. It comes back as soon as {view.creatorName} is next on Tsunagu, or when its hold ends {closed?.facts.returnsBy ? <>by <LocalTime iso={closed.facts.returnsBy} /> at the latest</> : "within a few days"}. {SHOWS_NEXT_OPEN} Nobody can take it.</>
                   : "You weren't charged. It shows there the next time you open your pocket."}</span></p>
             </div>
           )}

@@ -50,7 +50,7 @@ export function HoldCovers({ creatorName, closes, record }: { creatorName: strin
   return (
     <div className="card hold-covers" data-testid="hold-covers" style={{ gap: 6, textAlign: "left" }}>
       <strong>What the hold promises</strong>
-      <span className="sub">Either it fills and everyone is charged together, or it doesn&apos;t and your money comes straight back to your pocket. Tsunagu makes sure of that.</span>
+      <span className="sub">Either it fills and everyone is charged together, or it doesn&apos;t and your money goes back to your pocket. Tsunagu makes sure of that.</span>
       <span className="sub"><strong>It doesn&apos;t promise delivery.</strong> Once you&apos;re charged, getting the thing is between you and {creatorName}, so join organizers you trust.</span>
       <span className="sub"><strong>You can&apos;t leave on your own.</strong> Once held, your money stays in until {closes}. Only {creatorName} can let you out earlier.</span>
       <span className="sub" data-testid="organizer-record">{record ? `${creatorName}'s record: ${record}` : `This is ${creatorName}'s first group order on Tsunagu.`}</span>

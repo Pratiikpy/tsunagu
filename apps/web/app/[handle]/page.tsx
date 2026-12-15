@@ -97,7 +97,7 @@ export default async function CreatorPage({ params }: Props) {
             <ul>
               <li>Joining holds your money; it isn&apos;t sent to {c.name} yet.</li>
               <li>Enough people join: everyone is charged together.</li>
-              <li>Not enough by the deadline: it comes straight back to your pocket.</li>
+              <li>Not enough by the deadline: it goes back to your pocket.</li>
             </ul>
           </div>
         ) : (
@@ -152,7 +152,7 @@ export default async function CreatorPage({ params }: Props) {
                     <span className="sub" style={{ textAlign: "center" }}>{c.name} is confirming it; it takes no more supporters.</span>
                   </> : <>
                     <span className="cta">Hold a share from {formatAmount(BigInt(o.unitPrice), o.assetId)}</span>
-                    <span className="sub" style={{ textAlign: "center" }}>Held, not sent, until it&apos;s reached. If not, it comes straight back to you.</span>
+                    <span className="sub" style={{ textAlign: "center" }}>Held, not sent, until it&apos;s reached. If not, it goes back to you.</span>
                   </>}
                 </Link>
               ) };
@@ -174,7 +174,7 @@ export default async function CreatorPage({ params }: Props) {
                   <span className="sub" style={{ textAlign: "center" }}>{c.name} is confirming it now.</span>
                 </> : <>
                   <span className="cta">Join for {formatAmount(BigInt(o.unitPrice), o.assetId)}</span>
-                  <span className="sub" style={{ textAlign: "center" }}>Held, not sent, until it fills. If not, it comes straight back to you.</span>
+                  <span className="sub" style={{ textAlign: "center" }}>Held, not sent, until it fills. If not, it goes back to you.</span>
                 </>}
               </Link>
             ) };

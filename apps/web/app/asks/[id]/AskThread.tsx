@@ -15,7 +15,7 @@ import { Svg } from "../../_ui/Svg";
 import { FilePicker } from "../../_ui/FilePicker";
 import { Countdown } from "./Countdown";
 import { PersonError } from "@/lib/person-error";
-import { COMES_BACK } from "../../_ui/reassure";
+import { COMES_BACK, SHOWS_NEXT_OPEN } from "../../_ui/reassure";
 
 const HOW = {
   paid: '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>',
@@ -219,7 +219,7 @@ export function AskThread({ view, role, hasTreat, settings, rpId, feedback = nul
           : <button type="button" className="btn" disabled={Boolean(step)} onClick={handleOpenPiece}>Open your piece</button>
       )}
       {view.state === "held" && role === "asker" && view.deliveredUnpaid && (
-        <p className="hint" data-testid="ask-delivered-unpaid">{view.creatorName} {w.delivered}. You can read it as soon as your {price} finishes reaching {view.creatorName}. If it hasn&apos;t by {when(view.deadline)}, your {price} comes straight back to your pocket. You don&apos;t need to do anything.</p>
+        <p className="hint" data-testid="ask-delivered-unpaid">{view.creatorName} {w.delivered}. You can read it as soon as your {price} finishes reaching {view.creatorName}. If it hasn&apos;t by {when(view.deadline)}, your {price} goes back to your pocket. Nobody has to ask for a refund.</p>
       )}
       {view.state === "held" && role === "asker" && (
         <>
@@ -233,9 +233,9 @@ export function AskThread({ view, role, hasTreat, settings, rpId, feedback = nul
         </>
       )}
       {view.state === "waiting" && role === "asker" && <p className="hint" data-testid="ask-on-its-way">Your {price} is set aside, not sent. {view.creatorName} is paid only after {view.kind === "booking" ? "the session" : view.kind === "commission" ? "delivering" : "answering"}, by {when(view.deadline)}. {COMES_BACK}</p>}
-      {view.state === "refunded" && view.returning && role === "asker" && <div className="info-row dashed" data-testid="ask-returning"><span className="dot-icon fuji"><Svg svg={HOW.back} /></span><p><strong className="display" style={{ fontWeight: 400, fontSize: 16 }}>{price} is coming back to you</strong><br /><span className="sub">It comes back as soon as {view.creatorName} is next on Tsunagu, or by itself {view.returnsBy ? <>by <LocalTime iso={view.returnsBy} /> at the latest</> : "within a few days"}. You don&apos;t need to do anything, and nobody can take it.</span></p></div>}
-      {view.state === "refunded" && view.returning && role === "creator" && <p className="hint" data-testid="ask-returning">{other}&apos;s {price} goes back once your pocket gives it back: it does that the next time your pocket is open{view.returnsBy ? <>, or by itself by <LocalTime iso={view.returnsBy} /></> : ""}.</p>}
-      {view.state === "refunded" && !view.returning && role === "asker" && <div className="info-row dashed" data-testid="ask-refunded"><span className="dot-icon matcha"><Svg svg={HOW.back} /></span><p><strong className="display" style={{ fontWeight: 400, fontSize: 16 }}>{price} back in your pocket</strong><br /><span className="sub">It&apos;s already there. Nothing to claim.</span></p></div>}
+      {view.state === "refunded" && view.returning && role === "asker" && <div className="info-row dashed" data-testid="ask-returning"><span className="dot-icon fuji"><Svg svg={HOW.back} /></span><p><strong className="display" style={{ fontWeight: 400, fontSize: 16 }}>{price} is coming back to you</strong><br /><span className="sub">It comes back as soon as {view.creatorName} is next on Tsunagu, or when its hold ends {view.returnsBy ? <>by <LocalTime iso={view.returnsBy} /> at the latest</> : "within a few days"}. {SHOWS_NEXT_OPEN} Nobody can take it.</span></p></div>}
+      {view.state === "refunded" && view.returning && role === "creator" && <p className="hint" data-testid="ask-returning">{other}&apos;s {price} goes back once your pocket gives it back: it does that the next time your pocket is open{view.returnsBy ? <>, or when its hold ends, by <LocalTime iso={view.returnsBy} /></> : ""}.</p>}
+      {view.state === "refunded" && !view.returning && role === "asker" && <div className="info-row dashed" data-testid="ask-refunded"><span className="dot-icon matcha"><Svg svg={HOW.back} /></span><p><strong className="display" style={{ fontWeight: 400, fontSize: 16 }}>{price} back in your pocket</strong><br /><span className="sub">It&apos;s already there.</span></p></div>}
       {view.state === "refunded" && !view.returning && role === "creator" && <p className="hint" data-testid="ask-refunded">{view.declined ? `${other}'s ${price} went back.` : <>Not {w.delivered} by <LocalTime iso={view.deadline} style="date" />, so {other}&apos;s {price} went back.</>}</p>}
       {view.state === "failed" && role === "creator" && <p className="hint" data-testid="ask-not-held">{other}&apos;s money didn&apos;t reach you, so nothing is held and there is nothing to answer yet. If {other} holds it again, it shows on your home.</p>}
       {view.state === "answered" && <p className="hint" data-testid="ask-paid">{role === "creator" ? `${received} paid to you on delivery (${price} less Tsunagu's ${settings.platformFeeBasisPoints / 100}% fee).` : `${price} paid to ${view.creatorName} on delivery.`}</p>}
@@ -251,7 +251,7 @@ export function AskThread({ view, role, hasTreat, settings, rpId, feedback = nul
               <textarea rows={view.kind === "booking" ? 3 : 5} maxLength={ANSWER_MAX} value={answer} onChange={(e) => setAnswer(e.target.value)} /></label>
           )}
           {view.kind === "booking" && !sessionStarted && <p className="hint" data-testid="ask-not-yet">You can mark it done once the session starts.</p>}
-          <p className="hint">Nothing by {when(view.deadline)}? {other}&apos;s {price} goes back to {other} by itself.</p>
+          <p className="hint">Nothing by {when(view.deadline)}? {other}&apos;s {price} goes back to {other}.</p>
           {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
           {error && <div className="alert" role="alert">{error}</div>}
           <button type="button" className="btn" disabled={Boolean(step) || (!view.answer && !check.ok) || !sessionStarted} onClick={handleDeliver}>

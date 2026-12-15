@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { requestStatus } from "@/lib/pocket-client";
 import { LocalTime } from "./LocalTime";
+import { COMES_BACK } from "./reassure";
 
 const POLL_MS = 4000;
 
@@ -50,10 +51,10 @@ export function WaitingNotice({ requestId, name, amount, onFinal }: Props) {
   return (
     <div className="card" role="status" data-testid="payment-waiting" style={{ gap: 6 }}>
       <span className="pill wait" style={{ alignSelf: "flex-start" }}>Waiting <span lang="ja">待ち</span></span>
-      <strong className="display" style={{ fontWeight: 400 }}>Waiting for {name} to come online</strong>
-      <p style={{ margin: 0 }}>Your {amount} is safely on its way. It lands the next time {name} opens Tsunagu.</p>
+      <strong className="display" style={{ fontWeight: 400 }}>Waiting for {name} to collect it</strong>
+      <p style={{ margin: 0 }}>Your {amount} is on its way and safe. It lands as soon as {name} is next on Tsunagu.</p>
       <div className="kv"><span>If not accepted by</span><strong>{state.returnsAt ? <LocalTime iso={state.returnsAt} /> : "its time limit"}</strong></div>
-      <p className="sub" style={{ margin: 0 }}>Then it is released back to you, and your pocket takes it in while Tsunagu is open. Nothing is lost.</p>
+      <p className="sub" style={{ margin: 0 }}>{COMES_BACK}</p>
     </div>
   );
 }

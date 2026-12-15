@@ -1,6 +1,6 @@
 "use client";
 
-import { ASSET_INFO, formatAmount, formatBalance, roundUpToCent, formatLocalMinor, formatLocalMoney, formatPrice, formatPriceUnits, parseCkb, platformFee, TIP_MAX, TIP_MIN, type AssetId } from "@tsunagu/core";
+import { ASSET_INFO, formatAmount, formatBalance, roundUpToCent, formatLocalMinor, formatLocalMoney, formatPrice, formatPriceUnits, parseCkb, TIP_MAX, TIP_MIN, type AssetId } from "@tsunagu/core";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { AssetChoice, Pocket } from "@tsunagu/pocket";
@@ -16,6 +16,8 @@ import { friendlyError } from "@/lib/person-error";
 import { isNoPocket, NoPocketError } from "@/lib/no-pocket";
 import { SetUpPocket } from "../../_ui/SetUpPocket";
 import { useDraft } from "../../_ui/useDraft";
+import { COMES_BACK } from "../../_ui/reassure";
+import { PayFooter } from "../../_ui/PayFooter";
 
 type State =
   | { kind: "idle" }
@@ -96,7 +98,6 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
   const [state, setState] = useState<State>({ kind: "idle" });
   /** Lightning chosen up front (`?pay=lightning`) and the creator can take it: the pocket option steps back. */
   const [onlyLightning, setOnlyLightning] = useState(lightningFirst && lightning);
-  const { fee, payeeAmount } = amount > 0n ? platformFee(amount, settings.platformFeeBasisPoints) : { fee: 0n, payeeAmount: 0n };
   const busy = state.kind === "working";
   // Stop following the payment when the visitor leaves; the pocket resumes on its next open.
   const alive = useRef(true);
@@ -162,14 +163,14 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
         {close}
         <div className="sheet-title" data-testid="tip-waiting">
           <span className="pill wait">Waiting <span lang="ja">待ち</span></span>
-          <h1 className="display">Waiting for {name} to come online</h1>
-          <p>Your {fmt(amount)} treat is safely on its way. {name}&apos;s app has to be open to accept it.</p>
+          <h1 className="display">Waiting for {name} to collect it</h1>
+          <p>Your {fmt(amount)} treat is on its way and safe. It lands as soon as {name} is next on Tsunagu.</p>
         </div>
         <div className="card">
           <div className="kv"><span>If not accepted by</span><strong>{state.returnsAt ? <LocalTime iso={new Date(state.returnsAt).toISOString()} /> : "its time limit"}</strong></div>
-          <p className="lead" style={{ color: "var(--sub)" }}>If {name} doesn&apos;t come online in time, it is released back to you, and your pocket takes it in while Tsunagu is open. Nothing is lost. It turns Paid here the moment {name} accepts, and you can follow it under Held and on its way on your Home.</p>
+          <p className="lead" style={{ color: "var(--sub)" }}>{COMES_BACK} This page turns Paid the moment it lands.</p>
         </div>
-        <Link href={`/${handle}`} className="btn second">Back to {name}&apos;s page</Link>
+        <Link href={`/${handle}`} className="btn second plain">Back to {name}&apos;s page</Link>
       </>
     );
   }
@@ -210,7 +211,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
         {state.receipt
           ? <Link href={`/r/${state.receipt}`} className="btn">See the receipt</Link>
           : <p className="hint">Your receipt is on its way. It appears in your pocket shortly.</p>}
-        <Link href={`/${handle}`} className="btn second">Back to {name}&apos;s page</Link>
+        <Link href={`/${handle}`} className="btn second plain">Back to {name}&apos;s page</Link>
       </>
     );
   }
@@ -250,12 +251,12 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <label htmlFor="treat-note" style={{ fontSize: 13, fontWeight: 900, paddingLeft: 4 }}>Say something nice (optional)</label>
           <textarea id="treat-note" className="note" rows={2} maxLength={280} value={note} disabled={busy} onChange={(e) => setNote(e.target.value)} />
-          <label className="check-row" style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, fontWeight: 700 }}>
+          <label className="check-row">
             <input type="checkbox" checked={privateNote} disabled={busy} onChange={(e) => setPrivateNote(e.target.checked)} data-testid="treat-private" />Only {name} sees my note</label>
         </div>
       )}
       {!onlyLightning && (
-        <label className="check-row" style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, fontWeight: 700 }}>
+        <label className="check-row">
           <input type="checkbox" checked={anonymous} disabled={busy} onChange={(e) => setAnonymous(e.target.checked)} data-testid="treat-anonymous" />Send without my name on the wall and receipt</label>
       )}
       {onlyLightning ? (
@@ -266,12 +267,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
           <p className="sub" style={{ margin: 0 }}>Paid in sats at today&apos;s Bitcoin rate, plus the Lightning bridge&apos;s fee. The next screen shows the exact sats, fee included, before you pay.</p>
         </div>
       ) : (
-      <div className="breakdown">
-        <div><span>{name} gets</span><strong>{fmt(payeeAmount)}</strong></div>
-        <div><span>Tsunagu fee ({settings.platformFeeBasisPoints / 100}%)</span><strong>{fmt(fee)}</strong></div>
-        <hr />
-        <div><strong>You pay</strong><span className="display" style={{ fontSize: 15 }}>{fmt(amount)}<LocalPrice shannons={amount} asset={jar.asset} /></span></div>
-      </div>
+        <PayFooter payee={name} amount={amount} asset={jar.asset} feeBasisPoints={settings.platformFeeBasisPoints} payingFrom={signedIn && hasPocket} />
       )}
       {state.kind === "working" && <p className="hint" role="status" aria-live="polite">{state.step}</p>}
       {state.kind === "error" && (isNoPocket(state.message)

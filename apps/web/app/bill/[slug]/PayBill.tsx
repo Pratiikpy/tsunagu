@@ -16,6 +16,7 @@ import { isNoPocket, NoPocketError } from "@/lib/no-pocket";
 import { SetUpPocket } from "../../_ui/SetUpPocket";
 import { LightningCheckout } from "../../_ui/LightningCheckout";
 import { PaidKnot } from "../../_ui/PaidKnot";
+import { PayFooter } from "../../_ui/PayFooter";
 
 const POLL_MS = 4000;
 
@@ -101,7 +102,7 @@ export function PayBill({ view, signedIn, hasPocket = true, isIssuer, isPayer, s
             <PaidKnot label={`Paid: your bill is tied to ${view.issuerName}`} />
             <p className="lead" style={{ margin: 0 }}>{view.issuerName} has your payment, and the bill reads Paid for both of you.</p>
             {view.receipt && <Link href={`/r/${view.receipt}`} className="btn">See the receipt</Link>}
-            <Link href={`/${view.issuerHandle}`} className="btn second">Back to {view.issuerName}&apos;s page</Link>
+            <Link href={`/${view.issuerHandle}`} className="btn second plain">Back to {view.issuerName}&apos;s page</Link>
           </div>
         )}
         {watching && (paidRequest
@@ -112,6 +113,9 @@ export function PayBill({ view, signedIn, hasPocket = true, isIssuer, isPayer, s
             <span className="hanko inline" aria-hidden="true" style={{ width: 46, height: 46 }}><span className="display" style={{ fontSize: 11 }}>Paid</span></span>
             <p>Once you pay, it turns <strong>Paid</strong> for both of you, with a receipt anyone can check.</p>
           </div>
+        )}
+        {payable && !paidHere && !withLightning && signedIn && !isIssuer && (
+          <PayFooter payee={view.issuerName} amount={BigInt(view.total)} asset={view.assetId} feeBasisPoints={settings.platformFeeBasisPoints} payingFrom={hasPocket} />
         )}
         {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
         {error && (isNoPocket(error) ? <SetUpPocket back={`/bill/${view.slug}`} label="Set up my pocket" /> : <div className="alert" role="alert">{error}</div>)}
@@ -124,12 +128,12 @@ export function PayBill({ view, signedIn, hasPocket = true, isIssuer, isPayer, s
           <section className="card bill-how" aria-labelledby="bill-how-title" data-testid="bill-how">
             <h2 id="bill-how-title" className="label" style={{ margin: 0 }}>How to pay this bill</h2>
             <ul className="bill-how-list">
-              {lightning && <li><strong>From a Bitcoin Lightning wallet.</strong> Any wallet that pays Lightning invoices; no sign-up, no account here. The amount is shown before you pay.</li>}
+              {lightning && <li><strong>From a Bitcoin Lightning wallet.</strong> Any wallet that pays with Lightning; no sign-up, no account here. The amount is shown before you pay.</li>}
               <li><strong>From a Tsunagu pocket.</strong> Make one with your face, fingerprint or screen lock (no password), add {view.assetId === "rusd" ? "RUSD" : "CKB"}, and pay. It takes a few minutes, and you come straight back here.</li>
             </ul>
           </section>
         )}
-        {payable && !paidHere && !withLightning && (isIssuer ? <p className="hint">This is your own invoice.</p>
+        {payable && !paidHere && !withLightning && (isIssuer ? <p className="hint">This is your own bill.</p>
           : !signedIn && !lightning ? <><Link href={`/start?next=${encodeURIComponent(`/bill/${view.slug}`)}`} className="btn">Get a Tsunagu pocket to pay</Link>{lightningFloor && <p className="hint" style={{ margin: 0 }} data-testid="ln-floor" data-min={lightningFloor.min}>{lightningFloor.line}</p>}</>
           : (
             <>

@@ -9,11 +9,11 @@ import { PaymentFailed } from "../../_ui/PaymentFailed";
 import { WaitingNotice } from "../../_ui/WaitingNotice";
 import { buyUnlock, openLightningUnlock, openUnlock, rememberedLightningPurchase, rememberLightningPurchase, type LightningPurchase } from "@/lib/unlock-client";
 import { LightningCheckout, type LightningView } from "../../_ui/LightningCheckout";
-import { LocalPrice } from "../../_ui/LocalPrice";
 import { Svg } from "../../_ui/Svg";
 import { friendlyError, PersonError } from "@/lib/person-error";
 import { isNoPocket, NoPocketError } from "@/lib/no-pocket";
 import { SetUpPocket } from "../../_ui/SetUpPocket";
+import { PayFooter } from "../../_ui/PayFooter";
 
 const icon = (size: number, d: string, w = 2.4) => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const BACK = icon(19, '<path d="M15 5l-7 7 7 7"/>', 2.8);
@@ -254,7 +254,9 @@ export function UnlockView({ asset, handle, name, blockId, title, description, c
         {error && (isNoPocket(error) ? <SetUpPocket back={`/${handle}/unlock?b=${blockId}`} label="Set up my pocket" /> : <div className="alert" role="alert">{error}</div>)}
         <div className="status-actions">
           {/* The price is shown to everyone; only who pays for it differs (QA area H). */}
-          {!paid && !opened && !isCreator && <div className="kv"><span>{signedIn ? `1 × ${cost} from your pocket` : `Unlocks for ${cost}`}</span><LocalPrice shannons={price} asset={asset} /></div>}
+          {!paid && !opened && !isCreator && !withLightning && !lnPurchase && (
+            <PayFooter payee={name} amount={BigInt(price)} asset={asset} feeBasisPoints={settings.platformFeeBasisPoints} payingFrom={signedIn && hasPocket} />
+          )}
           {isCreator ? <p className="hint">This is your own unlock.</p>
             : opened || withLightning ? null
             : lnPurchase ? <button type="button" className="btn" disabled={Boolean(step)} onClick={() => { void openLightning(lnPurchase); }} data-testid="unlock-open-lightning"><Svg svg={PLAY_SMALL} />Open it</button>

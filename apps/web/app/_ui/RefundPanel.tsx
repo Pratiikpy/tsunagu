@@ -36,14 +36,14 @@ export function RefundPanel({ view, role, settings, rpId }: Props) {
   if (view.state === "paid" || view.state === "sending") {
     return (
       <div className="card refund-done" data-testid="refund-state" data-state={view.state} style={{ gap: 6 }}>
-        <span className="stamp" style={{ alignSelf: "flex-start" }}>{view.state === "paid" ? "Refunded" : "Refund on its way"}</span>
+        <span className="stamp" style={{ alignSelf: "flex-start" }}>{view.state === "paid" ? "Returned" : "On its way back"}</span>
         <strong>{role === "payer"
           ? (view.state === "paid" ? `${fmt(view.toPayer)} came back to your pocket` : `${fmt(view.toPayer)} is on its way back to your pocket`)
-          : (view.state === "paid" ? `You refunded ${view.payerName} ${fmt(view.toPayer)}` : `Your refund of ${fmt(view.toPayer)} is on its way to ${view.payerName}`)}</strong>
+          : (view.state === "paid" ? `You returned ${fmt(view.toPayer)} to ${view.payerName}` : `${fmt(view.toPayer)} is on its way back to ${view.payerName}`)}</strong>
         {view.reason && <span className="sub">&ldquo;{view.reason}&rdquo;</span>}
         {view.state === "sending" && role === "payer" && <span className="sub">It lands the next time your pocket is open. Open it to collect it.</span>}
         {view.paymentHash && <span className="sub" style={{ wordBreak: "break-all" }}>Returning payment <code data-testid="refund-hash">{view.paymentHash}</code></span>}
-        {view.receiptSlug && <Link href={`/r/${view.receiptSlug}`} className="btn second small" style={{ alignSelf: "flex-start" }}>Refund receipt</Link>}
+        {view.receiptSlug && <Link href={`/r/${view.receiptSlug}`} className="btn second small" style={{ alignSelf: "flex-start" }}>Receipt for the return</Link>}
         {role === "payer" && view.state === "sending" && <Link href="/pocket" className="btn small" style={{ alignSelf: "flex-start" }}>Open my pocket</Link>}
       </div>
     );

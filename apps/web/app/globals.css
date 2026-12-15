@@ -98,6 +98,23 @@ ul.points li { display: flex; align-items: center; gap: 12px; font-size: 14.5px;
 .sheet-page.fit-sheet { padding-top: 150px; box-sizing: border-box; }
 .sheet-page.fit-sheet > .sheet { margin-top: auto; flex-grow: 0; }
 .sheet-page.fit-sheet .sheet-title h1 { font-size: 21px; line-height: 1.15; }
+/* The request sheet sits a little higher: its scene is drawn 290 px tall. */
+.sheet.ask-sheet { margin-top: 270px; }
+/* A sheet inside a page's own phone card (the join sheet): it fills the card. */
+.sheet-page.nested { flex-grow: 1; display: flex; flex-direction: column; }
+/*
+ * A desktop sheet is two columns, not a stretched phone (fan audit C-13): the scene on the left,
+ * the form and its pay summary on the right, in a card wide enough to read at a glance.
+ */
+@media (min-width: 1024px) {
+  .phone.sheet-page, .phone:has(> .sheet-page) { max-width: 960px; }
+  .sheet-page, .sheet-page.fit-sheet { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); padding-top: 0; }
+  .sheet-page > .sheet-backdrop { position: relative; inset: auto; grid-column: 1; grid-row: 1; min-height: 520px; }
+  .sheet-page > .sheet-backdrop img { top: 50%; transform: translate(-50%, -50%) scale(1.15); }
+  .sheet-page > .sheet, .sheet-page.fit-sheet > .sheet { grid-column: 2; grid-row: 1; margin: 0; border-top: 0; border-left: var(--outline); border-radius: 0; padding: 40px 36px 32px; justify-content: center; }
+  .sheet-page .sheet-avatar { margin-top: 0; }
+  .sheet-page .sheet-close { top: 18px; right: 22px; }
+}
 .sheet-title p { margin: 0; font-size: 13px; font-weight: 700; color: var(--sub); line-height: 1.45; }
 .amount-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .amount { height: 52px; border-radius: 18px; background: var(--white); border: var(--outline); box-shadow: var(--s1); font-family: var(--font-display); font-size: 14px; color: var(--ink); cursor: pointer; padding: 0; }
@@ -400,6 +417,11 @@ a.row-title { text-underline-offset: 3px; }
 .form-field input[type="file"]:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; border-radius: 999px; }
 .check-row { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; min-height: 36px; }
 .check-row input[type="checkbox"], .choice input[type="checkbox"] { width: 22px; height: 22px; flex: none; accent-color: var(--seal); margin: 0; }
+/* Drawn in the sticker style instead of the browser's grey square (fan audit C-17). */
+.check-row input[type="checkbox"] { appearance: none; -webkit-appearance: none; border: 2.5px solid var(--ink); border-radius: 7px; background: var(--white) center / 14px no-repeat; box-shadow: 0 2px 0 var(--ink); cursor: pointer; }
+.check-row input[type="checkbox"]:checked { background-color: var(--seal); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E"); }
+.check-row input[type="checkbox"]:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.check-row input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 
 .local-price { font-family: var(--font-zen, inherit); font-weight: 700; font-size: .82em; color: var(--sub); margin-left: 6px; white-space: nowrap; }
 .stat-total { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; row-gap: 2px; }
@@ -625,7 +647,7 @@ html:has(.overlay-root), body:has(.overlay-root) { background: transparent !impo
 .scene-title [lang] { font-size: 12px; font-weight: 900; color: var(--sub); letter-spacing: .08em; }
 .scene-title-sub { font-size: 12.5px; font-weight: 900; margin-top: 4px; }
 .status-body { background: var(--washi); flex-grow: 1; display: flex; flex-direction: column; gap: 12px; padding: 18px 20px 22px; }
-.status-title { margin: 0; font-size: 26px; line-height: 1.18; padding-right: 76px; overflow-wrap: anywhere; }
+.status-title { margin: 0; font-size: 26px; line-height: 1.18; padding-right: 76px; overflow-wrap: anywhere; text-wrap: balance; }
 .status-sub { margin: -4px 0 0; font-size: 13px; font-weight: 700; color: var(--sub); }
 .status-actions { margin-top: auto; display: flex; flex-direction: column; gap: 10px; padding-top: 6px; }
 .how-list { background: var(--white); border: 2px dashed var(--ink); border-radius: 20px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
@@ -811,6 +833,23 @@ input[type="file"]::file-selector-button { height: 40px; margin-right: 10px; pad
 
 /* ---- Paid moments (visual audit P2 #8, #9): the thread tied in a mizuhiki knot, the Paid seal ---- */
 .paid-knot { display: block; width: 100%; max-width: 300px; height: auto; margin: 2px auto -4px; }
+/*
+ * The paid moment (fan audit C-26): the status seal stamps down with a ring of ink, and the paid knot
+ * draws its thread, ties, then stamps its own seal. Motion only for people who haven't asked for less.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .scene-seal .hanko { animation: hanko-stamp .42s cubic-bezier(.2, 1.5, .4, 1) .15s both; }
+  .scene-seal .hanko::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; border: 3px solid var(--seal); opacity: 0; pointer-events: none; animation: hanko-ink .55s ease-out .4s both; }
+  .paid-knot-thread { stroke-dasharray: 420; stroke-dashoffset: 420; animation: thread-draw .7s ease-out .1s forwards; }
+  .paid-knot-tie, .paid-knot-seal { transform-box: fill-box; transform-origin: center; }
+  .paid-knot-tie { animation: tie-pop .35s cubic-bezier(.2, 1.6, .4, 1) .7s both; }
+  .paid-knot-seal { animation: seal-stamp .4s cubic-bezier(.2, 1.5, .4, 1) .85s both; }
+  @keyframes hanko-stamp { 0% { transform: rotate(-22deg) scale(1.6); opacity: 0; } 60% { transform: rotate(-8deg) scale(.94); opacity: 1; } 100% { transform: rotate(-10deg) scale(1); opacity: 1; } }
+  @keyframes hanko-ink { from { transform: scale(.85); opacity: .5; } to { transform: scale(1.35); opacity: 0; } }
+  @keyframes thread-draw { to { stroke-dashoffset: 0; } }
+  @keyframes tie-pop { from { transform: scale(0); } to { transform: scale(1); } }
+  @keyframes seal-stamp { 0% { transform: scale(1.8); opacity: 0; } 70% { transform: scale(.92); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+}
 .unlock-paid { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: var(--outline); border-radius: 20px; background: var(--matcha-light); box-shadow: var(--s1); }
 .unlock-paid > div:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .unlock-paid strong { font-size: 19px; line-height: 1.2; }

@@ -44,9 +44,8 @@ function ago(at: Date): string {
   const min = Math.max(1, Math.round((Date.now() - at.getTime()) / 60_000));
   if (min < 60) return `${min} min ago`;
   const h = Math.round(min / 60);
-  if (h < 24) return `${h} h ago`;
-  const d = Math.round(h / 24);
-  return d === 1 ? "yesterday" : `${d} days ago`;
+  if (h < 24) return `${h}h ago`;
+  return `${Math.round(h / 24)}d ago`;
 }
 
 /** Header art per look (design boards V3Page, S_ThemeMochi, S_ThemeNotebook). */
@@ -98,7 +97,7 @@ export default async function CreatorPage({ params }: Props) {
             <ul>
               <li>Joining holds your money; it isn&apos;t sent to {c.name} yet.</li>
               <li>Enough people join: everyone is charged together.</li>
-              <li>Not enough by the deadline: it is released back to you.</li>
+              <li>Not enough by the deadline: it goes back to your pocket.</li>
             </ul>
           </div>
         ) : (
@@ -106,7 +105,7 @@ export default async function CreatorPage({ params }: Props) {
             <h2>How paying works</h2>
             <ul>
               <li>Pay from your own pocket in seconds, over the Fiber Network.</li>
-              <li>{c.name} gets it straight away; Tsunagu takes 1%.</li>
+              <li>It reaches {c.name} as soon as {c.name} is on Tsunagu; Tsunagu takes 1%.</li>
               <li>Leave a note and it hangs on the thank-you wall.</li>
             </ul>
           </div>
@@ -146,14 +145,14 @@ export default async function CreatorPage({ params }: Props) {
                   <h2>{o.title}</h2>
                   <AmountBar held={held} target={goal} />
                   <div className="kv" style={{ fontSize: 13.5 }}><strong>{formatCkb(held)} of {formatAmount(goal, o.assetId)}{orderCreatorPrice(ownMoney.get(o.blockId) ?? null, "targetAmount")
-                    ? <span className="local-price" data-testid="goal-own-money"> · her goal <CreatorMoney price={orderCreatorPrice(ownMoney.get(o.blockId) ?? null, "targetAmount")} /></span>
+                    ? <span className="local-price" data-testid="goal-own-money"> · {c.name}&apos;s goal <CreatorMoney price={orderCreatorPrice(ownMoney.get(o.blockId) ?? null, "targetAmount")} /></span>
                     : <LocalPrice shannons={goal} asset={o.assetId} />}</strong><span className="sub">{o.joined} supporter{o.joined === 1 ? "" : "s"}</span></div>
                   {isFull(o) ? <>
                     <span className="cta done" data-testid="goal-reached">Reached · thank you!</span>
                     <span className="sub" style={{ textAlign: "center" }}>{c.name} is confirming it; it takes no more supporters.</span>
                   </> : <>
                     <span className="cta">Hold a share from {formatAmount(BigInt(o.unitPrice), o.assetId)}</span>
-                    <span className="sub" style={{ textAlign: "center" }}>Not reached? Every bit is released back to you.</span>
+                    <span className="sub" style={{ textAlign: "center" }}>Held, not sent, until it&apos;s reached. If not, it goes back to you.</span>
                   </>}
                 </Link>
               ) };
@@ -175,7 +174,7 @@ export default async function CreatorPage({ params }: Props) {
                   <span className="sub" style={{ textAlign: "center" }}>{c.name} is confirming it now.</span>
                 </> : <>
                   <span className="cta">Join for {formatAmount(BigInt(o.unitPrice), o.assetId)}</span>
-                  <span className="sub" style={{ textAlign: "center" }}>Held, not sent. Not enough people? It is released back to you.</span>
+                  <span className="sub" style={{ textAlign: "center" }}>Held, not sent, until it fills. If not, it goes back to you.</span>
                 </>}
               </Link>
             ) };
@@ -219,7 +218,7 @@ export default async function CreatorPage({ params }: Props) {
               <span className="tile" style={{ background: "var(--fuji-light)" }}><Svg svg={BLOCK_ICON.ask} /></span>
               <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.kind === "booking"
                 ? "Book a time · paid once it happens"
-                : `${b.config.kind === "commission" ? "Delivered" : "Answered"} in ${b.config.daysToAnswer} day${b.config.daysToAnswer === 1 ? "" : "s"} or your money back`}</span></span>
+                : `${b.config.kind === "commission" ? "Delivered" : "Answered"} in ${b.config.daysToAnswer} day${b.config.daysToAnswer === 1 ? "" : "s"}, or you aren't charged`}</span></span>
               <PriceTag shannons={b.config.price} asset={b.asset} local={creatorPriceOf(b.local, "price")} />
             </Link>
           ) })),

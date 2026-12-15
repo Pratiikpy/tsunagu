@@ -3,7 +3,7 @@ import type { InvoiceView } from "@/lib/invoices";
 import { LocalTime } from "./LocalTime";
 import { LocalPrice } from "./LocalPrice";
 
-const BADGE = { open: ["Waiting", "未払"], paying: ["On its way", "送金中"], paid: ["Paid", "支払済"], overdue: ["Overdue", "期限切"], void: ["Cancelled", "取消"] } as const;
+const BADGE = { open: ["Unpaid", "未払"], paying: ["On its way", "送金中"], paid: ["Paid", "支払済"], overdue: ["Overdue", "期限切"], void: ["Cancelled", "取消"] } as const;
 
 /** The bill itself (F_InvoicePay), the same for the creator and the client. */
 export function Bill({ view }: { view: InvoiceView }) {

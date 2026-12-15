@@ -60,7 +60,7 @@ test("three friends settle a tab: debts simplify and a real payment clears one e
   await serve(you.page);
   const before = BigInt((await hubChannel(youChannel))!.remote_balance);
   // The button names exactly what leaves mika's pocket: the 14 CKB plus Tsunagu's 1%, which mika covers.
-  await expect(mika.page.getByTestId("settle-breakdown")).toContainText("gets the full 14 CKB. You pay 14.14141414 CKB");
+  await expect(mika.page.getByTestId("settle-breakdown")).toContainText("gets the full 14 CKB. You pay ≈ 14.14 CKB");
   await mika.page.getByRole("button", { name: /^Pay .* 14 CKB \+ 1% fee$/ }).click();
   await expect(mika.page.locator(".alert, [data-testid='settlement'][data-status='paid']").first()).toBeVisible({ timeout: 300_000 });
   await expect(mika.page.locator(".alert")).toHaveCount(0);

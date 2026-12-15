@@ -1,6 +1,6 @@
 "use client";
 
-import { formatBalance, formatCkb, grossForNet, netThatFits, parseCkb, roundUpToCent, settleAmountRefusal } from "@tsunagu/core";
+import { formatBalance, formatCkb, formatPrice, grossForNet, netThatFits, parseCkb, roundUpToCent, settleAmountRefusal } from "@tsunagu/core";
 import Link from "next/link";
 import { useState } from "react";
 import { abandonRequest, getPocket, payRequest, spendable, unlockKitKey, type PocketSettings } from "@/lib/pocket-client";
@@ -103,7 +103,7 @@ export function DebtCard({ ledgerId, to, toName, owed, fits: fitsAtLoad, myPayin
         <input inputMode="decimal" value={text} onChange={(e) => { setText(e.target.value); setShort(null); }} data-testid="settle-amount" /></label>}
       {amount !== null && !refusal && gross && (
         // What leaves the pocket is exactly `gross`: the part plus Tsunagu's 1% fee, which the payer covers.
-        <span className="sub" data-testid="settle-breakdown">{toName} gets the full {formatCkb(amount)} CKB. You pay {formatCkb(gross)} CKB: that plus Tsunagu&apos;s 1% fee ({formatCkb(gross - amount)} CKB).{partial ? ` ${formatCkb(owed - amount)} CKB stays owed.` : ""} This really sends the money.</span>
+        <span className="sub" data-testid="settle-breakdown">{toName} gets the full {formatCkb(amount)} CKB. You pay {formatPrice(gross, "ckb")}, including Tsunagu&apos;s 1% fee ({formatPrice(gross - amount, "ckb")}).{partial ? ` ${formatCkb(owed - amount)} CKB stays owed.` : ""}</span>
       )}
       {text !== "" && refusal && <span className="sub" role="status">{refusal}.</span>}
       {overRoom && fits !== null && fits > 0n && <span className="sub" role="status">That&apos;s more than {toName} can take in one payment now ({formatCkb(fits)} CKB).</span>}

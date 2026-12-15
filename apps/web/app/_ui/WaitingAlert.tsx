@@ -95,7 +95,7 @@ function ExpiringAlert({ soon, holds, now }: { soon: WaitingPayment[]; holds: Ho
       {soon.length > 0 && <AcceptNow ids={soon.map((w) => w.id)} label={`Accept ${total} now`} settings={pocketSettings} rpId={rp.id} />}
       <p className="expiring-foot">{soon.length
         ? `If you don't, ${soon.length === 1 ? "it goes" : "they go"} back to ${listNames(soon.map((w) => w.from))} by ${soon.length === 1 ? "itself" : "themselves"}.`
-        : "If you don't, the money is released back to whoever paid."}</p>
+        : "If you don't, the money goes back to whoever paid."}</p>
     </section>
   );
 }

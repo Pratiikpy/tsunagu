@@ -170,7 +170,7 @@ export function GuidedStart({ initial, settings, rpId, next, lightningHref, plac
     const fromWallet = view.network !== "dev";
     try {
       if (fromWallet && !funding.wallet) throw new PersonError("Connect your wallet first. It fills your pocket.");
-      setStatus("Unlocking your backup with your key…");
+      setStatus("Approve with your face, fingerprint or screen lock…");
       const kitKey = await unlockKitKey(rpId);
       // A fresh passkey check: the pocket screen right after this opens without asking again (ADR-159).
       rememberKitKey(kitKey);
@@ -233,12 +233,12 @@ export function GuidedStart({ initial, settings, rpId, next, lightningHref, plac
             onFaucet={askFaucet} onCheck={checkNow} />
         )}
         {position === "pocket" && (
-          <PocketStep view={view} balance={balance} busy={busy} amount={amount} setAmount={setAmount} funding={funding} settings={settings} onOpen={openPocket} />
+          <PocketStep view={view} balance={balance} busy={busy} amount={amount} setAmount={setAmount} funding={funding} settings={settings} onOpen={openPocket} fan={fan} />
         )}
         {position === "done" && (
           <section className="card guide-done" data-testid="guide-done" aria-live="polite">
             <span className="label">You&apos;re ready</span>
-            <p className="lead">{fan ? "You can pay anyone on Tsunagu now, and only your passkey can move your money." : "People can pay you now, and you can pay anyone on Tsunagu. Money lands in your pocket straight away, and only your key can move it."}</p>
+            <p className="lead">{fan ? "You can pay anyone on Tsunagu now, and only your passkey can move your money." : "People can pay you now, and you can pay anyone on Tsunagu. Money lands in your pocket straight away, and only your passkey can move it."}</p>
             {/* Back to exactly where they were, with what they typed still there (ADR-171). */}
             {next
               ? <><Link href={next} className="btn" data-testid="guide-return">{place ? `Back to ${place.what}` : "Back to where I was"}</Link><Link href="/pocket" className="btn second">Go to my pocket</Link></>
@@ -258,10 +258,10 @@ function doneNote(step: GuideStep, view: GuideViewJson, balance: bigint | null):
   if (step === "wallet") {
     const kind = view.wallet?.kind;
     // No wallet saved: the pocket was opened another way (ADR-100), so there is no wallet to name.
-    return kind === "joyid" ? "JoyID wallet ready" : kind === "dev-funder" || kind === "test-key" ? "Test wallet ready" : "Done";
+    return kind === "joyid" ? "JoyID wallet ready" : kind === "dev-funder" || kind === "test-key" ? "Ready" : "Done";
   }
   if (step === "money") {
-    if (view.wallet?.kind === "dev-funder") return "Test money ready";
+    if (view.wallet?.kind === "dev-funder") return `${formatCkb(DEV_FUNDING)} CKB added`;
     return balance !== null && view.position === "pocket" ? `${formatBalance(balance, "ckb")} in your wallet` : "Done";
   }
   return "Done";
@@ -374,8 +374,10 @@ function MoneyStep({ view, balance, busy, checkFailed, lightningHref, onFaucet, 
   );
 }
 
-function PocketStep({ view, balance, busy, amount, setAmount, funding, settings, onOpen }: {
+function PocketStep({ view, balance, busy, amount, setAmount, funding, settings, onOpen, fan }: {
   view: GuideViewJson; balance: bigint | null; busy: boolean; amount: bigint; setAmount: (a: bigint) => void; funding: Funding; settings: PocketSettings; onOpen: () => void;
+  /** Someone here to pay: how a creator's pocket takes money while the app is closed doesn't concern them. */
+  fan: boolean;
 }) {
   const fromWallet = view.network !== "dev";
   const choices = fromWallet && balance !== null ? fillableChoices(balance, POCKET_CHOICES) : POCKET_CHOICES;
@@ -400,10 +402,12 @@ function PocketStep({ view, balance, busy, amount, setAmount, funding, settings,
           </div>
         )}
       </section>
-      <section className="card" data-testid="guide-away-note">
-        <span className="label">While Tsunagu is closed</span>
-        <p className="sub" style={{ margin: 0 }}>Your pocket lives on this phone, so it takes money while Tsunagu is open. A treat, sale or club month paid while it&apos;s closed waits {INSTANT_WAIT_WORDS} for you (Money shows the exact time), then is released back to the fan. Turn on notifications, or set up a helper on a computer later to take them for you.</p>
-      </section>
+      {!fan && (
+        <section className="card" data-testid="guide-away-note">
+          <span className="label">While Tsunagu is closed</span>
+          <p className="sub" style={{ margin: 0 }}>Your pocket lives on this phone, so it takes money while Tsunagu is open. A tip, sale or club month paid while it&apos;s closed waits {INSTANT_WAIT_WORDS} for you (Money shows the exact time), then goes back to the fan. Turn on notifications, or set up a helper on a computer later to take them for you.</p>
+        </section>
+      )}
       {fromWallet && (funding.approval || !funding.wallet) && <WalletPanel funding={funding} settings={settings} amount={amount} />}
       {!funding.approval && (
         <button type="button" className="btn" onClick={onOpen} disabled={busy || (fromWallet && !funding.wallet)}>

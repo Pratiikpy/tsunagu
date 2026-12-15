@@ -13,7 +13,7 @@ import { ReplyBox } from "./ReplyBox";
 
 type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ before?: string }> };
 
-const PURPOSE: Record<string, string> = { tip: "Treat", ask: "Question", shop_item: "Shop", unlock: "Unlock", membership: "Club", chapter: "Chapter", invoice: "Invoice" };
+const PURPOSE: Record<string, string> = { tip: "Treat", ask: "Question", shop_item: "Shop", unlock: "Unlock", membership: "Club", chapter: "Chapter", invoice: "Bill" };
 const TOP_SUPPORTERS = 3;
 
 function ago(at: Date, now: Date): string {
@@ -96,7 +96,6 @@ export default async function WallPage({ params, searchParams }: Props) {
                     <span className="sub">{PURPOSE[e.purpose] ?? "Payment"} · <time dateTime={e.at.toISOString()}>{ago(e.at, now)}</time></span>
                     <span className="grow" />
                     <span className="display" style={{ fontSize: 13 }}>{formatAmount(e.paid, e.asset)}</span>
-                    <span className="pill ok" style={{ fontSize: 11 }}>Paid</span>
                   </div>
                   <p>&ldquo;{e.body}&rdquo;</p>
                   {e.reply && <p className="wall-reply" data-testid="wall-reply"><span className="who">{c.name} replied</span>{e.reply}</p>}

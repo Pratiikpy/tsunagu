@@ -64,7 +64,7 @@ export function PaymentFailed({ name, handle, amount, pocketNow, retryLabel, onR
             {progress && <p className="hint" role="status" aria-live="polite">{progress}</p>}
             {error && <div className="alert" role="alert">{error}</div>}
             <button type="button" className="btn" disabled={Boolean(progress)} onClick={onRetry}><Svg svg={RETRY} />{retryLabel}</button>
-            <Link href={`/${handle}`} className="btn second">Back to {name}&apos;s page</Link>
+            <Link href={`/${handle}`} className="btn second plain">Back to {name}&apos;s page</Link>
           </div>
         </main>
       </div>

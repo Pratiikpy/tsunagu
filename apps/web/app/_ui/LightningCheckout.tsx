@@ -150,7 +150,7 @@ export function LightningCheckout({ request, name, what, onBack, onPaid, paidExt
     return (
       <section className="card ln-card" aria-labelledby="ln-title" data-testid="ln-starting">
         <span className="label" id="ln-title">Pay with Lightning</span>
-        <p className="lead" role="status" aria-live="polite" style={{ margin: 0 }}>Making a Lightning invoice for {what}…</p>
+        <p className="lead" role="status" aria-live="polite" style={{ margin: 0 }}>Making a Lightning payment code for {what}…</p>
       </section>
     );
   }
@@ -189,7 +189,7 @@ export function LightningCheckout({ request, name, what, onBack, onPaid, paidExt
         <div className="kv"><span>Payment hash</span><button type="button" className="btn second plain small ln-hash" data-testid="ln-hash" title={v.paymentHash} onClick={() => copy("hash", v.paymentHash)}>{copied === "hash" ? "Copied" : `${v.paymentHash.slice(0, 10)}…${v.paymentHash.slice(-6)}`}</button></div>
         <p className="sub" style={{ margin: 0 }}>Your Lightning wallet keeps this payment&apos;s proof (its preimage), which matches this hash.</p>
         {v.receipt ? <a href={`/r/${v.receipt}`} className="btn" data-testid="ln-receipt">See the receipt</a> : <p className="hint">The receipt appears in a moment.</p>}
-        <a href={`/${v.payeeHandle}`} className="btn second">Back to {name}&apos;s page</a>
+        <a href={`/${v.payeeHandle}`} className="btn second plain">Back to {name}&apos;s page</a>
       </section>
     );
   }
@@ -199,13 +199,13 @@ export function LightningCheckout({ request, name, what, onBack, onPaid, paidExt
     return (
       <section className="card ln-card" aria-labelledby="ln-title" data-testid={refunded ? "ln-refunded" : "ln-expired"}>
         <span className="pill no" style={{ alignSelf: "flex-start" }}>{refunded ? "Returned" : "Expired"}</span>
-        <h2 className="display" id="ln-title" style={{ margin: 0, fontSize: 22 }}>{refunded ? "Your payment came back" : "This invoice expired"}</h2>
+        <h2 className="display" id="ln-title" style={{ margin: 0, fontSize: 22 }}>{refunded ? "Your payment came back" : "This payment code expired"}</h2>
         <p className="lead" style={{ margin: 0 }}>
           {refunded
             ? `${name} couldn't take it in time, so your Lightning wallet got all ${sats(v.totalSats)} back. Nothing was taken.`
             : "Nobody paid it before it ran out. Nothing was taken. If your wallet tried to pay it, the payment was refused."}
         </p>
-        <button type="button" className="btn" onClick={again}>Get a new invoice</button>
+        <button type="button" className="btn" onClick={again}>Get a new payment code</button>
         <button type="button" className="btn second plain" onClick={onBack}>Other ways to pay</button>
       </section>
     );
@@ -216,11 +216,11 @@ export function LightningCheckout({ request, name, what, onBack, onPaid, paidExt
     return (
       <section className="card ln-card" aria-labelledby="ln-title" data-testid={waiting ? "ln-waiting" : "ln-on-its-way"}>
         <span className="pill wait" style={{ alignSelf: "flex-start" }}>{waiting ? "Waiting" : "On its way"} <span lang="ja">{waiting ? "待ち" : "送金中"}</span></span>
-        <h2 className="display" id="ln-title" style={{ margin: 0, fontSize: 22 }}>{waiting ? `Waiting for ${name} to come back` : `Passing it to ${name}…`}</h2>
+        <h2 className="display" id="ln-title" style={{ margin: 0, fontSize: 22 }}>{waiting ? `Waiting for ${name} to collect it` : `Passing it to ${name}…`}</h2>
         <p className="lead" style={{ margin: 0 }} role="status" aria-live="polite">
           {waiting
             ? `Your ${sats(v.totalSats)} is held safely. It completes the moment ${name} opens Tsunagu. If ${name} isn't back by `
-            : "Your wallet paid. The bridge is handing it to their pocket; this takes a few seconds."}
+            : `Your wallet paid. It's on its way to ${name}'s pocket; this takes a few seconds.`}
           {waiting && <strong><LocalTime iso={v.returnsAt ?? v.expiresAt} /></strong>}
           {waiting && ", your wallet gets it all back automatically. Nothing is lost."}
         </p>
@@ -238,10 +238,10 @@ export function LightningCheckout({ request, name, what, onBack, onPaid, paidExt
       </div>
       <p className="sub" style={{ margin: 0 }}>Scan with any Bitcoin Lightning wallet. No sign-up, no Tsunagu pocket.</p>
       {/* Generated here from the invoice the server returned, never from user-supplied markup. */}
-      <a href={`lightning:${v.bolt11}`} className="ln-qr" data-testid="ln-qr" aria-label={`Lightning invoice for ${sats(v.totalSats)}: open it in your wallet`} dangerouslySetInnerHTML={{ __html: svg }} />
+      <a href={`lightning:${v.bolt11}`} className="ln-qr" data-testid="ln-qr" aria-label={`Lightning payment code for ${sats(v.totalSats)}: open it in your wallet`} dangerouslySetInnerHTML={{ __html: svg }} />
       <div className="ln-invoice-row">
         <code className="ln-invoice" data-testid="ln-invoice">{v.bolt11}</code>
-        <button type="button" className="btn second plain small" data-testid="ln-copy" onClick={() => copy("invoice", v.bolt11)}>{copied === "invoice" ? "Copied" : "Copy invoice"}</button>
+        <button type="button" className="btn second plain small" data-testid="ln-copy" onClick={() => copy("invoice", v.bolt11)}>{copied === "invoice" ? "Copied" : "Copy payment code"}</button>
       </div>
       {breakdown}
       {v.creatorAway && (
@@ -249,7 +249,7 @@ export function LightningCheckout({ request, name, what, onBack, onPaid, paidExt
           {name}&apos;s pocket isn&apos;t open right now. If you pay, it completes when {name} is back. If that isn&apos;t by <strong><LocalTime iso={v.expiresAt} /></strong>, your wallet gets it all back automatically.
         </p>
       )}
-      <p className="hint" role="status" aria-live="polite" style={{ margin: 0 }} data-testid="ln-status">{timeUp ? "Time's up: this invoice can't be paid any more. Nothing was taken." : "Waiting for your payment…"}</p>
+      <p className="hint" role="status" aria-live="polite" style={{ margin: 0 }} data-testid="ln-status">{timeUp ? "Time's up: this payment code can't be paid any more. Nothing was taken." : "Waiting for your payment…"}</p>
       <button type="button" className="btn second plain" onClick={onBack}>Other ways to pay</button>
     </section>
   );

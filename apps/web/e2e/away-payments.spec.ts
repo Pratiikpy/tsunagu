@@ -52,7 +52,7 @@ test("payments to a creator whose pocket just went wait for her, say when they c
   await sendTreat(fan.page, creator.handle);
   const waiting = fan.page.getByTestId("tip-waiting");
   await expect(waiting).toBeVisible({ timeout: 240_000 });
-  await expect(waiting).toContainText(`Waiting for ${creator.handle} to come online`);
+  await expect(waiting).toContainText(`Waiting for ${creator.handle} to collect it`);
   // When it comes back is a real time read from the fan's own payment, never "its time limit".
   await expect(fan.page.locator(".kv", { hasText: "If not accepted by" }).locator("time")).toBeVisible({ timeout: 60_000 });
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-away-inflight-waiting.png`, fullPage: true });

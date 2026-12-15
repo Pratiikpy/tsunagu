@@ -35,7 +35,7 @@ test("a commission is held, delivered with an encrypted file, paid, and opens fo
 
   const fan = await person(await browser.newContext(info.project.use), "cn", errors);
   await fan.page.goto(`/${creator.handle}`);
-  await expect(fan.page.getByTestId("ask-block")).toContainText("Delivered in 7 days or your money back");
+  await expect(fan.page.getByTestId("ask-block")).toContainText("Delivered in 7 days, or you aren't charged");
   await fan.page.getByTestId("ask-block").click();
   await fan.page.getByLabel("Describe what you'd like").fill("A sticker of my cat Mochi, sleeping on a stack of books. Pastel, please.");
   await fan.page.getByRole("button", { name: "Hold 25 CKB and request" }).click();
@@ -150,7 +150,7 @@ test("a booking holds one time, is paid when the session is marked done, and a d
 
   // Tomorrow's she can't make: she says so and the money goes straight back.
   await creator.page.goto(declinedPath);
-  await creator.page.getByRole("button", { name: "Can't do it: give the money back" }).click();
+  await creator.page.getByRole("button", { name: "Can't do it: return the money" }).click();
   await expect(creator.page.getByTestId("ask-thread")).toHaveAttribute("data-state", "refunded", { timeout: 300_000 });
   await second.page.reload();
   await expect(second.page.getByTestId("ask-thread")).toHaveAttribute("data-state", "refunded", { timeout: 120_000 });

@@ -64,9 +64,9 @@ export function ClosedOrder({ data, title, kind, creatorName, handle, outsider, 
   const { facts } = data;
   const thing = kind === "goal" ? "goal" : "group order";
   // Giving held money back needs the creator's pocket to sign it; until then it waits, and it is
-  // released without her only once each hold's lock time runs out (ADR-202). Never "went back" before it did.
+  // goes back without them only once each hold's lock time runs out (ADR-202). Never "went back" before it did.
   const back = facts.returning
-    ? <>goes back as soon as {creatorName} opens Tsunagu, or when its hold ends {facts.returnsBy ? <>by <LocalTime iso={facts.returnsBy} /> at the latest</> : "within a few days"}; each pocket takes it in the next time it opens. Nobody can take it</>
+    ? <>goes back as soon as {creatorName} is next on Tsunagu, or when its hold ends {facts.returnsBy ? <>by <LocalTime iso={facts.returnsBy} /> at the latest</> : "within a few days"}. Nobody has to ask for a refund, and nobody can take it</>
     : <>went back</>;
   const why = facts.reason === "filled"
     ? (kind === "goal" ? "It reached its goal" : "It filled")
@@ -89,6 +89,10 @@ export function ClosedOrder({ data, title, kind, creatorName, handle, outsider, 
             <span className="sub">{facts.reason === "closed_early" ? `Closed early by ${creatorName}, ` : facts.reason === "filled" ? "Filled and closed " : "Closed "}<LocalTime iso={facts.closedAt} />.{outsider ? " Nothing was taken from you." : ""}</span>
           </div>
         </div>
+        {/* What happened to joiners' money, right under the order it is about (fan audit C-27). */}
+        <div className="info-row fuji closed-note">
+          <Svg svg={EXPIRED[5]} /><p>{note}</p>
+        </div>
         {isCreator ? (
           <Link href={`/home/orders/${orderId}`} className="btn">Open it in your home</Link>
         ) : (
@@ -105,9 +109,6 @@ export function ClosedOrder({ data, title, kind, creatorName, handle, outsider, 
             </nav>
           </>
         )}
-        <div className="info-row fuji closed-note">
-          <Svg svg={EXPIRED[5]} /><p>{note}</p>
-        </div>
       </main>
     </>
   );

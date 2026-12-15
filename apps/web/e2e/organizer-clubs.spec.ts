@@ -112,7 +112,7 @@ test("an organizer's group order: places, choices, answers, letting one go, sent
   await expect(ana.page.getByTestId("join-delivery")).toHaveAttribute("data-state", "received");
   const anon = await (await ctx()).newPage();
   await anon.goto(`/${creator.handle}`);
-  await expect(anon.getByTestId("organizer-record")).toContainText("1 order filled. Joiners confirmed 1 of 2 deliveries.");
+  await expect(anon.getByTestId("organizer-record")).toContainText("1 group order filled. Joiners confirmed 1 of 2 deliveries.");
   await anon.screenshot({ path: `e2e-shots/${info.project.name}-org-record.png`, fullPage: true });
 
   // Ana hears about it: charged and sent show in her activity (the worker from this branch writes them within a minute; FEATURES_WORKER=1).

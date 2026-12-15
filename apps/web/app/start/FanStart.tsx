@@ -74,7 +74,7 @@ export function FanStart({ returnTo, what, creator, verb }: Props) {
       </header>
       <main className="body">
         <h1 className="title">{creator ? `Pay ${creator} from your own pocket` : "Pay from your own pocket"}</h1>
-        <p className="lead">Two quick steps: your name and a passkey, then your pocket. You come straight back{what ? ` to ${what}` : ""} to {verb}, with what you typed still there.</p>
+        <p className="lead">First your name and a passkey, then a few taps to set up your pocket. You come straight back{what ? ` to ${what}` : ""} to {verb}, with what you typed still there.</p>
         <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
           <label htmlFor="fan-name" className="label">Your name</label>
           <div className="field">

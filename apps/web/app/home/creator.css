@@ -5,8 +5,7 @@
 
 /* Explanations under a form's fields read left to right like the fields above them; a centred
    paragraph under left-aligned inputs looked unfinished (creator audit B-17). */
-.creator-frame form .hint, .creator-frame .form-field ~ .hint, .creator-frame .card .hint { text-align: left; }
-.creator-frame .empty-state .hint { text-align: center; }
+.creator-frame .pocket-body p.hint:not([role]) { text-align: left; }
 
 /* One list of joiners on a group order: name, details, amount and stamp, then the row's action. */
 .org-title { margin: 0; font-size: 14px; font-weight: 900; }
@@ -30,3 +29,7 @@
 
 /* An order's Share and Edit share a row; while it is open only Edit shows, and it spans the row. */
 .creator-frame .order-tools > :only-child { grid-column: 1 / -1; }
+
+/* The share box is a span inside its label, so the label rule gave it a label's margin and the
+   two fields' boxes sat 6 px apart (creator audit B-22). */
+.creator-frame .form-field > .split-percent { margin-bottom: 0; padding-left: 0; font-size: 15px; }

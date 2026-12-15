@@ -19,6 +19,8 @@ function offLine(c: Pick<DiscountCodeView, "kind" | "percent" | "amount" | "curr
 /** Make, pause and remove discount codes (ADR-221). Every change is saved at once. */
 export function DiscountManager({ initial, items, pricedIn, rusd }: { initial: DiscountCodeView[]; items: Item[]; pricedIn: string[]; rusd: boolean }) {
   const [codes, setCodes] = useState(initial);
+  /** The code whose Remove is waiting for a yes. */
+  const [removing, setRemoving] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [kind, setKind] = useState<"percent" | "fixed">("percent");
   const [percent, setPercent] = useState("10");
@@ -65,10 +67,10 @@ export function DiscountManager({ initial, items, pricedIn, rusd }: { initial: D
   }
 
   async function handleRemove(c: DiscountCodeView) {
-    if (!window.confirm(`Remove ${c.code}? Orders already paid with it keep their discount.`)) return;
     setError(null);
     const r = await send(`/api/discounts/${c.id}`, { method: "DELETE" });
     if (!r.ok) { setError(r.error); return; }
+    setRemoving(null);
     setCodes(codes.filter((x) => x.id !== c.id));
   }
 
@@ -86,13 +88,25 @@ export function DiscountManager({ initial, items, pricedIn, rusd }: { initial: D
               return (
                 <li key={c.id} className="card" style={{ gap: 6 }} data-testid="discount-code" data-code={c.code}>
                   <div className="kv"><strong className="display" style={{ letterSpacing: ".04em" }}>{c.code}</strong>
-                    <span className="stamp">{!c.active ? "Paused" : ended ? "Ended" : usedUp ? "Used up" : "Working"}</span></div>
+                    <span className="stamp">{!c.active ? "Paused" : ended ? "Ended" : usedUp ? "Used up" : "Live"}</span></div>
                   <span className="sub">{offLine(c)} the items · {c.blockTitle ? `only ${c.blockTitle}` : "every shop item"}</span>
                   <span className="sub" data-testid="discount-uses">{c.maxUses !== null ? `${c.uses} of ${c.maxUses} uses` : `${c.uses} ${c.uses === 1 ? "use" : "uses"}`}{c.expiresAt && <> · {ended ? "ended" : "ends"} <LocalTime iso={c.expiresAt} style="date" /></>}</span>
-                  <div style={{ display: "flex", gap: 8 }}>
-                    <button type="button" className="btn second plain small" onClick={() => void handleToggle(c)} data-testid="discount-toggle">{c.active ? "Pause" : "Turn back on"}</button>
-                    <button type="button" className="btn second plain small danger" onClick={() => void handleRemove(c)} data-testid="discount-remove">Remove</button>
-                  </div>
+                  {removing === c.id ? (
+                    // Asked in place, like removing a block: a browser dialog broke the page's look (creator audit B-14).
+                    <div className="org-confirm" role="group" aria-label={`Remove ${c.code}?`} data-testid="discount-confirm-remove">
+                      <strong>Remove {c.code}?</strong>
+                      <span className="sub">Orders already paid with it keep their discount.</span>
+                      <span className="org-confirm-buttons">
+                        <button type="button" className="btn second plain small danger" onClick={() => void handleRemove(c)} data-testid="discount-remove-yes">Yes, remove it</button>
+                        <button type="button" className="btn second plain small" onClick={() => setRemoving(null)}>Keep it</button>
+                      </span>
+                    </div>
+                  ) : (
+                    <div style={{ display: "flex", gap: 8 }}>
+                      <button type="button" className="btn second plain small" onClick={() => void handleToggle(c)} data-testid="discount-toggle">{c.active ? "Pause" : "Turn back on"}</button>
+                      <button type="button" className="btn second plain small danger" onClick={() => setRemoving(c.id)} data-testid="discount-remove">Remove</button>
+                    </div>
+                  )}
                 </li>
               );
             })}
@@ -129,7 +143,7 @@ export function DiscountManager({ initial, items, pricedIn, rusd }: { initial: D
             <label className="form-field"><span>Most uses (optional)</span><input inputMode="numeric" value={maxUses} placeholder="No limit" onChange={(e) => setMaxUses(e.target.value)} data-testid="discount-max" /></label>
             <label className="form-field"><span>Last day (optional)</span><input type="date" value={ends} onChange={(e) => setEnds(e.target.value)} data-testid="discount-ends" /></label>
           </div>
-          <p className="hint" style={{ margin: 0 }}>A code comes off the items, never the delivery fee. Tsunagu&apos;s 1% is on what the buyer pays, so it shrinks with the price. A use counts once the order is paid or being paid.</p>
+          <p className="hint" style={{ margin: 0 }}>A code comes off the items, never the delivery fee. Tsunagu&apos;s 1% is on what the buyer pays, so it shrinks with the price. A code counts as used once its order is paid or being paid.</p>
           {error && <div className="alert" role="alert">{error}</div>}
           {saved && <p className="hint" role="status" data-testid="discount-saved" style={{ margin: 0 }}>{saved}</p>}
           <button type="button" className="btn" disabled={busy || code.trim().length < 3} onClick={() => void handleCreate()} data-testid="discount-create">{busy ? "Saving…" : "Make this code"}</button>

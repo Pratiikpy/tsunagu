@@ -59,14 +59,14 @@ export function ClubManage({ blockId, posts, members }: { blockId: string; posts
     <>
       <section className="card" aria-labelledby="club-posts-title" data-testid="club-posts-manage" style={{ gap: 10 }}>
         <strong id="club-posts-title">Members-only posts</strong>
-        <span className="sub">Only members with a paid month running, and holders of this club&apos;s keepsake pass, can read these. Members are told when you post.</span>
+        <span className="sub">Only members with a paid month running, or holding this club&apos;s member pass, can read these. Members are told when you post.</span>
 
         <label className="form-field"><span>New post</span>
           <textarea rows={4} maxLength={4000} value={body} onChange={(e) => setBody(e.target.value)} placeholder="This month's sketch, a behind-the-scenes note…" data-testid="club-post-body" /></label>
         <ImagePicker label="Picture (optional)" hint="Shown with the post, to members only." value={imageId} onChange={setImageId} testId="club-post-image" />
         <FilePicker label="File for members (optional)" chosen={file ? `${file.name} · ${fileSize(file.size)}` : null} resetKey={fileReset} onFile={setFile} detailTestId="club-post-file-detail"
           detail={file ? "Encrypted on this device before it uploads. Only people who can read your posts get its key." : "A PDF, a sketch file, audio, a video, up to 100 MB."} />
-        <span className="sub" data-testid="club-post-limit">A file is encrypted on this device and opened in each member&apos;s browser. Tsunagu keeps its key locked away and gives it only to people who can read your posts, so unlike an Unlock, Tsunagu itself could open it.</span>
+        <span className="sub" data-testid="club-post-limit">A file is encrypted on this device and opened in each member&apos;s browser. Tsunagu keeps it locked and opens it only for people who can read your posts.</span>
         {step && <p className="hint" role="status" aria-live="polite" style={{ margin: 0 }}>{step}</p>}
         <button type="button" className="btn" disabled={busy || !body.trim()} onClick={publish} data-testid="club-post-send">Post to members</button>
         {posts.length > 0 && (

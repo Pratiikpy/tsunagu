@@ -7,7 +7,7 @@ import { send } from "@/lib/send";
 
 const ROWS: Array<{ group: NotifyGroup; title: string; sub: string }> = [
   { group: "waiting", title: "Money waiting for you", sub: "The moment it arrives, and again before it goes back" },
-  { group: "sales", title: "Sales and treats", sub: "When money lands: treats, orders, unlocks, clubs, paid bills and shares" },
+  { group: "sales", title: "Sales and tips", sub: "When money lands: tips, orders, unlocks, clubs, paid bills and shares" },
   { group: "filled", title: "Group order filled", sub: "Open Tsunagu so your pocket collects it" },
   { group: "deadlines", title: "Deadlines", sub: "A day before an order, goal or request closes" },
   { group: "requests", title: "New paid questions and requests", sub: "So you can answer in time" },

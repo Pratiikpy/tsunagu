@@ -87,7 +87,7 @@ export function UnlockEditor({ asset: initialAsset, rusdAvailable, assetLocked =
         <div className="card" style={{ gap: 6 }}>
           <strong>Opens the moment it&apos;s paid.</strong>
           <span className="sub">It is encrypted on this device before it leaves. Nobody can open it without paying, Tsunagu included.</span>
-          <span className="sub">Fans can buy while you&apos;re away for as long as your pocket has ready payment slots; opening your pocket tops them up.</span>
+          <span className="sub">Fans can buy while you&apos;re away for a while. Opening Tsunagu keeps it ready.</span>
         </div>
         {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
         {(error ?? (file || config.assetId ? problem : null)) && <div className="alert" role="alert">{error ?? problem}</div>}

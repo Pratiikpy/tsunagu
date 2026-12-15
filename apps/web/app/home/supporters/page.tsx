@@ -59,7 +59,7 @@ export default async function SupportersPage({ searchParams }: Props) {
         {supporters.length === 0 ? (
           <div className="card" data-testid="no-supporters" style={{ gap: 6 }}>
             <strong>No supporters yet</strong>
-            <span className="sub">Everyone who pays you for a treat, an unlock, a club, an order or a question shows here, with what they gave.</span>
+            <span className="sub">Everyone who pays you a tip or for an unlock, a club, an order or a question shows here, with what they gave.</span>
             <Link href={`/${user.handle}`} className="btn second plain">Share your page</Link>
           </div>
         ) : (

@@ -116,7 +116,7 @@ export function AddMoney({ settings, rpId, lastKnown = null, network = "dev", in
       <main className="pocket-body">
         <div>
           <h1 className="display" style={{ margin: 0, fontSize: 22 }}>Add money</h1>
-          <p className="sub" style={{ margin: 0 }}>From a CKB wallet of your own. Your pocket is rebuilt bigger, and what&apos;s in it now comes along.</p>
+          <p className="sub" style={{ margin: 0 }}>From a CKB wallet of your own. What&apos;s in your pocket now stays in it.</p>
         </div>
         {view.kind === "locked" && (
           <LastKnownCard lastKnown={lastKnown} line="Open your pocket to choose how much to add. Your wallet asks before anything moves." />
@@ -152,7 +152,7 @@ export function AddMoney({ settings, rpId, lastKnown = null, network = "dev", in
               <div className="kv"><span>Your new pocket</span><span className="display" data-testid="add-total">{formatBalance(view.current + extra, "ckb")}</span></div>
             </div>
             {!settings.devChain && <WalletPanel funding={walletFunding} settings={settings} amount={extra} />}
-            <div className="note-row dashed"><p><strong>One approval from your wallet.</strong> Your current money passes through your wallet for a few minutes, which costs two tiny network fees.</p></div>
+            <div className="note-row dashed"><p><strong>One approval in your wallet.</strong> It takes a few minutes and costs a tiny network fee.</p></div>
           </>
         )}
         {view.kind === "done" && (

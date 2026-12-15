@@ -50,10 +50,10 @@ test("money shows what was earned by kind, what is held, the orders and the late
   const page = creator.page;
   await page.goto("/money");
   await expect(page.getByTestId("money-split-ckb")).toContainText("4.95 CKB");
-  await expect(page.getByTestId("money-split-ckb")).toContainText("Treats 4.95 CKB");
+  await expect(page.getByTestId("money-split-ckb")).toContainText("Tips 4.95 CKB");
   await expect(page.getByTestId("money-order")).toContainText("Washi tape set, batch 4");
   await expect(page.getByTestId("money-order")).toContainText("3 CKB held");
-  await expect(page.locator(".m-latest")).toContainText("sent a treat: “for the new washi”");
+  await expect(page.locator(".m-latest")).toContainText("sent a tip: “for the new washi”");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: `e2e-shots/${info.project.name}-money-phone.png`, fullPage: true });
   // The tools stay one tap away.
@@ -66,7 +66,7 @@ test("money shows what was earned by kind, what is held, the orders and the late
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/money");
     await expect(page.getByRole("img", { name: /^Earned in CKB by month/ })).toBeVisible();
-    await expect(page.getByRole("img", { name: /by kind: Treats 100 percent/ })).toBeVisible();
+    await expect(page.getByRole("img", { name: /by kind: Tips 100 percent/ })).toBeVisible();
     await expect(page.locator(".m-figures")).toContainText("Paid to you4.95 CKB");
     // Held money: what reaches her (the pocket's own figure) with what the fan put in beside it (QA area F, finding 3).
     await expect(page.getByTestId("money-held")).toContainText("Held for you");

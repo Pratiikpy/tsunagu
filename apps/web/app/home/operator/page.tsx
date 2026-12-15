@@ -57,7 +57,7 @@ export default async function OperatorPage() {
             when its handle is the suites&rsquo; stamp of the moment it was made ({excluded.accounts.handle.toLocaleString("en-GB")}),
             or when it was marked here by hand ({excluded.accounts.operator.toLocaleString("en-GB")}).
           </p>
-          <p className="sub" style={{ margin: 0 }}>A payment counts when it was paid, from one real person to another, for something on a page: treats, orders, goals, shop, unlocks, chapters, clubs, questions and bills. Refunds, split shares, settle-ups and apps are left out. Weeks run Monday to Monday in UTC.</p>
+          <p className="sub" style={{ margin: 0 }}>A payment counts when it was paid, from one real person to another, for something on a page: tips, orders, goals, shop, unlocks, chapters, clubs, questions and bills. Refunds, split shares, settle-ups and apps are left out. Weeks run Monday to Monday in UTC.</p>
         </section>
 
         <div className="op-figures">

@@ -182,7 +182,7 @@ test("failed saves say why and keep what was typed; a stale tab can't undo a new
 
   // 12. A notification switch flipped with no connection moves back, and says why.
   await page.goto("/home/settings/notifications");
-  const sales = page.getByRole("switch", { name: /Sales and treats/ });
+  const sales = page.getByRole("switch", { name: /Sales and tips/ });
   await expect(sales).toBeChecked();
   await context.setOffline(true);
   await sales.click();
@@ -200,7 +200,7 @@ test("failed saves say why and keep what was typed; a stale tab can't undo a new
   await page.goto("/home/settings");
   await expect(page.getByTestId("settings-notifications")).toContainText("All kinds off");
   await page.goto("/home/settings/notifications");
-  await page.getByRole("switch", { name: /Sales and treats/ }).click();
+  await page.getByRole("switch", { name: /Sales and tips/ }).click();
   await expect(page.getByTestId("notify-prefs-status")).toHaveText("Saved");
   await page.getByRole("switch", { name: /Deadlines/ }).click();
   await expect(page.getByTestId("notify-prefs-status")).toHaveText("Saved");

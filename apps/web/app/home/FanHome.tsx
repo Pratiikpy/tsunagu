@@ -63,7 +63,7 @@ export async function FanHome({ user }: { user: { id: string; displayName: strin
             {waiting.map((w) => (
               <div key={w.id} className="fan-waiting-row">
                 <strong>{formatAmount(BigInt(w.amount), w.assetId)} · {w.what}</strong>
-                <span className="sub">Waits for {w.creator} to come online{w.returnsAt ? <>; released back to you if not accepted by <LocalTime iso={w.returnsAt} /></> : ""}.</span>
+                <span className="sub">Waits for {w.creator} to come online{w.returnsAt ? <>; it comes back to you if not accepted by <LocalTime iso={w.returnsAt} /></> : ""}.</span>
               </div>
             ))}
           </section>

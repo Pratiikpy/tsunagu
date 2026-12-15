@@ -48,7 +48,7 @@ export async function WaitingAlert({ userId, read, onlyGoingBackSoon = false }: 
           <span className="tile" style={{ background: "var(--yuzu)" }}><Svg svg={MONEY[0]} /></span>
           <p data-testid="waiting-deadline"><strong>{waiting.length} {waiting.length === 1 ? "payment is" : "payments are"} waiting for you.</strong> {first === null
             ? <>Accept {waiting.length === 1 ? "it" : "them"} before {waiting.length === 1 ? "it goes" : "they go"} back.</>
-            : <>Accept {waiting.length === 1 ? "it" : "the first"} {when}, or it is released back to the sender.</>}</p>
+            : <>Accept {waiting.length === 1 ? "it" : "the first"} {when}, or it goes back to the sender.</>}</p>
         </div>
         <Link href="/money/waiting" className="btn" style={{ height: 52 }} data-testid="see-waiting">Accept {total}</Link>
       </section>

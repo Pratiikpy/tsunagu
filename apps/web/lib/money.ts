@@ -36,7 +36,7 @@ function sentence(purpose: string, who: string, block: string | null, status: In
   // A question not answered yet was not paid for: its money is held, or went back (QA area F, finding 6).
   if (purpose === "ask" && status !== "paid") return what ? `${who} asked you through ${what}` : `${who} asked you a question`;
   switch (purpose) {
-    case "tip": return `${who} sent a treat`;
+    case "tip": return `${who} sent a tip`;
     case "group_order": return what ? `${who} joined ${what}` : `${who} joined a group order`;
     case "goal": return what ? `${who} backed ${what}` : `${who} backed a goal`;
     case "shop_item": return what ? `${who} bought ${what}` : `${who} bought from your shop`;
@@ -47,7 +47,7 @@ function sentence(purpose: string, who: string, block: string | null, status: In
     case "invoice": return `${who} paid a bill`;
     case "api_call": return "An app paid for a request";
     case "split_payout": return `${who} sent your split share`;
-    case "refund": return `${who} refunded you`;
+    case "refund": return `${who} returned your payment`;
     case "settle_up": return `${who} settled up`;
     default: return `${who} paid you`;
   }

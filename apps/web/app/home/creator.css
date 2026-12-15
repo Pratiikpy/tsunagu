@@ -19,7 +19,7 @@
 @media (max-width: 380px) { .org-ship { grid-template-columns: 1fr; } }
 
 /* The own-money price link sits under the price it changes. */
-.price-unit-open { margin-top: -6px; }
+.link-btn.price-unit-open { margin-top: -6px; }
 
 /* Stamps press in once when a screen opens: the hanko is the brand's signature moment. `scale`
    composes with each stamp's own rotation, so the tilt it was drawn with stays. */

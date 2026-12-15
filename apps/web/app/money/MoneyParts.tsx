@@ -49,7 +49,7 @@ export function SplitBars({ splits }: { splits: readonly KindSplit[] }) {
 /** A small round red seal for an order's state (boards V3Money, S_DeskMoney). */
 const SEAL: Record<OrderPhase, { en: string; ja: string }> = {
   open: { en: "Open", ja: "受付中" }, full: { en: "Full", ja: "満員" }, settling: { en: "Charging", ja: "精算中" },
-  paid: { en: "Paid", ja: "支払済" }, refunding: { en: "Returning", ja: "返金中" }, refunded: { en: "Refunded", ja: "返金済" },
+  paid: { en: "Paid", ja: "支払済" }, refunding: { en: "Returning", ja: "返金中" }, refunded: { en: "Returned", ja: "返金済" },
 };
 export function OrderSeal({ phase, tilt = -8 }: { phase: OrderPhase; tilt?: number }) {
   const s = SEAL[phase];
@@ -79,7 +79,7 @@ function orderLine(o: MoneyOrder): string {
       ? `${o.paid} supporter${o.paid === 1 ? "" : "s"} · ${formatAmount(BigInt(o.paidAmount), o.asset)} to you`
       : `${o.paid} × ${price} · ${formatAmount(BigInt(o.paidAmount), o.asset)} to you · everyone charged`;
     case "refunding": return `Closed short · money going back to ${o.held} ${o.held === 1 ? "person" : "people"}`;
-    case "refunded": return `Closed short · ${formatAmount(BigInt(o.refundedAmount), o.asset)} back to ${o.refunded} ${o.refunded === 1 ? "person" : "people"}`;
+    case "refunded": return `Closed · ${formatAmount(BigInt(o.refundedAmount), o.asset)} went back to ${o.refunded} ${o.refunded === 1 ? "person" : "people"}`;
   }
 }
 

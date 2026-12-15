@@ -1,6 +1,6 @@
 "use client";
 
-import { formatAmount, formatCkb, HELD_LABEL } from "@tsunagu/core";
+import { formatAmount, formatBalance, formatCkb, HELD_LABEL } from "@tsunagu/core";
 import { TakeOutBlocked, TOKEN_FEE_RESERVE_SHANNONS, tokenBalanceOf, tokenChannelCkbReserve, type Pocket, type PocketBalances, type Script } from "@tsunagu/pocket";
 import { useState, type ReactNode } from "react";
 import { friendlyError, openTokenFunded, rusdAsset, type PocketSettings } from "@/lib/pocket-client";
@@ -83,7 +83,7 @@ export function RusdPanel({ pocket, settings, balances, wallet, approval, onChan
           {token.balance.held > 0n && <div className="kv"><span>{HELD_LABEL}</span><strong>{formatAmount(token.balance.held, "rusd")}</strong></div>}
           {token.balance.onTheWay > 0n && <div className="kv"><span>On its way</span><strong>{formatAmount(token.balance.onTheWay, "rusd")}</strong></div>}
           <p className="sub" style={{ margin: 0 }}>
-            {formatCkb(token.ckbLocked)} CKB and a {formatCkb(balances?.feeReserve ?? 0n)} CKB fee reserve stay set aside while you hold RUSD; both come back when you take it out.
+            {formatBalance(token.ckbLocked + (balances?.feeReserve ?? 0n), "ckb")} is set aside while you hold RUSD. It comes back when you take RUSD out.
           </p>
           {view.kind === "confirm-out" ? (
             <>
@@ -99,7 +99,7 @@ export function RusdPanel({ pocket, settings, balances, wallet, approval, onChan
         <p className="lead" data-testid="rusd-opening" style={{ margin: 0 }}>Your RUSD pocket is opening on the network. Keep this page open; it is ready in a minute or two.</p>
       ) : view.kind === "out-done" ? (
         <p className="lead" data-testid="rusd-out-done" style={{ margin: 0 }}>
-          {formatAmount(view.amount, "rusd")} is on its way back to your wallet{view.reserveBack !== null ? `, with ${formatCkb(view.reserveBack)} CKB from the fee reserve` : ""}. The CKB your RUSD pocket kept goes back too, less a small network fee.
+          {formatAmount(view.amount, "rusd")} is on its way back to your wallet{view.reserveBack !== null ? `, with ${formatBalance(view.reserveBack, "ckb")} that was kept aside for network fees` : ""}. The CKB your RUSD pocket kept goes back too, less a small network fee.
         </p>
       ) : (
         <>

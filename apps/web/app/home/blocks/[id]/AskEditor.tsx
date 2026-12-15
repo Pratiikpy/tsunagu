@@ -136,8 +136,8 @@ export function AskEditor({ asset: initialAsset, rusdAvailable, assetLocked = nu
             </fieldset>
             <div className="card" style={{ gap: 6 }}>
               <span className="sub">{kind === "commission"
-                ? "You're paid when you deliver: a message and, if you like, a file. Until then the money is held. Miss the deadline and it is released back to the asker."
-                : "You're paid when you answer. Until then the money is held. Miss the deadline and it is released back to the asker."}</span>
+                ? "You're paid when you deliver: a message and, if you like, a file. Until then the money is held. Miss the deadline and it goes back to the asker."
+                : "You're paid when you answer. Until then the money is held. Miss the deadline and it goes back to the asker."}</span>
             </div>
           </>
         )}

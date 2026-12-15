@@ -88,7 +88,7 @@ export default async function StatsPage() {
               <span key={asset} className="stat-total-part">{formatAmount(amount, asset)}<LocalPrice shannons={amount} asset={asset} />{i < all.length - 1 && <span className="sep" aria-hidden="true">·</span>}</span>
             ))}
           </div>
-          {kinds.length === 0 ? <p className="sub" style={{ margin: 0 }}>Nothing paid yet. Share your page to get your first treat.</p> : (
+          {kinds.length === 0 ? <p className="sub" style={{ margin: 0 }}>Nothing paid yet. Share your page to get your first tip.</p> : (
             <ul className="stat-bars">
               {kinds.map((k) => (
                 <li key={`${k.label}-${k.asset}`}>

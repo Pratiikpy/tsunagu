@@ -201,7 +201,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <details className="card finished-orders" data-testid="finished-orders">
             <summary><strong>Finished group orders and goals</strong> <span className="sub">· {finished.length === 5 ? "the latest 5" : finished.length}</span></summary>
             <ul>{finished.map((f) => (
-              <li key={f.id}><Link href={`/home/orders/${f.id}`}>{f.title}</Link> <span className="sub">{f.kind === "goal" ? "Goal" : "Group order"} · {f.status === "complete" ? "everyone charged" : "refunded"} · <LocalTime iso={f.at.toISOString()} style="date" /></span></li>
+              <li key={f.id}><Link href={`/home/orders/${f.id}`}>{f.title}</Link> <span className="sub">{f.kind === "goal" ? "Goal" : "Group order"} · {f.status === "complete" ? "everyone charged" : "returned"} · <LocalTime iso={f.at.toISOString()} style="date" /></span></li>
             ))}</ul>
             <Link href="/money" className="see-all">All of them in Money</Link>
           </details>

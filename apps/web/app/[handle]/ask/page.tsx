@@ -56,9 +56,10 @@ export default async function AskPage({ params, searchParams }: Props) {
     <div className={`phone sheet-page theme-${c.theme}`} style={{ background: "var(--yuzu-light)" }}>
       <div className="sheet-backdrop">
         <span className="scene-pattern" style={{ backgroundImage: "url(/art/boardfask-bg.svg)", opacity: 0.5 }} />
-        <img src="/art/boardfask-1.svg" alt="" style={{ height: 290 }} />
+        {/* A booking shows a calendar and a clock; a question or a commission, the letter and its question mark. */}
+        <img src={block.config.kind === "booking" ? "/art/boardfbook-1.svg" : "/art/boardfask-1.svg"} alt="" style={{ height: 290 }} />
       </div>
-      <section className="sheet" style={{ marginTop: 270 }}>
+      <section className="sheet ask-sheet">
         <div className="sheet-avatar"><CreatorAvatar avatar={c.avatar} label={`${c.name}'s picture`} /></div>
         {tally.total > 0 && <p className="sub" data-testid="ask-feedback-tally" style={{ margin: "0 0 8px", textAlign: "center" }}>{tally.helpful} of {tally.total} {tally.total === 1 ? "person" : "people"} who got a reply from {c.name} found it helpful</p>}
         {blocked ? (

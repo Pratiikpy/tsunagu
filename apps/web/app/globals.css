@@ -98,6 +98,8 @@ ul.points li { display: flex; align-items: center; gap: 12px; font-size: 14.5px;
 .sheet-page.fit-sheet { padding-top: 150px; box-sizing: border-box; }
 .sheet-page.fit-sheet > .sheet { margin-top: auto; flex-grow: 0; }
 .sheet-page.fit-sheet .sheet-title h1 { font-size: 21px; line-height: 1.15; }
+/* The request sheet sits a little higher: its scene is drawn 290 px tall. */
+.sheet.ask-sheet { margin-top: 270px; }
 /* A sheet inside a page's own phone card (the join sheet): it fills the card. */
 .sheet-page.nested { flex-grow: 1; display: flex; flex-direction: column; }
 /*

@@ -80,8 +80,8 @@ test("sharing a new order, editing only its words, and the closed order's screen
 
   // Closed early (F_Expired): why, when, nothing taken, and the open order offered instead.
   await creator.page.goto(`/home/orders/${first}`);
-  await creator.page.getByRole("button", { name: "Close early and refund everyone" }).click();
-  await creator.page.getByRole("button", { name: "Close and refund everyone" }).click();
+  await creator.page.getByRole("button", { name: "Close early and return everyone's money" }).click();
+  await creator.page.getByRole("button", { name: "Close and return everyone's money" }).click();
   await expect(creator.page.getByTestId("order-refunded")).toBeVisible({ timeout: 300_000 });
   await anon.goto(`/${creator.handle}/order/${first}`);
   const closed = anon.getByTestId("order-closed");

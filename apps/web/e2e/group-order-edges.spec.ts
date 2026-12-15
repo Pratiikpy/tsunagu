@@ -137,7 +137,7 @@ test("a fan whose pledge does not open is refunded with a proof; the others are 
   await creator.page.goto(`/home/orders/${id}`);
   await creator.page.getByRole("button", { name: "Confirm and charge everyone" }).click();
   await expect(creator.page.getByTestId("order-done")).toContainText("Charged, with some returned", { timeout: 300_000 });
-  await expect(creator.page.getByText("pledge didn't open, refunded")).toBeVisible();
+  await expect(creator.page.getByText("their payment didn't open, so it went back")).toBeVisible();
   await creator.page.screenshot({ path: `e2e-shots/${info.project.name}-41-partial.png`, fullPage: true });
   // Two honest fans paid; the creator got exactly two shares. The blamed fan was not charged.
   await expect.poll(async () => BigInt((await hubChannel(creatorChannel))!.remote_balance) - before, { timeout: 120_000 }).toBe(2n * 990_000_000n);

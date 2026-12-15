@@ -1,0 +1,33 @@
+/*
+ * Creator screens (/home, /money, /pocket): the parts that are only theirs. Loaded by each of the
+ * three layouts, so a direct visit to any of their screens has it, not only a visit through /home.
+ */
+
+/* Explanations under a form's fields read left to right like the fields above them; a centred
+   paragraph under left-aligned inputs looked unfinished (creator audit B-17). */
+.creator-frame form .hint, .creator-frame .form-field ~ .hint, .creator-frame .card .hint { text-align: left; }
+.creator-frame .empty-state .hint { text-align: center; }
+
+/* One list of joiners on a group order: name, details, amount and stamp, then the row's action. */
+.org-title { margin: 0; font-size: 14px; font-weight: 900; }
+.org-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.org-row { align-items: flex-start; flex-wrap: wrap; gap: 8px; }
+.org-money { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; }
+.org-confirm { display: grid; gap: 6px; width: 100%; padding: 12px 14px; border-radius: 16px; border: 2px dashed var(--seal); background: var(--sakura-light); box-sizing: border-box; }
+.org-confirm-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.org-ship { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 8px; width: 100%; }
+@media (max-width: 380px) { .org-ship { grid-template-columns: 1fr; } }
+
+/* A price with its own currency: the amount and what it is in, as one control (creator audit B-6). */
+.price-pair { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+.price-pair select { width: auto; min-width: 96px; }
+
+/* Stamps press in once when a screen opens: the hanko is the brand's signature moment. `scale`
+   composes with each stamp's own rotation, so the tilt it was drawn with stays. */
+@media (prefers-reduced-motion: no-preference) {
+  .creator-frame .stamp, .creator-frame .hanko { animation: stamp-press .16s ease-out both; }
+  @keyframes stamp-press { from { scale: 1.18; opacity: 0; } to { scale: 1; opacity: 1; } }
+}
+
+/* An order's Share and Edit share a row; while it is open only Edit shows, and it spans the row. */
+.creator-frame .order-tools > :only-child { grid-column: 1 / -1; }

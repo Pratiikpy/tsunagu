@@ -171,7 +171,7 @@ export function TakeOut({ settings, rpId, role = "main", lastKnown = null, incom
               <div className="kv"><span>Goes to</span><strong>The wallet you added money from ({view.destination})</strong></div>
               <div className="kv"><span>When</span><strong>A few minutes · small network fee</strong></div>
             </div>
-            <div className="note-row dashed"><Svg svg={OUT[4]} /><p><strong>This closes your pocket.</strong> Your page stops taking payments until you set up a new one (it needs about {formatCkb(GUIDE_READY_SHANNONS)} CKB again).</p></div>
+            <div className="note-row dashed"><Svg svg={OUT[4]} /><p><strong>This closes your pocket.</strong> To pay or get paid again, you set up a new one (it needs about {formatCkb(GUIDE_READY_SHANNONS)} CKB again).</p></div>
             {role === "main" && (
               <section className="card takeout-ways" aria-labelledby="takeout-ways-title" data-testid="takeout-ways">
                 <h2 id="takeout-ways-title" className="label" style={{ margin: 0 }}>Other ways money leaves</h2>

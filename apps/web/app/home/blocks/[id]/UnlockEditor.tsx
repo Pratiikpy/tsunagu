@@ -29,7 +29,7 @@ export function UnlockEditor({ asset: initialAsset, rusdAvailable, assetLocked =
   const blockSave = useBlockSave(id, version);
   const [title, setTitle] = useState(initialTitle);
   const [asset, setAsset] = useState<AssetId>(initialAsset);
-  const pu = usePriceUnit(local, { ckbExample: "5" }, asset);
+  const pu = usePriceUnit(local, { ckbExample: "5", payer: "Buyers" }, asset);
   const [price, setPrice] = useState(() => pu.initialText(config.price, "price"));
   const [description, setDescription] = useState(config.description);
   const [cover, setCover] = useState<string | null>(config.cover);
@@ -77,9 +77,9 @@ export function UnlockEditor({ asset: initialAsset, rusdAvailable, assetLocked =
             : config.assetId ? `${sizeLabel(config.bytes)} · uploaded` : "A video, photo, audio or any file, up to 100 MB"} />
         <label className="form-field"><span>Title</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
         {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} lockedReason={assetLocked} legend="Buyers pay in" />}
-        {pu.select}
         <label className="form-field"><span>Price ({pu.label})</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
         {pu.today(price) && <p className="hint">{pu.today(price)}</p>}
+        {pu.select}
         <label className="form-field"><span>What fans get (optional)</span>
           <textarea rows={2} maxLength={280} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
         <ImagePicker label="Cover (optional)" blur value={cover} onChange={setCover} testId="unlock-cover"

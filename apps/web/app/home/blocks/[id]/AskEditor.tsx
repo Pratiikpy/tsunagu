@@ -34,7 +34,7 @@ export function AskEditor({ asset: initialAsset, rusdAvailable, assetLocked = nu
   const [title, setTitle] = useState(initial.title);
   const [asset, setAsset] = useState<AssetId>(initialAsset);
   const fmt = (v: bigint) => formatAmount(v, asset);
-  const pu = usePriceUnit(local, { ckbExample: "10" }, asset);
+  const pu = usePriceUnit(local, { ckbExample: "10", payer: "People" }, asset);
   const [price, setPrice] = useState(() => pu.initialText(initial.price, "price"));
   const [days, setDays] = useState(initial.daysToAnswer);
   const [maxOpen, setMaxOpen] = useState(String(initial.maxOpen));
@@ -90,12 +90,12 @@ export function AskEditor({ asset: initialAsset, rusdAvailable, assetLocked = nu
         </fieldset>
         <label className="form-field"><span>Block title</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
         {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} lockedReason={assetLocked} legend="People pay in" />}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-        {pu.select}
-        <label className="form-field"><span>Price per {k.unit} ({pu.label})</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
-        {pu.today(price) && <p className="hint">{pu.today(price)}</p>}
-          <label className="form-field"><span>Open at once</span><input inputMode="numeric" value={maxOpen} onChange={(e) => setMaxOpen(e.target.value)} /></label>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, alignItems: "end" }}>
+          <label className="form-field"><span>Price per {k.unit} ({pu.label})</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
+          <label className="form-field"><span>Most open at once</span><input inputMode="numeric" value={maxOpen} onChange={(e) => setMaxOpen(e.target.value)} /></label>
         </div>
+        {pu.today(price) && <p className="hint">{pu.today(price)}</p>}
+        {pu.select}
         {kind === "booking" ? (
           <>
             <fieldset className="form-field">

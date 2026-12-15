@@ -92,6 +92,7 @@ test("the desktop builder keeps unsaved edits, says they aren't saved, and stays
   // 10. A tip jar priced in pesos: the preview shows two amounts for two amounts, as fans get them.
   await page.getByRole("button", { name: /^Coffee for the stall/ }).click();
   await expect(editor.getByLabel("Block title")).toHaveValue("Coffee for the stall");
+  await editor.getByTestId("price-unit-open").click();
   await editor.getByLabel("Price in").selectOption("php");
   await editor.getByLabel("Amount 1").fill("50");
   await editor.getByLabel("Amount 2").fill("100");

@@ -86,7 +86,6 @@ export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpI
         <label className="form-field"><span>A few words for joiners (optional)</span>
           <textarea rows={2} maxLength={280} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
         {settings.rusd && <AssetChoice asset={asset} onChange={setAsset} legend="Joiners pay in" />}
-        {pu.select}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
           <label className="form-field"><span>Price per person ({pu.label})</span>
             <input inputMode="decimal" value={price} placeholder="35" onChange={(e) => setPrice(e.target.value)} /></label>
@@ -94,6 +93,7 @@ export function NewOrderForm({ settings, rpId }: { settings: PocketSettings; rpI
             <input inputMode="numeric" value={target} onChange={(e) => setTarget(e.target.value)} /></label>
         </div>
         {pu.today(price) && <p className="hint" style={{ margin: 0 }} data-testid="order-today">{pu.today(price)}</p>}
+        {pu.select}
         <fieldset className="form-field join-ask" data-testid="join-ask">
           <legend>What you ask each joiner</legend>
           <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 2fr)", gap: 10 }}>

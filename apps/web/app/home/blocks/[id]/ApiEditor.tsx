@@ -54,9 +54,9 @@ export function ApiEditor({ readable, asset: initialAsset, rusdAvailable, assetL
         <p className="sub" style={{ margin: 0 }}>Apps and AI agents pay a tiny amount for each request, from their own payment node. Nothing shows on your page.</p>
         <label className="form-field"><span>Title</span><input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
         {rusdAvailable && <AssetChoice asset={asset} onChange={setAsset} lockedReason={assetLocked} legend="Apps pay in" />}
-        {pu.select}
         <label className="form-field"><span>Price per request ({pu.label})</span><input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
         {pu.today(price) && <p className="hint">{pu.today(price)}</p>}
+        {pu.select}
         <fieldset className="form-field" style={{ gap: 6 }}>
           <legend>What they can read</legend>
           {API_SCOPES.map((s) => (

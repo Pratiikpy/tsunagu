@@ -94,11 +94,18 @@ export interface TrackRecordFacts {
   readonly places: number;
 }
 
-/** The record a stranger reads before trusting an organizer with a hold: only counts from real rows. */
+/**
+ * The record a stranger reads before trusting an organizer with a hold: only counts from real rows.
+ * An order that didn't fill is told as what it proves (every joiner's money went back), and deliveries
+ * are counted only once a joiner has confirmed one: "0 of 3" read as "never delivered" when it only
+ * meant "not confirmed yet" (fan audit C-5).
+ */
 export function trackRecordLine(f: TrackRecordFacts): string | null {
   if (f.filled + f.returned === 0) return null;
-  const orders = `${f.filled} order${f.filled === 1 ? "" : "s"} filled`;
-  const back = f.returned ? `, ${f.returned} gave everyone's money back` : "";
-  const delivered = f.places ? `. Joiners confirmed ${f.confirmed} of ${f.places} deliveries` : "";
-  return `${orders}${back}${delivered}.`;
+  const plural = (n: number) => (n === 1 ? "" : "s");
+  const orders = f.filled
+    ? `${f.filled} group order${plural(f.filled)} filled${f.returned ? `; ${f.returned} didn't, and every joiner's money went back` : ""}`
+    : `${f.returned} group order${plural(f.returned)} didn't fill, and every joiner's money went back`;
+  const delivered = f.confirmed ? `. Joiners confirmed ${f.confirmed} of ${f.places} deliveries` : "";
+  return `${orders}${delivered}.`;
 }

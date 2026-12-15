@@ -52,7 +52,10 @@ describe("parseJoinInput", () => {
 describe("trackRecordLine", () => {
   test("says nothing for a new organizer, and only counts it has", () => {
     expect(trackRecordLine({ filled: 0, returned: 0, shipped: 0, confirmed: 0, places: 0 })).toBeNull();
-    expect(trackRecordLine({ filled: 1, returned: 0, shipped: 0, confirmed: 0, places: 0 })).toBe("1 order filled.");
-    expect(trackRecordLine({ filled: 3, returned: 1, shipped: 9, confirmed: 7, places: 10 })).toBe("3 orders filled, 1 gave everyone's money back. Joiners confirmed 7 of 10 deliveries.");
+    expect(trackRecordLine({ filled: 1, returned: 0, shipped: 0, confirmed: 0, places: 0 })).toBe("1 group order filled.");
+    expect(trackRecordLine({ filled: 3, returned: 1, shipped: 9, confirmed: 7, places: 10 })).toBe("3 group orders filled; 1 didn't, and every joiner's money went back. Joiners confirmed 7 of 10 deliveries.");
+    expect(trackRecordLine({ filled: 0, returned: 2, shipped: 0, confirmed: 0, places: 0 })).toBe("2 group orders didn't fill, and every joiner's money went back.");
+    // Nothing confirmed yet says nothing about delivery, rather than "0 of 3".
+    expect(trackRecordLine({ filled: 1, returned: 1, shipped: 3, confirmed: 0, places: 3 })).toBe("1 group order filled; 1 didn't, and every joiner's money went back.");
   });
 });

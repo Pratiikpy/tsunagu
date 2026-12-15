@@ -33,3 +33,8 @@
 /* The share box is a span inside its label, so the label rule gave it a label's margin and the
    two fields' boxes sat 6 px apart (creator audit B-22). */
 .creator-frame .form-field > .split-percent { margin-bottom: 0; padding-left: 0; font-size: 15px; }
+
+/* A two-person order's thread drew 90 px circles beside 12 px words on a wide screen (creator audit B-20):
+   the thread keeps a sensible height and the count reads at body size. */
+.creator-frame .share-progress .thread { max-height: 56px; }
+.creator-frame .share-progress > span { font-size: 15px; }

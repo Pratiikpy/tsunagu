@@ -33,7 +33,8 @@ export function SplitBars({ splits }: { splits: readonly KindSplit[] }) {
       {splits.map((split) => (
         <div key={split.asset} className="m-split" data-testid={`money-split-${split.asset}`}>
           <span className="display m-big">{formatAmount(split.total, split.asset)}</span>
-          {split.asset !== "wbtc" && <span className="sub m-local"><LocalPrice shannons={split.total} asset={split.asset} /></span>}
+          {/* Sats too: "280 sats" alone says nothing to someone who thinks in dollars (creator audit B-26). */}
+          <span className="sub m-local"><LocalPrice shannons={split.total} asset={split.asset} /></span>
           <div className="m-bar" role="img" aria-label={spoken(split)}>
             {split.parts.map((p) => <span key={p.kind} style={{ width: `${shareOf(p.amount, split.total)}%`, background: KIND_COLOR[p.kind] }} />)}
           </div>

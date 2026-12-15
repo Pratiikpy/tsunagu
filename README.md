@@ -19,8 +19,13 @@ records; it cannot spend anyone's money.
 **Who it is for.** Group-order organizers first, creators second. Fans and buyers get a fan account
 with no public page.
 
-**Where it runs.** On the public CKB testnet with Tsunagu's own Fiber hub, and on a local CKB dev
-chain for the automated tests. There is no public web address yet. Nothing here uses real money.
+**Where it runs.** Live at **[mytsunagu.online](https://mytsunagu.online)** on the public CKB testnet
+with Tsunagu's own Fiber hub, and on a local CKB dev chain for the automated tests. Nothing here uses
+real money.
+
+**The film.** [Watch the 3-minute film](https://youtu.be/JaTzPh3D4kc): the problem, then sign-up,
+a tip, a group order held and charged together, an automatic refund and a paid question, recorded
+live on the public CKB testnet.
 
 ## Contents
 

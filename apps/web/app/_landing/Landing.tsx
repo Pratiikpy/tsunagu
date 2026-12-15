@@ -53,6 +53,7 @@ function Hero({ f }: { f: SiteFacts }) {
           <ClaimLink id="claim-top" minPocket={f.minPocket} />
           <div className="ld-hero-after">
             <a href="#waits" className="ld-see">See how an order fills <span aria-hidden="true">↓</span></a>
+            <a href="https://youtu.be/JaTzPh3D4kc" className="ld-see" target="_blank" rel="noopener noreferrer">Watch the 3-minute film <span aria-hidden="true">↗</span></a>
             <SiteStatus status={f.status} />
           </div>
         </div>

@@ -1,5 +1,8 @@
 # A five-minute walkthrough
 
+The recorded version is the [3-minute film](https://youtu.be/JaTzPh3D4kc), filmed live on the public CKB
+testnet. The live app is at [mytsunagu.online](https://mytsunagu.online).
+
 Two people, each in their own browser profile (or device): **Hana**, who organizes a group order,
 and **Ken**, who joins it. Run it on a deployment ([README](../README.md#running-it)); on the dev
 chain pockets are filled by the dev funder, on testnet by the faucet. Amounts below are examples.

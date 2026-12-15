@@ -76,9 +76,9 @@ test.describe("get started (PLAN 10.2)", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Open your pocket");
     await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
     await expect(page.getByTestId("guide-step")).toHaveText("Pocket · 3 of 3");
-    await expect(page.getByTestId("guide-wallet")).toContainText("Test wallet ready");
+    await expect(page.getByTestId("guide-wallet")).toContainText("Your test wallet is ready");
     await expect(page.getByTestId("guide-money")).toHaveAttribute("data-state", "done");
-    await expect(page.getByTestId("guide-money")).toContainText("Test money ready");
+    await expect(page.getByTestId("guide-money")).toContainText("500 CKB added");
     await shot(page, info, "3-pocket");
     const saved = await withDb(async (db) => (await db.query("select o.network, o.wallet_kind from onboarding o join users u on u.id = o.user_id where u.handle = $1", [handle])).rows[0]);
     expect(saved).toEqual({ network: "dev", wallet_kind: "dev-funder" });

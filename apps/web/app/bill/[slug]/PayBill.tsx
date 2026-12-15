@@ -124,12 +124,12 @@ export function PayBill({ view, signedIn, hasPocket = true, isIssuer, isPayer, s
           <section className="card bill-how" aria-labelledby="bill-how-title" data-testid="bill-how">
             <h2 id="bill-how-title" className="label" style={{ margin: 0 }}>How to pay this bill</h2>
             <ul className="bill-how-list">
-              {lightning && <li><strong>From a Bitcoin Lightning wallet.</strong> Any wallet that pays Lightning invoices; no sign-up, no account here. The amount is shown before you pay.</li>}
+              {lightning && <li><strong>From a Bitcoin Lightning wallet.</strong> Any wallet that pays with Lightning; no sign-up, no account here. The amount is shown before you pay.</li>}
               <li><strong>From a Tsunagu pocket.</strong> Make one with your face, fingerprint or screen lock (no password), add {view.assetId === "rusd" ? "RUSD" : "CKB"}, and pay. It takes a few minutes, and you come straight back here.</li>
             </ul>
           </section>
         )}
-        {payable && !paidHere && !withLightning && (isIssuer ? <p className="hint">This is your own invoice.</p>
+        {payable && !paidHere && !withLightning && (isIssuer ? <p className="hint">This is your own bill.</p>
           : !signedIn && !lightning ? <><Link href={`/start?next=${encodeURIComponent(`/bill/${view.slug}`)}`} className="btn">Get a Tsunagu pocket to pay</Link>{lightningFloor && <p className="hint" style={{ margin: 0 }} data-testid="ln-floor" data-min={lightningFloor.min}>{lightningFloor.line}</p>}</>
           : (
             <>

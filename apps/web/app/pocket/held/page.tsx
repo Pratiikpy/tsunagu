@@ -10,6 +10,7 @@ import { waitingForFan } from "@/lib/fan";
 import { ICONS as POCKET } from "../../_boards/F_Pocket";
 import { Svg } from "../../_ui/Svg";
 import { LocalTime } from "../../_ui/LocalTime";
+import { COMES_BACK } from "../../_ui/reassure";
 
 export const metadata: Metadata = { title: "Held for you" };
 
@@ -39,8 +40,8 @@ export default async function HeldPage() {
           <Link key={w.id} href={`/${w.handle}`} className="card press" style={{ textDecoration: "none", color: "var(--ink)", gap: 6 }} data-testid="waiting-item">
             <div className="kv"><strong style={{ textAlign: "left" }}>{w.what}</strong><span className="display">{formatAmount(BigInt(w.amount), w.assetId)}</span></div>
             <span className="stamp" style={{ alignSelf: "flex-start" }}>On its way</span>
-            <span className="sub">Waits for {w.creator} to come online, then turns Paid when they accept it</span>
-            {w.returnsAt && <span className="sub">Released back to you if not accepted by <LocalTime iso={w.returnsAt} /></span>}
+            <span className="sub">Waiting for {w.creator} to collect it. It turns Paid when it lands.</span>
+            {w.returnsAt && <span className="sub">Comes back to you if not collected by <LocalTime iso={w.returnsAt} /></span>}
           </Link>
         ))}
         {count === 0 && <div className="card"><p className="lead" style={{ margin: 0 }}>Nothing is held right now.</p></div>}
@@ -51,19 +52,19 @@ export default async function HeldPage() {
               <>
                 {/* Closed without going ahead: it goes back when the creator's pocket signs it, or at the hold's own lock time (ADR-202). */}
                 <span className="stamp" style={{ alignSelf: "flex-start" }} data-testid="held-returning">Coming back</span>
-                <span className="sub">{h.kind === "ask" ? "Not answered in time" : "Didn't go ahead"} · goes back as soon as {h.handle} opens Tsunagu</span>
-                <span className="sub" data-testid="held-returns-by">{h.returnsBy ? <>Or when its hold ends, by <LocalTime iso={h.returnsBy} /> at the latest</> : "Or when its hold ends, within a few days"}</span>
+                <span className="sub">{h.kind === "ask" ? "Not answered in time" : "Didn't go ahead"} · goes back as soon as {h.handle} is next on Tsunagu</span>
+                <span className="sub" data-testid="held-returns-by">{h.returnsBy ? <>Or by itself, by <LocalTime iso={h.returnsBy} /> at the latest</> : "Or by itself, within a few days"}</span>
               </>
             ) : (
               <>
                 <span className="stamp" style={{ alignSelf: "flex-start" }}>{h.status === "held" ? "Held" : "On its way"}</span>
-                <span className="sub">{h.kind === "goal" ? `${h.joined} supporter${h.joined === 1 ? "" : "s"} · waits for the goal to be reached` : h.kind === "ask" ? "Waits for an answer" : `${h.joined} of ${h.target} joined · waits for ${h.target} people to join`}</span>
-                <span className="sub">If not, it goes back after <LocalTime iso={new Date(Date.parse(h.deadline)).toISOString()} />, once {h.handle} opens Tsunagu, or a few days later when its hold ends</span>
+                <span className="sub">{h.kind === "goal" ? `${h.joined} supporter${h.joined === 1 ? "" : "s"} · held until the goal is reached` : h.kind === "ask" ? "Held until it's answered" : `${h.joined} of ${h.target} joined · ${Math.max(0, h.target - h.joined)} more to go`}</span>
+                <span className="sub">Needs to happen by <LocalTime iso={new Date(Date.parse(h.deadline)).toISOString()} />. {COMES_BACK}</span>
               </>
             )}
           </Link>
         ))}
-        <p className="hint">Every deadline is at most {MAX_HOLD_DAYS} days away. Money not used by its deadline goes back to whoever paid: as soon as the creator opens Tsunagu, or a few days later when its hold ends, and your pocket takes it in the next time you open Tsunagu. Nobody can take it.</p>
+        <p className="hint">Every deadline is at most {MAX_HOLD_DAYS} days away. Held money reaches the creator only if it happens; otherwise it comes back to your pocket by itself. Nobody can take it.</p>
       </main>
     </div>
   );

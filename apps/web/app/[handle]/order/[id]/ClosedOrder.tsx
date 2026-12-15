@@ -64,9 +64,9 @@ export function ClosedOrder({ data, title, kind, creatorName, handle, outsider, 
   const { facts } = data;
   const thing = kind === "goal" ? "goal" : "group order";
   // Giving held money back needs the creator's pocket to sign it; until then it waits, and it is
-  // released without her only once each hold's lock time runs out (ADR-202). Never "went back" before it did.
+  // goes back by itself only once each hold's lock time runs out (ADR-202). Never "went back" before it did.
   const back = facts.returning
-    ? <>goes back as soon as {creatorName} opens Tsunagu, or when its hold ends {facts.returnsBy ? <>by <LocalTime iso={facts.returnsBy} /> at the latest</> : "within a few days"}; each pocket takes it in the next time it opens. Nobody can take it</>
+    ? <>goes back as soon as {creatorName} is next on Tsunagu, or by itself {facts.returnsBy ? <>by <LocalTime iso={facts.returnsBy} /> at the latest</> : "within a few days"}. Nobody needs to do anything, and nobody can take it</>
     : <>went back</>;
   const why = facts.reason === "filled"
     ? (kind === "goal" ? "It reached its goal" : "It filled")

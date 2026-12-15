@@ -12,11 +12,11 @@ import { Scene } from "../_ui/Scene";
 export const metadata: Metadata = { title: "My purchases", robots: { index: false } };
 
 const SECTIONS: ReadonlyArray<{ id: PurchaseSection; title: string; jp: string; hint: string }> = [
-  { id: "holds", title: "Money that waits", jp: "保留", hint: "Group orders, goals and requests holding your money. It is taken only if the deal happens; otherwise it is yours again." },
+  { id: "holds", title: "Money that waits", jp: "保留", hint: "Group orders, goals and requests holding your money. It is taken only if the deal happens; otherwise it comes straight back to your pocket." },
   { id: "shop", title: "Shop orders", jp: "注文", hint: "Where each parcel is. Confirm it here when it arrives." },
   { id: "unlocks", title: "Unlocks and chapters", jp: "解錠", hint: "Open them again any time from this device." },
   { id: "clubs", title: "Club months", jp: "会員", hint: "Each month you approved. Manage renewals in My clubs." },
-  { id: "other", title: "Treats and bills", jp: "支払", hint: "Everything else you paid, with its receipt." },
+  { id: "other", title: "Treats and bills", jp: "支払", hint: "Treats and bills you paid, each with its receipt." },
 ];
 
 /** Everything this person paid for, in one place (ADR-194): reachable from the pocket and each receipt. */
@@ -32,7 +32,8 @@ export default async function PurchasesPage() {
           <span className="sub">{p.payeeName} · {formatAmount(BigInt(p.paid), p.assetId)} · <LocalTime iso={p.at} style="date" /></span>
         </Link>
         <span style={{ display: "grid", gap: 4, justifyItems: "end" }}>
-          <span className="stamp">{p.state}</span>
+          {/* The record says "Refunded"; a fan reads the one word for money that went back (VOCABULARY.md). */}
+          <span className="stamp">{p.state === "Refunded" ? "Returned" : p.state}</span>
           {p.receiptSlug && <Link href={`/r/${p.receiptSlug}`} className="sub" aria-label={`Receipt for ${p.title}`}>Receipt</Link>}
         </span>
       </div>

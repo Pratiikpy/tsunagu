@@ -16,6 +16,7 @@ import { friendlyError } from "@/lib/person-error";
 import { isNoPocket, NoPocketError } from "@/lib/no-pocket";
 import { SetUpPocket } from "../../_ui/SetUpPocket";
 import { useDraft } from "../../_ui/useDraft";
+import { COMES_BACK } from "../../_ui/reassure";
 
 type State =
   | { kind: "idle" }
@@ -162,12 +163,12 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
         {close}
         <div className="sheet-title" data-testid="tip-waiting">
           <span className="pill wait">Waiting <span lang="ja">待ち</span></span>
-          <h1 className="display">Waiting for {name} to come online</h1>
-          <p>Your {fmt(amount)} treat is safely on its way. {name}&apos;s app has to be open to accept it.</p>
+          <h1 className="display">Waiting for {name} to collect it</h1>
+          <p>Your {fmt(amount)} treat is on its way and safe. It lands as soon as {name} is next on Tsunagu.</p>
         </div>
         <div className="card">
           <div className="kv"><span>If not accepted by</span><strong>{state.returnsAt ? <LocalTime iso={new Date(state.returnsAt).toISOString()} /> : "its time limit"}</strong></div>
-          <p className="lead" style={{ color: "var(--sub)" }}>If {name} doesn&apos;t come online in time, it is released back to you, and your pocket takes it in while Tsunagu is open. Nothing is lost. It turns Paid here the moment {name} accepts, and you can follow it under Held and on its way on your Home.</p>
+          <p className="lead" style={{ color: "var(--sub)" }}>{COMES_BACK} This page turns Paid the moment it lands.</p>
         </div>
         <Link href={`/${handle}`} className="btn second">Back to {name}&apos;s page</Link>
       </>

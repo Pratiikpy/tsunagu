@@ -13,7 +13,7 @@ import { ReplyBox } from "./ReplyBox";
 
 type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ before?: string }> };
 
-const PURPOSE: Record<string, string> = { tip: "Treat", ask: "Question", shop_item: "Shop", unlock: "Unlock", membership: "Club", chapter: "Chapter", invoice: "Invoice" };
+const PURPOSE: Record<string, string> = { tip: "Treat", ask: "Question", shop_item: "Shop", unlock: "Unlock", membership: "Club", chapter: "Chapter", invoice: "Bill" };
 const TOP_SUPPORTERS = 3;
 
 function ago(at: Date, now: Date): string {

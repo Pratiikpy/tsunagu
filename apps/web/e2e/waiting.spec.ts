@@ -23,7 +23,7 @@ test("a treat to an offline creator waits, then lands when she comes back", asyn
   await fan.page.goto(`/${creator.handle}/treat`);
   await fan.page.getByRole("button", { name: "Send 5 CKB treat" }).click();
   await expect(fan.page.getByTestId("tip-waiting")).toBeVisible({ timeout: 120_000 });
-  await expect(fan.page.getByTestId("tip-waiting")).toContainText(`Waiting for ${creator.handle} to come online`);
+  await expect(fan.page.getByTestId("tip-waiting")).toContainText(`Waiting for ${creator.handle} to collect it`);
   await expect(fan.page.getByText("If not accepted by")).toBeVisible();
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-16-waiting.png`, fullPage: true });
 

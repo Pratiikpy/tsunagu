@@ -15,6 +15,7 @@ import { Svg } from "../../_ui/Svg";
 import { FilePicker } from "../../_ui/FilePicker";
 import { Countdown } from "./Countdown";
 import { PersonError } from "@/lib/person-error";
+import { COMES_BACK } from "../../_ui/reassure";
 
 const HOW = {
   paid: '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>',
@@ -25,7 +26,7 @@ const HOW = {
 const SCENES = {
   held: { height: 262, bg: "var(--yuzu-light)", patternArt: "/art/boardfaskheld-1.svg", art: "/art/boardfaskheld-2.svg", tate: "回答待ち", seal: { en: "Held", ja: "預かり" } },
   answered: { height: 238, bg: "var(--sakura-light)", patternArt: "/art/boardfaskanswered-1.svg", art: "/art/boardfaskanswered-2.svg", tate: "回答", seal: { en: "Paid", ja: "支払済" } },
-  refunded: { height: 258, bg: "var(--fuji-light)", pattern: "/art/boardfaskrefunded-bg.svg", art: "/art/boardfaskrefunded-1.svg", tate: "返金", seal: { en: "Refunded", ja: "返金済" } },
+  refunded: { height: 258, bg: "var(--fuji-light)", pattern: "/art/boardfaskrefunded-bg.svg", art: "/art/boardfaskrefunded-1.svg", tate: "返金", seal: { en: "Returned", ja: "返金済" } },
 } as const;
 
 /** How long the creator's open pocket waits for money that was on its way to arrive. */
@@ -126,7 +127,7 @@ export function AskThread({ view, role, hasTreat, settings, rpId, feedback = nul
   async function handleDecline() {
     setError(null);
     try {
-      setStep("Giving the money back…");
+      setStep("Returning the money…");
       const { pocket } = await unlockedPocket();
       const r = await fetch(`/api/asks/${view.id}/decline`, { method: "POST" });
       if (!r.ok) throw new PersonError(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "That didn't work. Try again.");
@@ -178,10 +179,10 @@ export function AskThread({ view, role, hasTreat, settings, rpId, feedback = nul
       onRetry={() => { void handleHoldAgain(); }} progress={step} error={error} testId="ask-failed" />;
   }
 
-  const badge = view.state === "answered" ? ["Paid", "支払済", "ok"] : view.state === "refunded" && view.returning ? ["Coming back", "返金中", ""] : view.state === "refunded" ? ["Refunded", "返金済", ""] : view.state === "held" ? ["Held", "預かり", ""] : ["On its way", "送金中", ""];
+  const badge = view.state === "answered" ? ["Paid", "支払済", "ok"] : view.state === "refunded" && view.returning ? ["Coming back", "返金中", ""] : view.state === "refunded" ? ["Returned", "返金済", ""] : view.state === "held" ? ["Held", "預かり", ""] : ["On its way", "送金中", ""];
   const heading = view.state === "answered" ? (role === "creator" ? `You ${w.delivered}` : `${view.creatorName} ${w.delivered}`)
     : view.state === "refunded" && view.returning ? (view.declined ? (role === "creator" ? "You declined, so it goes back" : `${view.creatorName} couldn't do it, so your money is coming back`) : "The money is going back")
-    : view.state === "refunded" ? (view.declined ? (role === "creator" ? "You declined, so it went back" : `${view.creatorName} couldn't do it, so your money is back`) : "The money went back")
+    : view.state === "refunded" ? (view.declined ? (role === "creator" ? "You declined, so it went back" : `${view.creatorName} couldn't do it, so your money came back`) : "The money went back")
     : role === "creator" ? `${other} ${w.asked} you`
     // The money is what is held, not the question (fan audit F-31).
     : view.state === "waiting" ? `Your ${w.thing} is on its way` : `Sent! Your ${price} is held`;
@@ -218,7 +219,7 @@ export function AskThread({ view, role, hasTreat, settings, rpId, feedback = nul
           : <button type="button" className="btn" disabled={Boolean(step)} onClick={handleOpenPiece}>Open your piece</button>
       )}
       {view.state === "held" && role === "asker" && view.deliveredUnpaid && (
-        <p className="hint" data-testid="ask-delivered-unpaid">{view.creatorName} {w.delivered}. You can read it as soon as your {price} finishes reaching {view.creatorName}. If it hasn&apos;t by {when(view.deadline)}, your {price} is released back to you; your pocket takes it in the next time you open Tsunagu.</p>
+        <p className="hint" data-testid="ask-delivered-unpaid">{view.creatorName} {w.delivered}. You can read it as soon as your {price} finishes reaching {view.creatorName}. If it hasn&apos;t by {when(view.deadline)}, your {price} comes straight back to your pocket. You don&apos;t need to do anything.</p>
       )}
       {view.state === "held" && role === "asker" && (
         <>
@@ -226,15 +227,15 @@ export function AskThread({ view, role, hasTreat, settings, rpId, feedback = nul
           <div className="how-list">
             <ol>
               <li><span className="dot-icon matcha"><Svg svg={HOW.paid} /></span><span>{view.kind === "booking" ? `The session happens: your ${price} is paid to ${view.creatorName}.` : `${view.creatorName} ${w.delivered}: your ${price} is paid.`}</span></li>
-              <li><span className="dot-icon fuji"><Svg svg={HOW.back} /></span><span>Nothing by {when(view.deadline)}: it goes back to you as soon as {view.creatorName} opens Tsunagu, or a few days later when its hold ends; your pocket takes it in the next time you open Tsunagu. Nobody can take it.</span></li>
+              <li><span className="dot-icon fuji"><Svg svg={HOW.back} /></span><span>{view.creatorName} has until {when(view.deadline)}. {COMES_BACK}</span></li>
             </ol>
           </div>
         </>
       )}
-      {view.state === "waiting" && role === "asker" && <p className="hint" data-testid="ask-on-its-way">Your {price} is set aside and on its way to {view.creatorName}. It is held for {view.creatorName} once {view.creatorName} opens Tsunagu, within a day at most; if not, it goes back. Nothing by {when(view.deadline)}: it goes back to you as soon as {view.creatorName} opens Tsunagu, or a few days later when its hold ends.</p>}
-      {view.state === "refunded" && view.returning && role === "asker" && <div className="info-row dashed" data-testid="ask-returning"><span className="dot-icon fuji"><Svg svg={HOW.back} /></span><p><strong className="display" style={{ fontWeight: 400, fontSize: 16 }}>{price} is coming back to you</strong><br /><span className="sub">It goes back as soon as {view.creatorName} opens Tsunagu, or when its hold ends {view.returnsBy ? <>by <LocalTime iso={view.returnsBy} /> at the latest</> : "within a few days"}; your pocket takes it in the next time you open Tsunagu. Nobody can take it.</span></p></div>}
-      {view.state === "refunded" && view.returning && role === "creator" && <p className="hint" data-testid="ask-returning">{other}&apos;s {price} goes back once your pocket gives it back: it does that the next time your pocket is open{view.returnsBy ? <>, or it is released when its hold ends, by <LocalTime iso={view.returnsBy} /></> : ""}.</p>}
-      {view.state === "refunded" && !view.returning && role === "asker" && <div className="info-row dashed" data-testid="ask-refunded"><span className="dot-icon matcha"><Svg svg={HOW.back} /></span><p><strong className="display" style={{ fontWeight: 400, fontSize: 16 }}>{price} back in your pocket</strong><br /><span className="sub">Your pocket took it back in. Nothing to claim.</span></p></div>}
+      {view.state === "waiting" && role === "asker" && <p className="hint" data-testid="ask-on-its-way">Your {price} is set aside, not sent. {view.creatorName} is paid only after {view.kind === "booking" ? "the session" : view.kind === "commission" ? "delivering" : "answering"}, by {when(view.deadline)}. {COMES_BACK}</p>}
+      {view.state === "refunded" && view.returning && role === "asker" && <div className="info-row dashed" data-testid="ask-returning"><span className="dot-icon fuji"><Svg svg={HOW.back} /></span><p><strong className="display" style={{ fontWeight: 400, fontSize: 16 }}>{price} is coming back to you</strong><br /><span className="sub">It comes back as soon as {view.creatorName} is next on Tsunagu, or by itself {view.returnsBy ? <>by <LocalTime iso={view.returnsBy} /> at the latest</> : "within a few days"}. You don&apos;t need to do anything, and nobody can take it.</span></p></div>}
+      {view.state === "refunded" && view.returning && role === "creator" && <p className="hint" data-testid="ask-returning">{other}&apos;s {price} goes back once your pocket gives it back: it does that the next time your pocket is open{view.returnsBy ? <>, or by itself by <LocalTime iso={view.returnsBy} /></> : ""}.</p>}
+      {view.state === "refunded" && !view.returning && role === "asker" && <div className="info-row dashed" data-testid="ask-refunded"><span className="dot-icon matcha"><Svg svg={HOW.back} /></span><p><strong className="display" style={{ fontWeight: 400, fontSize: 16 }}>{price} back in your pocket</strong><br /><span className="sub">It&apos;s already there. Nothing to claim.</span></p></div>}
       {view.state === "refunded" && !view.returning && role === "creator" && <p className="hint" data-testid="ask-refunded">{view.declined ? `${other}'s ${price} went back.` : <>Not {w.delivered} by <LocalTime iso={view.deadline} style="date" />, so {other}&apos;s {price} went back.</>}</p>}
       {view.state === "failed" && role === "creator" && <p className="hint" data-testid="ask-not-held">{other}&apos;s money didn&apos;t reach you, so nothing is held and there is nothing to answer yet. If {other} holds it again, it shows on your home.</p>}
       {view.state === "answered" && <p className="hint" data-testid="ask-paid">{role === "creator" ? `${received} paid to you on delivery (${price} less Tsunagu's ${settings.platformFeeBasisPoints / 100}% fee).` : `${price} paid to ${view.creatorName} on delivery.`}</p>}
@@ -250,13 +251,13 @@ export function AskThread({ view, role, hasTreat, settings, rpId, feedback = nul
               <textarea rows={view.kind === "booking" ? 3 : 5} maxLength={ANSWER_MAX} value={answer} onChange={(e) => setAnswer(e.target.value)} /></label>
           )}
           {view.kind === "booking" && !sessionStarted && <p className="hint" data-testid="ask-not-yet">You can mark it done once the session starts.</p>}
-          <p className="hint">Nothing by {when(view.deadline)}? {price} is released back to {other}, whose pocket takes it in the next time they open Tsunagu.</p>
+          <p className="hint">Nothing by {when(view.deadline)}? {other}&apos;s {price} goes back to {other} by itself.</p>
           {step && <p className="hint" role="status" aria-live="polite">{step}</p>}
           {error && <div className="alert" role="alert">{error}</div>}
           <button type="button" className="btn" disabled={Boolean(step) || (!view.answer && !check.ok) || !sessionStarted} onClick={handleDeliver}>
             {view.answer ? `Finish getting paid ${received}` : `${w.deliverVerb} and get paid ${received}`}
           </button>
-          {!view.answer && <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={handleDecline}>Can&apos;t do it: give the money back</button>}
+          {!view.answer && <button type="button" className="btn second plain" disabled={Boolean(step)} onClick={handleDecline}>Can&apos;t do it: return the money</button>}
         </>
       )}
       {role === "creator" && view.askerId && (
@@ -264,7 +265,7 @@ export function AskThread({ view, role, hasTreat, settings, rpId, feedback = nul
           ? <p className="hint" data-testid="ask-blocked">{other} can&apos;t send you requests any more. You can unblock them from this request block&apos;s settings.</p>
           : <button type="button" className="btn second plain small danger" style={{ alignSelf: "flex-start" }} disabled={Boolean(step)} onClick={() => void handleBlock()} data-testid="ask-block">Block {other} from sending more requests</button>
       )}
-      {role === "creator" && open && !isBlocked && <p className="hint" style={{ margin: 0 }}>Blocking doesn&apos;t give the money back: decline above to do that.</p>}
+      {role === "creator" && open && !isBlocked && <p className="hint" style={{ margin: 0 }}>Blocking doesn&apos;t return the money: decline above to do that.</p>}
       {role === "asker" && view.state === "answered" && (
         <div className="card" style={{ gap: 8 }} data-testid="ask-feedback" data-said={said === null ? "none" : said ? "helpful" : "not"}>
           <strong>Was it helpful?</strong>

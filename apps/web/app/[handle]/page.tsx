@@ -98,7 +98,7 @@ export default async function CreatorPage({ params }: Props) {
             <ul>
               <li>Joining holds your money; it isn&apos;t sent to {c.name} yet.</li>
               <li>Enough people join: everyone is charged together.</li>
-              <li>Not enough by the deadline: it is released back to you.</li>
+              <li>Not enough by the deadline: it comes straight back to your pocket.</li>
             </ul>
           </div>
         ) : (
@@ -106,7 +106,7 @@ export default async function CreatorPage({ params }: Props) {
             <h2>How paying works</h2>
             <ul>
               <li>Pay from your own pocket in seconds, over the Fiber Network.</li>
-              <li>{c.name} gets it straight away; Tsunagu takes 1%.</li>
+              <li>It reaches {c.name} as soon as {c.name} is on Tsunagu; Tsunagu takes 1%.</li>
               <li>Leave a note and it hangs on the thank-you wall.</li>
             </ul>
           </div>
@@ -153,7 +153,7 @@ export default async function CreatorPage({ params }: Props) {
                     <span className="sub" style={{ textAlign: "center" }}>{c.name} is confirming it; it takes no more supporters.</span>
                   </> : <>
                     <span className="cta">Hold a share from {formatAmount(BigInt(o.unitPrice), o.assetId)}</span>
-                    <span className="sub" style={{ textAlign: "center" }}>Not reached? Every bit is released back to you.</span>
+                    <span className="sub" style={{ textAlign: "center" }}>Held, not sent, until it&apos;s reached. If not, it comes straight back to you.</span>
                   </>}
                 </Link>
               ) };
@@ -175,7 +175,7 @@ export default async function CreatorPage({ params }: Props) {
                   <span className="sub" style={{ textAlign: "center" }}>{c.name} is confirming it now.</span>
                 </> : <>
                   <span className="cta">Join for {formatAmount(BigInt(o.unitPrice), o.assetId)}</span>
-                  <span className="sub" style={{ textAlign: "center" }}>Held, not sent. Not enough people? It is released back to you.</span>
+                  <span className="sub" style={{ textAlign: "center" }}>Held, not sent, until it fills. If not, it comes straight back to you.</span>
                 </>}
               </Link>
             ) };
@@ -219,7 +219,7 @@ export default async function CreatorPage({ params }: Props) {
               <span className="tile" style={{ background: "var(--fuji-light)" }}><Svg svg={BLOCK_ICON.ask} /></span>
               <span className="grow">{b.title}<span className="sub" style={{ display: "block", fontSize: 12 }}>{b.config.kind === "booking"
                 ? "Book a time · paid once it happens"
-                : `${b.config.kind === "commission" ? "Delivered" : "Answered"} in ${b.config.daysToAnswer} day${b.config.daysToAnswer === 1 ? "" : "s"} or your money back`}</span></span>
+                : `${b.config.kind === "commission" ? "Delivered" : "Answered"} in ${b.config.daysToAnswer} day${b.config.daysToAnswer === 1 ? "" : "s"}, or you aren't charged`}</span></span>
               <PriceTag shannons={b.config.price} asset={b.asset} local={creatorPriceOf(b.local, "price")} />
             </Link>
           ) })),

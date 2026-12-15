@@ -34,7 +34,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     .from(receipts).innerJoin(paymentRequests, eq(receipts.paymentRequestId, paymentRequests.id)).where(eq(receipts.publicSlug, slug));
   if (!r) return { title: "Receipt", robots: { index: false } };
   const amount = formatAmount(BigInt((r.summary as { amount: string }).amount), assetOf(r.asset));
-  return previewMetadata({ title: `Receipt: ${r.payee} received ${amount}`, description: r.status === "refunded" ? "Paid on Tsunagu, then refunded in full." : "Paid on Tsunagu over Fiber. Open it to check it against the payment.",
+  return previewMetadata({ title: `Receipt: ${r.payee} received ${amount}`, description: r.status === "refunded" ? "Paid on Tsunagu, then returned in full." : "Paid on Tsunagu over Fiber. Open it to check it against the payment.",
     path: `/r/${slug}`, image: ogImagePath("receipt", { s: slug }), index: false });
 }
 
@@ -130,7 +130,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ slug: 
       <article className="ticket">
         <Svg svg={RECEIPT[2]} />
         <div className="ticket-body">
-          {refunded ? <div className="hanko" aria-label="Refunded" data-testid="receipt-refunded"><span className="display">Refunded</span><span lang="ja">返金済</span></div> : <div className="hanko" aria-label="Paid"><span className="display">Paid</span><span lang="ja">支払済</span></div>}
+          {refunded ? <div className="hanko" aria-label="Returned" data-testid="receipt-refunded"><span className="display">Returned</span><span lang="ja">返金済</span></div> : <div className="hanko" aria-label="Paid"><span className="display">Paid</span><span lang="ja">支払済</span></div>}
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}><Svg svg={RECEIPT[3]} /><span className="ticket-kicker">Tsunagu receipt <span lang="ja">領収書</span></span></div>
           <p className="ticket-sub">{isPayer && !ln ? "You paid" : `${payeeName} received`}</p>
           {isPayer && !ln

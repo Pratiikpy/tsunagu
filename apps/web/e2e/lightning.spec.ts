@@ -191,7 +191,7 @@ test("a fan pays with Lightning, with no account: awake, asleep, and refunded at
   const hash3 = await hashOf(three.bolt11);
   const paying3 = payInWallet(three.bolt11);
   await expect(fan.page.getByTestId("ln-waiting")).toBeVisible({ timeout: 120_000 });
-  await expect(fan.page.getByTestId("ln-waiting")).toContainText(`Waiting for ${creator.handle} to come back`);
+  await expect(fan.page.getByTestId("ln-waiting")).toContainText(`Waiting for ${creator.handle} to collect it`);
   await expect(fan.page.getByTestId("ln-waiting").locator("time")).toBeVisible();
   await fan.page.screenshot({ path: `e2e-shots/${info.project.name}-ln-09-waiting.png`, fullPage: true });
   expect((await holdInvoice(hash3)).state).toBe("ACCEPTED");

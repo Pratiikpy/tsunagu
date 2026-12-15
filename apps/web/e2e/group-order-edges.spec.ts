@@ -145,7 +145,7 @@ test("a fan whose pledge does not open is refunded with a proof; the others are 
   await expect(fans[2]!.page.getByTestId("order-returned")).toBeVisible({ timeout: 60_000 });
   // A paid fan is not told everyone was charged, and the public proof shows it filled (M-4).
   await fans[0]!.page.goto(`/${creator.handle}/order/${id}`);
-  await expect(fans[0]!.page.getByTestId("order-held-line")).toContainText("anyone not charged got their money back");
+  await expect(fans[0]!.page.getByTestId("order-held-line")).toContainText("anyone not charged had their money returned");
   await fans[0]!.page.getByText("Check it filled, yourself").click();
   await fans[0]!.page.getByRole("button", { name: "Check the proof" }).click();
   await expect(fans[0]!.page.getByTestId("proof-result")).toHaveAttribute("data-ok", "true", { timeout: 60_000 });

@@ -60,6 +60,12 @@ const FOOTER_GROUPS = [
   { title: "Help", links: [{ href: "/help", label: "Help" }, { href: "/developers", label: "For developers" }, { href: "/start", label: "Claim your link" }, { href: "/signin", label: "Sign in" }] },
 ] as const;
 
+const PROJECT_LINKS = [
+  { href: "https://youtu.be/JaTzPh3D4kc", label: "Watch the film" },
+  { href: "https://github.com/Pratiikpy/tsunagu", label: "Source on GitHub" },
+  { href: "https://github.com/Pratiikpy/tsunagu/blob/main/docs/TECHNICAL.md", label: "How it is built" },
+] as const;
+
 /** The footer shared by the landing page and its subpages: what it is, where it runs, and every page. */
 export function SiteFooter() {
   const { status } = siteFacts();
@@ -67,7 +73,7 @@ export function SiteFooter() {
     <footer className="ld-foot">
       <div className="ld-foot-brand">
         <Link href="/" className="ld-brand"><span lang="ja" className="ld-pill light">つなぐ</span><span className="display ld-word">Tsunagu</span></Link>
-        <span>Group orders, goals and every other way to get paid, from one link. Nobody holds your money on the way.</span>
+        <span>Group orders, goals and every other way to get paid, from one link. Every payment goes from one pocket to another, never through ours.</span>
         <SiteStatus status={status} tone="dark" />
       </div>
       <nav aria-label="Footer" className="ld-foot-links">
@@ -78,13 +84,17 @@ export function SiteFooter() {
           </div>
         ))}
         <div className="ld-foot-group">
+          <span className="ld-foot-title">Project</span>
+          {PROJECT_LINKS.map((l) => <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer">{l.label}</a>)}
+        </div>
+        <div className="ld-foot-group">
           <span className="ld-foot-title">Built on</span>
           <a href="https://www.fiber.world/">Fiber Network</a>
           <a href="https://www.nervos.org/">CKB blockchain</a>
           <a href="https://www.fiber.world/docs">Fiber docs</a>
         </div>
       </nav>
-      <span className="ld-foot-note">Names and amounts on these pages are examples.</span>
+      <span className="ld-foot-note">© 2026 Tsunagu · Built on the Fiber Network · Names and amounts on these pages are examples.</span>
     </footer>
   );
 }
@@ -119,7 +129,6 @@ export function SitePage({ current, kicker, title, lede, tate, bg = "var(--washi
             <div>
               <h2 id="site-final-title" className="display">Ready to tie your first knot?</h2>
               <p>Claim your link, start a group order or add any block, and share it today.</p>
-              <SiteStatus status={siteFacts().status} />
             </div>
             <Link href="/start" className="ld-cta-small press site-final-cta">Claim your link</Link>
           </div>

@@ -45,7 +45,7 @@ export function SignIn({ returnTo = null }: { returnTo?: string | null }) {
         <h1 className="title">Welcome back</h1>
         <p className="lead">Use the same face, fingerprint or screen lock you made your key with.</p>
         {error && <div className="alert" role="alert">{error}</div>}
-        <button type="button" className="btn" onClick={signIn} disabled={busy}><Art name="keyButton" />{busy ? "Checking your key…" : "Sign in with my key"}</button>
+        <button type="button" className="btn" onClick={signIn} disabled={busy}><Art name="keyButton" />{busy ? "Checking your passkey…" : "Sign in with my passkey"}</button>
         <Link href={returnTo ? `/start?next=${encodeURIComponent(returnTo)}` : "/start"} className="btn second">{returnTo ? "New here? Get started" : "Claim a new link"}</Link>
       </main>
     </div>

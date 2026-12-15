@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { MAX_HOLD_DAYS, MAX_TLC_EXPIRY_LIMIT_MS } from "@tsunagu/core";
 import { HowItWorksArt, KeepsakeArt } from "../_landing/art/heroes";
-import { siteFacts } from "../_landing/facts";
 import { SiteCards, SitePage, SiteSection, SiteSteps } from "../_landing/SiteChrome";
 
 export const metadata: Metadata = {
@@ -12,11 +11,10 @@ export const metadata: Metadata = {
 
 /** How it works: every sentence here describes what the product does today (README, ADR-3, 4, 14, 50). */
 export default function HowItWorks() {
-  const { receiveLimit } = siteFacts();
   const lockDays = MAX_TLC_EXPIRY_LIMIT_MS / 86_400_000;
   return (
     <SitePage current="/how-it-works" kicker="How it works" tate="しくみ" art={<HowItWorksArt />}
-      title="Nobody holds your money on the way"
+      title="From their pocket to yours, with nobody in between"
       lede="Tsunagu is one page where people pay you. Each payment moves from their pocket to yours over the Fiber Network, usually in a few seconds, with a small fee. Here is what happens underneath, including what Tsunagu can and can't do.">
 
       <SiteSection id="pocket" title="Everyone has a pocket" tate="おさいふ"
@@ -25,7 +23,7 @@ export default function HowItWorks() {
           { title: "Opened with your face or fingerprint", mark: "鍵", bg: "var(--sakura-light)",
             body: "Your pocket opens with a passkey, the same screen lock you already use. There is no seed phrase to write down and no password to forget." },
           { title: "The keys stay on your device", mark: "守", bg: "var(--matcha-light)",
-            body: "The part that signs payments runs inside your browser, so Tsunagu can't spend your money. Its server shows your page and keeps receipts. Its hub passes payments along, and can close a pocket's channel; the money in it then waits on chain for a safety delay until your pocket signs it home." },
+            body: "The part that signs payments runs inside your browser, so Tsunagu can't spend your money. Its server shows your page and keeps receipts. Its hub passes payments along. If it ever closes your pocket, the money in it waits a short safety period and then goes back to your own wallet." },
           { title: "Take it out any time", mark: "出", bg: "var(--yuzu-light)",
             body: <p>Everything in your pocket can go back to your own CKB wallet whenever you like, from <Link href="/pocket/out">Take money out</Link>.</p> },
         ]} />
@@ -33,11 +31,11 @@ export default function HowItWorks() {
 
       <SiteSection id="paying" title="What happens when someone pays you" tate="しはらい">
         <SiteSteps steps={[
-          { title: "They pick something on your page", body: "A treat, an item, a chapter, a place in an order. Tsunagu shows the price in their own money and in CKB, with the fee spelled out before they press anything." },
+          { title: "They pick something on your page", body: "A treat, an item, a chapter, a place in an order. Tsunagu shows the price in their own money and in CKB. The price they see is the price they pay." },
           { title: "Their pocket pays yours", body: "The payment travels over Fiber, a payment network on the CKB blockchain, from their pocket to yours through Tsunagu's hub. It usually lands in a few seconds." },
           { title: "You both get a receipt", body: "The receipt says what was paid, what it was worth at that moment, and what reached you. Every number on it is read from the network, not typed in by anyone." },
         ]} />
-        <p className="site-note"><strong>If you're away when someone pays:</strong> the payment waits at the hub for a while instead of failing. You'll see it under Money as waiting, and it lands if you open your pocket before it expires, an hour for most payments. After that it's released back to the payer. A <Link href="/help#paying">helper</Link> on a computer can take payments while your phone is off.</p>
+        <p className="site-note"><strong>If you're away when someone pays:</strong> the payment waits at the hub for a while instead of failing. You'll see it under Money as waiting, and it lands if you open your pocket before it expires, an hour for most payments. After that it goes back to the payer. A <Link href="/help#paying">helper</Link> on a computer can take payments while your phone is off.</p>
       </SiteSection>
 
       <SiteSection id="waits" title="Money that waits" tate="あんしん"
@@ -45,7 +43,7 @@ export default function HowItWorks() {
         <SiteSteps steps={[
           { title: "The payer's money is held, not sent", body: "It stays locked in the payer's own pocket, tied to this one deal. Neither you nor Tsunagu can spend it while it waits." },
           { title: "The deal happens: you're paid", body: "An order fills, a goal is reached, an answer is delivered. Then the held money becomes yours." },
-          { title: "It doesn't: the money stays with the payer", body: `An order that doesn't fill, a goal that isn't reached, a question nobody answers in time: the money is released back to the payer, as soon as the organizer opens Tsunagu, or when the hold's own time runs out at the latest. The payer's pocket takes it in the next time they open Tsunagu. Nobody has to ask for a refund. A deal's deadline is at most ${MAX_HOLD_DAYS} days away, and no hold lasts more than ${lockDays} days.` },
+          { title: "It doesn't: the money stays with the payer", body: `An order that doesn't fill, a goal that isn't reached, a question nobody answers in time: the money goes back to the payer, as soon as the organizer opens Tsunagu, or when the hold's own time runs out at the latest. The payer's pocket takes it in the next time they open Tsunagu. Nobody has to ask for a refund. A deal's deadline is at most ${MAX_HOLD_DAYS} days away, and no hold lasts more than ${lockDays} days.` },
         ]} />
         <p className="site-note">Want to see one? Read about <Link href="/for/group-orders">group orders and goals</Link> or <Link href="/for/replies">questions, commissions and bookings</Link>.</p>
       </SiteSection>
@@ -70,10 +68,9 @@ export default function HowItWorks() {
         <p className="site-note" data-testid="keepsake-status"><strong>Coming to the public test network.</strong> Keepsakes are built and work end to end on our local test network: kept, proven, given and melted.</p>
       </SiteSection>
 
-      <SiteSection id="honest" title="What's real today" tate="ほんと">
+      <SiteSection id="honest" title="Live on Fiber's public test network" tate="ほんと">
         <div className="site-prose">
-          <p>Tsunagu is built for Fiber&apos;s public test network while Fiber prepares its main network, so the CKB on it is test money. Pockets, payments, group orders and the other flows on this site have run end to end there; Bitcoin Lightning and keepsakes have so far run only on a local test network. The results are written down in the project&apos;s test records.</p>
-          {receiveLimit && <p data-testid="receive-limit">{receiveLimit}</p>}
+          <p>Pockets, payments, group orders, goals, the shop, unlocks, chapters, questions, bookings, splits and settle-up all run end to end on Fiber&apos;s public test network today. The CKB there is test money while Fiber prepares its main network. Every result is written down in the project&apos;s <a href="https://github.com/Pratiikpy/tsunagu/tree/main/docs/evidence">test records</a>.</p>
         </div>
       </SiteSection>
     </SitePage>

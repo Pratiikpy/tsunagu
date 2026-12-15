@@ -33,7 +33,7 @@ export function NotFoundBody({ searchIcon }: { searchIcon: string }) {
   return (
     <>
       <h1 className="display" style={{ margin: 0, fontSize: 22, lineHeight: 1.3, overflowWrap: "anywhere" }}>
-        {asked ? `There's no page at tsunagu/${asked}` : "This page doesn't exist"}
+        {asked ? `There's no page at mytsunagu.online/${asked}` : "This page doesn't exist"}
       </h1>
       <p className="sub" style={{ margin: 0, fontSize: 13.5 }}>Check the spelling, or ask the person for their link again. It may have changed.</p>
       <form role="search" onSubmit={handleSearch} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -46,8 +46,8 @@ export function NotFoundBody({ searchIcon }: { searchIcon: string }) {
       {asked && free && (
         <div className="claim-card" data-testid="nf-claim">
           <strong>This name is free</strong>
-          <span className="sub">tsunagu/{asked} could be your page, live in a minute.</span>
-          <Link href={`/start?h=${encodeURIComponent(asked)}`} className="btn" style={{ height: 52, fontSize: 16 }}>Claim tsunagu/{asked}</Link>
+          <span className="sub">mytsunagu.online/{asked} could be your page, live in a minute.</span>
+          <Link href={`/start?h=${encodeURIComponent(asked)}`} className="btn" style={{ height: 52, fontSize: 16 }}>Claim mytsunagu.online/{asked}</Link>
         </div>
       )}
       <div style={{ flexGrow: 1 }} />

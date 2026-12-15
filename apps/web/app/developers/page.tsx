@@ -14,7 +14,7 @@ export default function Developers() {
   const pct = pocketSettings.platformFeeBasisPoints / 100;
   return (
     <SitePage current="/developers" kicker="For developers" tate="つなぐ" art={<DevelopersArt />}
-      title="Pay a creator per request, over HTTP 402"
+      title="Pay a creator per request, over HTTP 402"
       lede="A creator can open their shop, unlocks and other public listings to apps and AI agents, for a price per request. Your app pays each call from its own Fiber node. No account, no API key, no subscription.">
 
       <SiteSection id="flow" title="One payment buys one answer">
@@ -27,7 +27,7 @@ export default function Developers() {
 
       <SiteSection id="example" title="An example">
         <pre className="site-code" tabIndex={0} aria-label="Example requests and responses"><code>{`# 1. Ask for a quote
-curl -i https://<tsunagu-host>/api/x/hana
+curl -i https://mytsunagu.online/api/x/hana
 
 HTTP/1.1 402 Payment Required
 WWW-Authenticate: Payment realm="tsunagu", invoice="fibt…", hash="0x…"
@@ -45,9 +45,9 @@ WWW-Authenticate: Payment realm="tsunagu", invoice="fibt…", hash="0x…"
 send_payment {"invoice": "fibt…", "max_fee_amount": "0x…", "max_fee_rate": "0x…"}
 
 # 3. Ask again with the preimage
-curl https://<tsunagu-host>/api/x/hana \\
+curl https://mytsunagu.online/api/x/hana \\
   -H "Authorization: Payment 0x<preimage>"`}</code></pre>
-        <p className="site-note">The quote&apos;s own <code>how</code> field is the exact instruction for that quote, written by the server that will check it. Amounts are examples.</p>
+        <p className="site-note">The quote&apos;s own <code>how</code> field is the exact instruction for that quote, written by the server that will check it. Amounts are examples. The server code is in the <a href="https://github.com/Pratiikpy/tsunagu">Tsunagu repository</a>.</p>
       </SiteSection>
 
       <SiteSection id="answers" title="What the server can answer">
@@ -58,7 +58,7 @@ curl https://<tsunagu-host>/api/x/hana \\
             <tr><th scope="row"><code>402</code></th><td>A quote: pay its invoice, then call again with the preimage.</td></tr>
             <tr><th scope="row"><code>401</code></th><td>The proof is not for this creator&apos;s access, or that payment didn&apos;t go through. Pay a new quote.</td></tr>
             <tr><th scope="row"><code>404</code></th><td>This creator has no access for apps switched on.</td></tr>
-            <tr><th scope="row"><code>409</code></th><td>There is nothing to answer right now, for example an empty shop (no invoice is made, or a paid proof is kept unused for later); the proof was already used; or the price is more than the creator&apos;s pocket can receive right now.</td></tr>
+            <tr><th scope="row"><code>409</code></th><td>Nothing to sell right now, for example an empty shop: no invoice is made, and a paid proof stays valid for later. Also returned when a proof is reused, or when the price is more than the creator can receive right now.</td></tr>
             <tr><th scope="row"><code>429</code></th><td>Too many unpaid quotes are open, or too many calls in a minute. Wait, then try again.</td></tr>
             <tr><th scope="row"><code>502</code></th><td>The network couldn&apos;t make an invoice. Nothing was charged; try again.</td></tr>
             <tr><th scope="row"><code>503</code></th><td>The creator is offline with no helper running, prices can&apos;t be read right now, or no payment slot is free. See <code>Retry-After</code>.</td></tr>

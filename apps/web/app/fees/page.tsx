@@ -19,7 +19,7 @@ export default function Fees() {
   const example = (100 * (1 - pct / 100)).toFixed(2).replace(/\.00$/, "");
   return (
     <SitePage current="/fees" kicker="Fees" tate="りょうきん" art={<FeesArt />}
-      title={`${pct}% when you're paid. Nothing else to sign up for.`}
+      title={`${pct}% when you're paid. No monthly fee.`}
       lede="No monthly plan, no card fees, no payout fees. Tsunagu takes a small share of each payment, and the network charges tiny amounts when a pocket opens or closes.">
 
       <SiteSection id="each" title="On each payment">
@@ -28,7 +28,7 @@ export default function Fees() {
           <tbody>
             <tr><th scope="row">Tsunagu fee</th><td>{pct}% of each payment, taken out of it. A 100 CKB sale reaches you as {example} CKB.</td></tr>
             <tr><th scope="row">Who pays it</th><td>It comes out of the price. Fans pay exactly the price they see.</td></tr>
-            <tr><th scope="row">Money that waits</th><td>The fee is taken only if the deal happens. If held money is released, the payer keeps all of it.</td></tr>
+            <tr><th scope="row">Money that waits</th><td>The fee is taken only if the deal happens. If held money goes back, the payer keeps all of it.</td></tr>
             <tr><th scope="row">Prices in your own currency</th><td>Converted at that moment&apos;s rate when someone pays. No currency fee on top.</td></tr>
             <tr><th scope="row">Refunds</th><td>If you refund a sale, the buyer gets back everything they paid. Your pocket also pays the {pct}% routing fee on the way back, and Tsunagu&apos;s {pct}% on the sale isn&apos;t returned.</td></tr>
             <tr><th scope="row">Settling up with friends</th><td>The person paying adds the {pct}% on top, so the friend receives the whole amount owed.</td></tr>

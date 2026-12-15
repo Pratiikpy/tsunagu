@@ -44,7 +44,7 @@ export function StartFlow({ initialHandle = "", typed = "", returnTo = null, cla
   const [step, setStep] = useState<1 | 2>(1);
   const [handle, setHandle] = useState(initialHandle);
   const [changedNote, setChangedNote] = useState<string | null>(typed && typed !== initialHandle
-    ? `“${typed}” became ${initialHandle ? `tsunagu/${initialHandle}` : "nothing usable"}: links use only lowercase letters, numbers and _.` : null);
+    ? `“${typed}” became ${initialHandle ? `mytsunagu.online/${initialHandle}` : "nothing usable"}: links use only lowercase letters, numbers and _.` : null);
   const [avail, setAvail] = useState<Availability>({ state: "idle" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -101,10 +101,10 @@ export function StartFlow({ initialHandle = "", typed = "", returnTo = null, cla
           <span className="scene-tate" lang="ja" aria-hidden="true">かぎ</span>
         </header>
         <main className="body">
-          <h1 className="title">Make your key</h1>
+          <h1 className="title">Make your passkey</h1>
           <p className="lead">Use your face or fingerprint. No password, no secret words.</p>
           <div className="card">
-            <span className="label">Only your key can</span>
+            <span className="label">Only your passkey can</span>
             <ul className="points">
               <li><span className="tile"><Art name="acceptWaiting" /></span>Accept money that&apos;s waiting for you</li>
               <li><span className="tile"><Art name="confirmOrder" /></span>Confirm a group order when it fills</li>
@@ -119,7 +119,7 @@ export function StartFlow({ initialHandle = "", typed = "", returnTo = null, cla
           </div>
           {error && <div className="alert" role="alert">{error}</div>}
           <button type="button" className="btn" onClick={makeKey} disabled={busy}>
-            <Art name="keyButton" />{busy ? "Making your key…" : "Make my key"}
+            <Art name="keyButton" />{busy ? "Making your passkey…" : "Make my passkey"}
           </button>
           <p className="hint">It stays on your phone. A locked backup goes with your passkey, so even Tsunagu can&apos;t read it.</p>
         </main>
@@ -137,13 +137,13 @@ export function StartFlow({ initialHandle = "", typed = "", returnTo = null, cla
       </header>
       <main className="body">
         <div>
-          <h1 className="title">Nobody&apos;s charged until the order fills.</h1>
-          <p className="lead" style={{ margin: "4px 0 0" }}>{claimOnly ? "Make your own page: one link, every way to get paid." : "One link. Every way to get paid."}</p>
+          <h1 className="title">Claim your link</h1>
+          <p className="lead" style={{ margin: "4px 0 0" }}>{claimOnly ? "Make your own page: one link, every way to get paid." : "One link. Every way to get paid, including group orders where nobody is charged until the order fills."}</p>
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
           <label htmlFor="claim-handle" className="label">Claim your link</label>
           <div className="field">
-            <span className="prefix">tsunagu/</span>
+            <span className="prefix">mytsunagu.online/</span>
             <input id="claim-handle" type="text" autoComplete="off" spellCheck={false} autoCapitalize="none" maxLength={30}
               value={handle} onChange={(e) => {
                 const raw = e.target.value;
@@ -169,12 +169,12 @@ export function StartFlow({ initialHandle = "", typed = "", returnTo = null, cla
         </div>
         <ul className="points">
           <li><span className="tile"><Art name="listPage" /></span>Tips, unlocks, group orders and more on one page.</li>
-          <li><span className="tile"><Art name="listHeld" /></span>Group order money is held in each joiner&apos;s own pocket, and released back if the order doesn&apos;t fill.</li>
+          <li><span className="tile"><Art name="listHeld" /></span>Group order money is held in each joiner&apos;s own pocket, and goes back if the order doesn&apos;t fill.</li>
           <li><span className="tile"><Art name="listClock" /></span>Your page is live in about a minute. To get paid, you&apos;ll open a pocket with {formatCkb(MIN_POCKET_FUNDING_SHANNONS)} CKB of your own.</li>
         </ul>
         {error && claimOnly && <div className="alert" role="alert">{error}</div>}
         <button type="button" className="btn" disabled={(avail.state !== "ok" && avail.state !== "unknown") || busy} onClick={() => (claimOnly ? void claimForMe() : setStep(2))}>
-          {busy ? "Claiming…" : handle ? `Claim tsunagu/${handle}` : "Claim your link"}
+          {busy ? "Claiming…" : handle ? `Claim mytsunagu.online/${handle}` : "Claim your link"}
         </button>
         {claimOnly
           ? <Link href="/home" className="btn second">Not now</Link>

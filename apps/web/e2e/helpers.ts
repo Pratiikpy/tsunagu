@@ -32,8 +32,8 @@ export async function person(context: BrowserContext, label: string, errors: str
   const handle = `${label}${Date.now().toString(36)}`;
   await page.goto("/start");
   await page.getByLabel("Claim your link").fill(handle);
-  await page.getByRole("button", { name: `Claim tsunagu/${handle}` }).click();
-  await page.getByRole("button", { name: "Make my key" }).click();
+  await page.getByRole("button", { name: `Claim mytsunagu.online/${handle}` }).click();
+  await page.getByRole("button", { name: "Make my passkey" }).click();
   await expect(page).toHaveURL(/\/look$/, { timeout: 30_000 });
   await page.getByRole("button", { name: "Use Sticker" }).click();
   await expect(page).toHaveURL(/\/home$/, { timeout: 30_000 });
@@ -102,8 +102,8 @@ export async function signUp(context: BrowserContext, label: string, errors: str
   const handle = `${label}${Date.now().toString(36)}`;
   await page.goto("/start");
   await page.getByLabel("Claim your link").fill(handle);
-  await page.getByRole("button", { name: `Claim tsunagu/${handle}` }).click();
-  await page.getByRole("button", { name: "Make my key" }).click();
+  await page.getByRole("button", { name: `Claim mytsunagu.online/${handle}` }).click();
+  await page.getByRole("button", { name: "Make my passkey" }).click();
   await expect(page).toHaveURL(/\/look$/, { timeout: 30_000 });
   await page.getByRole("radio", { name: look }).click();
   await page.getByRole("button", { name: `Use ${look}` }).click();

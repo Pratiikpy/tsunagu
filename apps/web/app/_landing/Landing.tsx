@@ -15,12 +15,12 @@ import "./landing.css";
  */
 
 const STEPS = [
-  { n: 1, bg: "var(--fuji-light)", art: LD[23], caption: "23 of 30 joined · you're the red circle", seal: ["Held", "保留"] as const, tilt: -8,
+  { n: 1, bg: "var(--fuji-light)", art: LD[23], caption: "23 of 30 joined · you're the red circle", seal: ["Held", "預かり中"] as const, tilt: -8,
     title: "You join, and your share is held", body: "It's set aside in your own pocket, not sent. Nobody can spend it while the order fills: not Hana, not Tsunagu." },
   { n: 2, bg: "var(--yuzu-light)", art: LD[24], caption: "30 of 30 · charged together", seal: ["Paid", "支払済"] as const, tilt: 7,
-    title: "It fills: everyone's charged at once", body: "The thread is tied. Hana confirms the order, and every joiner is charged together." },
-  { n: 3, bg: "var(--sakura-light)", art: LD[25], caption: "24 of 30 by the deadline · all released", seal: ["Released", "解除"] as const, tilt: -6,
-    title: "It doesn't: it's released back", body: "The thread is cut. When the order closes, each joiner's money is released back, and shows in their pocket the next time they open Tsunagu." },
+    title: "It fills: everyone's charged at once", body: "The thread is tied. The organizer confirms, and every joiner is charged together." },
+  { n: 3, bg: "var(--sakura-light)", art: LD[25], caption: "24 of 30 by the deadline · all returned", seal: ["Returned", "返金済"] as const, tilt: -6,
+    title: "It doesn't: everyone's money is returned", body: "The thread is cut. When the order closes, each joiner's money goes back to their own pocket. Nobody has to ask for a refund." },
 ];
 
 function kinds(days: number) {
@@ -44,16 +44,18 @@ function Hero({ f }: { f: SiteFacts }) {
       <div className="ld-hero-canvas">
         <span lang="ja" aria-hidden="true" className="ld-tate ld-tate-hero">つなぐ</span>
         <div className="ld-hero-copy">
-          <span className="ld-kicker"><Svg svg={LD[7]} />For group buys, pre-orders and goals</span>
+          <span className="ld-kicker"><Svg svg={LD[7]} />Group orders first. Every way to get paid.</span>
           <div className="ld-title-block">
             <h1 id="ld-title" className="display">Nobody&apos;s charged <span className="ld-h1-line">until the order fills.</span></h1>
             <p className="ld-sub display"><span className="ld-red-line" aria-hidden="true" />One link. Every way to get paid.</p>
           </div>
-          <p className="ld-hero-lede">Run a group order, pre-order or goal from one link. Everyone&apos;s money is held in their own pocket, not yours and not ours, and moves only when the order fills. If it doesn&apos;t, it&apos;s released back. Tips, a shop and memberships live on the same page, for {f.pct}% when you&apos;re paid.</p>
+          <p className="ld-hero-lede">Run a group order, pre-order or goal from one link. Everyone&apos;s money is held in their own pocket, not yours and not ours, and moves only when the order fills. If it doesn&apos;t, it goes back to them. Tips, a shop and memberships live on the same page, for {f.pct}% when you&apos;re paid.</p>
           <ClaimLink id="claim-top" minPocket={f.minPocket} />
           <div className="ld-hero-after">
-            <a href="#waits" className="ld-see">See how an order fills <span aria-hidden="true">↓</span></a>
-            <a href="https://youtu.be/JaTzPh3D4kc" className="ld-see" target="_blank" rel="noopener noreferrer">Watch the 3-minute film <span aria-hidden="true">↗</span></a>
+            <div className="ld-hero-links">
+              <a href="https://youtu.be/JaTzPh3D4kc" className="ld-film press" target="_blank" rel="noopener noreferrer" data-testid="hero-film"><span className="ld-film-play" aria-hidden="true">▶</span>Watch the 3-minute film</a>
+              <a href="#waits" className="ld-see">See how an order fills <span aria-hidden="true">↓</span></a>
+            </div>
             <SiteStatus status={f.status} />
           </div>
         </div>
@@ -124,7 +126,7 @@ function Compare({ f }: { f: SiteFacts }) {
             <tr className="ld-compare-us">
               <th scope="row"><span lang="ja" className="ld-pill small">つなぐ</span>Tsunagu</th>
               <td>Held in each joiner&apos;s own pocket. The organizer can&apos;t spend it until the order fills.</td>
-              <td>Released back to each joiner when the order closes. {f.pct}% is charged only on orders that fill.</td>
+              <td>Goes back to each joiner when the order closes. {f.pct}% is charged only on orders that fill.</td>
             </tr>
           </tbody>
         </table>
@@ -247,7 +249,7 @@ function Trust() {
           <li>
             <span className="ld-trust-mark display" lang="ja" aria-hidden="true">道</span>
             <h3 className="display">What the hub can and can&apos;t do</h3>
-            <p>Tsunagu&apos;s hub passes payments between pockets. It can&apos;t spend them. It can close a pocket&apos;s channel, which sends the money in it back on chain after a delay.</p>
+            <p>Tsunagu&apos;s hub passes payments between pockets. It can&apos;t spend them. If it ever has to, it can close a pocket, and the money in it goes back to its owner&apos;s wallet after a short safety wait.</p>
           </li>
           <li>
             <span className="ld-trust-mark display" lang="ja" aria-hidden="true">網</span>
@@ -263,7 +265,7 @@ function Trust() {
 function Questions({ f }: { f: SiteFacts }) {
   const qa = [
     { q: "Do my fans need crypto?", a: <p>Today, yes. A fan pays from a Tsunagu pocket, opened with at least {f.minPocket} CKB from a wallet such as JoyID; it stays theirs to take out. Anyone can open your page and see prices without one, and the page shows them how to get a pocket when they want to pay. Paying from a Bitcoin Lightning wallet, with no pocket, is <Link href="/lightning">coming to the public test network</Link>.</p> },
-    { q: "What does it cost?", a: <p>{f.pct}% of each payment you receive, taken out of the price. No monthly fee. Money that waits and is released back costs nothing. The network charges a small fee when a pocket opens or closes. <Link href="/fees">Every fee</Link>.</p> },
+    { q: "What does it cost?", a: <p>{f.pct}% of each payment you receive, taken out of the price. No monthly fee. Money that waits and goes back costs nothing. The network charges a small fee when a pocket opens or closes. <Link href="/fees">Every fee</Link>.</p> },
     { q: "How do I get my money out?", a: <p>From your pocket, choose Take money out. Everything in it goes back to your own CKB wallet, less a small network fee.</p> },
     { q: "What if I lose my phone?", a: <p>Your pocket saves a recovery kit, locked with your passkey. Sign in on a new phone with the same passkey and the kit brings your money back to your own wallet. <Link href="/how-it-works#lost">How recovery works</Link>.</p> },
   ];
@@ -294,7 +296,6 @@ function Final({ f }: { f: SiteFacts }) {
           <h2 id="final-title" className="display">Tie your first knot</h2>
           <p>Claim your link, start a group order, a shop item or a tip jar, and share it today.</p>
           <ClaimLink id="claim-bottom" minPocket={f.minPocket} />
-          <SiteStatus status={f.status} />
         </div>
         <div className="ld-final-art" aria-hidden="true"><img src="/art/v3landing-14.svg" alt="" width={1440} height={480} /></div>
       </div>

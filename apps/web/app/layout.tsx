@@ -26,7 +26,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     metadataBase: new URL(siteOrigin()),
     title: { default: "Tsunagu", template: "%s · Tsunagu" },
-    description: "One link. Every way to get paid. Straight to you.",
+    description: "Nobody's charged until the order fills. One link for group orders, tips, a shop, memberships and every other way to get paid, on the Fiber Network.",
     applicationName: "Tsunagu",
     openGraph: { siteName: "Tsunagu", type: "website", images: [{ url: ogImagePath("site"), width: 1200, height: 630, alt: "Tsunagu" }] },
     twitter: { card: "summary_large_image", images: [ogImagePath("site")] },

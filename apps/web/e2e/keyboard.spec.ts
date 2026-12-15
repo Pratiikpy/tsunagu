@@ -45,9 +45,9 @@ test("a person can claim a link and make a key with the keyboard alone", async (
   await page.locator("body").click({ position: { x: 1, y: 1 } });
   await tabTo(page, /^Claim your link$/); // the name field, named by its label
   await page.keyboard.type(handle);
-  await tabTo(page, new RegExp(`Claim tsunagu/${handle}`));
+  await tabTo(page, new RegExp(`Claim mytsunagu.online/${handle}`));
   await page.keyboard.press("Enter");
-  await tabTo(page, /Make my key/);
+  await tabTo(page, /Make my passkey/);
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/look$/, { timeout: 60_000 });
   await tabTo(page, /Use Sticker/);

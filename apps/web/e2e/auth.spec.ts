@@ -29,18 +29,18 @@ test("claim a link, make a passkey, sign out and sign back in", async ({ page },
   await page.goto("/");
   await page.getByRole("link", { name: "Claim your link" }).first().click();
   await expect(page).toHaveURL(/\/start$/);
-  await expect(page.getByRole("heading", { name: "Nobody's charged until the order fills." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Claim your link", level: 1 })).toBeVisible();
   await page.screenshot({ path: `e2e-shots/${info.project.name}-1-claim-empty.png`, fullPage: true });
 
   await page.getByLabel("Claim your link").fill(handle);
   await expect(page.locator("#claim-status")).toHaveText("Available");
   await expect(page.locator(".pill.ok")).toBeVisible();
   await page.screenshot({ path: `e2e-shots/${info.project.name}-2-claim-available.png`, fullPage: true });
-  await page.getByRole("button", { name: `Claim tsunagu/${handle}` }).click();
+  await page.getByRole("button", { name: `Claim mytsunagu.online/${handle}` }).click();
 
-  await expect(page.getByRole("heading", { name: "Make your key" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Make your passkey" })).toBeVisible();
   await page.screenshot({ path: `e2e-shots/${info.project.name}-3-key.png`, fullPage: true });
-  await page.getByRole("button", { name: "Make my key" }).click();
+  await page.getByRole("button", { name: "Make my passkey" }).click();
 
   // Step 3 of 3: pick a look. The choice is saved and the home shows it.
   await expect(page).toHaveURL(/\/look$/);
@@ -59,7 +59,7 @@ test("claim a link, make a passkey, sign out and sign back in", async ({ page },
   await expect(page).toHaveURL(/\/signin\?next=%2Fhome$/);
   await page.screenshot({ path: `e2e-shots/${info.project.name}-5-signin.png`, fullPage: true });
 
-  await page.getByRole("button", { name: "Sign in with my key" }).click();
+  await page.getByRole("button", { name: "Sign in with my passkey" }).click();
   await expect(page).toHaveURL(/\/home$/);
   await expect(page.getByTestId("my-link")).toHaveText(`tsunagu/${handle}`);
 
@@ -68,7 +68,7 @@ test("claim a link, make a passkey, sign out and sign back in", async ({ page },
   await expect(page).toHaveURL(/\/signin$/);
   await page.goto("/money/waiting");
   await expect(page).toHaveURL(/\/signin\?next=%2Fmoney%2Fwaiting$/);
-  await page.getByRole("button", { name: "Sign in with my key" }).click();
+  await page.getByRole("button", { name: "Sign in with my passkey" }).click();
   await expect(page).toHaveURL(/\/money\/waiting$/);
   await expect(page.getByRole("heading", { name: "Waiting for you" })).toBeVisible();
   expect(errors).toEqual([]);
@@ -80,8 +80,8 @@ test("a taken name, a reserved name and a malformed name are refused before any 
   const handle = uniqueHandle();
   await page.goto("/start");
   await page.getByLabel("Claim your link").fill(handle);
-  await page.getByRole("button", { name: `Claim tsunagu/${handle}` }).click();
-  await page.getByRole("button", { name: "Make my key" }).click();
+  await page.getByRole("button", { name: `Claim mytsunagu.online/${handle}` }).click();
+  await page.getByRole("button", { name: "Make my passkey" }).click();
   await expect(page).toHaveURL(/\/look$/);
   await page.goto("/home");
   await page.getByRole("button", { name: "Sign out" }).click();
@@ -90,7 +90,7 @@ test("a taken name, a reserved name and a malformed name are refused before any 
   await page.goto("/start");
   await page.getByLabel("Claim your link").fill(handle);
   await expect(page.locator("#claim-status")).toHaveText("Someone already has this name");
-  await expect(page.getByRole("button", { name: `Claim tsunagu/${handle}` })).toBeDisabled();
+  await expect(page.getByRole("button", { name: `Claim mytsunagu.online/${handle}` })).toBeDisabled();
   await page.getByLabel("Claim your link").fill("admin");
   await expect(page.locator("#claim-status")).toHaveText("This name belongs to a Tsunagu page. Try another");
   await page.getByLabel("Claim your link").fill("ab");
@@ -110,7 +110,7 @@ test("a taken name, a reserved name and a malformed name are refused before any 
   await page.getByLabel("Claim your link").pressSequentially("   ");
   await expect(page.getByLabel("Claim your link")).toHaveValue("___");
   await expect(page.locator("#claim-status")).toHaveText("Use at least one letter or number");
-  await expect(page.getByRole("button", { name: "Claim tsunagu/___" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Claim mytsunagu.online/___" })).toBeDisabled();
   expect((await page.request.post("/api/auth/register/options", { data: { handle: "___" } })).status()).toBe(409);
   expect(errors.filter((e) => !e.includes("409"))).toEqual([]);
 });
@@ -122,11 +122,11 @@ test("cancelling the passkey prompt keeps the person on the key step with a kind
   const handle = uniqueHandle();
   await page.goto("/start");
   await page.getByLabel("Claim your link").fill(handle);
-  await page.getByRole("button", { name: `Claim tsunagu/${handle}` }).click();
-  await page.getByRole("button", { name: "Make my key" }).click();
+  await page.getByRole("button", { name: `Claim mytsunagu.online/${handle}` }).click();
+  await page.getByRole("button", { name: "Make my passkey" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "You closed the prompt" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Make your key" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Make my key" })).toBeEnabled();
+  await expect(page.getByRole("heading", { name: "Make your passkey" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Make my passkey" })).toBeEnabled();
   expect(errors.filter((e) => !/NotAllowedError|aborted/i.test(e))).toEqual([]);
 });
 
@@ -135,12 +135,12 @@ test("signing in on a device with no passkey for the site says so and how to sig
   const errors = watchErrors(page);
   await addPasskeyDevice(page); // an authenticator holding no Tsunagu passkey
   await page.goto("/signin");
-  await page.getByRole("button", { name: "Sign in with my key" }).click();
+  await page.getByRole("button", { name: "Sign in with my passkey" }).click();
   const alert = page.getByRole("alert").filter({ hasText: "this device has no passkey for Tsunagu" });
   await expect(alert).toBeVisible({ timeout: 120_000 });
   await expect(alert).toContainText("Sign in on the device where you made your key");
   await expect(page.getByRole("alert").filter({ hasText: "You closed the prompt" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Sign in with my key" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Sign in with my passkey" })).toBeEnabled();
   expect(errors.filter((e) => !/NotAllowedError|aborted/i.test(e))).toEqual([]);
 });
 

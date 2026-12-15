@@ -29,7 +29,7 @@ test("the landing page explains Tsunagu and hands a claimed name to sign-up", as
   await page.getByText("Do my fans need crypto?").click();
   await expect(page.getByText(/at least 200 CKB/)).toBeVisible();
   // The network line sits under both sign-up forms and in the footer.
-  await expect(page.getByTestId("site-status")).toHaveCount(3);
+  await expect(page.getByTestId("site-status")).toHaveCount(2);
   await expect(page.getByTestId("site-status").first()).toContainText("test CKB, not real money");
   await expect(page.getByRole("contentinfo")).toContainText("Names and amounts on these pages are examples.");
   // Nothing wider than the screen.

@@ -123,10 +123,10 @@ test("film footage", async ({ browser }) => {
     }
     expect(handle).not.toBe("");
     await beat(700);
-    await c.getByRole("button", { name: `Claim tsunagu/${handle}` }).click();
+    await c.getByRole("button", { name: `Claim mytsunagu.online/${handle}` }).click();
     mark("creator", "claimed", { handle });
     await beat(1500);
-    await c.getByRole("button", { name: "Make my key" }).click();
+    await c.getByRole("button", { name: "Make my passkey" }).click();
     mark("creator", "passkey");
     await expect(c).toHaveURL(/\/look$/, { timeout: 60_000 });
     mark("creator", "look");

@@ -39,7 +39,7 @@ export const USES: ReadonlyArray<Use> = [
     slug: "group-orders", tate: "みんなで", bg: "var(--yuzu-light)", mark: "集", name: "Group orders and goals",
     who: "Organizers of group buys, events and drops",
     title: "Charge only if enough people join",
-    lede: "Everyone's money is held in their own pocket while the order fills. If it fills, everyone is charged together. If it doesn't, each joiner's money is released back when the order closes.",
+    lede: "Everyone's money is held in their own pocket while the order fills. If it fills, everyone is charged together. If it doesn't, each joiner's money goes back when the order closes.",
     blocks: [
       { title: "Group orders", mark: "集", body: "Set how many people you need, a price each and a deadline. Nobody can join past the number you set, and two people racing for the last place can't both get it." },
       { title: "Goals", mark: "標", body: `Raise towards an amount. Supporters can give more than the minimum and the goal keeps taking support until you confirm it. Nothing waits more than ${MAX_HOLD_DAYS} days.` },
@@ -47,20 +47,20 @@ export const USES: ReadonlyArray<Use> = [
     steps: [
       { title: "Publish the order", body: "Name it, set the price, the number of people and the deadline." },
       { title: "People join and their money is held", body: "Their faces link up on the order as they join. The money stays in their own pockets, locked to this order." },
-      { title: "Confirm when it fills", body: "Press Confirm and everyone is charged at once. Miss the deadline and everyone's money is released back." },
+      { title: "Confirm when it fills", body: "Press Confirm and everyone is charged at once. Miss the deadline and everyone's money goes back." },
     ],
-    good: ["No refunds to chase: money from an order that doesn't fill is released back", "The deadline is shown before anyone pays", "Nobody can spend a joiner's money while the order fills, not the organizer and not Tsunagu", "Changed your mind before it fills? Close it early and every joiner's money is released back"],
+    good: ["No refunds to chase: money from an order that doesn't fill goes back by itself", "The deadline is shown before anyone pays", "Nobody can spend a joiner's money while the order fills, not the organizer and not Tsunagu", "Changed your mind before it fills? Close it early and every joiner's money is released back"],
     note: <><strong>What the hold promises:</strong> the order fills, or everyone&apos;s money is released. It doesn&apos;t cover delivery: once an order fills, the organizer is paid and sending what was ordered is up to them, as with any pre-order. Joiners should know who they&apos;re buying from.</>,
   },
   {
     slug: "replies", tate: "こたえる", bg: "var(--matcha-light)", mark: "答", name: "Questions, commissions and bookings",
     who: "Experts, artists and coaches",
     title: "Get paid when you deliver, on time",
-    lede: "Someone pays to ask a question, order a commission or book a session. Their money is held until you deliver, and is released back if you don't.",
+    lede: "Someone pays to ask a question, order a commission or book a session. Their money is held until you deliver, and goes back if you don't.",
     blocks: [
       { title: "Questions", mark: "問", body: "A fan asks and holds the price. You answer before the deadline and you're paid; they read the answer once the payment has gone through." },
       { title: "Commissions", mark: "描", body: "Deliver a file. The buyer can open it once it's paid." },
-      { title: "Bookings", mark: "約", body: "Offer times. Once the session is over, mark it done and you're paid. Can't make it? Decline, and the hold is cancelled at once, so the money is released back." },
+      { title: "Bookings", mark: "約", body: "Offer times. Once the session is over, mark it done and you're paid. Can't make it? Decline, and the hold is cancelled at once, so the money goes back." },
     ],
     steps: [
       { title: "Add the block", body: "Choose Questions, Commission or Booking, set the price and how long you take." },
@@ -103,6 +103,23 @@ export const USES: ReadonlyArray<Use> = [
       { title: "Settle up", body: "Each person pays what they owe from their pocket, and the tab marks it paid." },
     ],
     good: ["Nobody has to chase anyone", "Partial payments are counted exactly", "Everyone sees the same tab"],
+  },
+  {
+    slug: "apps", tate: "きかい", bg: "var(--sakura-light)", mark: "機", name: "Apps and AI agents",
+    who: "Developers and API makers",
+    title: "Get paid per request by apps and agents",
+    lede: "Open your shop or your answers to apps over HTTP 402. Each call is paid before it is answered: no accounts, no API keys, no subscriptions.",
+    blocks: [
+      { title: "Pay per request", mark: "払", body: "Set a price per call. An app gets a quote, pays it from its own Fiber node, and asks again with the proof." },
+      { title: "Your listings, priced", mark: "品", body: "Apps read your shop, unlocks and other public listings, the same ones fans see on your page." },
+      { title: "Nothing to manage", mark: "楽", body: "No keys to issue or revoke. Each payment buys exactly one answer." },
+    ],
+    steps: [
+      { title: "Switch on app access", body: "Add the App access block and set a price per request." },
+      { title: "Share your endpoint", body: "Apps call mytsunagu.online/api/x/yourname. The developer page shows the whole exchange." },
+      { title: "Get paid per call", body: "Each paid request lands in your pocket like any other sale." },
+    ],
+    good: ["Machines can pay you without a sign-up", "Every call is paid before it is answered", "Works with any Fiber node"],
   },
 ];
 

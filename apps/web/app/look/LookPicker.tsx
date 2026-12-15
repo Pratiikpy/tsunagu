@@ -35,7 +35,7 @@ export function LookPicker({ current, onboarding, returnTo }: { current: Theme; 
     <div className="phone">
       <header className="look-scene">
         <img src="/art/boardv3themes-1.svg" alt="" />
-        <Link href={returnTo} aria-label={returnTo === "/home/settings" ? "Back to settings" : "Back"} className="round-btn press top-left"><Svg svg={LOOK[0]} /></Link>
+        <Link href={returnTo} aria-label={onboarding ? "Skip for now" : returnTo === "/home/settings" ? "Back to settings" : "Back"} className="round-btn press top-left"><Svg svg={LOOK[0]} /></Link>
         {onboarding && <div className="chip top-right" data-testid="look-step"><Svg svg={LOOK[1]} />Step 3 of 3</div>}
         <div className="look-title">
           <span lang="ja" className="pill wait">きせかえ</span>

@@ -20,7 +20,7 @@ export default async function UsePage({ params }: { params: Promise<{ use: strin
   return (
     <SitePage current="/for" kicker={`For ${u.who.toLowerCase()}`} tate={u.tate} title={u.title} lede={u.lede} bg={u.bg} art={Art ? <Art /> : undefined}>
       <SiteSection id="blocks" title="What you can add">
-        <SiteCards items={u.blocks.map((b) => ({ ...b, bg: u.bg, mark: b.mark ?? u.mark }))} />
+        <SiteCards pairs={u.blocks.length % 3 !== 0} items={u.blocks.map((b) => ({ ...b, bg: u.bg, mark: b.mark ?? u.mark }))} />
       </SiteSection>
       <SiteSection id="steps" title="How it goes">
         <SiteSteps steps={u.steps} />

@@ -11,7 +11,7 @@ test("an unknown name is a 404 that offers to find someone or claim the name", a
   await expect(page.getByRole("heading", { name: `There's no page at tsunagu/${name}` })).toBeVisible();
   await expect(page.getByTestId("nf-claim")).toContainText("This name is free");
   await page.screenshot({ path: `e2e-shots/${info.project.name}-17-not-found.png`, fullPage: true });
-  await page.getByRole("link", { name: `Claim tsunagu/${name}` }).click();
+  await page.getByRole("link", { name: `Claim mytsunagu.online/${name}` }).click();
   await expect(page.getByLabel("Claim your link")).toHaveValue(name);
   // A receipt that does not exist is also a 404, without a claim offer.
   expect((await request.get("/r/doesnotexist")).status()).toBe(404);

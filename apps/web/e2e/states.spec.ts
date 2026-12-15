@@ -8,7 +8,7 @@ test("an unknown name is a 404 that offers to find someone or claim the name", a
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error" && !/404/.test(m.text())) errors.push(m.text()); });
   await page.goto(`/${name}`);
-  await expect(page.getByRole("heading", { name: `There's no page at tsunagu/${name}` })).toBeVisible();
+  await expect(page.getByRole("heading", { name: `There's no page at mytsunagu.online/${name}` })).toBeVisible();
   await expect(page.getByTestId("nf-claim")).toContainText("This name is free");
   await page.screenshot({ path: `e2e-shots/${info.project.name}-17-not-found.png`, fullPage: true });
   await page.getByRole("link", { name: `Claim mytsunagu.online/${name}` }).click();

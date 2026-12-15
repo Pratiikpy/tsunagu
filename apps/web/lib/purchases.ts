@@ -65,7 +65,9 @@ export async function purchasesOf(userId: string, limit = 200): Promise<Purchase
     .map((r) => {
       const section = sectionOf(r.purpose);
       const handle = r.handle ?? "";
-      const title = (r.title?.trim() || purposeLabel(r.purpose)) + (r.qty && r.qty > 1 ? ` × ${r.qty}` : "");
+      // A tip's block title is written for the fan's button ("Send Hana a treat"); a receipt names what it was.
+      const named = r.purpose === "treat" ? `Treat for ${r.name || handle}` : r.title?.trim() || purposeLabel(r.purpose);
+      const title = named + (r.qty && r.qty > 1 ? ` × ${r.qty}` : "");
       const href = r.orderId ? `/shop-orders/${r.orderId}`
         : r.campaignId && r.purpose !== "ask" ? `/${handle}/order/${r.campaignId}`
         : r.purpose === "ask" ? "/pocket/held"

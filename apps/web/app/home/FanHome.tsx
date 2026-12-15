@@ -52,7 +52,7 @@ export async function FanHome({ user }: { user: { id: string; displayName: strin
             <h2 id="fan-creators-title" className="display">{creators.length === 1 ? `You support ${creators[0]?.name}` : "Creators you support"}</h2>
             <div className="fan-home-links">
               {creators.map((c, i) => (
-                <Link key={c.handle} href={`/${c.handle}`} className={i === 0 ? "btn long press" : "btn second plain press"}>Back to {c.name}&apos;s page</Link>
+                <Link key={c.handle} href={`/${c.handle}`} className={i === 0 ? "btn long press" : "btn second plain press"}>Visit {c.name}&apos;s page</Link>
               ))}
             </div>
           </section>

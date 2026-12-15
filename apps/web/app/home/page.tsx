@@ -46,6 +46,11 @@ export const metadata: Metadata = { title: "Your page" };
 const LOOK_NAME = { sticker: "Sticker", mochi: "Mochi", notebook: "Notebook" } as const;
 const SCENE = "/art/boardcemptyhome-1.svg";
 
+/** A cog: the way to settings reads as settings, not as a sun or a theme switch (creator audit B-7). */
+const COG = '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>';
+/** A receipt: settling up shared costs, distinct from the two people of a split (creator audit B-21). */
+const RECEIPT = '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2E2430" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>';
+
 type ToolProps = { href: string; testId: string; icon: string; tint: string; title: string; sub: string };
 
 /** One of her tools: an icon, its name and what it does, then the way in. */
@@ -83,8 +88,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   // A fan (no page of their own, ADR-170) gets their own home: purchases, holds, pocket.
   if (!user.handle) return <FanHome user={user} />;
   // Every block on her page, in its order: the phone's list and the desktop builder show the same.
-  const [pocket, pocketState, earnedRows, [profile], deskBlocks, resumeNote] = await Promise.all([
+  const [pocket, helper, pocketState, earnedRows, [profile], deskBlocks, resumeNote] = await Promise.all([
     activePocket(user.id),
+    activePocket(user.id, "helper"),
     pocketOpenState(user.id),
     earningsBetween(user.id),
     db.select({ theme: users.theme, avatar: users.avatar, notifyPrefs: users.notifyPrefs, bio: users.bio }).from(users).where(eq(users.id, user.id)),
@@ -138,7 +144,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <header className="home-scene" style={tileVar(SCENE)}>
         <SceneImg art={SCENE} />
         <Link href={`/${user.handle}`} aria-label="つなぐ, Tsunagu home" className="home-pill press top-left"><span lang="ja">つなぐ</span></Link>
-        <Link href="/home/settings" aria-label="Settings" className="round-btn press top-right"><Svg svg={HOME[0]} /></Link>
+        <Link href="/home/settings" aria-label="Settings" title="Settings" className="round-btn press top-right"><Svg svg={COG} /></Link>
         <span lang="ja" aria-hidden="true" className="scene-tate">ようこそ</span>
       </header>
       <main className="pocket-body dash" style={{ borderTop: 0 }}>
@@ -154,7 +160,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <div className="home-title">
           <h1 className="display" style={{ margin: 0, fontSize: 24, lineHeight: 1.25 }}>{hasBlocks || orders.length ? "My page" : `Welcome, ${name}!`}</h1>
           <p className="sub" style={{ margin: 0, fontSize: 13.5 }}>
-            Your page is live at <Link href={`/${user.handle}`} data-testid="my-link">tsunagu/{user.handle}</Link> · {LOOK_NAME[themeOf(profile?.theme)]} look
+            Your page is live at <Link href={`/${user.handle}`} data-testid="my-link">tsunagu/{user.handle}</Link> · <Link href="/look?from=home" data-testid="look-link">{LOOK_NAME[themeOf(profile?.theme)]} look</Link>
           </p>
         </div>
         {fanOf && (
@@ -207,17 +213,21 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <ToolRow href="/home/supporters" testId="supporters-link" icon={BLOCK_ICON.tip} tint="var(--sakura-light)" title="Your supporters" sub="Who comes back, and their levels" />
           <ToolRow href="/home/split" testId="split-link" icon={BLOCK_ICON.group_order} tint="var(--yuzu-light)" title="Split earnings" sub="Share sales with people you make things with" />
           <ToolRow href="/home/invoices" testId="invoices-link" icon={TOOL_ICON.invoice} tint="var(--matcha-light)" title="Invoices" sub="Bills for clients, each with its own pay link" />
-          <ToolRow href="/settle" testId="settle-link-home" icon={TOOL_ICON.settle} tint="var(--yuzu-light)" title="Settle up with friends" sub="Share costs on a trip or at home, then pay for real" />
+          <ToolRow href="/settle" testId="settle-link-home" icon={RECEIPT} tint="var(--yuzu-light)" title="Settle up with friends" sub="Share costs on a trip or at home, then pay for real" />
           <ToolRow href="/helper" testId="helper-link" icon={SET[10] as string} tint="var(--fuji-light)" title="Keep paid while away" sub="Accept payments while your phone is off" />
           <CopyLink handle={user.handle} icon={HOME[4]} />
+          <ToolRow href="/home/settings" testId="settings-link" icon={COG} tint="var(--washi)" title="Settings" sub="Your name, page look, notifications and backup" />
         </nav>
         <NotifyCard />
         {/* The stream overlay shows treats: offered once there is a tip jar, not on day one (creator audit P2-23). */}
         {deskBlocks.some((b) => b.type === "tip") && <OverlayLink handle={user.handle} />}
-        <div className="note-row" style={{ background: "var(--fuji-light)", alignItems: "flex-start" }}>
-          <Svg svg={HOME[8]} />
-          <p data-testid="away-note">A treat, sale or club month paid while Tsunagu is closed waits {INSTANT_WAIT_WORDS} for you to open it (Money shows the exact time), then is released back to the fan. Turn on notifications, or <Link href="/helper">set up a helper</Link> to take them while you&apos;re away.</p>
-        </div>
+        {/* Only while nothing takes payments for her: a helper accepts them, so the warning would be wrong (creator audit B-11). */}
+        {!helper && (
+          <div className="note-row" style={{ background: "var(--fuji-light)", alignItems: "flex-start" }}>
+            <Svg svg={HOME[8]} />
+            <p data-testid="away-note">Paid while Tsunagu is closed? A tip, sale or club month waits {INSTANT_WAIT_WORDS} for you, then goes back to the fan. Turn on notifications, or <Link href="/helper">set up a helper</Link> to take them while you&apos;re away.</p>
+          </div>
+        )}
         <div className="home-foot"><SignOut /></div>
       </main>
       <CreatorNav current="home" handle={user.handle} />

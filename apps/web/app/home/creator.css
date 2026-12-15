@@ -18,9 +18,8 @@
 .org-ship { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 8px; width: 100%; }
 @media (max-width: 380px) { .org-ship { grid-template-columns: 1fr; } }
 
-/* A price with its own currency: the amount and what it is in, as one control (creator audit B-6). */
-.price-pair { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
-.price-pair select { width: auto; min-width: 96px; }
+/* The own-money price link sits under the price it changes. */
+.price-unit-open { margin-top: -6px; }
 
 /* Stamps press in once when a screen opens: the hanko is the brand's signature moment. `scale`
    composes with each stamp's own rotation, so the tilt it was drawn with stays. */

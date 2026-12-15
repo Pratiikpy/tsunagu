@@ -21,7 +21,7 @@ test("a creator edits their name and line, chooses notifications, and checks the
   expect(await zoneOf()).toBe("Asia/Manila");
 
   // Home's gear opens Settings, with every row the design has.
-  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(page).toHaveURL(/\/home\/settings$/);
   const nav = page.getByRole("navigation", { name: "Settings" });
   for (const row of ["Your link", "Page look", "Notifications", "If you lose this phone", "New phone and helper", "Fees", "Help"]) {

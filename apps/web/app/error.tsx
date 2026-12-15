@@ -9,6 +9,7 @@ import { useEffect } from "react";
 
 export default function PageError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
+    // eslint-disable-next-line no-console -- the only trace of a failed render in the visitor's browser; support asks for it
     console.error("page_error", error.digest ?? error.message);
   }, [error]);
   return (

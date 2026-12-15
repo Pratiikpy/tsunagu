@@ -80,9 +80,8 @@ describe("covering the network fee", () => {
 describe("what a settle-up payment clears (audit 05, P3-5)", () => {
   test("the part asked for, even when rounding gives the receiver a shannon more, so the tab ends at exactly zero", () => {
     const owed = 333_333_333n;
-    let delivered = 0n;
     for (const bp of [100, 250, 333, 999]) {
-      delivered = platformFee(grossForNet(owed, bp), bp).payeeAmount;
+      const delivered = platformFee(grossForNet(owed, bp), bp).payeeAmount;
       expect(delivered).toBeGreaterThanOrEqual(owed);
       const cleared = settledAmount(owed, delivered);
       expect(cleared).toBe(owed);

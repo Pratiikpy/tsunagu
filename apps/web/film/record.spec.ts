@@ -69,7 +69,6 @@ async function fanJoin(browser: Browser, name: string, path: string) {
   return ctx;
 }
 
-const TESTNET = process.env.TSUNAGU_TESTNET === "1";
 
 /**
  * Presses whichever funding step the page offers (dev chain: the test wallet; testnet: a QA wallet,
@@ -154,7 +153,7 @@ test("film footage", async ({ browser }) => {
     await beat(1500);
     await openPocket(c);
     mark("creator", "pocket-open");
-    const creatorChannel = (await c.getByTestId("balance").getAttribute("data-channel-id"))!;
+    const creatorChannel = (await c.getByTestId("balance").getAttribute("data-channel-id")) ?? "";
     const fundingTx = ((await hubChannel(creatorChannel)) as unknown as { channel_outpoint?: string } | undefined)?.channel_outpoint ?? "";
     mark("creator", "channel", { channel: creatorChannel, outpoint: fundingTx });
     await beat(2500);

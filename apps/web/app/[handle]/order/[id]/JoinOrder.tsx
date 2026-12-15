@@ -250,7 +250,7 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, hasPocket =
       <ol>
         <li><span className="dot-icon yuzu"><Svg svg={JOIN[5]} /></span><span><strong>Held now.</strong> Set aside, not sent to {view.creatorName}.</span></li>
         <li><span className="dot-icon matcha"><Svg svg={JOIN[6]} /></span><span><strong>{isGoal ? `${fmt(BigInt(view.targetAmount as string))} reached,` : `${view.target} people join,`}</strong> everyone is charged together.</span></li>
-        <li><span className="dot-icon fuji"><Svg svg={JOIN[7]} /></span><span><strong>{isGoal ? "It needs reaching" : `It needs ${view.target} people`} by {closes}.</strong> {COMES_BACK}</span></li>
+        <li><span className="dot-icon fuji"><Svg svg={JOIN[7]} /></span><span><strong>{isGoal ? "Not reached by the close?" : `Not ${view.target} by the close?`}</strong> {COMES_BACK.replace(/^If not, it/, "It")}</span></li>
       </ol>
     </div>
   );
@@ -258,7 +258,7 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, hasPocket =
   // The same summary every pay sheet shows (fan audit C-10): held now, paid to the organizer only if it happens.
   const payingFrom = open && !full && !isCreator && (
     <PayFooter payee={view.creatorName} amount={price} asset={view.assetId} feeBasisPoints={settings.platformFeeBasisPoints} held
-      item={isGoal ? "Your share" : `${units} × ${view.title}`} payingFrom={signedIn && hasPocket} />
+      item={isGoal ? "Your share" : units > 1 ? `${units} × ${view.title}` : undefined} payingFrom={signedIn && hasPocket} />
   );
 
   const feedback = <>
@@ -313,7 +313,8 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, hasPocket =
             <span className="pill wait">{full ? "Full" : `${Math.max(0, view.target - view.joined)} more and it happens`}</span>
           </div>
           {/* The faces link up as people join, here too (visual audit P3 #33). */}
-          <div className="join-thread"><Thread joined={view.joined} target={view.target} /></div>
+          {/* Empty places only repeat the "0 of 3" chip, so the thread shows once someone has joined (keeps Hold on screen). */}
+          {view.joined > 0 && <div className="join-thread"><Thread joined={view.joined} target={view.target} /></div>}
         </div>
         {/* A long exact amount (a price fixed from her own money) drops under the title instead of squeezing it. */}
         <div className="item-row" style={{ flexWrap: "wrap" }}>

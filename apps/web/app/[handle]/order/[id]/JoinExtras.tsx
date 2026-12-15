@@ -58,9 +58,9 @@ export function HoldCovers({ creatorName, closes, record }: { creatorName: strin
   );
 }
 
-/** A charged joiner's delivery: what the organizer said when she sent it, and "I got it" (ADR-192). */
-export function DeliveryStep({ campaignId, delivery, creatorName }: {
-  campaignId: string; creatorName: string;
+/** A charged joiner's delivery: what the organizer said when it was sent, and "I got it" (ADR-192). */
+export function DeliveryStep({ campaignId, delivery, creatorName, title }: {
+  campaignId: string; creatorName: string; title: string;
   delivery: { participantId: string; shippedAt: string | null; shipNote: string | null; receivedAt: string | null; option: string | null; quantity: number };
 }) {
   const router = useRouter();
@@ -75,13 +75,13 @@ export function DeliveryStep({ campaignId, delivery, creatorName }: {
   }
   return (
     <div className="card" data-testid="join-delivery" data-state={delivery.receivedAt ? "received" : delivery.shippedAt ? "sent" : "waiting"} style={{ gap: 6, textAlign: "left" }}>
-      <strong>Your {delivery.quantity > 1 ? `${delivery.quantity} ` : ""}{delivery.option ? `(${delivery.option}) ` : ""}from {creatorName}</strong>
+      <strong>Your {delivery.quantity > 1 ? `${delivery.quantity} × ` : ""}{title}{delivery.option ? ` (${delivery.option})` : ""} from {creatorName}</strong>
       {delivery.receivedAt ? <span className="sub">You confirmed it arrived · <LocalTime iso={delivery.receivedAt} style="date" />. Thank you: it counts on {creatorName}&apos;s public record.</span>
         : delivery.shippedAt ? <>
           <span className="sub">{creatorName} sent it · <LocalTime iso={delivery.shippedAt} style="date" />{delivery.shipNote ? `: "${delivery.shipNote}"` : ""}</span>
           <button type="button" className="btn" disabled={busy} onClick={confirm} data-testid="join-received">I got it</button>
         </>
-        : <span className="sub">{creatorName} hasn&apos;t marked it sent yet. You&apos;ll be told when she does.</span>}
+        : <span className="sub">{creatorName} hasn&apos;t marked it sent yet. You&apos;ll be told when {creatorName} does.</span>}
       {error && <div className="alert" role="alert">{error}</div>}
     </div>
   );

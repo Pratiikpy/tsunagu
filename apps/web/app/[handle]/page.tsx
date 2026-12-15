@@ -146,7 +146,7 @@ export default async function CreatorPage({ params }: Props) {
                   <h2>{o.title}</h2>
                   <AmountBar held={held} target={goal} />
                   <div className="kv" style={{ fontSize: 13.5 }}><strong>{formatCkb(held)} of {formatAmount(goal, o.assetId)}{orderCreatorPrice(ownMoney.get(o.blockId) ?? null, "targetAmount")
-                    ? <span className="local-price" data-testid="goal-own-money"> · her goal <CreatorMoney price={orderCreatorPrice(ownMoney.get(o.blockId) ?? null, "targetAmount")} /></span>
+                    ? <span className="local-price" data-testid="goal-own-money"> · {c.name}&apos;s goal <CreatorMoney price={orderCreatorPrice(ownMoney.get(o.blockId) ?? null, "targetAmount")} /></span>
                     : <LocalPrice shannons={goal} asset={o.assetId} />}</strong><span className="sub">{o.joined} supporter{o.joined === 1 ? "" : "s"}</span></div>
                   {isFull(o) ? <>
                     <span className="cta done" data-testid="goal-reached">Reached · thank you!</span>

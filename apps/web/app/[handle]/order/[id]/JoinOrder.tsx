@@ -138,7 +138,7 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, hasPocket =
 
   const goalProgress = isGoal ? (
     <>
-      <div className="kv"><span className="display" style={{ fontSize: 22 }}>{fmt(BigInt(view.heldAmount))}</span><span className="sub">of {fmt(BigInt(view.targetAmount as string))}{ownMoney?.target && <span data-testid="goal-own-money"> (her goal: <CreatorMoney price={ownMoney.target} />)</span>}</span></div>
+      <div className="kv"><span className="display" style={{ fontSize: 22 }}>{fmt(BigInt(view.heldAmount))}</span><span className="sub">of {fmt(BigInt(view.targetAmount as string))}{ownMoney?.target && <span data-testid="goal-own-money"> ({view.creatorName}&apos;s goal: <CreatorMoney price={ownMoney.target} />)</span>}</span></div>
       <AmountBar held={BigInt(view.heldAmount)} target={BigInt(view.targetAmount as string)} />
       <div className="kv"><span className="sub">{view.joined} supporter{view.joined === 1 ? "" : "s"}</span><span className="sub">{open ? <>Ends {closes}</> : "Closed"}</span></div>
     </>
@@ -199,7 +199,7 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, hasPocket =
           {kind === "held" && <p className="hint">{full
             ? `${isGoal ? "The goal is reached" : view.target === 2 ? "Both places are taken" : `All ${view.target} places are taken`}. When ${view.creatorName} confirms, everyone is charged together. If ${view.creatorName} doesn't, your ${fmt(yours)} is released back to you.`
             : `If ${isGoal ? "the goal is reached" : `${view.target} people join`}, everyone is charged together. If not, your ${fmt(yours)} is released back to you.`}</p>}
-          {kind === "paid" && delivery && view.kind === "group_order" && <DeliveryStep campaignId={view.id} delivery={delivery} creatorName={view.creatorName} />}
+          {kind === "paid" && delivery && view.kind === "group_order" && <DeliveryStep campaignId={view.id} delivery={delivery} creatorName={view.creatorName} title={view.title} />}
           {kind === "paid" && (
             <div className="breakdown">
               <div className="kv"><span>{view.title}</span><strong>1 × {fmt(yours)}</strong></div>

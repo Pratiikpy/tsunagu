@@ -97,7 +97,8 @@ ul.points li { display: flex; align-items: center; gap: 12px; font-size: 14.5px;
 .sheet-title { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; margin-top: -4px; }
 .sheet-title h1 { margin: 0; font-size: 22px; overflow-wrap: anywhere; text-wrap: balance; }
 /* A sheet at its own height on the bottom edge, the scene above it at least 150 px tall (V3Join). */
-.sheet-page.fit-sheet { padding-top: 150px; box-sizing: border-box; }
+/* The scene above a fitted sheet gives way first on a short phone, so the sheet's button stays on screen. */
+.sheet-page.fit-sheet { padding-top: clamp(112px, 15dvh, 150px); box-sizing: border-box; }
 .sheet-page.fit-sheet > .sheet { margin-top: auto; flex-grow: 0; }
 .sheet-page.fit-sheet .sheet-title h1 { font-size: 21px; line-height: 1.15; }
 /* The request sheet sits a little higher: its scene is drawn 290 px tall. */

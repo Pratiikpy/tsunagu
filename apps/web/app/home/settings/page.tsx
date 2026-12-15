@@ -33,7 +33,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const kindsLine = kindsOn === NOTIFY_GROUPS.length ? "Waiting money, filled orders, deadlines" : kindsOn === 0 ? "All kinds off" : `${kindsOn} of ${NOTIFY_GROUPS.length} kinds on`;
   const name = me?.name || user.handle;
   const rows: Array<{ href: string; icon: number; tint: string; title: string; sub: string; testid?: string }> = [
-    { href: `/${user.handle}`, icon: 2, tint: "var(--sakura-light)", title: "Your link", sub: `tsunagu/${user.handle}` },
+    { href: `/${user.handle}`, icon: 2, tint: "var(--sakura-light)", title: "Your link", sub: `mytsunagu.online/${user.handle}` },
     { href: "/look?from=settings", icon: 4, tint: "var(--yuzu-light)", title: "Page look", sub: LOOK_NAME[me?.theme ?? "sticker"] ?? "Sticker" },
     { href: "/home/settings/notifications", icon: 6, tint: "var(--yuzu-light)", title: "Notifications", sub: kindsLine, testid: "settings-notifications" },
     { href: "/home/settings/backup", icon: 8, tint: "var(--sakura-light)", title: "If you lose this phone", sub: "Backed up to your passkey" },

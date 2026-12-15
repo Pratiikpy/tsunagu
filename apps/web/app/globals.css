@@ -98,6 +98,21 @@ ul.points li { display: flex; align-items: center; gap: 12px; font-size: 14.5px;
 .sheet-page.fit-sheet { padding-top: 150px; box-sizing: border-box; }
 .sheet-page.fit-sheet > .sheet { margin-top: auto; flex-grow: 0; }
 .sheet-page.fit-sheet .sheet-title h1 { font-size: 21px; line-height: 1.15; }
+/* A sheet inside a page's own phone card (the join sheet): it fills the card. */
+.sheet-page.nested { flex-grow: 1; display: flex; flex-direction: column; }
+/*
+ * A desktop sheet is two columns, not a stretched phone (fan audit C-13): the scene on the left,
+ * the form and its pay summary on the right, in a card wide enough to read at a glance.
+ */
+@media (min-width: 1024px) {
+  .phone.sheet-page, .phone:has(> .sheet-page) { max-width: 960px; }
+  .sheet-page, .sheet-page.fit-sheet { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); padding-top: 0; }
+  .sheet-page > .sheet-backdrop { position: relative; inset: auto; grid-column: 1; grid-row: 1; min-height: 520px; }
+  .sheet-page > .sheet-backdrop img { top: 50%; transform: translate(-50%, -50%) scale(1.15); }
+  .sheet-page > .sheet, .sheet-page.fit-sheet > .sheet { grid-column: 2; grid-row: 1; margin: 0; border-top: 0; border-left: var(--outline); border-radius: 0; padding: 40px 36px 32px; justify-content: center; }
+  .sheet-page .sheet-avatar { margin-top: 0; }
+  .sheet-page .sheet-close { top: 18px; right: 22px; }
+}
 .sheet-title p { margin: 0; font-size: 13px; font-weight: 700; color: var(--sub); line-height: 1.45; }
 .amount-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .amount { height: 52px; border-radius: 18px; background: var(--white); border: var(--outline); box-shadow: var(--s1); font-family: var(--font-display); font-size: 14px; color: var(--ink); cursor: pointer; padding: 0; }

@@ -298,7 +298,7 @@ export function JoinOrder({ view, avatar, hasTreat, place, signedIn, hasPocket =
   return (
     // As the design draws it (V3Join): the sheet sits on the bottom edge at its own height and the
     // scene fills what is left above, so the Hold button is on screen on a phone.
-    <div className="sheet-page fit-sheet" style={{ background: "var(--fuji-light)", flexGrow: 1, display: "flex", flexDirection: "column" }}>
+    <div className="sheet-page fit-sheet nested" style={{ background: "var(--fuji-light)" }}>
       <div className="sheet-backdrop">
         <span className="scene-pattern" style={{ backgroundImage: "url(/art/boardv3join-bg.svg)", opacity: 0.55 }} />
         <img src="/art/boardv3join-1.svg" alt="" />

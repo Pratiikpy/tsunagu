@@ -163,7 +163,7 @@ Counted from the repository:
 
 | What | Count | State |
 |---|---|---|
-| Unit and database tests | 763 (core 391, pocket 97, payments 58, notify 50, web 78, db 26, gateway 23, worker 21, auth 17, oracle 2) | All pass |
+| Unit and database tests | 776 (core 392, pocket 97, payments 58, notify 50, web 90, db 26, gateway 23, worker 21, auth 17, oracle 2) | All pass |
 | End-to-end spec files | 81 files, about 158 tests: real pockets in Chromium, one browser per person, every amount read back from the hub or the chain | Full regression: 80 of 81 files pass on phone and 81 of 81 on desktop. The remaining one, a lost-phone recovery with RUSD, passed on 11 Dec and is held up on the shared dev hub by Fiber's watchtower signing limit ([NOT-VERIFIED](docs/NOT-VERIFIED.md)) |
 | Testnet journeys | `e2e/testnet.spec.ts`, 3 journeys | Passed against the live testnet hub on 10 Dec |
 | Database migrations | 55 files (`0000` to `0093`; numbers are grouped by the change that added them) | All applied on the dev database |

@@ -1147,3 +1147,11 @@ Taken before the fixes began (`audit/README.md`):
 ## ADR-228: The longest deadline is 12 days; the code is the source (docs pass, 11 Dec)
 
 **Decision.** An order's, goal's or request's deadline is at most `MAX_HOLD_DAYS` = 12 days away (`packages/core/src/rules.ts`), because a hold must also cover a day of grace and a 20-hour routing margin, and Fiber refuses any lock longer than 14 days (`MAX_TLC_EXPIRY_LIMIT_MS`). Documents that said 13 or 14 days for the deadline are corrected; "14 days" is used only for Fiber's cap on a hold's lock. Every page reads both numbers from core.
+
+## ADR-229: One vocabulary for money and addresses (UI polish round, 15–16 Dec)
+
+**Decision.** Every screen, the landing page and the README use the same few words. A payment's state is Paid, Held, Returned or Unpaid. The person's sign-in is a "passkey". Fans see "Treat" for a tip, and creators see "tip" and "Tips". Channel, hub and invoice are kept out of the interface. A held payment's promise is one shared sentence (`COMES_BACK` in `app/_ui/reassure.ts`). Wherever an address is shown as a link someone reads, copies or claims, it is written `mytsunagu.online/name`. `tsunagu/name` stays only as a short name: a page title, a share title, or "no one has the name".
+
+**Why.** Across 81 spec files and three audits, the same thing showed up in different words on different screens ("by itself", "nothing to claim", "in the middle", "tsunagu/name" beside "mytsunagu.online/name"). A reader had to work out whether they meant the same thing. Fewer, fixed words remove that work, and a real address can be typed into a browser as it stands.
+
+**Evidence.** The e2e specs assert the exact copy (`landing`, `site-pages`, `fan-account`, `stats`, `states`), so a later wording drift fails a test.

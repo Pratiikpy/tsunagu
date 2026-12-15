@@ -12,7 +12,7 @@ const PAGES = [
   ["/for/tips-and-members", /support you/i],
   ["/for/settle-up", /settle up with real money/i],
   ["/fees", /when you're paid/i],
-  ["/developers", /HTTP 402/i],
+  ["/developers", /HTTP\s402/i],
   ["/help", /Questions people ask/i],
 ] as const;
 

@@ -96,7 +96,6 @@ export default async function WallPage({ params, searchParams }: Props) {
                     <span className="sub">{PURPOSE[e.purpose] ?? "Payment"} · <time dateTime={e.at.toISOString()}>{ago(e.at, now)}</time></span>
                     <span className="grow" />
                     <span className="display" style={{ fontSize: 13 }}>{formatAmount(e.paid, e.asset)}</span>
-                    <span className="pill ok" style={{ fontSize: 11 }}>Paid</span>
                   </div>
                   <p>&ldquo;{e.body}&rdquo;</p>
                   {e.reply && <p className="wall-reply" data-testid="wall-reply"><span className="who">{c.name} replied</span>{e.reply}</p>}

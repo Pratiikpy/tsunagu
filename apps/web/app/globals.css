@@ -415,6 +415,11 @@ a.row-title { text-underline-offset: 3px; }
 .form-field input[type="file"]:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; border-radius: 999px; }
 .check-row { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; min-height: 36px; }
 .check-row input[type="checkbox"], .choice input[type="checkbox"] { width: 22px; height: 22px; flex: none; accent-color: var(--seal); margin: 0; }
+/* Drawn in the sticker style instead of the browser's grey square (fan audit C-17). */
+.check-row input[type="checkbox"] { appearance: none; -webkit-appearance: none; border: 2.5px solid var(--ink); border-radius: 7px; background: var(--white) center / 14px no-repeat; box-shadow: 0 2px 0 var(--ink); cursor: pointer; }
+.check-row input[type="checkbox"]:checked { background-color: var(--seal); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E"); }
+.check-row input[type="checkbox"]:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.check-row input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
 
 .local-price { font-family: var(--font-zen, inherit); font-weight: 700; font-size: .82em; color: var(--sub); margin-left: 6px; white-space: nowrap; }
 .stat-total { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; row-gap: 2px; }
@@ -640,7 +645,7 @@ html:has(.overlay-root), body:has(.overlay-root) { background: transparent !impo
 .scene-title [lang] { font-size: 12px; font-weight: 900; color: var(--sub); letter-spacing: .08em; }
 .scene-title-sub { font-size: 12.5px; font-weight: 900; margin-top: 4px; }
 .status-body { background: var(--washi); flex-grow: 1; display: flex; flex-direction: column; gap: 12px; padding: 18px 20px 22px; }
-.status-title { margin: 0; font-size: 26px; line-height: 1.18; padding-right: 76px; overflow-wrap: anywhere; }
+.status-title { margin: 0; font-size: 26px; line-height: 1.18; padding-right: 76px; overflow-wrap: anywhere; text-wrap: balance; }
 .status-sub { margin: -4px 0 0; font-size: 13px; font-weight: 700; color: var(--sub); }
 .status-actions { margin-top: auto; display: flex; flex-direction: column; gap: 10px; padding-top: 6px; }
 .how-list { background: var(--white); border: 2px dashed var(--ink); border-radius: 20px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }

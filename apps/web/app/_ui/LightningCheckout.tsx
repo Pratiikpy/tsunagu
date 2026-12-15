@@ -189,7 +189,7 @@ export function LightningCheckout({ request, name, what, onBack, onPaid, paidExt
         <div className="kv"><span>Payment hash</span><button type="button" className="btn second plain small ln-hash" data-testid="ln-hash" title={v.paymentHash} onClick={() => copy("hash", v.paymentHash)}>{copied === "hash" ? "Copied" : `${v.paymentHash.slice(0, 10)}…${v.paymentHash.slice(-6)}`}</button></div>
         <p className="sub" style={{ margin: 0 }}>Your Lightning wallet keeps this payment&apos;s proof (its preimage), which matches this hash.</p>
         {v.receipt ? <a href={`/r/${v.receipt}`} className="btn" data-testid="ln-receipt">See the receipt</a> : <p className="hint">The receipt appears in a moment.</p>}
-        <a href={`/${v.payeeHandle}`} className="btn second">Back to {name}&apos;s page</a>
+        <a href={`/${v.payeeHandle}`} className="btn second plain">Back to {name}&apos;s page</a>
       </section>
     );
   }

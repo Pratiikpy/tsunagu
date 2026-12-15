@@ -44,9 +44,8 @@ function ago(at: Date): string {
   const min = Math.max(1, Math.round((Date.now() - at.getTime()) / 60_000));
   if (min < 60) return `${min} min ago`;
   const h = Math.round(min / 60);
-  if (h < 24) return `${h} h ago`;
-  const d = Math.round(h / 24);
-  return d === 1 ? "yesterday" : `${d} days ago`;
+  if (h < 24) return `${h}h ago`;
+  return `${Math.round(h / 24)}d ago`;
 }
 
 /** Header art per look (design boards V3Page, S_ThemeMochi, S_ThemeNotebook). */

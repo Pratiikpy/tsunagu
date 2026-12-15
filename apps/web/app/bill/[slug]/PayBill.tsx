@@ -102,7 +102,7 @@ export function PayBill({ view, signedIn, hasPocket = true, isIssuer, isPayer, s
             <PaidKnot label={`Paid: your bill is tied to ${view.issuerName}`} />
             <p className="lead" style={{ margin: 0 }}>{view.issuerName} has your payment, and the bill reads Paid for both of you.</p>
             {view.receipt && <Link href={`/r/${view.receipt}`} className="btn">See the receipt</Link>}
-            <Link href={`/${view.issuerHandle}`} className="btn second">Back to {view.issuerName}&apos;s page</Link>
+            <Link href={`/${view.issuerHandle}`} className="btn second plain">Back to {view.issuerName}&apos;s page</Link>
           </div>
         )}
         {watching && (paidRequest

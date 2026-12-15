@@ -170,7 +170,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
           <div className="kv"><span>If not accepted by</span><strong>{state.returnsAt ? <LocalTime iso={new Date(state.returnsAt).toISOString()} /> : "its time limit"}</strong></div>
           <p className="lead" style={{ color: "var(--sub)" }}>{COMES_BACK} This page turns Paid the moment it lands.</p>
         </div>
-        <Link href={`/${handle}`} className="btn second">Back to {name}&apos;s page</Link>
+        <Link href={`/${handle}`} className="btn second plain">Back to {name}&apos;s page</Link>
       </>
     );
   }
@@ -211,7 +211,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
         {state.receipt
           ? <Link href={`/r/${state.receipt}`} className="btn">See the receipt</Link>
           : <p className="hint">Your receipt is on its way. It appears in your pocket shortly.</p>}
-        <Link href={`/${handle}`} className="btn second">Back to {name}&apos;s page</Link>
+        <Link href={`/${handle}`} className="btn second plain">Back to {name}&apos;s page</Link>
       </>
     );
   }
@@ -251,12 +251,12 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <label htmlFor="treat-note" style={{ fontSize: 13, fontWeight: 900, paddingLeft: 4 }}>Say something nice (optional)</label>
           <textarea id="treat-note" className="note" rows={2} maxLength={280} value={note} disabled={busy} onChange={(e) => setNote(e.target.value)} />
-          <label className="check-row" style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, fontWeight: 700 }}>
+          <label className="check-row">
             <input type="checkbox" checked={privateNote} disabled={busy} onChange={(e) => setPrivateNote(e.target.checked)} data-testid="treat-private" />Only {name} sees my note</label>
         </div>
       )}
       {!onlyLightning && (
-        <label className="check-row" style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, fontWeight: 700 }}>
+        <label className="check-row">
           <input type="checkbox" checked={anonymous} disabled={busy} onChange={(e) => setAnonymous(e.target.checked)} data-testid="treat-anonymous" />Send without my name on the wall and receipt</label>
       )}
       {onlyLightning ? (

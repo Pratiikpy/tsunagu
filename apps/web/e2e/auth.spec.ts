@@ -1,12 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /** A platform passkey in Chrome's virtual authenticator: discoverable, user-verifying, with PRF. */
-async function addPasskeyDevice(page: Page, opts: { verified?: boolean } = {}) {
+async function addPasskeyDevice(page: Page, opts: { verified?: boolean; prf?: boolean } = {}) {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("WebAuthn.enable");
   const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", {
     options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true,
-      isUserVerified: opts.verified ?? true, automaticPresenceSimulation: true, hasPrf: true },
+      isUserVerified: opts.verified ?? true, automaticPresenceSimulation: true, hasPrf: opts.prf ?? true },
   });
   return { cdp, authenticatorId };
 }
@@ -150,4 +150,32 @@ test("API refuses junk: bad JSON, a forged session cookie, and a registration wi
   expect((await request.post("/api/auth/register/options", { data: { handle: "" } })).status()).toBe(409);
   const home = await request.get("/home", { headers: { cookie: "tsunagu_session=forged" }, maxRedirects: 0 });
   expect([302, 307, 308]).toContain(home.status());
+});
+
+test("a passkey that can't lock a backup is caught at sign-up, before the account exists", async ({ page }, info) => {
+  const errors = watchErrors(page);
+  const weak = await addPasskeyDevice(page, { prf: false });
+  const handle = uniqueHandle();
+
+  await page.goto("/start");
+  await page.getByLabel("Claim your link").fill(handle);
+  await expect(page.locator("#claim-status")).toHaveText("Available");
+  await page.getByRole("button", { name: `Claim mytsunagu.online/${handle}` }).click();
+  await page.getByRole("button", { name: "Make my passkey" }).click();
+
+  // Told now, with the way forward, instead of at "Open my pocket".
+  await expect(page.getByTestId("weak-passkey")).toBeVisible();
+  await expect(page.getByTestId("weak-passkey").getByRole("alert")).toContainText("can't lock a pocket's backup");
+  await expect(page).toHaveURL(/\/start/);
+  await page.screenshot({ path: `e2e-shots/${info.project.name}-weak-passkey.png`, fullPage: true });
+
+  // No account was made: nobody is signed in.
+  expect((await page.request.get(`/api/handles/check?names=${handle}`)).status()).toBe(401);
+
+  // A passkey that can lock a backup goes straight through.
+  await weak.cdp.send("WebAuthn.removeVirtualAuthenticator", { authenticatorId: weak.authenticatorId });
+  await addPasskeyDevice(page);
+  await page.getByRole("button", { name: "Try another passkey" }).click();
+  await expect(page).toHaveURL(/\/look$/);
+  expect(errors).toEqual([]);
 });

@@ -4,6 +4,9 @@ import { startRegistration, WebAuthnError } from "@simplewebauthn/browser";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import type { RegistrationResponseJSON } from "@simplewebauthn/browser";
+import { forgetUnusedPasskey, passkeyCanLockBackup } from "@/lib/passkey-backup";
+import { WeakPasskey } from "./WeakPasskey";
 import { browserTimeZone } from "@/lib/browser-time-zone";
 import { friendlyError, PersonError } from "@/lib/person-error";
 import { Art } from "../Art";
@@ -46,8 +49,21 @@ export function FanStart({ returnTo, what, creator, verb }: Props) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** A passkey just made that can sign in but can't lock a pocket's backup. */
+  const [weak, setWeak] = useState<{ response: RegistrationResponseJSON; rpId: string } | null>(null);
   const trimmed = name.trim();
   const ok = trimmed.length >= 1 && trimmed.length <= NAME_MAX;
+
+  async function finish(response: RegistrationResponseJSON) {
+    await post("/api/auth/register/verify", { response, fan: true, displayName: trimmed, timeZone: browserTimeZone() });
+    router.push(`/start/pocket?next=${encodeURIComponent(returnTo)}`);
+  }
+
+  async function retryKey() {
+    if (weak) await forgetUnusedPasskey(weak.rpId, weak.response.id);
+    setWeak(null);
+    await makeKey();
+  }
 
   async function makeKey() {
     if (!ok) return;
@@ -55,8 +71,9 @@ export function FanStart({ returnTo, what, creator, verb }: Props) {
     try {
       const optionsJSON = await post<Parameters<typeof startRegistration>[0]["optionsJSON"]>("/api/auth/register/options", { fan: true, displayName: trimmed });
       const response = await startRegistration({ optionsJSON });
-      await post("/api/auth/register/verify", { response, fan: true, displayName: trimmed, timeZone: browserTimeZone() });
-      router.push(`/start/pocket?next=${encodeURIComponent(returnTo)}`);
+      // A passkey that can't lock a backup could never open a pocket: say so now, before the account exists.
+      if (!passkeyCanLockBackup(response)) { setWeak({ response, rpId: optionsJSON.rp.id ?? location.hostname }); setBusy(false); return; }
+      await finish(response);
     } catch (e) {
       setError(explain(e));
       setBusy(false);
@@ -85,9 +102,10 @@ export function FanStart({ returnTo, what, creator, verb }: Props) {
           <p id="fan-name-note" className="field-note">What {who} see{creator ? "s" : ""} beside your treats and notes. You can still send anonymously each time.</p>
         </div>
         {error && <div className="alert" role="alert">{error}</div>}
-        <button type="button" className="btn" onClick={makeKey} disabled={busy || !ok}>
+        {weak && <WeakPasskey busy={busy} onRetry={retryKey} />}
+        {!weak && <button type="button" className="btn" onClick={makeKey} disabled={busy || !ok}>
           <Art name="keyButton" />{busy ? "Making your passkey…" : "Make my passkey"}
-        </button>
+        </button>}
         <div className="card">
           <span className="label">Your passkey</span>
           <ul className="points">

@@ -146,7 +146,7 @@ export async function unlockKitKey(rpId: string): Promise<CryptoKey> {
     throw e;
   }).finally(() => clearTimeout(timer))) as PublicKeyCredential | null;
   const prf = (cred?.getClientExtensionResults() as { prf?: { results?: { first?: ArrayBuffer } } } | undefined)?.prf?.results?.first;
-  if (!prf) throw new PersonError("This passkey can't protect a backup on this device. Try a different browser or device.");
+  if (!prf) throw new PersonError("This passkey can't lock a pocket's backup, so it can't open a pocket here. Sign up again on your phone, or with a passkey saved to Google Password Manager or iCloud Keychain.");
   if (server && cred) await finishStepUp(cred);
   return kitKeyFromPrf(new Uint8Array(prf));
 }

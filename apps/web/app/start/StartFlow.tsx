@@ -4,6 +4,9 @@ import { startRegistration, WebAuthnError } from "@simplewebauthn/browser";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import type { RegistrationResponseJSON } from "@simplewebauthn/browser";
+import { forgetUnusedPasskey, passkeyCanLockBackup } from "@/lib/passkey-backup";
+import { WeakPasskey } from "./WeakPasskey";
 import { formatCkb, MIN_POCKET_FUNDING_SHANNONS } from "@tsunagu/core";
 import { browserTimeZone } from "@/lib/browser-time-zone";
 import { Art } from "../Art";
@@ -48,6 +51,8 @@ export function StartFlow({ initialHandle = "", typed = "", returnTo = null, cla
   const [avail, setAvail] = useState<Availability>({ state: "idle" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** A passkey just made that can sign in but can't lock a pocket's backup. */
+  const [weak, setWeak] = useState<{ response: RegistrationResponseJSON; rpId: string } | null>(null);
 
   useEffect(() => {
     if (!handle) { setAvail({ state: "idle" }); return; }
@@ -66,13 +71,25 @@ export function StartFlow({ initialHandle = "", typed = "", returnTo = null, cla
     return () => { ctl.abort(); clearTimeout(timer); };
   }, [handle]);
 
+  async function finish(response: RegistrationResponseJSON) {
+    await post("/api/auth/register/verify", { response, handle, displayName: handle, timeZone: browserTimeZone() });
+    router.push(returnTo ? `/look?next=${encodeURIComponent(returnTo)}` : "/look");
+  }
+
+  async function retryKey() {
+    if (weak) await forgetUnusedPasskey(weak.rpId, weak.response.id);
+    setWeak(null);
+    await makeKey();
+  }
+
   async function makeKey() {
     setBusy(true); setError(null);
     try {
       const optionsJSON = await post<Parameters<typeof startRegistration>[0]["optionsJSON"]>("/api/auth/register/options", { handle, displayName: handle });
       const response = await startRegistration({ optionsJSON });
-      await post("/api/auth/register/verify", { response, handle, displayName: handle, timeZone: browserTimeZone() });
-      router.push(returnTo ? `/look?next=${encodeURIComponent(returnTo)}` : "/look");
+      // A passkey that can't lock a backup could never open a pocket: say so now, before the account exists.
+      if (!passkeyCanLockBackup(response)) { setWeak({ response, rpId: optionsJSON.rp.id ?? location.hostname }); setBusy(false); return; }
+      await finish(response);
     } catch (e) {
       setError(explain(e));
       setBusy(false);
@@ -118,9 +135,10 @@ export function StartFlow({ initialHandle = "", typed = "", returnTo = null, cla
             <span className="pill"><Art name="screenLock" />Screen lock</span>
           </div>
           {error && <div className="alert" role="alert">{error}</div>}
-          <button type="button" className="btn" onClick={makeKey} disabled={busy}>
+          {weak && <WeakPasskey busy={busy} onRetry={retryKey} />}
+          {!weak && <button type="button" className="btn" onClick={makeKey} disabled={busy}>
             <Art name="keyButton" />{busy ? "Making your passkey…" : "Make my passkey"}
-          </button>
+          </button>}
           <p className="hint">It stays on your phone. A locked backup goes with your passkey, so even Tsunagu can&apos;t read it.</p>
         </main>
       </div>

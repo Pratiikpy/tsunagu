@@ -14,7 +14,7 @@ export function siteOrigin(): string {
 
 export type OgKind = "site" | "creator" | "block" | "order" | "bill" | "receipt";
 
-const SITE_CARD_VERSION = "2";
+const SITE_CARD_VERSION = "3";
 
 /** The preview picture's address for one page. Values are passed as query parameters and validated by the route. */
 export function ogImagePath(kind: OgKind, params: Record<string, string | undefined> = {}): string {

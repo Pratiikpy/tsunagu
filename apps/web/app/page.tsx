@@ -8,8 +8,8 @@ import { ogImagePath, previewMetadata } from "@/lib/preview";
 // The landing's own words; link-preview plumbing from ADR-197.
 export const metadata: Metadata = previewMetadata({
   path: "/", image: ogImagePath("site"),
-  title: "Tsunagu: group orders where nobody's charged until it fills",
-  description: "Run a group order, pre-order or goal from one link. Everyone's money is held in their own pocket and moves only when the order fills; if it doesn't, it goes back to them. Tips, a shop and memberships on the same page.",
+  title: "Tsunagu: money that waits until everyone's in",
+  description: "Group orders, pre-orders and goals from one link. Everyone's money waits in their own pocket, not the organizer's and not ours, and moves only when the group is complete. If it isn't, it goes back.",
 });
 
 /** Signed in: your page builder. Otherwise: what Tsunagu is. */

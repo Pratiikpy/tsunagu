@@ -88,40 +88,68 @@ const SITE: Card = {
   footer: "Payments over Fiber on CKB",
 };
 
-const SAKURA_LIGHT = "#FCE4EA";
 const SEAL = "#D94F5C";
 
 /**
  * The landing page's closing scene (cat, bunny and sprout tied by one red thread: "tsunagu" means
- * to tie together), cropped to its characters. Read once per process and drawn as an image.
+ * to tie together), framed on the bunny alone as the creator's picture.
+ * Read once per process and drawn as images.
  */
-let thread: Promise<string> | null = null;
-const threadArt = () => (thread ??= readFile(join(process.cwd(), "public/art/v3landing-14.svg"), "utf8").then((svg) => {
-  const framed = svg.replace(/width="1440" height="480" viewBox="0 0 1440 480"/, 'width="620" height="380" viewBox="820 50 620 380"');
-  return `data:image/svg+xml;base64,${Buffer.from(framed).toString("base64")}`;
-}));
+interface SiteArt { bunny: string }
+let siteArt: Promise<SiteArt> | null = null;
+const frame = (svg: string, w: number, h: number, box: string) =>
+  `data:image/svg+xml;base64,${Buffer.from(svg.replace(/width="1440" height="480" viewBox="0 0 1440 480"/, `width="${w}" height="${h}" viewBox="${box}"`)).toString("base64")}`;
+const loadSiteArt = () => (siteArt ??= readFile(join(process.cwd(), "public/art/v3landing-14.svg"), "utf8").then((svg) => ({
+  bunny: frame(svg, 150, 150, "1105 185 150 150"),
+})));
 
-/** The site's own card: what it is in one line, its promise in one more, and the characters. */
-function renderSite(font: Buffer | null, art: string | null): ImageResponse {
+const PAPER_PINK = "#F7C9D2";
+
+/** A Tsunagu page as a phone shows it: a group order filling, the visitor's share held. */
+function PhoneShot({ bunny }: { bunny: string | null }) {
+  const card = { display: "flex", flexDirection: "column" as const, background: CARD, border: `3px solid ${INK}`, borderRadius: 22, padding: "14px 16px", gap: 8, boxShadow: `0 4px 0 ${INK}` };
+  return (
+    <div style={{ width: 330, height: 640, display: "flex", flexDirection: "column", background: INK, borderRadius: 52, padding: 12 }}>
+      <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", background: PAPER, borderRadius: 42, padding: "34px 18px 0", gap: 12, overflow: "hidden" }}>
+        <div style={{ width: 96, height: 96, borderRadius: 48, border: `4px solid ${INK}`, background: "#FCF0CC", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+          {bunny && <img src={bunny} width={92} height={92} alt="" />}
+        </div>
+        <span style={{ fontSize: 26, color: INK }}>Hana&apos;s studio</span>
+        <div style={{ ...card, width: "100%" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 19, color: INK }}><span>Washi tape set</span><span>20 CKB</span></div>
+          <div style={{ display: "flex", height: 16, borderRadius: 8, border: `3px solid ${INK}`, background: PAPER, overflow: "hidden" }}>
+            <div style={{ display: "flex", width: "66%", background: MATCHA }} />
+          </div>
+          <span style={{ fontSize: 16, color: SUB }}>2 of 3 joined · held, not sent</span>
+        </div>
+        <div style={{ display: "flex", width: "100%", justifyContent: "center", padding: "13px 0", borderRadius: 20, background: SAKURA, border: `3px solid ${INK}`, boxShadow: `0 4px 0 ${INK}`, fontSize: 21, color: INK }}>Hold 20 CKB and join</div>
+        <div style={{ ...card, width: "100%", flexDirection: "row", justifyContent: "space-between", fontSize: 19, color: INK }}><span>Send Hana a treat</span><span>♡</span></div>
+        <div style={{ ...card, width: "100%", flexDirection: "row", justifyContent: "space-between", fontSize: 19, color: INK }}><span>Members&apos; club</span><span>›</span></div>
+      </div>
+    </div>
+  );
+}
+
+/** The site's own card, made like a product's poster: one bold line, the promise, and the product itself. */
+function renderSite(font: Buffer | null, art: SiteArt | null): ImageResponse {
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", background: PAPER, padding: 40, fontFamily: "Zen Maru Gothic, sans-serif" }}>
-        <div style={{ flex: 1, display: "flex", background: CARD, borderRadius: 44, border: `6px solid ${INK}`, boxShadow: `14px 14px 0 ${SAKURA}`, overflow: "hidden" }}>
-          <div style={{ width: 640, display: "flex", flexDirection: "column", padding: "48px 40px 44px 56px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-              <div style={{ display: "flex", padding: "6px 20px", borderRadius: 999, border: `4px solid ${INK}`, background: SAKURA_LIGHT, fontSize: 32, color: INK }}>つなぐ</div>
-              <span style={{ fontSize: 36, color: INK }}>tsunagu</span>
-            </div>
-            <div style={{ display: "flex", marginTop: 30, fontSize: 60, color: INK, lineHeight: 1.08, letterSpacing: -1 }}>Group orders where nobody&apos;s charged until it fills.</div>
-            <div style={{ display: "flex", marginTop: 22, fontSize: 30, color: SUB, lineHeight: 1.3 }}>Not full by the close? Everyone&apos;s money goes back to their pocket.</div>
-            <div style={{ display: "flex", marginTop: "auto", fontSize: 30, color: INK }}>mytsunagu.online</div>
+      <div style={{ width: "100%", height: "100%", display: "flex", background: PAPER_PINK, fontFamily: "Zen Maru Gothic, sans-serif", position: "relative", overflow: "hidden" }}>
+        <div style={{ width: 700, display: "flex", flexDirection: "column", padding: "60px 0 0 72px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+            <div style={{ width: 34, height: 34, borderRadius: 17, background: CARD, border: `5px solid ${INK}`, display: "flex" }} />
+            <span style={{ fontSize: 40, color: INK }}>tsunagu</span>
           </div>
-          <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: SAKURA_LIGHT, borderLeft: `6px solid ${INK}`, position: "relative" }}>
-            {art && <img src={art} width={480} height={294} alt="" style={{ marginTop: -30 }} />}
-            <div style={{ position: "absolute", top: 40, right: 40, display: "flex", alignItems: "center", justifyContent: "center", width: 118, height: 118, borderRadius: 59, border: `5px solid ${SEAL}`, color: SEAL, fontSize: 30, transform: "rotate(-10deg)", background: CARD }}>Held</div>
-            <div style={{ position: "absolute", bottom: 40, display: "flex", padding: "10px 24px", borderRadius: 999, border: `4px solid ${INK}`, background: CARD, fontSize: 26, color: INK }}>Tips · shop · clubs · group orders</div>
+          <div style={{ display: "flex", flexDirection: "column", marginTop: 44, fontSize: 80, color: INK, lineHeight: 1.02, letterSpacing: -3 }}><span>Money that waits</span><span>until everyone&apos;s in.</span></div>
+          <div style={{ display: "flex", marginTop: 26, fontSize: 28, color: INK, lineHeight: 1.32, opacity: 0.78, width: 540 }}>Held in each person&apos;s own pocket, never ours. It moves when the group is complete, or it goes back.</div>
+          <div style={{ display: "flex", marginTop: 36 }}>
+            <div style={{ display: "flex", padding: "14px 30px", borderRadius: 999, background: INK, color: PAPER, fontSize: 28 }}>mytsunagu.online</div>
           </div>
         </div>
+        <div style={{ position: "absolute", right: 70, top: 48, display: "flex", transform: "rotate(4deg)" }}>
+          <PhoneShot bunny={art?.bunny ?? null} />
+        </div>
+        <div style={{ position: "absolute", right: 318, top: 70, display: "flex", alignItems: "center", justifyContent: "center", width: 124, height: 124, borderRadius: 62, border: `6px solid ${SEAL}`, color: SEAL, fontSize: 32, transform: "rotate(-12deg)", background: CARD, boxShadow: `inset 0 0 0 4px ${CARD}, inset 0 0 0 7px ${SEAL}` }}>Held</div>
       </div>
     ),
     { ...SIZE, headers: { "cache-control": "public, max-age=300, s-maxage=300" }, ...(font ? { fonts: [{ name: "Zen Maru Gothic", data: font, weight: 700 as const, style: "normal" as const }] } : {}) },
@@ -198,7 +226,7 @@ export async function GET(request: Request) {
   const card = await cardFor(q).catch((e: unknown) => { log.error("og_card_failed", { error: String(e) }); return null; });
   const font = await zenMaru().catch((e: unknown) => { zen = null; log.error("og_font_missing", { error: String(e) }); return null; });
   if (!card || card === SITE) {
-    const art = await threadArt().catch((e: unknown) => { thread = null; log.error("og_art_missing", { error: String(e) }); return null; });
+    const art = await loadSiteArt().catch((e: unknown) => { siteArt = null; log.error("og_art_missing", { error: String(e) }); return null; });
     return renderSite(font, art);
   }
   return render(card, font);

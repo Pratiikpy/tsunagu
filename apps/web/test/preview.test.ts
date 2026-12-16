@@ -14,7 +14,7 @@ describe("link previews (ADR-197)", () => {
   });
 
   it("carry each page's own picture address, with only the values given", () => {
-    expect(ogImagePath("site")).toBe("/api/og?k=site&v=2");
+    expect(ogImagePath("site")).toBe("/api/og?k=site&v=3");
     expect(ogImagePath("block", { h: "hana", b: "abc1234", o: undefined })).toBe("/api/og?k=block&h=hana&b=abc1234");
   });
 

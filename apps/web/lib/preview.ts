@@ -49,7 +49,7 @@ export function previewMetadata(p: { title: string; description: string; path: s
       title: p.title, description, url: p.path, siteName: "Tsunagu", type: p.type ?? "website", locale: "en",
       images: [{ url: p.image, width: 1200, height: 630, alt: p.title }],
     },
-    twitter: { card: "summary_large_image", title: p.title, description, images: [p.image] },
+    twitter: { card: "summary_large_image", site: "@usetsunagu", title: p.title, description, images: [p.image] },
     ...(p.index === false ? { robots: { index: false, follow: false } } : {}),
   };
 }

@@ -63,6 +63,7 @@ const FOOTER_GROUPS = [
 const PROJECT_LINKS = [
   { href: "https://youtu.be/JaTzPh3D4kc", label: "Watch the film" },
   { href: "https://github.com/Pratiikpy/tsunagu", label: "Source on GitHub" },
+  { href: "https://x.com/usetsunagu", label: "Follow on X" },
   { href: "https://github.com/Pratiikpy/tsunagu/blob/main/docs/TECHNICAL.md", label: "How it is built" },
 ] as const;
 

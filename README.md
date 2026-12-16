@@ -8,7 +8,8 @@
   <a href="https://mytsunagu.online"><b>Try it live</b></a> ·
   <a href="https://youtu.be/JaTzPh3D4kc"><b>Watch the 3-minute film</b></a> ·
   <a href="docs/TECHNICAL.md"><b>How it works</b></a> ·
-  <a href="docs/DEMO.md"><b>Walkthrough</b></a>
+  <a href="docs/DEMO.md"><b>Walkthrough</b></a> ·
+  <a href="https://x.com/usetsunagu"><b>@usetsunagu on X</b></a>
 </p>
 
 <p align="center"><a href="https://github.com/Pratiikpy/tsunagu/actions/workflows/ci.yml"><img src="https://github.com/Pratiikpy/tsunagu/actions/workflows/ci.yml/badge.svg" alt="CI"></a></p>

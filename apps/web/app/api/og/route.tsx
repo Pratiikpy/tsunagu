@@ -88,6 +88,46 @@ const SITE: Card = {
   footer: "Payments over Fiber on CKB",
 };
 
+const SAKURA_LIGHT = "#FCE4EA";
+const SEAL = "#D94F5C";
+
+/**
+ * The landing page's closing scene (cat, bunny and sprout tied by one red thread: "tsunagu" means
+ * to tie together), cropped to its characters. Read once per process and drawn as an image.
+ */
+let thread: Promise<string> | null = null;
+const threadArt = () => (thread ??= readFile(join(process.cwd(), "public/art/v3landing-14.svg"), "utf8").then((svg) => {
+  const framed = svg.replace(/width="1440" height="480" viewBox="0 0 1440 480"/, 'width="620" height="380" viewBox="820 50 620 380"');
+  return `data:image/svg+xml;base64,${Buffer.from(framed).toString("base64")}`;
+}));
+
+/** The site's own card: what it is in one line, its promise in one more, and the characters. */
+function renderSite(font: Buffer | null, art: string | null): ImageResponse {
+  return new ImageResponse(
+    (
+      <div style={{ width: "100%", height: "100%", display: "flex", background: PAPER, padding: 40, fontFamily: "Zen Maru Gothic, sans-serif" }}>
+        <div style={{ flex: 1, display: "flex", background: CARD, borderRadius: 44, border: `6px solid ${INK}`, boxShadow: `14px 14px 0 ${SAKURA}`, overflow: "hidden" }}>
+          <div style={{ width: 640, display: "flex", flexDirection: "column", padding: "48px 40px 44px 56px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+              <div style={{ display: "flex", padding: "6px 20px", borderRadius: 999, border: `4px solid ${INK}`, background: SAKURA_LIGHT, fontSize: 32, color: INK }}>つなぐ</div>
+              <span style={{ fontSize: 36, color: INK }}>tsunagu</span>
+            </div>
+            <div style={{ display: "flex", marginTop: 30, fontSize: 60, color: INK, lineHeight: 1.08, letterSpacing: -1 }}>Group orders where nobody&apos;s charged until it fills.</div>
+            <div style={{ display: "flex", marginTop: 22, fontSize: 30, color: SUB, lineHeight: 1.3 }}>Not full by the close? Everyone&apos;s money goes back to their pocket.</div>
+            <div style={{ display: "flex", marginTop: "auto", fontSize: 30, color: INK }}>mytsunagu.online</div>
+          </div>
+          <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: SAKURA_LIGHT, borderLeft: `6px solid ${INK}`, position: "relative" }}>
+            {art && <img src={art} width={480} height={294} alt="" style={{ marginTop: -30 }} />}
+            <div style={{ position: "absolute", top: 40, right: 40, display: "flex", alignItems: "center", justifyContent: "center", width: 118, height: 118, borderRadius: 59, border: `5px solid ${SEAL}`, color: SEAL, fontSize: 30, transform: "rotate(-10deg)", background: CARD }}>Held</div>
+            <div style={{ position: "absolute", bottom: 40, display: "flex", padding: "10px 24px", borderRadius: 999, border: `4px solid ${INK}`, background: CARD, fontSize: 26, color: INK }}>Tips · shop · clubs · group orders</div>
+          </div>
+        </div>
+      </div>
+    ),
+    { ...SIZE, headers: { "cache-control": "public, max-age=300, s-maxage=300" }, ...(font ? { fonts: [{ name: "Zen Maru Gothic", data: font, weight: 700 as const, style: "normal" as const }] } : {}) },
+  );
+}
+
 const BLOCK_PATH = /^[a-z0-9_]{3,30}$/;
 const REF = /^[A-Za-z0-9-]{4,40}$/;
 const SLUG = /^[A-Za-z0-9_-]{6,40}$/;
@@ -157,5 +197,9 @@ export async function GET(request: Request) {
   const q = new URL(request.url).searchParams;
   const card = await cardFor(q).catch((e: unknown) => { log.error("og_card_failed", { error: String(e) }); return null; });
   const font = await zenMaru().catch((e: unknown) => { zen = null; log.error("og_font_missing", { error: String(e) }); return null; });
-  return render(card ?? SITE, font);
+  if (!card || card === SITE) {
+    const art = await threadArt().catch((e: unknown) => { thread = null; log.error("og_art_missing", { error: String(e) }); return null; });
+    return renderSite(font, art);
+  }
+  return render(card, font);
 }

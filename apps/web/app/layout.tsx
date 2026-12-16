@@ -28,7 +28,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: { default: "Tsunagu", template: "%s · Tsunagu" },
     description: "Nobody's charged until the order fills. One link for group orders, tips, a shop, memberships and every other way to get paid, on the Fiber Network.",
     applicationName: "Tsunagu",
-    openGraph: { siteName: "Tsunagu", type: "website", images: [{ url: ogImagePath("site", { v: "2" }), width: 1200, height: 630, alt: "Tsunagu" }] },
+    openGraph: { siteName: "Tsunagu", type: "website", images: [{ url: ogImagePath("site"), width: 1200, height: 630, alt: "Tsunagu" }] },
     twitter: { card: "summary_large_image", images: [ogImagePath("site")] },
   };
 }

@@ -14,9 +14,13 @@ export function siteOrigin(): string {
 
 export type OgKind = "site" | "creator" | "block" | "order" | "bill" | "receipt";
 
+const SITE_CARD_VERSION = "2";
+
 /** The preview picture's address for one page. Values are passed as query parameters and validated by the route. */
 export function ogImagePath(kind: OgKind, params: Record<string, string | undefined> = {}): string {
   const q = new URLSearchParams({ k: kind });
+  // A new look for the site card gets a new URL, so chat apps that cached the old picture fetch it again.
+  if (kind === "site") q.set("v", SITE_CARD_VERSION);
   for (const [k, v] of Object.entries(params)) if (v) q.set(k, v);
   return `/api/og?${q.toString()}`;
 }

@@ -1,4 +1,5 @@
 import type { RegistrationResponseJSON } from "@simplewebauthn/browser";
+import { KIT_PRF_SALT } from "@tsunagu/pocket";
 
 /**
  * A pocket's backup is locked with the passkey's PRF extension (ADR-14), so a passkey without it
@@ -10,9 +11,28 @@ export function passkeyCanLockBackup(response: RegistrationResponseJSON): boolea
   return prf?.enabled === true;
 }
 
+/**
+ * Some passkey managers (Windows Hello before Chrome 147, for one) support PRF but don't say so
+ * when the passkey is made. When creation didn't confirm it, ask the passkey once, locally, for
+ * the same PRF output a pocket will need: that is the real test, not the flag.
+ */
+export async function passkeyReallyLocksBackup(response: RegistrationResponseJSON, rpId: string): Promise<boolean> {
+  if (passkeyCanLockBackup(response)) return true;
+  const id = Uint8Array.from(atob(response.rawId.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  const cred = (await navigator.credentials.get({
+    publicKey: {
+      challenge: crypto.getRandomValues(new Uint8Array(32)), rpId, userVerification: "required",
+      allowCredentials: [{ type: "public-key", id }],
+      extensions: { prf: { eval: { first: KIT_PRF_SALT } } } as AuthenticationExtensionsClientInputs,
+    },
+  }).catch(() => null)) as PublicKeyCredential | null;
+  const out = (cred?.getClientExtensionResults() as { prf?: { results?: { first?: ArrayBuffer } } } | undefined)?.prf?.results?.first;
+  return Boolean(out);
+}
+
 /** What sign-up says when the passkey just made can't lock a backup. */
 export const NO_BACKUP_LOCK =
-  "This passkey can't lock a pocket's backup, so it can sign in but can't hold money. Try again and save it to Google Password Manager or iCloud Keychain, or pick “Use a phone or tablet” and scan the code with your phone.";
+  "This passkey can sign in, but it can't lock your pocket's backup the usual way. You can keep the backup key in this browser instead, or try again and save the passkey to Google Password Manager or iCloud Keychain.";
 
 /**
  * Tell the device's passkey manager that a passkey it just made was never kept, so it doesn't

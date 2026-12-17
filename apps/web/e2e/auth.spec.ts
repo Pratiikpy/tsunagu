@@ -165,7 +165,7 @@ test("a passkey that can't lock a backup is caught at sign-up, before the accoun
 
   // Told now, with the way forward, instead of at "Open my pocket".
   await expect(page.getByTestId("weak-passkey")).toBeVisible();
-  await expect(page.getByTestId("weak-passkey").getByRole("alert")).toContainText("can't lock a pocket's backup");
+  await expect(page.getByTestId("weak-passkey").getByRole("alert")).toContainText("can't lock your pocket's backup");
   await expect(page).toHaveURL(/\/start/);
   await page.screenshot({ path: `e2e-shots/${info.project.name}-weak-passkey.png`, fullPage: true });
 

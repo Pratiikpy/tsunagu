@@ -28,7 +28,7 @@ export function SamplePage({ look }: { look: Theme }) {
       <div className="page-head">
         <CreatorAvatar avatar="bunny" label="Hana's picture" />
         <div className="page-name-row"><span className="page-name">tsunagu/hana</span></div>
-        <p className="page-bio">Sticker and stationery group orders from Osaka shops.</p>
+        <p className="page-bio">Manila group orders for stickers and stationery from Osaka shops.</p>
       </div>
       <div className="page-blocks">
         <div className="order-card">

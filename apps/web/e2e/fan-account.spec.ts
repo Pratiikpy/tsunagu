@@ -9,14 +9,14 @@ import { addTipJar, env, onTestnet, person, startMining } from "./helpers";
  * treat sent without a name names nobody on the wall (ADR-195, from the features work). A group order's sign-up returns to the order.
  */
 
-async function withKey(context: BrowserContext, label: string, errors: string[]): Promise<Page> {
+async function withKey(context: BrowserContext, label: string, errors: string[], prf = true): Promise<Page> {
   const page = await context.newPage();
   page.on("console", (m) => { if (m.type() === "error") errors.push(`${label}: ${m.text()}`); });
   page.on("pageerror", (e) => errors.push(`${label}: ${e.message}`));
   const cdp = await context.newCDPSession(page);
   await cdp.send("WebAuthn.enable");
   await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true,
-    hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true } });
+    hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: prf } });
   return page;
 }
 
@@ -114,6 +114,45 @@ test("signing up from a group order comes back to that order", async ({ browser 
   await join.click();
   await expect(visitor.getByTestId("fan-start")).toBeVisible();
   await expect(visitor.getByRole("heading", { level: 1 })).toContainText("Pay");
+  await stop();
+  expect(errors).toEqual([]);
+});
+
+test("a passkey without PRF keeps its backup in this browser, opens a pocket and pays (ADR-230)", async ({ browser }, info) => {
+  test.skip(onTestnet, "Dev chain only: the dev funder fills the new pocket");
+  test.skip(info.project.name !== "phone", "one run per suite");
+  test.setTimeout(900_000);
+  const errors: string[] = [];
+  const stop = startMining();
+  const creator = await person(await browser.newContext(info.project.use), "fp", errors);
+  await addTipJar(creator.page);
+
+  const fan = await withKey(await browser.newContext(info.project.use), "fan", errors, false);
+  await fan.goto(`/${creator.handle}/treat`);
+  await fan.getByRole("button", { name: /^10 CKB(\s|$)/ }).click();
+  await fan.getByRole("link", { name: "Get a pocket to send a treat" }).click();
+  await fan.getByLabel("Your name").fill(`Ren ${Date.now().toString(36)}`);
+  await fan.getByRole("button", { name: "Make my passkey" }).click();
+
+  // Told plainly, with a way on that works on this computer.
+  await expect(fan.getByTestId("weak-passkey")).toBeVisible();
+  await fan.screenshot({ path: `e2e-shots/${info.project.name}-weak-passkey-keep.png`, fullPage: true });
+  await fan.getByRole("button", { name: "Keep the backup in this browser" }).click();
+  await expect(fan).toHaveURL(/\/start\/pocket\?next=/, { timeout: 30_000 });
+
+  const useTest = fan.getByRole("button", { name: "Use the test wallet" });
+  await fan.getByRole("button", { name: /Use the test wallet|Open my pocket/ }).first().waitFor();
+  if (await useTest.count()) await useTest.click();
+  await fan.getByRole("button", { name: "Open my pocket" }).click();
+  await expect(fan.getByTestId("guide-done")).toBeVisible({ timeout: 240_000 });
+  await fan.getByTestId("guide-return").click();
+
+  await fan.getByRole("button", { name: "Send 10 CKB treat" }).click();
+  await expect(fan.getByTestId("tip-paid")).toBeVisible({ timeout: 240_000 });
+
+  // The pocket screen opens with the same browser-held key.
+  await fan.goto("/pocket");
+  await expect(fan.getByText(/can't lock a pocket's backup/)).toHaveCount(0);
   await stop();
   expect(errors).toEqual([]);
 });

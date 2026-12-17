@@ -1155,3 +1155,24 @@ Taken before the fixes began (`audit/README.md`):
 **Why.** Across 81 spec files and three audits, the same thing showed up in different words on different screens ("by itself", "nothing to claim", "in the middle", "tsunagu/name" beside "mytsunagu.online/name"). A reader had to work out whether they meant the same thing. Fewer, fixed words remove that work, and a real address can be typed into a browser as it stands.
 
 **Evidence.** The e2e specs assert the exact copy (`landing`, `site-pages`, `fan-account`, `stats`, `states`), so a later wording drift fails a test.
+
+## ADR-230: A passkey without PRF can keep its pocket's backup key in the browser (17 Dec)
+
+**Context.** Testers on desktop browsers made a passkey that signs in but returns no PRF output, so
+"Open my pocket" could never work for them. Judging is done on desktop. Some managers (Windows Hello
+before Chrome 147) also support PRF without saying so when the passkey is made.
+
+**Decision.** Sign-up no longer trusts the `prf.enabled` flag alone: when it is missing it asks the
+new passkey once, locally, for the PRF output a pocket needs. Only if that also fails does the
+person choose: keep the backup key in this browser, or try another passkey (Google Password
+Manager, iCloud Keychain, a phone over the QR code). Keeping it makes 32 random bytes, derives the
+key with the same HKDF as `kitKeyFromPrf`, and stores it as a non-extractable CryptoKey in IndexedDB
+under the passkey's id (`lib/device-kit.ts`). `unlockKitKey` uses it when the passkey gives no PRF.
+The server still sees only ciphertext and the passkey check (step-up) is unchanged.
+
+**Trade-off, stated on screen.** That backup opens only in this browser, so a lost browser cannot
+recover the pocket elsewhere; the screen says to keep small amounts in it.
+
+**Proof.** `e2e/fan-account.spec.ts` (no-PRF passkey keeps the key, opens a pocket, pays a treat) and
+`e2e/auth.spec.ts` (the no-PRF screen, no account until a choice is made). Real Windows Hello and
+other desktop managers: NOT VERIFIED on hardware.

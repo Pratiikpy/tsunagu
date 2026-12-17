@@ -63,6 +63,8 @@ ul.points li { display: flex; align-items: center; gap: 12px; font-size: 14.5px;
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .field-note { margin: 0; padding-left: 4px; font-size: 12.5px; font-weight: 700; color: var(--sub); min-height: 1.4em; }
 .field input { min-width: 96px; }
+/* A narrow phone keeps the address whole and the badge as its icon; the words under the field say the rest. */
+@media (max-width: 400px) { .field .pill.ok .pill-text { display: none; } .field .pill.ok { padding: 2px 6px; } }
 
 /* ---- Shared pieces from the V3 boards ---- */
 @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }

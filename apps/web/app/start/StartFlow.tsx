@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { RegistrationResponseJSON } from "@simplewebauthn/browser";
-import { forgetUnusedPasskey, passkeyCanLockBackup } from "@/lib/passkey-backup";
+import { createDeviceKitKey } from "@/lib/device-kit";
+import { forgetUnusedPasskey, passkeyReallyLocksBackup } from "@/lib/passkey-backup";
 import { WeakPasskey } from "./WeakPasskey";
 import { formatCkb, MIN_POCKET_FUNDING_SHANNONS } from "@tsunagu/core";
 import { browserTimeZone } from "@/lib/browser-time-zone";
@@ -76,6 +77,16 @@ export function StartFlow({ initialHandle = "", typed = "", returnTo = null, cla
     router.push(returnTo ? `/look?next=${encodeURIComponent(returnTo)}` : "/look");
   }
 
+  /** Keep this passkey and hold the backup key in this browser instead (ADR-230). */
+  async function keepHere() {
+    if (!weak) return;
+    setBusy(true); setError(null);
+    try {
+      await createDeviceKitKey(weak.response.id);
+      await finish(weak.response);
+    } catch (e) { setError(explain(e)); setBusy(false); }
+  }
+
   async function retryKey() {
     if (weak) await forgetUnusedPasskey(weak.rpId, weak.response.id);
     setWeak(null);
@@ -88,7 +99,8 @@ export function StartFlow({ initialHandle = "", typed = "", returnTo = null, cla
       const optionsJSON = await post<Parameters<typeof startRegistration>[0]["optionsJSON"]>("/api/auth/register/options", { handle, displayName: handle });
       const response = await startRegistration({ optionsJSON });
       // A passkey that can't lock a backup could never open a pocket: say so now, before the account exists.
-      if (!passkeyCanLockBackup(response)) { setWeak({ response, rpId: optionsJSON.rp.id ?? location.hostname }); setBusy(false); return; }
+      const rpId = optionsJSON.rp.id ?? location.hostname;
+      if (!(await passkeyReallyLocksBackup(response, rpId))) { setWeak({ response, rpId }); setBusy(false); return; }
       await finish(response);
     } catch (e) {
       setError(explain(e));
@@ -135,7 +147,7 @@ export function StartFlow({ initialHandle = "", typed = "", returnTo = null, cla
             <span className="pill"><Art name="screenLock" />Screen lock</span>
           </div>
           {error && <div className="alert" role="alert">{error}</div>}
-          {weak && <WeakPasskey busy={busy} onRetry={retryKey} />}
+          {weak && <WeakPasskey busy={busy} onRetry={retryKey} onKeep={keepHere} />}
           {!weak && <button type="button" className="btn" onClick={makeKey} disabled={busy}>
             <Art name="keyButton" />{busy ? "Making your passkey…" : "Make my passkey"}
           </button>}
@@ -174,8 +186,8 @@ export function StartFlow({ initialHandle = "", typed = "", returnTo = null, cla
               }}
               aria-describedby="claim-status" placeholder="yourname" />
             <span aria-hidden="true">
-              {avail.state === "ok" && <span className="pill ok"><Art name="tick" />Available</span>}
-              {(avail.state === "checking" || avail.state === "unknown") && <span className="pill wait">Checking…</span>}
+              {avail.state === "ok" && <span className="pill ok"><Art name="tick" /><span className="pill-text">Available</span></span>}
+              {(avail.state === "checking" || avail.state === "unknown") && <span className="pill wait"><span className="pill-text">Checking…</span></span>}
               {avail.state === "no" && <span className="pill no">Not available</span>}
             </span>
           </div>

@@ -30,7 +30,7 @@ export function BoardV3Page() {
 <h1 style={{ margin: '0', fontFamily: "'Mochiy Pop One', sans-serif", fontWeight: '400', fontSize: '23px', lineHeight: '1.1' }}>tsunagu/hana</h1>
 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: '#E6F2E3', border: '2px solid #2E2430', borderRadius: '999px', padding: '3px 11px 3px 7px', fontSize: '12px', fontWeight: '900', whiteSpace: 'nowrap' }}><Icon svg={ICONS[2]} />3 filled</span>
 </div>
-<p style={{ margin: '0', fontSize: '13.5px', fontWeight: '700', textAlign: 'center', padding: '0 30px', lineHeight: '1.4' }}>Sticker and stationery group orders from Osaka shops.</p>
+<p style={{ margin: '0', fontSize: '13.5px', fontWeight: '700', textAlign: 'center', padding: '0 30px', lineHeight: '1.4' }}>Manila group orders for stickers and stationery from Osaka shops.</p>
 </div>
 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '12px 20px 0', flexGrow: '1' }}>
 <div style={{ background: '#FFFFFF', border: '2px solid #2E2430', borderRadius: '26px', boxShadow: '0 4px 0 #2E2430', padding: '14px 16px 14px', display: 'flex', flexDirection: 'column', gap: '11px', flexShrink: '0' }}>

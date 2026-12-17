@@ -2,6 +2,7 @@
 
 import { POCKET_INTEGRITY } from "./pocket-integrity";
 import type { FundingSource, WalletNetwork } from "./wallet";
+import { deviceKitKey } from "./device-kit";
 import { crossCheckedCkb, devTokenAsset, installHost, KIT_PRF_SALT, KitVersionAhead, kitKeyFromPrf, networkProfile, openSignerStore, Pocket, sameScript, TenantTokenExpired, TESTNET_RUSD, type AssetChoice, type PayOutcome, type PocketApi, type PocketAsset, type RequestTerms, type Script, type WasmModule } from "@tsunagu/pocket";
 import { formatAmount, pocketFundingRefusal, type AssetId } from "@tsunagu/core";
 import { PersonError } from "./person-error";
@@ -146,7 +147,13 @@ export async function unlockKitKey(rpId: string): Promise<CryptoKey> {
     throw e;
   }).finally(() => clearTimeout(timer))) as PublicKeyCredential | null;
   const prf = (cred?.getClientExtensionResults() as { prf?: { results?: { first?: ArrayBuffer } } } | undefined)?.prf?.results?.first;
-  if (!prf) throw new PersonError("This passkey can't lock a pocket's backup, so it can't open a pocket here. Sign up again on your phone, or with a passkey saved to Google Password Manager or iCloud Keychain.");
+  if (!prf) {
+    // A passkey without PRF whose owner chose, at sign-up, to keep the backup key in this browser (ADR-230).
+    const kept = cred ? await deviceKitKey(cred.id) : null;
+    if (!kept) throw new PersonError("This passkey can't lock a pocket's backup, so it can't open a pocket here. Sign up again on your phone, or with a passkey saved to Google Password Manager or iCloud Keychain.");
+    if (server && cred) await finishStepUp(cred);
+    return kept;
+  }
   if (server && cred) await finishStepUp(cred);
   return kitKeyFromPrf(new Uint8Array(prf));
 }

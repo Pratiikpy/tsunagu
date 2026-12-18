@@ -29,6 +29,12 @@ export async function receivingPocket(userId: string): Promise<PocketRow | null>
   return main;
 }
 
+/** Whether a payment to this person would land now, rather than wait for their pocket to come back. */
+export async function receivingNow(userId: string): Promise<boolean> {
+  const pocket = await receivingPocket(userId);
+  return Boolean(pocket && isConnected(pocket));
+}
+
 /** Refused because the asset isn't available on this network (RUSD where none is configured). */
 export class AssetUnavailableError extends Error {
   constructor(asset: AssetId = "rusd") { super(asset === "wbtc" ? "Lightning payments aren't available here yet. Nothing was taken." : "Payments in RUSD aren't available here yet. Nothing was taken."); }

@@ -346,7 +346,7 @@ export async function openFunded(pocket: Pocket, settings: PocketSettings, amoun
   // spent then, so a fresh attempt is safe.
   for (let attempt = 1; attempt <= FUNDING_ATTEMPTS; attempt++) {
     // Said with how long it takes, once (fan audit F-22): a first pocket opens in about 15 seconds.
-    onStep(attempt === 1 ? "Setting up your pocket on the network. This takes about 15 seconds, and only happens once…" : "The network didn't take that one. Trying again…");
+    onStep(attempt === 1 ? `Setting up your pocket on the network. This takes ${settings.devChain ? "about 15 seconds" : "about a minute"}, and only happens once…` : "The network didn't take that one. Trying again…");
     await withChainRetries(async () => {
       if (wallet) {
         await pocket.openChannel({ fundingShannons: amount, ...wallet, sign: signing(wallet.sign) });

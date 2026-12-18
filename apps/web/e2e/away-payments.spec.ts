@@ -105,3 +105,30 @@ test("a visitor who isn't signed in is shown how to get a pocket, not a passkey 
   await stop();
   expect(errors).toEqual([]);
 });
+
+test("the treat sheet says the creator is away instead of promising seconds", async ({ browser }, info) => {
+  test.skip(onTestnet, "Dev chain only: the dev funder fills the new pocket");
+  test.skip(info.project.name !== "phone", "one run per suite");
+  test.setTimeout(600_000);
+  const errors: string[] = [];
+  const stop = startMining();
+  const creator = await person(await browser.newContext(info.project.use), "ap", errors);
+  await addTipJar(creator.page);
+  const visitor = await (await browser.newContext(info.project.use)).newPage();
+
+  // Her pocket is open: a treat lands at once, and the sheet says so.
+  await expect(creator.page.getByTestId("balance")).toBeVisible();
+  await expect(async () => {
+    await visitor.goto(`/${creator.handle}/treat`);
+    await expect(visitor.getByTestId("treat-speed")).toContainText("in seconds", { timeout: 3_000 });
+  }).toPass({ timeout: 60_000 });
+
+  // She leaves Tsunagu: the same sheet now says the treat will wait for her.
+  await creator.page.goto("about:blank");
+  await expect(async () => {
+    await visitor.goto(`/${creator.handle}/treat`);
+    await expect(visitor.getByTestId("treat-speed")).toContainText("is away right now", { timeout: 3_000 });
+  }).toPass({ timeout: 60_000 });
+  await stop();
+  expect(errors).toEqual([]);
+});

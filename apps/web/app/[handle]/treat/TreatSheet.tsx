@@ -41,6 +41,8 @@ export interface TipJar { id: string; title: string; amounts: string[]; anyAmoun
 type Props = { handle: string; name: string; jar: TipJar; settings: PocketSettings; rpId: string; closeIcon: string; heartIcon: string;
   /** A visitor who isn't signed in is shown how to get a pocket, as the shop and audio pages do (QA area C, finding 2). */
   signedIn: boolean;
+  /** The creator's pocket is open right now, so a treat lands at once; otherwise it waits for them. */
+  online?: boolean;
   /** Signed in with a pocket somewhere: without one, setting it up is the sheet's main action (F-3). */
   hasPocket?: boolean;
   /** The creator can receive Lightning payments now: anyone may pay from a Lightning wallet, no sign-up. */
@@ -64,7 +66,7 @@ function typedAmount(text: string): bigint | null {
 }
 
 /** Choose an amount, add a note, pay from the visitor's own pocket, then confirm with the server. */
-export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heartIcon, signedIn, hasPocket = true, lightning = false, lightningFirst = false, lightningMin = null }: Props) {
+export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heartIcon, signedIn, online = true, hasPocket = true, lightning = false, lightningFirst = false, lightningMin = null }: Props) {
   const fmt = (v: bigint): string => formatAmount(v, jar.asset);
   const sym = ASSET_INFO[jar.asset].symbol;
   const offered = jar.amounts.map((a) => BigInt(a));
@@ -221,7 +223,7 @@ export function TreatSheet({ handle, name, jar, settings, rpId, closeIcon, heart
       {close}
       <div className="sheet-title">
         <h1 className="display">{jar.title}</h1>
-        <p>Usually reaches {name} in seconds.</p>
+        <p data-testid="treat-speed">{online ? `Usually reaches ${name} in seconds.` : `${name} is away right now. Your treat waits safely and lands when ${name} is next on Tsunagu, or comes back to you.`}</p>
       </div>
       {offered.length > 0 && (
         <div role="group" aria-label="Treat amount" className="amount-grid" style={{ gridTemplateColumns: `repeat(${offered.length}, minmax(0, 1fr))` }}>

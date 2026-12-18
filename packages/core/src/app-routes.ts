@@ -24,6 +24,7 @@ export const APP_ROUTE_SEGMENTS: readonly string[] = [
   "money",
   "overlay",
   "pocket",
+  "proof",
   "purchases",
   "r",
   "settle",

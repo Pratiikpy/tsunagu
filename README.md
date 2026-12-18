@@ -6,6 +6,7 @@
 
 <p align="center">
   <a href="https://mytsunagu.online"><b>Try it live</b></a> ·
+  <a href="https://mytsunagu.online/proof"><b>Watch it work</b></a> ·
   <a href="https://mytsunagu.online/hana"><b>See a live page</b></a> ·
   <a href="https://youtu.be/JaTzPh3D4kc"><b>Watch the 3-minute film</b></a> ·
   <a href="docs/TECHNICAL.md"><b>How it works</b></a> ·

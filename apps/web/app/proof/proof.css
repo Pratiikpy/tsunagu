@@ -1,0 +1,21 @@
+.proof-facts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
+.proof-facts li { padding: 8px 14px; border-radius: 999px; background: var(--white); border: var(--outline); box-shadow: var(--s1); font-size: 14px; font-weight: 900; }
+.proof-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 22px; }
+.proof-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: var(--outline); border-radius: 26px; box-shadow: var(--s3); }
+.proof-head { display: flex; gap: 10px; align-items: center; min-height: 52px; }
+.proof-num { flex-shrink: 0; width: 38px; height: 38px; border-radius: 50%; border: var(--outline); background: var(--white); display: flex; align-items: center; justify-content: center; font-family: var(--font-display); font-size: 18px; }
+.proof-card h3 { text-align: left; font-family: var(--font-display); font-size: 20px; line-height: 1.25; margin: 0; }
+.proof-card > p { margin: 0; min-height: 66px; font-size: 14.5px; font-weight: 700; line-height: 1.5; color: var(--sub); }
+.proof-video { display: block; width: 100%; aspect-ratio: 390 / 844; max-height: 480px; object-fit: contain; background: var(--white); border: 3px solid var(--ink); border-radius: 22px; cursor: pointer; }
+.proof-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.proof-tags span { padding: 3px 10px; border-radius: 999px; background: var(--white); border: 2px solid var(--ink); font-size: 12px; font-weight: 900; }
+.proof-check { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+.proof-check a { display: flex; flex-direction: column; gap: 4px; height: 100%; box-sizing: border-box; padding: 16px 18px; background: var(--white); border: var(--outline); border-radius: 20px; box-shadow: var(--s2); text-decoration: none; }
+.proof-check strong { font-family: var(--font-display); font-weight: 400; font-size: 18px; }
+.proof-check span { font-size: 14px; font-weight: 700; color: var(--sub); line-height: 1.45; }
+.proof-check a:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.proof-check a:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.proof-wide { display: flex; flex-direction: column; gap: 26px; }
+.proof-wide-head h2 { font-size: clamp(28px, 4vw, 40px); line-height: 1.15; }
+.proof-wide-head p { margin: 8px 0 0; font-size: 16.5px; font-weight: 700; }
+@media (min-width: 1100px) { .proof-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

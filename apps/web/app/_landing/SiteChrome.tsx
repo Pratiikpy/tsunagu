@@ -7,6 +7,7 @@ import "./site.css";
 
 /** Every public page of the site, in the order the header and footer list them. */
 export const SITE_PAGES = [
+  { href: "/proof", label: "See it work" },
   { href: "/how-it-works", label: "How it works" },
   { href: "/for", label: "Ways to use it" },
   { href: "/lightning", label: "Lightning" },

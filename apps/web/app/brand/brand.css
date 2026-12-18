@@ -1,0 +1,44 @@
+.brand-cast { display: block; width: 100%; height: auto; }
+.brand-files { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.brand-files a { position: relative; display: flex; flex-direction: column; gap: 2px; height: 100%; box-sizing: border-box; padding: 14px 44px 14px 16px; background: var(--white); border: var(--outline); border-radius: 18px; box-shadow: var(--s2); text-decoration: none; }
+.brand-files strong { font-family: var(--font-display); font-weight: 400; font-size: 17px; }
+.brand-files span { font-size: 13.5px; font-weight: 700; color: var(--sub); }
+.brand-files em { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-style: normal; font-weight: 900; font-size: 20px; }
+.brand-file-all a { background: var(--sakura); }
+.brand-file-all span { color: var(--ink); }
+.brand-files a:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.brand-files a:focus-visible, .brand-copy:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.brand-logos { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.brand-logo-tile { min-width: 0; overflow: hidden; margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; min-height: 190px; padding: 22px; background: var(--washi); border: var(--outline); border-radius: 22px; }
+.brand-logo-tile.ink { background: var(--ink); color: var(--washi); }
+.brand-logo-tile figcaption { font-size: 13px; font-weight: 900; color: var(--sub); }
+.brand-logo-tile.ink figcaption { color: var(--fuji); }
+.brand-lockup { flex-shrink: 0; display: inline-flex; align-items: center; gap: 14px; padding: 10px; color: var(--ink); }
+.brand-lockup.dark { color: var(--washi); }
+.brand-lockup-pill { flex-shrink: 0; white-space: nowrap; height: 52px; padding: 0 18px; border-radius: 999px; background: var(--white); border: 3px solid var(--ink); box-shadow: 0 4px 0 var(--ink); display: flex; align-items: center; font-family: var(--font-display); font-size: 21px; color: var(--ink); }
+.brand-lockup.dark .brand-lockup-pill { background: var(--washi); border-color: var(--washi); box-shadow: none; }
+.brand-lockup-word { font-size: 32px; white-space: nowrap; }
+.brand-rules { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 15.5px; font-weight: 700; line-height: 1.5; }
+.brand-swatches { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.brand-swatch { display: flex; align-items: center; gap: 12px; padding: 12px; background: var(--white); border: var(--outline); border-radius: 18px; }
+.brand-chip { flex-shrink: 0; width: 52px; height: 52px; border-radius: 14px; border: 2px solid var(--ink); }
+.brand-swatch-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.brand-swatch-text strong { font-family: var(--font-display); font-weight: 400; font-size: 16px; }
+.brand-swatch-text span { font-size: 12.5px; font-weight: 700; color: var(--sub); }
+.brand-swatch-text code { align-self: flex-start; margin-top: 2px; padding: 0; background: none; border: 0; font-size: 13px; font-weight: 900; }
+.brand-copy { flex-shrink: 0; min-height: 36px; padding: 0 12px; border-radius: 999px; background: var(--washi); border: 2px solid var(--ink); font: inherit; font-size: 13px; font-weight: 900; color: var(--ink); cursor: pointer; }
+.brand-type { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.brand-type li { padding: 18px; background: var(--white); border: var(--outline); border-radius: 18px; display: flex; flex-direction: column; gap: 8px; }
+.brand-type-sample { margin: 0; font-size: clamp(20px, 3vw, 28px); line-height: 1.3; }
+.brand-body { font-family: var(--font-body); font-weight: 700; }
+.brand-hand { font-family: var(--font-klee), "Klee One", var(--font-body); font-weight: 600; }
+.brand-type li div { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 14px; }
+.brand-type li strong { font-weight: 900; }
+.brand-type li span { color: var(--sub); font-weight: 700; }
+.brand-cast-tile { padding: 20px; background: var(--white); border: var(--outline); border-radius: 22px; }
+.brand-words { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.brand-words li { padding: 16px 18px; background: var(--white); border: var(--outline); border-radius: 18px; }
+.brand-words-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.brand-words-head strong { font-family: var(--font-display); font-weight: 400; font-size: 17px; }
+.brand-words p { margin: 0; font-size: 15.5px; font-weight: 700; line-height: 1.55; }
+@media (min-width: 900px) { .brand-logos { grid-template-columns: 190px minmax(0, 1fr); } .brand-logos .brand-logo-tile:first-child { grid-row: span 2; } }

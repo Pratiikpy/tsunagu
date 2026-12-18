@@ -8,6 +8,7 @@ export const APP_ROUTE_SEGMENTS: readonly string[] = [
   "art",
   "asks",
   "bill",
+  "brand",
   "clubs",
   "dev",
   "developers",

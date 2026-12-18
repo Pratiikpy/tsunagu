@@ -57,7 +57,7 @@ export function SiteStatus({ status, tone = "light" }: { status: string | null; 
 }
 
 const FOOTER_GROUPS = [
-  { title: "Product", links: [{ href: "/how-it-works", label: "How it works" }, { href: "/for", label: "Ways to use it" }, { href: "/fees", label: "Fees" }, { href: "/lightning", label: "Lightning" }] },
+  { title: "Product", links: [{ href: "/how-it-works", label: "How it works" }, { href: "/for", label: "Ways to use it" }, { href: "/fees", label: "Fees" }, { href: "/lightning", label: "Lightning" }, { href: "/proof", label: "See it work" }, { href: "/brand", label: "Brand kit" }] },
   { title: "Help", links: [{ href: "/help", label: "Help" }, { href: "/developers", label: "For developers" }, { href: "/start", label: "Claim your link" }, { href: "/signin", label: "Sign in" }] },
 ] as const;
 

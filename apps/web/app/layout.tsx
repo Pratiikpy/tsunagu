@@ -6,7 +6,7 @@ import "./shell.css";
 import "./fan.css";
 import { OfflineBanner } from "./OfflineBanner";
 import { NavigationLoading } from "./_ui/NavigationLoading";
-import { ogImagePath, siteOrigin } from "@/lib/preview";
+import { siteOrigin } from "@/lib/preview";
 
 // Self-hosted subsets (scripts/jp-font-subset.py): Latin, currency signs and the Japanese the app
 // shows. Google's slices of these Japanese families made a cold landing load 5.3 MB in 266 requests.
@@ -28,8 +28,8 @@ export async function generateMetadata(): Promise<Metadata> {
     title: { default: "Tsunagu", template: "%s · Tsunagu" },
     description: "Nobody's charged until the order fills. One link for group orders, tips, a shop, memberships and every other way to get paid, on the Fiber Network.",
     applicationName: "Tsunagu",
-    openGraph: { siteName: "Tsunagu", type: "website", images: [{ url: ogImagePath("site"), width: 1200, height: 630, alt: "Tsunagu" }] },
-    twitter: { card: "summary_large_image", site: "@usetsunagu", images: [ogImagePath("site")] },
+    openGraph: { siteName: "Tsunagu", type: "website", images: [{ url: "/og-site.jpg", width: 1200, height: 630, alt: "Tsunagu: one link, every way to get paid" }] },
+    twitter: { card: "summary_large_image", site: "@usetsunagu", images: ["/og-site.jpg"] },
   };
 }
 export const viewport: Viewport = { themeColor: "#FBF6EE", width: "device-width", initialScale: 1 };

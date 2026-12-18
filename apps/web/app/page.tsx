@@ -3,13 +3,13 @@ import { redirect } from "next/navigation";
 import { currentUser } from "@/lib/server";
 import { siteFacts } from "./_landing/facts";
 import { Landing } from "./_landing/Landing";
-import { ogImagePath, previewMetadata } from "@/lib/preview";
+import { previewMetadata } from "@/lib/preview";
 
 // The landing's own words; link-preview plumbing from ADR-197.
 export const metadata: Metadata = previewMetadata({
-  path: "/", image: ogImagePath("site"),
-  title: "Tsunagu: money that waits until everyone's in",
-  description: "Group orders, pre-orders and goals from one link. Everyone's money waits in their own pocket, not the organizer's and not ours, and moves only when the group is complete. If it isn't, it goes back.",
+  path: "/", image: "/og-site.jpg",
+  title: "Tsunagu: one link, every way to get paid",
+  description: "Tips, a shop, memberships, and group orders that charge only when they fill. Paid in seconds over the Fiber Network, straight into your own pocket.",
 });
 
 /** Signed in: your page builder. Otherwise: what Tsunagu is. */

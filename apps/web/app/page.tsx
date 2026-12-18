@@ -7,9 +7,9 @@ import { previewMetadata } from "@/lib/preview";
 
 // The landing's own words; link-preview plumbing from ADR-197.
 export const metadata: Metadata = previewMetadata({
-  path: "/", image: "/og-site.jpg",
+  path: "/", image: "/og-home.jpg",
   title: "Tsunagu: one link, every way to get paid",
-  description: "Tips, a shop, memberships, and group orders that charge only when they fill. Paid in seconds over the Fiber Network, straight into your own pocket.",
+  description: "Tips, a shop, memberships, group orders and a dozen more. Paid in seconds over the Fiber Network, into your own pocket. 1% fee.",
 });
 
 /** Signed in: your page builder. Otherwise: what Tsunagu is. */

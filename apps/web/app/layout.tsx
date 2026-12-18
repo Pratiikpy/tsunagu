@@ -28,8 +28,8 @@ export async function generateMetadata(): Promise<Metadata> {
     title: { default: "Tsunagu", template: "%s · Tsunagu" },
     description: "Nobody's charged until the order fills. One link for group orders, tips, a shop, memberships and every other way to get paid, on the Fiber Network.",
     applicationName: "Tsunagu",
-    openGraph: { siteName: "Tsunagu", type: "website", images: [{ url: "/og-site.jpg", width: 1200, height: 630, alt: "Tsunagu: one link, every way to get paid" }] },
-    twitter: { card: "summary_large_image", site: "@usetsunagu", images: ["/og-site.jpg"] },
+    openGraph: { siteName: "Tsunagu", type: "website", images: [{ url: "/og-home.jpg", width: 1200, height: 630, alt: "Tsunagu: one link, every way to get paid" }] },
+    twitter: { card: "summary_large_image", site: "@usetsunagu", images: ["/og-home.jpg"] },
   };
 }
 export const viewport: Viewport = { themeColor: "#FBF6EE", width: "device-width", initialScale: 1 };

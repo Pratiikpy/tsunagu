@@ -2,17 +2,24 @@
 
 <h1 align="center">Tsunagu 繋ぐ</h1>
 
-<p align="center"><b>One link. Every way to get paid.</b><br>Group orders where nobody is charged until the order fills, on <a href="https://www.fiber.world/">Fiber Network</a>.</p>
+<p align="center"><b>One link. Every way to get paid.</b><br>Tips, a shop, memberships, invoices, paid questions and group orders where nobody is charged until the order fills.<br>Settled in seconds on <a href="https://www.fiber.world/">Fiber Network</a>, for a 1% fee.</p>
 
 <p align="center">
   <a href="https://mytsunagu.online"><b>Try it live</b></a> ·
+  <a href="https://mytsunagu.online/hana"><b>See a live page</b></a> ·
   <a href="https://youtu.be/JaTzPh3D4kc"><b>Watch the 3-minute film</b></a> ·
   <a href="docs/TECHNICAL.md"><b>How it works</b></a> ·
   <a href="docs/DEMO.md"><b>Walkthrough</b></a> ·
   <a href="https://x.com/usetsunagu"><b>@usetsunagu on X</b></a>
 </p>
 
-<p align="center"><a href="https://github.com/Pratiikpy/tsunagu/actions/workflows/ci.yml"><img src="https://github.com/Pratiikpy/tsunagu/actions/workflows/ci.yml/badge.svg" alt="CI"></a></p>
+<p align="center">
+  <a href="https://github.com/Pratiikpy/tsunagu/actions/workflows/ci.yml"><img src="https://github.com/Pratiikpy/tsunagu/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://mytsunagu.online"><img src="https://img.shields.io/badge/live-CKB%20testnet-2E2430?labelColor=F4B6C2" alt="Live on the public CKB testnet"></a>
+  <a href="https://github.com/nervosnetwork/fiber/releases"><img src="https://img.shields.io/badge/Fiber-v0.11.0--rc2-2E2430?labelColor=BCDDB7" alt="Fiber v0.11.0-rc2"></a>
+  <a href="#test-evidence"><img src="https://img.shields.io/badge/tests-776%20unit%20%C2%B7%2081%20end--to--end%20files-2E2430?labelColor=F6D98A" alt="776 unit tests and 81 end-to-end spec files"></a>
+  <a href="https://youtu.be/JaTzPh3D4kc"><img src="https://img.shields.io/badge/film-3%20minutes-2E2430?labelColor=CBC3EC" alt="3-minute film"></a>
+</p>
 
 ---
 
@@ -27,9 +34,17 @@ refunds to chase, and about 1% in fees instead of 10%.
 The same page takes every other way to get paid: tips with a note, a shop with sizes and discount
 codes, files that unlock when paid, memberships, invoices, paid questions, commissions and
 bookings, revenue splits, settle-up between friends, pay per chapter, and pay per request for apps
-and AI agents.
+and AI agents. A creator prices in any of 12 currencies and each visitor sees it in their own.
+
+<p align="center"><img src="docs/assets/blocks.jpg" alt="Memberships, invoices, settle-up, a shop, unlocks, paid questions, splits and pay-per-request, all on one page with one balance" width="820"></p>
+
+### How the money moves
 
 <p align="center"><img src="docs/assets/flows.jpg" alt="A tip, a held join, a filled order charged together, and an automatic refund, recorded on the public CKB testnet" width="820"></p>
+
+### What it looks like
+
+<p align="center"><img src="docs/assets/screens.jpg" alt="Six real screens: a held join, an order charged together, an automatic refund, a paid question answered, a membership, and a pocket" width="900"></p>
 
 ### Why it needs Fiber
 
@@ -46,10 +61,15 @@ the payer's pocket straight to the payee's pocket.
 ### Try it in two minutes
 
 1. Open **[mytsunagu.online](https://mytsunagu.online)** and tap **Claim your link**.
-2. Make a passkey (face, fingerprint or screen lock) and pick a look.
+2. Make a passkey and pick a look. On a phone that is your face, fingerprint or screen lock; on a
+   computer, Windows Hello, Touch ID or your password manager. A passkey that can't protect a
+   backup is offered **Keep the backup in this browser** instead.
 3. Open your pocket: tap **Use a QA test wallet (testnet)** to fill it in one step, or connect JoyID
    and use the [Nervos faucet](https://faucet.nervos.org).
 4. Add a tip jar or a group order, open your page in a second browser, and pay it as a fan.
+
+Or just look first: **[mytsunagu.online/hana](https://mytsunagu.online/hana)** is a live page with a
+tip jar, a paid question and a public group-order record.
 
 Everything runs on the public CKB testnet with test money, through Tsunagu's own Fiber hub.
 
@@ -61,7 +81,7 @@ Everything runs on the public CKB testnet with test money, through Tsunagu's own
 | [docs/DEMO.md](docs/DEMO.md) | A five-minute walkthrough |
 | [docs/NOT-VERIFIED.md](docs/NOT-VERIFIED.md) | Every claim that has not been proven, in one list |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | What comes next: product, business and engineering milestones |
-| [docs/DECISIONS.md](docs/DECISIONS.md), [docs/SECURITY.md](docs/SECURITY.md) | Every design decision (ADR-1 to ADR-228), cited across the code; the full threat model |
+| [docs/DECISIONS.md](docs/DECISIONS.md), [docs/SECURITY.md](docs/SECURITY.md) | Every design decision (ADR-1 to ADR-230), cited across the code; the full threat model |
 | [docs/evidence/](docs/evidence/) | Proof a reader can check: public-network payments, a force-close recovered on chain, testnet transactions, the QA and audit rounds |
 | [deploy/README.md](deploy/README.md), [RUNBOOK.md](deploy/RUNBOOK.md), [GO-LIVE.md](deploy/GO-LIVE.md) | Deploying, operating, and what is left before inviting the public |
 | [NOTICE.md](NOTICE.md) | Third-party code and fonts |
@@ -74,7 +94,7 @@ Everything runs on the public CKB testnet with test money, through Tsunagu's own
 | Payments across a Fiber node Tsunagu does not run | **Real**, testnet: three payments crossed Fiber's public node `bottle`, two into pockets | [docs/evidence/public-network.md](docs/evidence/public-network.md) |
 | A pocket recovering its money after the hub force-closes it | **Real**, dev chain: the pocket signed its own settlement to its exit address | [docs/evidence/force-close.md](docs/evidence/force-close.md), `e2e/force-close.spec.ts` |
 | Lost-phone recovery | **Real**, testnet and dev chain: the money came back on chain to the owner's wallet | `e2e/recovery.spec.ts`, `e2e/recovery-rusd.spec.ts` |
-| Passkeys | **Real** WebAuthn with the PRF extension. In tests the passkey is Chrome's **virtual authenticator**; synced passkeys on two real devices were not run | `e2e/auth.spec.ts` |
+| Passkeys | **Real** WebAuthn with the PRF extension; a passkey without it can keep its backup key in the browser (ADR-230). In tests the passkey is Chrome's **virtual authenticator**; synced passkeys on two real devices were not run | `e2e/auth.spec.ts` |
 | Wallet funding | **Real** Fiber external funding signed by the person's CKB wallet through CCC. In tests a **CCC key signer stands in for JoyID**, whose window refuses automated passkeys | `e2e/wallet-funding.spec.ts` |
 | RUSD (dollar stablecoin) | **Dev chain only**, with the dev chain's own token standing in for RUSD. Not run on testnet: the Stable++ faucet that issues testnet RUSD has been broken for everyone | `e2e/rusd*.spec.ts` |
 | Pay with Bitcoin Lightning | **Dev chain only**: Fiber's Cross-Chain Hub and LND on **regtest Bitcoin** (the "test bridge"). Off on testnet until a testnet wrapped BTC and Lightning wallet exist (ADR-104) | `e2e/lightning.spec.ts`, `e2e/lightning-surfaces.spec.ts` |

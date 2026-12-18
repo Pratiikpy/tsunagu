@@ -5,7 +5,7 @@ import "./proof.css";
 
 export const metadata: Metadata = {
   title: "See it work: real recordings of Tsunagu",
-  description: "Seven short clips of the real app making real payments on the public CKB test network: a page in a minute, a pocket, a treat, a group order held, filled and refunded, and a paid question.",
+  description: "Fourteen short recordings of the real app, each a whole payment flow: a page, a pocket, tips, group orders, paid questions, a shop, a club, unlocks, invoices, settling up, pay-as-you-listen and split earnings.",
 };
 
 /** The public CKB testnet transaction that opened the creator's pocket in the recording (film footage, 15 Dec). */
@@ -21,7 +21,17 @@ const CLIPS: readonly Clip[] = [
   { file: "4-held", title: "Joining holds the money, it doesn't send it", body: "Aiko joins a group order. Her 20 CKB is held in her own pocket, not sent to Hana.", phone: "Fan's phone", bg: "var(--fuji-light)", faster: true },
   { file: "5-filled", title: "It fills, everyone pays together", body: "Three people joined. Hana confirms once and all three are charged at the same moment.", phone: "Fan's, creator's, fan's", bg: "var(--sakura-light)" },
   { file: "6-back", title: "It didn't fill? The money comes back", body: "Hana closes a second order early. Aiko's 15 CKB returns to her pocket by itself. No refund to send.", phone: "Creator's phone, then fan's", bg: "var(--matcha-light)", faster: true },
-  { file: "7-ask", title: "A paid question, paid only when answered", body: "Aiko asks a question and her 10 CKB is held. Hana answers, and only then is she paid.", phone: "Fan's, creator's, fan's", bg: "var(--yuzu-light)" },
+  { file: "7-ask", title: "A paid question, paid only when answered", body: "Aiko asks a question and her 10 CKB is held. Hana answers, and only then is she paid.", phone: "Fan's, creator's, fan's", bg: "var(--yuzu-light)" },];
+
+/** Cut from the automated end-to-end suite, recorded on a local Fiber network (apps/web/e2e). */
+const MORE: readonly Clip[] = [
+  { file: "8-shop", title: "A shop, from listing to delivered", body: "Hana lists a sticker pack. Aiko buys two with delivery, pays 9 CKB and follows her order to Delivered. The money lands in Hana's pocket.", phone: "Creator, fan, creator", bg: "var(--sakura-light)", faster: true },
+  { file: "9-club", title: "A monthly club", body: "Aiko joins Hana's club for 3 CKB a month. She approves each month with one tap and can stop any time. Each month lands with Hana.", phone: "Creator, fan, creator", bg: "var(--fuji-light)", faster: true },
+  { file: "10-unlock", title: "Pay to unlock a file", body: "Hana locks a file behind a price. Aiko pays 3 CKB and it opens on the spot. Hana gets 2.97 CKB.", phone: "Creator, fan, creator", bg: "var(--matcha-light)", faster: true },
+  { file: "11-invoice", title: "An invoice, paid from a link", body: "Hana bills a client 6 CKB. The client pays from the link, both get the same receipt, and the money arrives.", phone: "Creator, client, creator", bg: "var(--yuzu-light)", faster: true },
+  { file: "12-settle", title: "Friends settle a trip", body: "Friends share a tab and add what each paid. Tsunagu works out who owes whom, and one tap pays 14 CKB to the friend who covered it.", phone: "Three friends", bg: "var(--matcha-light)", faster: true },
+  { file: "13-perplay", title: "Pay as you listen", body: "An audio tour charges per chapter, up to a cap the listener sets. Pause, and the paying stops. Each chapter lands with Hana as it plays.", phone: "Creator, listener, creator", bg: "var(--fuji-light)", faster: true },
+  { file: "14-split", title: "Earnings split automatically", body: "Hana shares her tip jar with a collaborator. A fan sends a 10 CKB treat and each share lands in its owner's own pocket.", phone: "Creator, fan, collaborator", bg: "var(--sakura-light)", faster: true },
 ];
 
 const CHECKS = [
@@ -31,16 +41,31 @@ const CHECKS = [
   { href: "https://github.com/Pratiikpy/tsunagu", title: "The code and its tests", body: "Public on GitHub, with 81 end-to-end test files that check every amount against the network." },
 ] as const;
 
+function ClipCard({ clip: c, n }: { clip: Clip; n: number }) {
+  return (
+    <li className="proof-card" style={{ background: c.bg }} data-testid="proof-clip">
+      <div className="proof-head">
+        <span className="proof-num" aria-hidden="true">{n}</span>
+        <h3>{c.title}</h3>
+      </div>
+      <p>{c.body}</p>
+      <ProofClip src={`/proof/${c.file}.mp4`} poster={`/proof/${c.file}.jpg`} label={`Recording: ${c.title}`} />
+      <div className="proof-tags"><span>{c.phone}</span>{c.faster && <span>Waiting part shown faster</span>}</div>
+    </li>
+  );
+}
+
 /** Proof for a reader with two minutes: what the product does, shown by recordings of it doing it. */
 export default function ProofPage() {
   return (
     <SitePage current="/proof" kicker="See it work" tate="しょうこ" bg="var(--fuji-light)"
-      title="Real payments, recorded as they happened"
-      lede="Seven short clips of the real app on the public CKB test network. Each one is cut from a single continuous recording of two phones, Hana who sells stickers and Aiko who buys them. Nothing is staged or animated.">
+      title="Every way to get paid, recorded as it happened"
+      lede="Fourteen short clips of the real app, each a whole flow from start to finish: Hana sets it up, a buyer pays, and the money lands in Hana's own pocket. Nothing is staged or animated.">
       <SiteSection id="facts" title="What you're watching">
         <ul className="proof-facts">
-          <li>Recorded 15 Dec 2026</li>
-          <li>Public CKB test network</li>
+          <li>14 flows, start to finish</li>
+          <li>Clips 1 to 7: public CKB test network</li>
+          <li>Clips 8 to 14: automated test suite</li>
           <li>Every payment over Fiber</li>
           <li>Long waits sped up, marked “faster”</li>
         </ul>
@@ -48,22 +73,23 @@ export default function ProofPage() {
       <section id="clips" className="ld-section" aria-labelledby="clips-title">
         <div className="ld-wrap proof-wide">
           <div className="proof-wide-head">
-            <h2 id="clips-title" className="display">The whole journey, in seven clips</h2>
-            <p>Follow them in order. Tap a clip to pause it.</p>
+            <h2 id="clips-title" className="display">The main journey, on the public testnet</h2>
+            <p>One continuous recording of two phones on 15 Dec 2026, cut into seven steps. Tap a clip to pause it.</p>
           </div>
         <ol className="proof-grid">
-          {CLIPS.map((c, i) => (
-            <li key={c.file} className="proof-card" style={{ background: c.bg }} data-testid="proof-clip">
-              <div className="proof-head">
-                <span className="proof-num" aria-hidden="true">{i + 1}</span>
-                <h3>{c.title}</h3>
-              </div>
-              <p>{c.body}</p>
-              <ProofClip src={`/proof/${c.file}.mp4`} poster={`/proof/${c.file}.jpg`} label={`Recording: ${c.title}`} />
-              <div className="proof-tags"><span>{c.phone}</span>{c.faster && <span>Waiting part shown faster</span>}</div>
-            </li>
-          ))}
+          {CLIPS.map((c, i) => <ClipCard key={c.file} clip={c} n={i + 1} />)}
         </ol>
+        </div>
+      </section>
+      <section id="more" className="ld-section" aria-labelledby="more-title">
+        <div className="ld-wrap proof-wide">
+          <div className="proof-wide-head">
+            <h2 id="more-title" className="display">Every other way to get paid</h2>
+            <p>Seven more flows, start to finish. These are recorded by the automated test suite on a local Fiber network, with real pockets and real payments.</p>
+          </div>
+          <ol className="proof-grid">
+            {MORE.map((c, i) => <ClipCard key={c.file} clip={c} n={CLIPS.length + i + 1} />)}
+          </ol>
         </div>
       </section>
       <SiteSection id="check" title="Check it yourself" intro="Don't take the clips' word for it.">

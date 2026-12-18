@@ -6,6 +6,8 @@ import "./proof.css";
 export const metadata: Metadata = {
   title: "See it work: real recordings of Tsunagu",
   description: "Fourteen short recordings of the real app, each a whole payment flow: a page, a pocket, tips, group orders, paid questions, a shop, a club, unlocks, invoices, settling up, pay-as-you-listen and split earnings.",
+  openGraph: { siteName: "Tsunagu", type: "website", title: "14 ways to get paid. All working.", description: "Real recordings of Tsunagu, start to finish: a fan pays, the money lands.", images: [{ url: "/proof/og.jpg", width: 1200, height: 630, alt: "Fourteen ways to get paid with Tsunagu, all working: real recordings" }] },
+  twitter: { card: "summary_large_image", site: "@usetsunagu", title: "14 ways to get paid. All working.", description: "Real recordings of Tsunagu, start to finish: a fan pays, the money lands.", images: ["/proof/og.jpg"] },
 };
 
 /** The public CKB testnet transaction that opened the creator's pocket in the recording (film footage, 15 Dec). */

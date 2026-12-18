@@ -7,6 +7,8 @@ import "./brand.css";
 export const metadata: Metadata = {
   title: "Brand kit: Tsunagu's logo, colours, type and words",
   description: "Everything needed to write or post about Tsunagu: the logo and icon, the colours, the fonts, the characters, ready-to-paste descriptions and product images.",
+  openGraph: { siteName: "Tsunagu", type: "website", title: "Tsunagu brand kit", description: "Logo, colours, type, characters and words. One click to download.", images: [{ url: "/brand/og.jpg", width: 1200, height: 630, alt: "The Tsunagu brand kit: characters and colours" }] },
+  twitter: { card: "summary_large_image", site: "@usetsunagu", title: "Tsunagu brand kit", description: "Logo, colours, type, characters and words. One click to download.", images: ["/brand/og.jpg"] },
 };
 
 const COLOURS = [
